@@ -2,6 +2,7 @@
 // Calling inside Dispatch through Twilio (George, 2026-11-27). The browser is the phone: it gets a pass from
 // /api/twilio/token, then places and takes calls. Only for agents with "Call through Dispatch" on in Settings.
 import { dialProblem } from '../twilio/dialCheck';
+import { callErrorText } from '../twilio/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './supabase';
 
@@ -78,7 +79,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
     const done = () => { if (call.current !== c) return; call.current = null; level.current = { i: 0, o: 0 }; setSt(s => ({ ...s, live: null }));
       const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref }); };
     c.on('disconnect', done); c.on('cancel', done); c.on('reject', done);
-    c.on('error', (e) => { setSt(s => ({ ...s, error: (e as Error)?.message ?? 'Call failed' })); done(); });
+    c.on('error', (e) => { setSt(s => ({ ...s, error: callErrorText(e, 'Call failed') })); done(); });
   }, []);
 
   useEffect(() => {
@@ -96,10 +97,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         // a dropped connection (31000 and friends): say so plainly and reconnect by itself (George, 2026-11-28)
         let retry: ReturnType<typeof setTimeout> | null = null;
         d.on('error', (e) => {
-          const code = Number((e as { code?: number })?.code) || 0;
-          const msg = (e as Error)?.message ?? 'Calling stopped working';
-          setSt(s => ({ ...s, error: code === 31000 || code === 31005 || code === 31009 || code === 53000 || /31000|31005|31009|53000/.test(msg)
-            ? 'lost its connection for a moment. Reconnecting… (if this keeps happening, check your internet or restart the browser)' : msg }));
+          setSt(s => ({ ...s, error: callErrorText(e) }));
           if (retry) clearTimeout(retry);
           retry = setTimeout(() => { if (!stop && dev.current === d && d.state !== 'registered' && !call.current) d.register().catch(() => {}); }, 3000);
         });
@@ -140,7 +138,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
     const ref = auto ? `${agent || 'a'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` : '';
     setSt(s => (s.error ? { ...s, error: '' } : s));
     try { watch(await d.connect({ params: auto ? { To: to, Auto: '1', Ref: ref } : { To: to } }), to, false, ref); return true; }
-    catch (e) { setSt(s => ({ ...s, error: (e as Error).message })); return false; }
+    catch (e) { setSt(s => ({ ...s, error: callErrorText(e) })); return false; }
   }, [watch, cell, agent]);
   const hangup = useCallback(() => {
     const sid = bridge.current;

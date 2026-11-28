@@ -235,7 +235,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         // Twilio could not call the number at all: Bad number by itself (George, 2026-11-28)
         if (c && e.bad && tagKind(c.tag) !== 'bad') {
           dRef.current.press(c.id, 'bad', { note: "Twilio couldn't call this number (not in service). Marked Bad number automatically.", backupMode: digits10(c.backup) === digits10(e.phone) && digits10(c.phone) !== digits10(e.phone) });
-          dRef.current.say(`${c.first} ${c.last}`.trim() + "'s number can't be called. Marked Bad number.", 'warn');
+          dRef.current.say(`${c.first} ${c.last}`.trim() + "'s number doesn't exist or is disconnected (code 13224). Marked Bad number.", 'warn');
         }
       }
       await markQuoApplied(evs.map(e => e.id));
