@@ -196,3 +196,10 @@ export function buildAppointments(contacts: Contact[], ctx: TodayContext, cfg: C
     return { contact: c, status, called };
   });
 }
+
+/** The saved order after a change to one contact: a contact that filled in on Today after the last re-sort joins it
+ *  when it gets dialed, so it stays on the list as done instead of vanishing (George, 2026-11-28, Gracie stuck at 197). */
+export function joinOrder(order: string[], id: string, before: number | null | undefined, after: number | null | undefined, onToday: Set<string>): string[] {
+  const dialed = after != null && after > 0 && after !== before;
+  return dialed && onToday.has(id) && !order.includes(id) ? [...order, id] : order;
+}

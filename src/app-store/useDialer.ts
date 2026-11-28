@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG, type Config } from '../rules/config';
 import { dialerAction, disposition, quickNote, plainNote, quoDial, confirmAppt, toggleQual, type DialerKey, type DialerOpts } from '../rules/engine';
 import { learnFreshScores } from '../rules/score';
 import { realPresentations } from '../reports/presented';
-import { buildToday, buildAppointments, type TodayRow, type ApptRow } from '../rules/today';
+import { buildToday, buildAppointments, joinOrder, type TodayRow, type ApptRow } from '../rules/today';
 import { TAGS, tagKind } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
@@ -224,6 +224,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s, ctx, byId, now]);
   const appts: ApptRow[] = useMemo(() => (s && ctx ? buildAppointments(s.contacts, ctx, CFG) : []), [s, ctx]);
   const queue = useMemo(() => today.filter(r => !r.done), [today]);
+  const todayIds = useMemo(() => new Set(today.map(r => r.contact.id)), [today]);
+  const onToday = useRef<Set<string>>(todayIds); onToday.current = todayIds;
 
   const stats: Stats = useMemo(() => {
     const ev = (s?.log ?? []).filter(e => sameDay(e.at, now, CFG.tz));
@@ -254,8 +256,11 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       if (r.ignored) { if (r.message) say(r.message, 'warn'); return prev; }
       say(r.message);
       const snap: Snapshot = { label, contact: c, logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length };
+      // George (2026-11-28, Gracie stuck at 197): a contact that filled in after the last re-sort joins the saved order
+      // when it is dialed, so it stays on Today as done instead of vanishing and being replaced
+      const order = joinOrder(prev.savedOrder, id, c.lastDialed, r.contact.lastDialed, onToday.current);
       const next: Saved = { ...prev, contacts: prev.contacts.map(x => (x.id === id ? r.contact : x)), log: [...prev.log, ...r.events],
-        undo: [...prev.undo.slice(-19), snap] };
+        undo: [...prev.undo.slice(-19), snap], ...(order !== prev.savedOrder ? { savedOrder: order } : {}) };
       return { ...next, ...(extra ? extra(next) : {}) };
     });
     setNow(Date.now());
