@@ -23,6 +23,8 @@ export function smsProblem(code: number | string | undefined, message = ''): str
     case 21408: case 21612: return 'Texts to that number aren\'t allowed from Dispatch.';
     case 21606: case 21659: case 21712: return 'That Dispatch number isn\'t set up for texting yet. Check it is in the Dispatch messaging service in Twilio.';
     case 30034: case 30035: return 'The texting registration isn\'t finished for that number yet.';
+    case 21620: case 12300: case 11200: return 'Twilio could not pick up the picture. Try again, or send it without the picture.';
+    case 30019: return 'That picture is too big for their phone company. Choose a smaller one.';
     case 30007: return 'The phone company filtered that text as spam.';
     case 30003: case 30005: case 30006: return 'That number can\'t get texts (unreachable, unknown or a landline).';
     default: return message ? `Twilio said: ${message}` : 'The text did not go through.';

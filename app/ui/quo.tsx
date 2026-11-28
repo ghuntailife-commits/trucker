@@ -2,6 +2,7 @@
 'use client';
 import { LIVE } from '../../src/live/supabase';
 import { sendQuoText } from '../../src/live/quoClient';
+import { loadState, saveState } from '../../src/app-store/store';
 import { useEffect, useRef, useState } from 'react';
 import { textThread } from '../../src/quo/thread';
 import type { Contact } from '../../src/rules/types';
@@ -15,7 +16,8 @@ const zoneAbbr = (iana: string) => iana === 'America/Phoenix' ? 'MT' : Object.en
 const fmt = (e: string | null) => (e ? `(${e.slice(2, 5)}) ${e.slice(5, 8)}-${e.slice(8)}` : '');
 
 export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts, onClose, onSent, via = 'quo', onVia }: {
-  via?: 'quo' | 'dispatch'; onVia?: (v: 'quo' | 'dispatch') => void; c: Contact; agent: AgentSetting; apptAt?: number | null; first?: TextKey | 'reply'; mine?: MyTexts; onEditTexts?: () => void; onClose: () => void; onSent: (body: string, kind: TextKey) => void;
+  /** onSent gets picture = true when a picture went with it */
+  via?: 'quo' | 'dispatch'; onVia?: (v: 'quo' | 'dispatch') => void; c: Contact; agent: AgentSetting; apptAt?: number | null; first?: TextKey | 'reply'; mine?: MyTexts; onEditTexts?: () => void; onClose: () => void; onSent: (body: string, kind: TextKey, picture?: boolean) => void;
 }) {
   // times in the contact's own time zone: 2 PM on an Eastern calendar reads "1:00 PM CT" to a Central contact (George, 2026-11-28)
   const zt = contactTz(c) || TZ, za = zoneAbbr(zt) || TZ_ABBR;
@@ -36,7 +38,11 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
   const from = dsp ? '+10000000000' : quoNumbers(agent.quoNumber)[0] || '+10000000000';   // Dispatch picks its local number on the server     // the demo has no Quo number yet
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
-  const problem = checkText({ from, to, content: body });
+  // picture texts (George, 2026-11-28): only from Dispatch's numbers, when the switch is on for this agent
+  const mms = dsp && !!agent.twilioMms;
+  const [pic, setPic] = useState('');
+  const card = useCard(agent.id, mms);
+  const problem = pic && !body.trim() ? null : checkText({ from, to, content: body });
   const pick = (k: TextKey) => { setKind(k); setBody(textFor(k, c, fill, mine)); };
   const custom = mine?.custom ?? [];
   return (
@@ -54,20 +60,22 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
           {custom.map(t => <button key={t.id} className={kind === t.id ? 'on' : ''} onClick={() => { setKind(t.id); setBody(renderText(t.body, c, fill)); }}>{t.name}</button>)}
           {onEditTexts && <button className="linkish" onClick={onEditTexts}>Edit my texts</button>}</div>
         <textarea rows={4} autoFocus={kind === 'reply'} placeholder={kind === 'reply' ? `Write to ${c.first}…` : undefined} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message" />
-        <div className="qmeta"><TextCost text={body} onFix={setBody} />{problem && body.trim() && <span className="warnline">{problem}</span>}</div>
+        {mms && <PicturePick pic={pic} card={card.img} onPick={setPic} onSaveCard={card.save} />}
+        <div className="qmeta">{pic ? <span className="tcost">{body.length} characters · <b>picture text</b> (about 3¢)</span> : <TextCost text={body} onFix={setBody} />}{problem && body.trim() && <span className="warnline">{problem}</span>}</div>
         {kind !== 'reply' && <><div className="eyebrow">What {c.first} will see</div>
-        <div className="bubble">{body}</div></>}
+        <div className="bubble">{pic && <img className="mmsimg" src={pic} alt="Picture" />}{body}</div></>}
         <p className="hint">{LIVE ? <>Sends from your {dsp ? 'local Dispatch' : 'Quo'} number. Their reply shows up in {c.first}&rsquo;s notes.</> : <>Demo: nothing is sent. At go-live this goes out from your Quo number, and their reply shows up in {c.first}&rsquo;s notes.</>}</p>
         {err && <p className="warnline">{err}</p>}
       </div>
       <div className="bar">
         <button className="btn" onClick={onClose}>{thread.length ? 'Close' : 'Cancel'}</button>
-        <button className="btn primary" disabled={!!problem || sending} onClick={async () => {
-          if (!LIVE) { onSent(body.trim(), (kind === 'reply' ? 'followUp' : kind) as TextKey); setBody(''); setKind('reply'); return; }
+        <button className="btn primary" disabled={!!problem || sending || (!body.trim() && !pic)} onClick={async () => {
+          const sent = () => { onSent(body.trim(), (kind === 'reply' ? 'followUp' : kind) as TextKey, !!pic); setBody(''); setKind('reply'); setPic(''); };
+          if (!LIVE) { sent(); return; }
           setSending(true); setErr('');
-          const e = await sendQuoText(to, body.trim(), via);
+          const e = await sendQuoText(to, body.trim(), via, pic || undefined);
           setSending(false);
-          if (e) setErr(e); else { onSent(body.trim(), (kind === 'reply' ? 'followUp' : kind) as TextKey); setBody(''); setKind('reply'); }   // stays open, like a texting app
+          if (e) setErr(e); else sent();   // stays open, like a texting app
         }}>{sending ? 'Sending…' : dsp ? 'Send text' : 'Send with Quo'}</button>
       </div>
     </Dialog>
@@ -86,4 +94,58 @@ export function TextCost({ text, onFix }: { text: string; onFix?: (t: string) =>
     {n > 1 && !fancy.length && <> · keep it under 160 characters for 1 text</>}
     {helps && onFix && <> <button className="linkish" onClick={() => onFix(fixed)}>Make it {textParts(fixed) === 1 ? '1 text' : `${textParts(fixed)} texts`}</button></>}
   </span>;
+}
+
+// ---------- picture texts ----------
+const cardKey = (agent: string) => `dispatch-card-${agent}`;
+
+/** The agent's saved picture (their business card), kept with their own data. */
+function useCard(agent: string, on: boolean) {
+  const [img, setImg] = useState('');
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    loadState<{ img: string }>(cardKey(agent)).then(v => { if (live && v?.img) setImg(v.img); }).catch(() => {});
+    return () => { live = false; };
+  }, [agent, on]);
+  return { img, save: (v: string) => { setImg(v); saveState(cardKey(agent), { img: v }); } };
+}
+
+/** Shrinks a picked picture to a JPEG small enough for every phone company (under about 450 KB). */
+export async function textPicture(f: File): Promise<string> {
+  const url = URL.createObjectURL(f);
+  try {
+    const im = new Image();
+    await new Promise<void>((res, rej) => { im.onload = () => res(); im.onerror = () => rej(new Error('That file is not a picture.')); im.src = url; });
+    for (const max of [1400, 1100, 800, 600]) {
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+      const g = cv.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);   // a see-through PNG gets a white background
+      g.drawImage(im, 0, 0, cv.width, cv.height);
+      for (const q of [0.88, 0.78, 0.68]) {
+        const d = cv.toDataURL('image/jpeg', q);
+        if (d.length * 0.75 < 450_000) return d;
+      }
+    }
+    throw new Error('That picture is too big to text, even shrunk.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function PicturePick({ pic, card, onPick, onSaveCard }: { pic: string; card: string; onPick: (v: string) => void; onSaveCard: (v: string) => void }) {
+  const [err, setErr] = useState('');
+  const choose = async (f: File | undefined, asCard: boolean) => {
+    if (!f) return;
+    setErr('');
+    try { const d = await textPicture(f); onPick(d); if (asCard) onSaveCard(d); } catch (e) { setErr((e as Error).message); }
+  };
+  return <div className="qrow mmsrow"><span>Picture</span><div className="mmspick">
+    {pic ? <><img className="mmsthumb" src={pic} alt="" /><button className="linkish" onClick={() => onPick('')}>Remove</button>
+      {pic !== card && <button className="linkish" onClick={() => onSaveCard(pic)}>Keep as my card</button>}</>
+      : <>{card && <button className="btn sm" onClick={() => onPick(card)}><img className="mmsthumb sm" src={card} alt="" /> Add my card</button>}
+        <label className="btn sm">{card ? 'Other picture…' : 'Add a picture…'}<input type="file" accept="image/*" hidden onChange={e => { void choose(e.target.files?.[0], !card); e.target.value = ''; }} /></label>
+        {!card && <small className="muted">The first picture you add is kept as your card.</small>}</>}
+    {err && <span className="warnline">{err}</span>}
+  </div></div>;
 }

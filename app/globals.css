@@ -1616,3 +1616,8 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .numwarn { margin-top: 12px; }
 .tcost.more b { color: var(--amber); }
 .tcost.more b { color: var(--amber); }
+/* picture texts (George, 2026-11-28) */
+.mmspick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mmsthumb { height: 44px; max-width: 80px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+.mmsthumb.sm { height: 20px; max-width: 36px; vertical-align: middle; margin-right: 4px; }
+.bubble .mmsimg { display: block; max-width: 220px; max-height: 160px; border-radius: 10px; margin-bottom: 6px; }

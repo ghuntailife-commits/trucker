@@ -6,6 +6,7 @@ import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server
 import { publicUrl, teamTwilioNumbers, twilioApi } from '../../../../src/twilio/server';
 import { twilioE164, twilioEnv } from '../../../../src/twilio/twilio';
 import { smsProblem, textFrom } from '../../../../src/twilio/sms';
+import { MMS_KEY, pictureId, pictureUrl, readPicture } from '../../../../src/twilio/mms';
 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
 let ready: { at: number; base: string; pool: string } | null = null;
@@ -41,14 +42,17 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const { to: rawTo, content } = await req.json() as { to: string; content: string };
+    const { to: rawTo, content, media } = await req.json() as { to: string; content: string; media?: string };
     const team = await teamSettings(db);
     const agent = team?.agents.find(a => a.id === me.agentId);
     if (!agent?.twilioText) return NextResponse.json({ error: 'Dispatch texting is not turned on for you in Settings.' }, { status: 400 });
     const to = twilioE164(rawTo ?? '');
     const body = String(content ?? '').trim();
     if (!to) return NextResponse.json({ error: 'That number is not a full 10-digit number.' }, { status: 400 });
-    if (!body) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
+    if (media && !agent.twilioMms) return NextResponse.json({ error: 'Picture texts are not turned on for you in Settings.' }, { status: 400 });
+    const pic = media ? readPicture(media) : null;
+    if (pic && 'error' in pic) return NextResponse.json({ error: pic.error }, { status: 400 });
+    if (!body && !pic) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
     if (body.length > 1600) return NextResponse.json({ error: 'That text is too long (1,600 characters at most).' }, { status: 400 });
     const pool = teamTwilioNumbers(team);
     if (!pool.length) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
@@ -60,9 +64,17 @@ export async function POST(req: Request) {
     const from = textFrom(pool, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
     if (!from) return NextResponse.json({ error: 'No Dispatch number to text from.' }, { status: 400 });
     const env = twilioEnv(); if (!env) return NextResponse.json({ error: 'Twilio is not set up on Vercel yet.' }, { status: 500 });
+    // the picture is kept where Twilio can fetch it (the same picture is stored once)
+    let mediaUrl = '';
+    if (pic) {
+      const id = pictureId(pic);
+      const { error } = await db.from('kv').upsert({ key: MMS_KEY, part: id, owner: me.agentId, value: pic, updated_at: new Date().toISOString() });
+      if (error) return NextResponse.json({ error: `Could not keep the picture: ${error.message}` }, { status: 500 });
+      mediaUrl = pictureUrl(base, env.apiSecret, id);
+    }
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.accountSid}/Messages.json`, {
       method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ To: to, From: from, Body: body, StatusCallback: `${base}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() });
+      body: new URLSearchParams({ To: to, From: from, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}), StatusCallback: `${base}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() });
     const j = await r.json().catch(() => ({})) as { sid?: string; code?: number; message?: string };
     if (!r.ok || !j.sid) return NextResponse.json({ error: smsProblem(j.code, j.message) }, { status: 502 });
     // remembered so replies come to this agent and the next text uses the same number (applied: the screen already noted it)
