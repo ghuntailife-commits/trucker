@@ -5,6 +5,9 @@ import { readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP
 import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164 } from '../../../../src/twilio/twilio';
 import { pickFrom } from '../../../../src/quo/localMatch';
+import { missedRow } from '../../../../src/phone/inbox';
+
+const RING_CELL = false;
 
 /** A lookup that answers in time, or the fallback. */
 function within<T>(ms: number, p: PromiseLike<T>, fallback: T): Promise<T> {
@@ -47,8 +50,10 @@ export async function POST(req: Request) {
   const agent = await within(4000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
   if (agent) await within(2000, db.from('quo_events').upsert({ id: `call.ringing:${p.CallSid}`, agent_id: agent, type: 'call.ringing', call_id: p.CallSid, phone: from,
     at: new Date().toISOString(), applied: true, payload: { source: 'twilio', type: 'call.ringing', data: { object: { id: p.CallSid, direction: 'incoming' } } } }, { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
-  // ring my cell: the cell rings with the computer, and hears who is calling
-  const pref = agent ? await within(2000, readCell(db, agent), null) : null;
+  if (!agent) await within(2000, db.from('quo_events').upsert(missedRow(p.CallSid ?? '', null, from, 'no-agent'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
+  // ring my cell: the cell rings with the computer, and hears who is calling. Off for now (George, 2026-11-28: calls
+  // ring the app only, never a cell); RING_CELL turns it back on.
+  const pref = agent && RING_CELL ? await within(2000, readCell(db, agent), null) : null;
   if (agent && cellReady(pref)) {
     const name = await within(2000, contactName(db, agent, from), '');
     return xml(inboundTwiml({ agent, base, from, cell: twilioE164(pref.cell), name }));

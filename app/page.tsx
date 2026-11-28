@@ -81,13 +81,15 @@ import { useTwilio } from '../src/live/useTwilio';
 import { MyTextsDialog } from './ui/myTexts';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
 import { LiveGate, SwitchPage, useSaveStatus } from './ui/live';
-import { newQuoEvents, markQuoApplied } from '../src/live/quoClient';
+import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
+import { usePhone } from '../src/live/usePhone';
+import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
 import { matchContact } from '../src/quo/quo';
 
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', team: 'Team', library: 'Contact library', settings: 'Settings', integrations: 'Integrations', status: 'System status' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', team: 'Team', library: 'Contact library', settings: 'Settings', integrations: 'Integrations', status: 'System status' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -333,6 +335,27 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const textFirst = (c: Contact): TextKey => { const k = tagKind(c.tag), at = k === 'scheduled' ? c.callAt : null;
     return suggestText(at, d.now, k === 'noshow', at != null && sameDay(at, d.now, TZ)); };
   const quoFor = (c: Contact) => setQuo({ id: c.id, apptAt: tagKind(c.tag) === 'scheduled' ? c.callAt : null, first: textFirst(c) });
+  // the Phone tab (George, 2026-11-28): texts like a messenger app, missed calls, keypad
+  const [phoneTab, setPhoneTab] = useState<PhoneTab>('messages');
+  const phone = usePhone(agent, !!d0.ready && pages.includes('phone'), d0.contacts ?? NONE as Contact[], page === 'phone');
+  const phoneWho = useWho(d0.contacts ?? NONE as Contact[]);
+  const phoneN = useMemo(() => phoneBadge(phone.events, phone.st, phoneWho), [phone.events, phone.st, phoneWho]);
+  const phoneSend = async (num: string, body: string, pic: string) => {
+    if (!textVia) return 'Texting is not turned on for you.';
+    if (LIVE) { const e = await sendQuoText(num, body, textVia, pic || undefined); if (e) return e; }
+    const text = [pic ? '[a picture]' : '', body].filter(Boolean).join(' ');
+    phone.addSent(num, text);
+    const c = matchContact(d.contacts, num);
+    if (c) d.noteFacts(c.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${text.slice(0, 300)}"`, [], Date.now());
+    return null;
+  };
+  const phoneCall = (num: string) => {
+    const c = matchContact(d.contacts, num);
+    if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
+    const n = digits10(num);
+    if (tw.ready) void tw.start(n, '');
+    else { try { const a = document.createElement('a'); a.href = `tel:${n}`; a.click(); } catch { /* the number is on screen */ } }
+  };
   const textContact = textOn ? (id: string) => { const c = d.byId.get(id); if (c) quoFor(c); } : undefined;
 
   /** Call: opens the phone app (or the web dialer) and starts the call timer. */
@@ -590,7 +613,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
       <Sidebar sb={sb} page={page} go={p => { setSwitching(false); setPage(p); }} who={`${me.name} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
-        ...(p === 'today' ? { badge: s.left } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
+        ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
       {LIVE && me.twilio && tw.status !== 'ready' && tw.status !== 'off' && <div className="demo-banner">{tw.status === 'loading' ? 'Dispatch calling is starting…'
@@ -632,7 +655,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </button>
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} items={[
             { key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
-            { key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: !me.twilio },
+            { key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },   // George 2026-11-28: calls ring the app only for now
             { key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
             { key: 'settings', label: 'Settings', sub: 'Goals, rules, Quo, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
             { key: 'integrations', label: 'Integrations', sub: 'Quo, Google, Claude AI', onClick: () => setPage('integrations') },
@@ -658,6 +681,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {!switching && page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
+      {!switching && page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
+        textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
+        openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} />}
       {!switching && page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
       {!switching && page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={cal} />}

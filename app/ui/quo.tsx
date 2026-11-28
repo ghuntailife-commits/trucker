@@ -100,7 +100,7 @@ export function TextCost({ text, onFix }: { text: string; onFix?: (t: string) =>
 const cardKey = (agent: string) => `dispatch-card-${agent}`;
 
 /** The agent's saved picture (their business card), kept with their own data. */
-function useCard(agent: string, on: boolean) {
+export function useCard(agent: string, on: boolean) {
   const [img, setImg] = useState('');
   useEffect(() => {
     if (!on) return;
@@ -133,7 +133,7 @@ export async function textPicture(f: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-function PicturePick({ pic, card, onPick, onSaveCard }: { pic: string; card: string; onPick: (v: string) => void; onSaveCard: (v: string) => void }) {
+export function PicturePick({ pic, card, onPick, onSaveCard }: { pic: string; card: string; onPick: (v: string) => void; onSaveCard: (v: string) => void }) {
   const [err, setErr] = useState('');
   const choose = async (f: File | undefined, asCard: boolean) => {
     if (!f) return;

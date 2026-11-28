@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     if (!r.ok || !j.sid) return NextResponse.json({ error: smsProblem(j.code, j.message) }, { status: 502 });
     // remembered so replies come to this agent and the next text uses the same number (applied: the screen already noted it)
     await db.from('quo_events').upsert({ id: `message.sent:${j.sid}`, agent_id: me.agentId, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
-      applied: true, payload: { source: 'twilio', from } }, { onConflict: 'id', ignoreDuplicates: true });
+      applied: true, payload: { source: 'twilio', from, text: [pic ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
     return NextResponse.json({ ok: true, from });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
