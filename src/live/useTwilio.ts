@@ -1,6 +1,7 @@
 'use client';
 // Calling inside Dispatch through Twilio (George, 2026-11-27). The browser is the phone: it gets a pass from
 // /api/twilio/token, then places and takes calls. Only for agents with "Call through Dispatch" on in Settings.
+import { dialProblem } from '../twilio/dialCheck';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './supabase';
 
@@ -11,7 +12,7 @@ type TwCall = {
 };
 type TwDevice = {
   register: () => Promise<void>; connect: (o: { params: Record<string, string> }) => Promise<TwCall>; destroy: () => void;
-  updateToken: (t: string) => void; on: (ev: string, fn: (...a: unknown[]) => void) => void;
+  updateToken: (t: string) => void; on: (ev: string, fn: (...a: unknown[]) => void) => void; state?: string;
 };
 
 export type TwStatus = 'off' | 'loading' | 'ready' | 'error';
@@ -62,7 +63,17 @@ export function useTwilio(on: boolean, onEnded: () => void, cell = false) {
         const d = new Device(token, { codecPreferences: ['opus', 'pcmu'] as never, closeProtection: 'A call is going. Leave Dispatch and hang up?' }) as unknown as TwDevice;
         dev.current = d;
         d.on('tokenWillExpire', async () => { try { d.updateToken(await getToken()); } catch { /* the next call asks again */ } });
-        d.on('error', (e) => setSt(s => ({ ...s, error: (e as Error)?.message ?? 'Calling stopped working' })));
+        // a dropped connection (31000 and friends): say so plainly and reconnect by itself (George, 2026-11-28)
+        let retry: ReturnType<typeof setTimeout> | null = null;
+        d.on('error', (e) => {
+          const code = Number((e as { code?: number })?.code) || 0;
+          const msg = (e as Error)?.message ?? 'Calling stopped working';
+          setSt(s => ({ ...s, error: code === 31000 || code === 31005 || code === 31009 || code === 53000 || /31000|31005|31009|53000/.test(msg)
+            ? 'lost its connection for a moment. Reconnecting… (if this keeps happening, check your internet or restart the browser)' : msg }));
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(() => { if (!stop && dev.current === d && d.state !== 'registered' && !call.current) d.register().catch(() => {}); }, 3000);
+        });
+        d.on('registered', () => setSt(s => ({ ...s, error: '' })));
         d.on('incoming', (c) => {
           const tc = c as TwCall;
           const from = tc.parameters?.From ?? '';
@@ -80,7 +91,9 @@ export function useTwilio(on: boolean, onEnded: () => void, cell = false) {
   }, [on]);
 
   /** Calls a number. Returns false when calling isn't ready (the screen falls back to the phone app). */
-  const start = useCallback(async (to: string, name = ''): Promise<boolean> => {
+  const start = useCallback(async (to: string, name = ''): Promise<boolean | null> => {
+    const bad = dialProblem(to);
+    if (bad) { setSt(s => ({ ...s, error: bad })); return null; }   // null: not called, and not the phone app either
     if (cell) {
       if (bridge.current || call.current) return false;
       try {
@@ -94,6 +107,7 @@ export function useTwilio(on: boolean, onEnded: () => void, cell = false) {
       } catch (e) { setSt(s => ({ ...s, error: (e as Error).message })); return false; }
     }
     const d = dev.current; if (!d || call.current) return false;
+    setSt(s => (s.error ? { ...s, error: '' } : s));
     try { watch(await d.connect({ params: { To: to } }), to, false); return true; }
     catch (e) { setSt(s => ({ ...s, error: (e as Error).message })); return false; }
   }, [watch, cell]);

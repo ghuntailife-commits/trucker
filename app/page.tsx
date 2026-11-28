@@ -321,7 +321,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (!num) return;
     setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
     const phoneApp = () => { try { const a = document.createElement('a'); a.href = `tel:${num}`; a.rel = 'noopener'; a.click(); } catch { /* the number is on screen */ } };
-    if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim()).then(ok => { if (!ok && !cellPref.ready) phoneApp(); });
+    if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim()).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
     else phoneApp();
   };
   const endCall = (id: string) => {
