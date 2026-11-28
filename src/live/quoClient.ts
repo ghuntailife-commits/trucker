@@ -18,7 +18,7 @@ export async function sendQuoText(to: string, content: string, via: 'quo' | 'dis
   } catch (e) { return (e as Error).message; }
 }
 
-export interface QuoNew { id: string; phone: string; note: string; at: number; facts: { topic: Topic; fact: string }[] }
+export interface QuoNew { id: string; phone: string; note: string; at: number; facts: { topic: Topic; fact: string }[]; bad?: boolean }
 
 /** Events for this agent not yet put on a contact. Waits for a call's AI notes a little before giving up on them. */
 export async function newQuoEvents(agent: string): Promise<QuoNew[]> {
@@ -27,7 +27,8 @@ export async function newQuoEvents(agent: string): Promise<QuoNew[]> {
   if (error && /ai_tags/.test(error.message)) ({ data, error } = await q('id,type,phone,at,payload,ai_note'));   // before the coaching column exists
   if (error || !data) return [];
   return (data as unknown as Record<string, unknown>[]).map(e => ({ id: e.id as string, phone: (e.phone as string) ?? '', at: Date.parse(e.at as string),
-    note: quoNote(e as Parameters<typeof quoNote>[0]), facts: readFacts((e.ai_tags as { facts?: unknown } | null)?.facts) }));
+    note: quoNote(e as Parameters<typeof quoNote>[0]), facts: readFacts((e.ai_tags as { facts?: unknown } | null)?.facts),
+    bad: e.type === 'call.completed' && !!(e.payload as { data?: { object?: { badNumber?: boolean } } } | null)?.data?.object?.badNumber }));
 }
 
 export async function markQuoApplied(ids: string[]) {

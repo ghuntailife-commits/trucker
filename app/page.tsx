@@ -5,6 +5,7 @@ import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
+import { digits10 } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey } from '../src/rules/time';
 import { parseWhen } from '../src/rules/parseWhen';
 import { reachByDial } from '../src/rules/stats';
@@ -231,6 +232,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         if (c && /^Text from them: /.test(e.note)) setTextIn({ id: c.id, name: `${c.first} ${c.last}`.trim(), text: e.note.slice(17, -1) });   // pop-up with Reply
         if (c && /^(Quo|Dispatch) call: /.test(e.note)) { dRef.current.quoDialed(c.id, e.at, e.note.startsWith('Dispatch') ? 'Dispatch' : 'Quo'); endRef.current(c.id); }   // an outgoing call counts as a dial (George, 2026-11-27)
         else if (e.note && /^Text from/.test(e.note)) dRef.current.say(`A text from ${e.phone}, who is not in your contacts.`, 'warn');
+        // Twilio could not call the number at all: Bad number by itself (George, 2026-11-28)
+        if (c && e.bad && tagKind(c.tag) !== 'bad') {
+          dRef.current.press(c.id, 'bad', { note: "Twilio couldn't call this number (not in service). Marked Bad number automatically.", backupMode: digits10(c.backup) === digits10(e.phone) && digits10(c.phone) !== digits10(e.phone) });
+          dRef.current.say(`${c.first} ${c.last}`.trim() + "'s number can't be called. Marked Bad number.", 'warn');
+        }
       }
       await markQuoApplied(evs.map(e => e.id));
     };
