@@ -22,7 +22,6 @@ import { ResultForm, type ResultKind, type ResultInitial } from './ui/forms';
 import type { AmendTarget } from '../src/rules/amend';
 import { saleAlp } from '../src/rules/results';
 import { AllSearch } from './ui/allSearch';
-import { CatchUpDialog } from './ui/catchUp';
 import { realPresentations } from '../src/reports/presented';
 import { StatusPage } from './ui/status';
 import { useUpdateCheck } from '../src/live/useUpdateCheck';
@@ -170,8 +169,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [openAppt, setOpenAppt] = useState<{ id: string; at: number | null } | null>(null);   // Home > appointment > its card   // admin: Contacts tab > Move to another agent
   const [allOpen, setAllOpen] = useState<string | null>(null);   // admin: search every agent
   // admin: bring an agent's old-sheet work into Dispatch; reopens itself after Google's permission screen
-  const [catchOpen, setCatchOpen] = useState(false);
-  useEffect(() => { try { if (sessionStorage.getItem('dispatch-catchup-resume')) setCatchOpen(true); } catch { /* */ } }, []);
   const [pendingPick, setPendingPick0] = useState<{ agent: string; id: string } | null>(() => PENDING.pick);
   const setPendingPick = (v: { agent: string; id: string } | null) => { PENDING.pick = v; setPendingPick0(v); };
   // The agent's time zone follows them to other computers (kv dispatch-tz-<id>); a change reloads so every screen uses it.
@@ -660,22 +657,22 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} items={[
-            { key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
-            { key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },   // George 2026-11-28: calls ring the app only for now
-            { key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
-            { key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
-            { key: 'settings', label: 'Settings', sub: 'Goals, rules, Quo, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
-            { key: 'integrations', label: 'Integrations', sub: 'Quo, Google, Claude AI', onClick: () => setPage('integrations') },
-            { key: 'catchup', label: 'Bring over sheet work', sub: 'For an agent who dialed in their old sheet today', onClick: () => setCatchOpen(true), hidden: !isAdmin },
-            { key: 'status', label: 'System status', sub: 'Is everything working for everyone', onClick: () => setPage('status'), hidden: !pages.includes('status') },
-            { key: 'tz', label: 'My time zone', sub: `${TZ_NAME} (${TZ_ABBR})`, onClick: () => setTzOpen(true) },
-            { key: 'lic', label: 'My licensed states', sub: me.states.length ? `${me.states.length} state${me.states.length === 1 ? '' : 's'}` : 'None set yet', onClick: () => setLicOpen(true) },
-            { key: 'goal', label: 'My monthly goal', sub: `${money(monthAlp)} of ${money(me.goal)}`, onClick: () => setPage('results') },
-            { key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
-            { key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
-            { key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
-            { key: 'switch', label: 'Switch over from sheets', sub: 'Copy every agent\u2019s sheet in, read only', onClick: () => setSwitching(true), hidden: !LIVE || t.person?.role !== 'admin' },
-            { key: 'out', label: 'Sign out', onClick: () => { signOut(); }, hidden: !LIVE },
+            { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
+            { group: 'My setup', key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
+            { group: 'My setup', key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
+            { group: 'My setup', key: 'lic', label: 'My licensed states', sub: me.states.length ? `${me.states.length} state${me.states.length === 1 ? '' : 's'}` : 'None set yet', onClick: () => setLicOpen(true) },
+            { group: 'My setup', key: 'tz', label: 'My time zone', sub: `${TZ_NAME} (${TZ_ABBR})`, onClick: () => setTzOpen(true) },
+            { group: 'My setup', key: 'goal', label: 'My monthly goal', sub: `${money(monthAlp)} of ${money(me.goal)}`, onClick: () => setPage('results') },
+            // George 2026-11-28: calls ring the app only for now
+            { group: 'My setup', key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },
+            { group: 'Team', key: 'settings', label: 'Settings', sub: 'Agents, calling, rules, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
+            { group: 'Team', key: 'status', label: 'System status', sub: 'Is everything working for everyone', onClick: () => setPage('status'), hidden: !pages.includes('status') },
+            { group: 'Team', key: 'integrations', label: 'Integrations', sub: 'Quo, Google, Claude AI', onClick: () => setPage('integrations') },
+            { group: 'Team', key: 'switch', label: 'Switch over from sheets', sub: 'Copy every agent\u2019s sheet in, read only', onClick: () => setSwitching(true), hidden: !LIVE || t.person?.role !== 'admin' },
+            { group: 'More', key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
+            { group: 'More', key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
+            { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
+            { group: 'More', key: 'out', label: 'Sign out', onClick: () => { signOut(); }, hidden: !LIVE },
           ]} />
         </div>
       </header>
@@ -1035,7 +1032,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
-      {catchOpen && isAdmin && <CatchUpDialog say={d0.say} onClose={() => setCatchOpen(false)} />}
       {allOpen !== null && <AllSearch agents={t.team.agents.map(a => ({ id: a.id, name: a.name }))} start={allOpen} onClose={() => setAllOpen(null)}
         onOpen={(who, id) => { setAllOpen(null); if (who !== agent) t.setViewer(who as ViewerId); setPendingPick({ agent: who, id }); }} />}
       {moveIds && <MoveContacts t={t} lib={lib} now={d.now} say={d.say} presetFrom={agent} presetPicked={moveIds} onClose={() => setMoveIds(null)} />}

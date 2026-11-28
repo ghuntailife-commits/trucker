@@ -11,7 +11,7 @@ import { Dialog } from './shared';
 
 const ROLE = { admin: 'Admin', lead: 'Team lead', agent: 'Agent', boss: 'Results only' } as const;
 
-export interface MenuItem { key: string; label: string; sub?: string; onClick: () => void; hidden?: boolean; disabled?: boolean }
+export interface MenuItem { key: string; label: string; sub?: string; onClick: () => void; hidden?: boolean; disabled?: boolean; group?: string }
 
 export function ProfileMenu({ t, me, theme, setTheme, items }: {
   t: Team; me?: AgentSetting; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; items: MenuItem[];
@@ -43,10 +43,14 @@ export function ProfileMenu({ t, me, theme, setTheme, items }: {
             </select>
           </label>}
           <div className="pmsep" />
-          {items.filter(i => !i.hidden).map(i => (
-            <button key={i.key} role="menuitem" className="pmitem" disabled={i.disabled} onClick={run(i.onClick)}>
-              <span>{i.label}</span>{i.sub && <small>{i.sub}</small>}
-            </button>
+          {items.filter(i => !i.hidden).map((i, n, all) => (
+            <div key={i.key} role="none">
+              {/* sections (George, 2026-11-28: a tidier menu) */}
+              {i.group && i.group !== all[n - 1]?.group && <div className="pmgroup">{i.group}</div>}
+              <button role="menuitem" className="pmitem" disabled={i.disabled} onClick={run(i.onClick)}>
+                <span>{i.label}</span>{i.sub && <small>{i.sub}</small>}
+              </button>
+            </div>
           ))}
           <button role="menuitemcheckbox" aria-checked={theme === 'dark'} className="pmitem" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             <span>Night mode</span><i className={`tog ${theme === 'dark' ? 'on' : ''}`}><i /></i>

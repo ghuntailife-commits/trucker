@@ -32,6 +32,7 @@ export function SettingsPage({ t }: { t: Team }) {
     return next;
   });
   const [review, setReview] = useState(false);
+  const [tab, setTab] = useState<'team' | 'phone' | 'rules'>('team');   // George 2026-11-28: tidier Settings
   const [goalText, setGoalText] = useState<Record<string, string>>(() => Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)])));
 
   const setA = (id: string, ch: Partial<AgentSetting>) => setAgents(xs => xs.map(a => (a.id === id ? { ...a, ...ch } : a)));
@@ -62,17 +63,21 @@ export function SettingsPage({ t }: { t: Team }) {
   return (
     <div className="respage setpage">
       <section className="hero">
-        <div className="title"><div className="eyebrow">Admin · was the Rules tab</div><h1>Settings</h1></div>
+        <div className="title"><div className="eyebrow">Admin</div><h1>Settings</h1></div>
         <div className="rtools">
           <button className="btn" disabled={!changes.length} onClick={undoAll}>Discard changes</button>
           <button className="btn primary" disabled={!changes.length} onClick={() => setReview(true)}>Review {changes.length || ''} change{changes.length === 1 ? '' : 's'}</button>
         </div>
       </section>
       <div className="rgrid">
-        <Panel span={4} title="Agents" meta="Goals, Quo and the Monday coaching note, per agent">
+        <div className="settabs seg" role="tablist" aria-label="Settings">
+          {([['team', 'Team'], ['phone', 'Calling & texting'], ['rules', 'Dialing rules']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+        {tab === 'team' && <>
+        <Panel span={4} title="Agents" meta="Who they are under, licensed states, goals and the Monday coaching note">
           <div className="tscroll">
             <table className="rt settable">
-              <thead><tr><th>Agent</th><th>Role</th><th>Under</th><th>Licensed states</th><th>Monthly goal</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th><th>Monday note</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Role</th><th>Under</th><th>Licensed states</th><th>Monthly goal</th><th>Monday note</th></tr></thead>
               <tbody>
                 {agents.map(a => (
                   <tr key={a.id}>
@@ -84,12 +89,6 @@ export function SettingsPage({ t }: { t: Team }) {
                     <td className="states" title={a.states.join(', ')}>{a.states.map(st => parseState(st)?.abbr ?? st).join(', ') || <span className="muted">Not set</span>}</td>
                     <td><input className="money" inputMode="decimal" value={goalText[a.id] ?? ''} aria-label={`${a.name} monthly goal`}
                       onChange={e => { setGoalText(g => ({ ...g, [a.id]: e.target.value })); const n = num(e.target.value); setA(a.id, { goal: n > 0 ? Math.round(n) : 0 }); }} /></td>
-                    <td><Toggle on={a.quo} label={`Quo for ${a.name}`} onChange={v => setA(a.id, { quo: v })} /></td>
-                    <td><input placeholder={a.quo ? 'One or more, with commas' : '—'} disabled={!a.quo} value={a.quoNumber} aria-label={`${a.name} Quo number`}
-                      onChange={e => setA(a.id, { quoNumber: e.target.value })} /></td>
-                    <td><Toggle on={!!a.twilio} label={`Dispatch calling for ${a.name}`} onChange={v => setA(a.id, { twilio: v })} /></td>
-                    <td><Toggle on={!!a.twilioText} label={`Dispatch texting for ${a.name}`} onChange={v => setA(a.id, { twilioText: v })} /></td>
-                    <td>{a.twilioText ? <Toggle on={!!a.twilioMms} label={`Picture texts for ${a.name}`} onChange={v => setA(a.id, { twilioMms: v })} /> : <span className="muted" title="Turn on Dispatch texting first">—</span>}</td>
                     <td><Toggle on={a.coaching} label={`Monday note for ${a.name}`} onChange={v => setA(a.id, { coaching: v })} /></td>
                   </tr>
                 ))}
@@ -99,6 +98,60 @@ export function SettingsPage({ t }: { t: Team }) {
           <p className="hint">You are the only admin. A team lead sees their own agents on the Team page; nobody but you sees the contact library. The boss signs in with results-only access. Quo needs each agent&rsquo;s Quo API key, which goes into the server&rsquo;s locked settings at go-live, never into this page.</p>
         </Panel>
 
+        {LIVE && <SignInEmails />}
+        </>}
+        {tab === 'phone' && <>
+        <Panel span={4} title="Calling and texting" meta="Per agent: Quo, Dispatch calling, Dispatch texting and picture texts">
+          <div className="tscroll">
+            <table className="rt settable">
+              <thead><tr><th>Agent</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th></tr></thead>
+              <tbody>
+                {agents.map(a => (
+                  <tr key={a.id}>
+                    <td><b>{a.name}</b><small className="muted"> · {a.team}</small></td>
+                    <td><Toggle on={a.quo} label={`Quo for ${a.name}`} onChange={v => setA(a.id, { quo: v })} /></td>
+                    <td><input placeholder={a.quo ? 'One or more, with commas' : '—'} disabled={!a.quo} value={a.quoNumber} aria-label={`${a.name} Quo number`}
+                      onChange={e => setA(a.id, { quoNumber: e.target.value })} /></td>
+                    <td><Toggle on={!!a.twilio} label={`Dispatch calling for ${a.name}`} onChange={v => setA(a.id, { twilio: v })} /></td>
+                    <td><Toggle on={!!a.twilioText} label={`Dispatch texting for ${a.name}`} onChange={v => setA(a.id, { twilioText: v })} /></td>
+                    <td>{a.twilioText ? <Toggle on={!!a.twilioMms} label={`Picture texts for ${a.name}`} onChange={v => setA(a.id, { twilioMms: v })} /> : <span className="muted" title="Turn on Dispatch texting first">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+
+        <Panel span={4} title="Dispatch calling" meta="Calls inside Dispatch through Twilio. Turn it on per agent in the table above.">
+          <div className="setform">
+            <label>Team numbers (Twilio)</label>
+            <input placeholder="+13055550100, +16155550100" value={twNums} onChange={e => setTwNums(e.target.value)} aria-label="Team Twilio numbers" />
+            <p className="hint">Each call goes out from a number with the contact&rsquo;s area code, else their state, else their time zone, else the first one. Someone calling one back rings the agent who called them last.</p>
+            <button className="btn sm" onClick={() => setGetNums(true)}>Get local numbers…</button>
+            <label>Calls per number a day</label>
+            <input inputMode="numeric" value={twCap} onChange={e => setTwCap(e.target.value.replace(/\D/g, ''))} aria-label="Calls per number per day" style={{ maxWidth: 90 }} />
+            <p className="hint">Spam watch: a number that reaches this many calls in a day rests until tomorrow, and calls go out from the next-best number.</p>
+            <NumberUsage cap={Number(twCap) || 100} />
+            <label>Record calls</label>
+            <Toggle on={twRec} label="Record Dispatch calls" onChange={setTwRec} />
+            <label>Tell them first</label>
+            <Toggle on={twNotice} label="Play This call may be recorded" onChange={setTwNotice} />
+            <p className="hint">When on, the contact hears &ldquo;This call may be recorded&rdquo; as they pick up. Some states require both sides to agree to recording.</p>
+            <label>Transcribe calls</label>
+            <Toggle on={twTx} label="Transcribe Dispatch calls" onChange={setTwTx} />
+            <p className="hint">Recorded calls of 5 seconds or more are transcribed by Twilio, then Claude writes the call notes and coaching tags, as for Quo calls. About a minute after the call.</p>
+          </div>
+        </Panel>
+
+        <Panel span={4} title="Quo connection" meta="Built in for George and Gracie">
+          <div className="quoset">
+            <div><b>Calls</b><p className="hint">The Call button dials through the Quo app. When a call ends, Quo tells the dialer, and the talk time is saved on the contact.</p></div>
+            <div><b>Texts</b><p className="hint">Reminders and confirmations go out from the agent&rsquo;s Quo number, from the dialer, always with a preview first. Replies land on the contact&rsquo;s notes.</p></div>
+            <div><b>Status</b><p className="hint"><span className="spill amber">Not connected yet</span> At go-live: each agent&rsquo;s API key and number, and the event link set up in Quo.</p></div>
+          </div>
+        </Panel>
+        </>}
+        {tab === 'rules' && <>
         <Panel span={2} title="Who gets called, and when" meta={fromApproved.length ? `${fromApproved.length} different from the approved settings` : 'Approved settings'}>
           <div className="setform">
             <label>{RULE_LABEL.retryDays}</label>
@@ -140,37 +193,7 @@ export function SettingsPage({ t }: { t: Team }) {
             <button className="linkish" disabled={!fromApproved.length} onClick={() => setRules(defaultRules())}>Put back the approved settings</button>
           </div>
         </Panel>
-
-        {LIVE && <SignInEmails />}
-
-        <Panel span={4} title="Dispatch calling" meta="Calls inside Dispatch through Twilio. Off until you turn it on per agent above.">
-          <div className="setform">
-            <label>Team numbers (Twilio)</label>
-            <input placeholder="+13055550100, +16155550100" value={twNums} onChange={e => setTwNums(e.target.value)} aria-label="Team Twilio numbers" />
-            <p className="hint">Each call goes out from a number with the contact&rsquo;s area code, else their state, else their time zone, else the first one. Someone calling one back rings the agent who called them last.</p>
-            <button className="btn sm" onClick={() => setGetNums(true)}>Get local numbers…</button>
-            <label>Calls per number a day</label>
-            <input inputMode="numeric" value={twCap} onChange={e => setTwCap(e.target.value.replace(/\D/g, ''))} aria-label="Calls per number per day" style={{ maxWidth: 90 }} />
-            <p className="hint">Spam watch: a number that reaches this many calls in a day rests until tomorrow, and calls go out from the next-best number.</p>
-            <NumberUsage cap={Number(twCap) || 100} />
-            <label>Record calls</label>
-            <Toggle on={twRec} label="Record Dispatch calls" onChange={setTwRec} />
-            <label>Tell them first</label>
-            <Toggle on={twNotice} label="Play This call may be recorded" onChange={setTwNotice} />
-            <p className="hint">When on, the contact hears &ldquo;This call may be recorded&rdquo; as they pick up. Some states require both sides to agree to recording.</p>
-            <label>Transcribe calls</label>
-            <Toggle on={twTx} label="Transcribe Dispatch calls" onChange={setTwTx} />
-            <p className="hint">Recorded calls of 5 seconds or more are transcribed by Twilio, then Claude writes the call notes and coaching tags, as for Quo calls. About a minute after the call.</p>
-          </div>
-        </Panel>
-
-        <Panel span={4} title="Quo connection" meta="Built in for George and Gracie">
-          <div className="quoset">
-            <div><b>Calls</b><p className="hint">The Call button dials through the Quo app. When a call ends, Quo tells the dialer, and the talk time is saved on the contact.</p></div>
-            <div><b>Texts</b><p className="hint">Reminders and confirmations go out from the agent&rsquo;s Quo number, from the dialer, always with a preview first. Replies land on the contact&rsquo;s notes.</p></div>
-            <div><b>Status</b><p className="hint"><span className="spill amber">Not connected yet</span> At go-live: each agent&rsquo;s API key and number, and the event link set up in Quo.</p></div>
-          </div>
-        </Panel>
+        </>}
       </div>
 
       {getNums && <LocalNumbersDialog owned={twNums} onAdded={addNums} onClose={() => setGetNums(false)} />}
