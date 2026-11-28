@@ -8,13 +8,15 @@ import type { AgentSetting, ViewerId } from '../../src/team/agents';
 import { viewers } from '../../src/team/agents';
 import { Panel } from './charts';
 import { Dialog } from './shared';
+import type { Profile } from '../../src/team/profile';
+import { squarePhoto } from './followUpEmail';
 
 const ROLE = { admin: 'Admin', lead: 'Team lead', agent: 'Agent', boss: 'Results only' } as const;
 
 export interface MenuItem { key: string; label: string; sub?: string; onClick: () => void; hidden?: boolean; disabled?: boolean; group?: string }
 
-export function ProfileMenu({ t, me, theme, setTheme, items }: {
-  t: Team; me?: AgentSetting; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; items: MenuItem[];
+export function ProfileMenu({ t, me, theme, setTheme, items, profile }: {
+  t: Team; me?: AgentSetting; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; items: MenuItem[]; profile?: Profile | null;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -25,16 +27,17 @@ export function ProfileMenu({ t, me, theme, setTheme, items }: {
     document.addEventListener('pointerdown', off); addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', off); removeEventListener('keydown', esc); };
   }, [open]);
-  const name = me?.name ?? 'Boss';
+  const name = profile?.display || me?.name || 'Boss';
+  const face = profile?.photo ? <img src={profile.photo} alt="" /> : name[0];
   const run = (f: () => void) => () => { setOpen(false); f(); };
   return (
     <div className="pmenu" ref={box}>
-      <button className="avatar" aria-haspopup="menu" aria-expanded={open} aria-label={`${name}: profile menu`} onClick={() => setOpen(o => !o)}>{name[0]}</button>
+      <button className="avatar" aria-haspopup="menu" aria-expanded={open} aria-label={`${name}: profile menu`} onClick={() => setOpen(o => !o)}>{face}</button>
       {open && (
         <div className="pm" role="menu">
           <div className="pmhead">
-            <span className="avatar big">{name[0]}</span>
-            <div><b>{name}</b><small>{ROLE[t.role]}{me ? ` · ${me.team}` : ''}</small></div>
+            <span className="avatar big">{face}</span>
+            <div><b>{name}</b><small>{ROLE[t.role]}{me ? ` · ${me.team}` : ''}{me && profile?.display && profile.display !== me.name ? ` · ${me.name} in reports` : ''}</small></div>
           </div>
           {(!LIVE || t.person?.role === 'admin') && <label className="pmrow viewas2">
             <span>Viewing as <small>{LIVE ? 'admin' : 'demo only'}</small></span>
@@ -113,4 +116,37 @@ export function IntegrationsPage({ t }: { t: Team }) {
       </div>
     </div>
   );
+}
+
+/** "My profile" (George, 2026-11-28): the name and photo the team sees. The official name stays in Settings and reports. */
+export function ProfileDialog({ official, profile, onSave, onClose }: { official: string; profile: Profile | null; onSave: (p: Profile) => Promise<string | null>; onClose: () => void }) {
+  const [display, setDisplay] = useState(profile?.display ?? '');
+  const [photo, setPhoto] = useState(profile?.photo ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const shown = display.trim() || official;
+  return <Dialog title="My profile" onClose={onClose}>
+    <div className="profform">
+      <div className="profphoto">
+        <span className="avatar huge">{photo ? <img src={photo} alt="" /> : shown[0]}</span>
+        <div className="profbtns">
+          <label className="btn sm">{photo ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" hidden onChange={async e => {
+            const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+            try { setPhoto(await squarePhoto(f, 160)); setErr(''); } catch { setErr('That photo could not be read. Try a JPG or PNG.'); } }} /></label>
+          {photo && <button className="linkish" onClick={() => setPhoto('')}>Remove</button>}
+        </div>
+      </div>
+      <label className="proflbl">Name the team sees</label>
+      <input value={display} maxLength={40} placeholder={official} onChange={e => setDisplay(e.target.value)} aria-label="Display name" />
+      <p className="hint">Shows on your screen, the Top dialers board and the team feed. Your official name, <b>{official}</b>, stays in Settings and the reports.</p>
+      {err && <p className="warnline">{err}</p>}
+    </div>
+    <div className="bar">
+      <button className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn primary" disabled={busy} onClick={async () => {
+        setBusy(true); const e = await onSave({ ...(display.trim() && display.trim() !== official ? { display: display.trim() } : {}), ...(photo ? { photo } : {}) }); setBusy(false);
+        if (e) setErr(e); else onClose();
+      }}>{busy ? 'Saving…' : 'Save'}</button>
+    </div>
+  </Dialog>;
 }

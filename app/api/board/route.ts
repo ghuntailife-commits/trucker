@@ -10,7 +10,9 @@ export async function POST(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const b = await req.json() as { day?: number; dials?: number; connects?: number; booked?: number; last?: number };
     const n = (v: unknown) => Math.max(0, Math.min(5000, Math.round(Number(v) || 0)));
-    const name = (await teamSettings(db))?.agents.find(a => a.id === me.agentId)?.name ?? me.agentId;
+    // the display name they picked, if any (George, 2026-11-28)
+    const { data: prof } = await db.from('kv').select('value').eq('key', 'dispatch-profiles').eq('part', me.agentId).maybeSingle();
+    const name = (prof?.value as { display?: string } | null)?.display?.trim() || ((await teamSettings(db))?.agents.find(a => a.id === me.agentId)?.name ?? me.agentId);
     const value = { agent: me.agentId, name, day: Math.round(Number(b.day) || 0), dials: n(b.dials), connects: n(b.connects), booked: n(b.booked),
       at: Math.min(Date.now(), Number(b.last) || Date.now()) };
     const { error } = await db.from('kv').upsert({ key: 'dispatch-team-board', part: me.agentId, owner: 'shared', value, updated_at: new Date().toISOString() });

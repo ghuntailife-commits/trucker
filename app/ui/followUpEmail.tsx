@@ -30,12 +30,12 @@ export async function loadSignature(agent: string, name: string, email = ''): Pr
 function saveSignature(agent: string, s: Signature) { sigCache.set(agent, s); saveState(sigKey(agent), s); }
 
 /** Shrinks a picked photo to 128px square (JPEG) so it stays small in every email. */
-async function squarePhoto(f: File): Promise<string> {
+export async function squarePhoto(f: File, px = 128): Promise<string> {
   const img = new Image(); img.src = URL.createObjectURL(f);
   await img.decode();
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = px;
   const side = Math.min(img.naturalWidth, img.naturalHeight);
-  c.getContext('2d')!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128);
+  c.getContext('2d')!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, px, px);
   URL.revokeObjectURL(img.src);
   return c.toDataURL('image/jpeg', 0.85);
 }

@@ -56,7 +56,9 @@ import { useSort } from './ui/sort';
 import { CoachPage } from './ui/coach';
 import { LibraryPage, LicensesDialog } from './ui/library';
 import { useLibrary } from '../src/app-store/useLibrary';
-import { ProfileMenu, ShortcutsDialog, IntegrationsPage } from './ui/profile';
+import { ProfileMenu, ShortcutsDialog, IntegrationsPage, ProfileDialog } from './ui/profile';
+import { useProfiles } from '../src/live/useProfiles';
+import { shownName } from '../src/team/profile';
 import { buildBrief, briefKind } from '../src/brief/brief';
 import { factsByTopic, lastCallNotes, readFacts } from '../src/brief/profile';
 import { profileBackfill } from '../src/live/coachClient';
@@ -185,7 +187,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
-  const feed = useTeamFeed({ id: agent, name: me.name }, feedSnap, !!d0.ready, isAdmin);
+  // display name and photo (George, 2026-11-28); the official name stays in Settings and reports
+  const prof = useProfiles(agent);
+  const myName = shownName(me.name, prof.mine);
+  const [profOpen, setProfOpen] = useState(false);
+  const feed = useTeamFeed({ id: agent, name: myName }, feedSnap, !!d0.ready, isAdmin);
   const quoOn = me.quo;
   /** Texts go through Dispatch's own numbers when that's on for the agent (George, 2026-11-27), else Quo. */
   // agents with both pick in the text box which one sends; Dispatch remembers their last pick (George, 2026-11-28)
@@ -462,7 +468,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const todayLog = useMemo(() => d.log.filter(e => sameDay(e.at, d.now, TZ)), [d.log, d.now]);
   // Top dialers today on Home (George, 2026-11-28)
   const lastDial = useMemo(() => todayLog.reduce((m, e) => (e.kind === 'Dial' && e.at > m ? e.at : m), 0) || null, [todayLog]);
-  const boardRows = useDialBoard({ id: agent, name: me.name }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial },
+  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial },
     dayKey(d.now, TZ), !!d.ready);
   // each contact once: tagged Called into today, or still waiting for a result (George, 2026-11-28: one tap counted 2)
   const calledInto = useMemo(() => new Set([...todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId),
@@ -608,14 +614,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const nextAppts = !apptsLeftToday && nextDay != null ? upcoming.filter(c => sameDay(c.callAt!, nextDay, TZ)).map(c => ({ id: c.id, at: c.callAt, name: `${c.first} ${c.last}`, company: c.company, pill: 'Booked', tone: 'grey' })) : [];
   const nextLabel = nextDay == null ? '' : sameDay(nextDay, d.now + 86_400_000, TZ) ? 'Tomorrow' : new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'short', day: 'numeric' }).format(nextDay);
   const first = d.today.find(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why));
-  const note = dailyNote({ name: me.name, now: d.now, tz: TZ, goal: me.goal, sales: d.sales, stats: s,
+  const note = dailyNote({ name: myName, now: d.now, tz: TZ, goal: me.goal, sales: d.sales, stats: s,
     apptsLeft: d.appts.filter(a => a.contact.callAt != null && a.contact.callAt >= d.now && sameDay(a.contact.callAt, d.now, TZ)).map(a => ({ name: `${a.contact.first} ${a.contact.last}`, at: a.contact.callAt! })).sort((a, b) => a.at - b.at),
     apptsTomorrow: d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && sameDay(c.callAt, d.now + 86_400_000, TZ)).length,
     waiting, callFirst: first ? { name: `${first.contact.first} ${first.contact.last}`, why: first.why.split(' · ')[0], at: first.contact.callAt } : undefined });
   return (
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
-      <Sidebar sb={sb} page={page} go={p => { setSwitching(false); setPage(p); }} who={`${me.name} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
+      <Sidebar sb={sb} page={page} go={p => { setSwitching(false); setPage(p); }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
         ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
@@ -656,7 +662,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             title="Daily health check: things in your contacts to fix or look at">
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
-          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} items={[
+          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
+            { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
             { group: 'My setup', key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
             { group: 'My setup', key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
@@ -682,7 +689,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </div>}
 
       {switching && <SwitchPage onDone={() => location.reload()} />}
-      {!switching && page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {!switching && page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {!switching && page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
@@ -999,6 +1006,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </footer>
       </div></div>
 
+      {profOpen && <ProfileDialog official={me.name} profile={prof.mine} onSave={prof.save} onClose={() => setProfOpen(false)} />}
       {vmOpen && <VoicemailDialog agent={agent} name={me.name} onClose={() => setVmOpen(false)} onSaved={m => d0.say(m)} />}
       {ciAsk && <Dialog title={`How did the presentation with ${ciAsk.name} go?`} onClose={() => setCiAsk(null)}>
         <div className="ciask">

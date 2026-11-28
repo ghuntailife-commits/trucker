@@ -37,7 +37,7 @@ export interface HomeProps {
   timeOnly: (ms: number) => string;
   md: (ms: number) => string;
   /** Top dialers today: everyone's numbers (George, 2026-11-28). */
-  board?: { rows: BoardRow[]; me: string; day: number; now: number };
+  board?: { rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> };
 }
 
 export interface MonthDay { std: number; trial: number; daySales: number; dayAlp: number }
@@ -250,7 +250,8 @@ const TILE_PAGE: Record<string, [Page, string]> = {
 };
 
 /** Top dialers today: a podium for the top three, then the rest, with a bar against the leader (George, 2026-11-28). */
-function DialBoard({ rows, me, day, now }: { rows: BoardRow[]; me: string; day: number; now: number }) {
+function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> }) {
+  const face = (r: BoardRow) => photos[r.agent] ? <img src={photos[r.agent]} alt="" /> : initials(r.name);
   const list = rankBoard(rows, day);
   const top = list.slice(0, 3), rest = list.slice(3, 10);
   const lead = Math.max(1, list[0]?.dials ?? 1);
@@ -269,7 +270,7 @@ function DialBoard({ rows, me, day, now }: { rows: BoardRow[]; me: string; day: 
             if (!r) return <div key={i} className={`pod p${place} empty`} />;
             return <div key={r.agent} className={`pod p${place} ${r.agent === me ? 'me' : ''}`} title={`${r.name}: ${r.dials} dials · ${r.connects} reached · ${r.booked} booked`}>
               {place === 1 && <span className="crown" aria-hidden>♛</span>}
-              <span className="av">{initials(r.name)}{isLive(r, now) && <i className="ldot" />}</span>
+              <span className="av">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
               <b className="nm">{r.agent === me ? 'You' : r.name.split(' ')[0]}</b>
               <span className="dl">{r.dials}</span>
               <small>{r.connects} reached{r.booked ? ` · ${r.booked} booked` : ''}</small>
@@ -279,7 +280,7 @@ function DialBoard({ rows, me, day, now }: { rows: BoardRow[]; me: string; day: 
         </div>
         {rest.length > 0 && <ol className="brest" start={4}>
           {rest.map((r, i) => <li key={r.agent} className={r.agent === me ? 'me' : ''}>
-            <span className="rk">{i + 4}</span><span className="av sm">{initials(r.name)}{isLive(r, now) && <i className="ldot" />}</span>
+            <span className="rk">{i + 4}</span><span className="av sm">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
             <b>{r.agent === me ? 'You' : r.name}</b>
             <span className="bbar"><i style={{ width: `${Math.max(4, (r.dials / lead) * 100)}%` }} /></span>
             <span className="n">{r.dials}</span>
