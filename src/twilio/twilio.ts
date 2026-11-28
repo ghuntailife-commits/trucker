@@ -51,7 +51,7 @@ export function outboundTwiml(o: { to: string; callerId: string; base: string; a
   const whisper = o.record && o.notice ? ` url="${esc(`${o.base}/api/twilio/notice`)}"` : '';
   // auto-dial: Twilio listens in the background for a voicemail machine (the contact hears the agent right away)
   const amd = o.amdRef ? ` machineDetection="Enable" machineDetectionTimeout="8" amdStatusCallbackMethod="POST" amdStatusCallback="${esc(`${o.base}/api/twilio/amd?${q}&r=${encodeURIComponent(o.amdRef)}`)}"` : '';
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${esc(o.callerId)}" answerOnBridge="true" timeout="30"${rec}>` +
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${esc(o.callerId)}" answerOnBridge="true" timeout="30" action="${esc(`${o.base}/api/twilio/dialed?${q}`)}"${rec}>` +
     `<Number statusCallback="${esc(`${o.base}/api/twilio/status?${q}`)}" statusCallbackEvent="initiated ringing answered completed"${whisper}${amd}>${esc(o.to)}</Number></Dial></Response>`;
 }
 
