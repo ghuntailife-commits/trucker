@@ -2,8 +2,9 @@
 // agent was away, had Dispatch closed, or pressed Decline): log it for Missed calls and play the voicemail greeting.
 import { after } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
-import { readTwilio, xml } from '../../../../src/twilio/server';
-import { voicemailTwiml, twilioE164 } from '../../../../src/twilio/twilio';
+import { readGreeting, readTwilio, xml } from '../../../../src/twilio/server';
+import { greetingTwiml } from '../../../../src/twilio/greeting';
+import { voicemailTwiml, twilioE164, twilioEnv } from '../../../../src/twilio/twilio';
 import { missedRow } from '../../../../src/phone/inbox';
 
 export const maxDuration = 30;
@@ -19,5 +20,8 @@ export async function POST(req: Request) {
     const { error } = await adminDb().from('quo_events').upsert(missedRow(tw.p.CallSid ?? '', agent, from, st || 'no-answer'), { onConflict: 'id', ignoreDuplicates: true });
     if (error) console.error('twilio missed call:', error.message);
   });
-  return xml(`<?xml version="1.0" encoding="UTF-8"?><Response>${voicemailTwiml({ agent, base: tw.base, from })}</Response>`);
+  // the agent's own greeting, if they set one (a slow lookup just means the standard one)
+  const g = agent ? await Promise.race([readGreeting(adminDb(), agent).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 4000))]) : null;
+  const greeting = greetingTwiml(g, { base: tw.base, secret: twilioEnv()?.apiSecret ?? '', agent });
+  return xml(`<?xml version="1.0" encoding="UTF-8"?><Response>${voicemailTwiml({ agent, base: tw.base, from, greeting })}</Response>`);
 }

@@ -76,6 +76,12 @@ export async function twilioApi<T = Record<string, unknown>>(url: string, init: 
 }
 
 /** The agent's "ring my cell" choice (kv dispatch-cell-<agent>, saved from their profile menu). */
+/** The agent's own voicemail greeting, if they set one. */
+export async function readGreeting(db: SupabaseClient, agent: string): Promise<import('./greeting').Greeting | null> {
+  const { data } = await db.from('kv').select('value').eq('key', `dispatch-vm-${agent}`).eq('part', 'all').maybeSingle();
+  return (data?.value as import('./greeting').Greeting | undefined) ?? null;
+}
+
 export async function readCell(db: SupabaseClient, agent: string): Promise<import('./cell').CellPref | null> {
   const { data } = await db.from('kv').select('value').eq('key', `dispatch-cell-${agent}`).eq('part', 'all').maybeSingle();
   return (data?.value as import('./cell').CellPref | undefined) ?? null;

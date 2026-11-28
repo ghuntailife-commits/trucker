@@ -84,6 +84,7 @@ import { LiveGate, SwitchPage, useSaveStatus } from './ui/live';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { usePhone } from '../src/live/usePhone';
 import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
+import { VoicemailDialog } from './ui/voicemail';
 import { matchContact } from '../src/quo/quo';
 
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
@@ -380,6 +381,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   };
   onCallRef.current = !!call;
 
+  const [vmOpen, setVmOpen] = useState(false);
   const [ciAsk, setCiAsk] = useState<{ id: string; name: string } | null>(null);
   const act = (key: DialerKey) => {
     if (!current) return;
@@ -660,6 +662,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} items={[
             { key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
             { key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },   // George 2026-11-28: calls ring the app only for now
+            { key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
             { key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
             { key: 'settings', label: 'Settings', sub: 'Goals, rules, Quo, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
             { key: 'integrations', label: 'Integrations', sub: 'Quo, Google, Claude AI', onClick: () => setPage('integrations') },
@@ -999,6 +1002,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </footer>
       </div></div>
 
+      {vmOpen && <VoicemailDialog agent={agent} name={me.name} onClose={() => setVmOpen(false)} onSaved={m => d0.say(m)} />}
       {ciAsk && <Dialog title={`How did the presentation with ${ciAsk.name} go?`} onClose={() => setCiAsk(null)}>
         <div className="ciask">
           <button className="btn primary" onClick={() => { setModal({ kind: 'sold', id: ciAsk.id }); setCiAsk(null); }}>Sale</button>

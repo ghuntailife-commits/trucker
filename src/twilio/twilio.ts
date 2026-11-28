@@ -57,9 +57,9 @@ export function outboundTwiml(o: { to: string; callerId: string; base: string; a
 
 /** Someone calls one of the team's numbers: ring the agent who talked with them last in Dispatch, else take a message. */
 /** The voicemail greeting and recording, after a call nobody answered. */
-export function voicemailTwiml(o: { agent: string | null; base: string; from: string }): string {
+export function voicemailTwiml(o: { agent: string | null; base: string; from: string; greeting?: string }): string {
   const q = `a=${encodeURIComponent(o.agent ?? '')}&p=${encodeURIComponent(o.from)}&vm=1`;
-  return `<Say voice="Polly.Joanna">Sorry we missed your call. Please leave your name and a good time to call you back.</Say>` +
+  return (o.greeting ?? `<Say voice="Polly.Joanna">Sorry we missed your call. Please leave your name and a good time to call you back.</Say>`) +
     `<Record maxLength="120" playBeep="true" recordingStatusCallback="${esc(`${o.base}/api/twilio/recording?${q}`)}" recordingStatusCallbackEvent="completed"/>`;
 }
 
