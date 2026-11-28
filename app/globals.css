@@ -1686,3 +1686,15 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
   .mcall { flex-wrap: wrap; } .mcbtns { width: 100%; justify-content: flex-start; padding-left: 50px; }
 }
 .kpsugg button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 14px; padding: 4px 11px; font-size: 12.5px; }
+.kpwrap { display: grid; grid-template-columns: 360px minmax(0, 440px); gap: 24px; justify-content: center; align-items: start; }
+.kpwrap .keypad { align-self: start; width: auto; }
+.kprecent { display: flex; flex-direction: column; max-height: calc(100vh - 200px); overflow-y: auto; }
+.kprhead { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.kpr { display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: none; color: var(--text); padding: 10px 16px; border-bottom: 1px solid var(--line2); }
+.kpr:hover { background: var(--panel2); }
+.kprico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--green-soft); color: var(--green); flex: none; }
+.kpr.in .kprico { background: var(--blue-bg); color: var(--blue); } .kpr.missed .kprico { background: var(--red-bg); color: var(--red); }
+.kpr.missed .mmid b { color: var(--red); }
+.kprt { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+@media (max-width: 900px) { .kpwrap { grid-template-columns: 1fr; } }
+.ciask { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 6px 0 10px; } .ciask .btn { padding: 12px; font-size: 15px; }

@@ -12,7 +12,7 @@ export function realPresentations(log: LogEvent[]): Set<LogEvent> {
   for (const { e } of sorted) {
     if (e.kind !== 'Tag' || !e.contactId) continue;
     const k = tagKind(e.tag);
-    if (k === 'scheduled') presented.delete(e.contactId);            // booked again: the next one is a new presentation
+    if (k === 'scheduled' || k === 'calledInto') presented.delete(e.contactId);   // booked again or called in: the next one is a new presentation
     else if (k === 'presented' || k === 'sold') {
       if (!presented.has(e.contactId)) out.add(e);
       presented.add(e.contactId);

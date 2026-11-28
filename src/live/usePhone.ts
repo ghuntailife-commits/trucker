@@ -34,6 +34,9 @@ function demo(contacts: Contact[], now: number): PhoneEvent[] {
   const miss = (i: number, mins: number, vm: boolean) => { if (!cs[i]) return; out.push({ id: `demo-m${i}`, type: 'call.missed', phone: cs[i].phone, at: now - mins * M, payload: { source: 'twilio' } });
     if (vm) out.push({ id: `demo-v${i}`, type: 'call.voicemail', phone: cs[i].phone, at: now - mins * M + M, payload: { data: { object: { recordingUrl: '' } } } }); };
   miss(3, 25, true); miss(4, 60 * 14, false); miss(5, 60 * 30, true);
+  const dial = (i: number, mins: number, secs: number) => cs[i] && out.push({ id: `demo-c${out.length}`, type: 'call.completed', phone: cs[i].phone, at: now - mins * M,
+    payload: { source: 'twilio', data: { object: { direction: 'outgoing', duration: secs, status: secs ? 'answered' : 'no-answer' } } } });
+  dial(0, 35, 263); dial(2, 90, 0); dial(1, 130, 48); dial(4, 200, 0);
   out.push({ id: 'demo-u', type: 'call.missed', phone: '+16155550188', at: now - 60 * 11 * M, payload: { source: 'twilio' } });
   return out;
 }

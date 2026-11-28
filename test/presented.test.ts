@@ -18,3 +18,10 @@ describe('what counts as a presentation', () => {
     expect(log.filter(e => real.has(e)).map(e => e.at)).toEqual([2, 6, 7]);
   });
 });
+
+describe('called into', () => {
+  it('a presentation after calling in counts, even for someone presented before', () => {
+    const ev = (tag: string, at: number) => ({ kind: 'Tag', tag, contactId: 'c1', at, count: 1 }) as unknown as LogEvent;
+    expect(realPresentations([ev(TAGS.presented, 1), ev(TAGS.calledInto, 2), ev(TAGS.presented, 3)]).size).toBe(2);
+  });
+});

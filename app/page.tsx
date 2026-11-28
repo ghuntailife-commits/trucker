@@ -380,12 +380,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   };
   onCallRef.current = !!call;
 
+  const [ciAsk, setCiAsk] = useState<{ id: string; name: string } | null>(null);
   const act = (key: DialerKey) => {
     if (!current) return;
     if ((key === 'callback' || key === 'appt') && !when.trim()) { setPending(key); setTimeout(() => whenRef.current?.focus(), 0); return; }
     d.press(current.id, key, { when: key === 'callback' || key === 'appt' ? when : '', email: key === 'appt' ? email : '', note: noteText, backupMode });
     // just booked: the confirmation text opens to check and send (nothing goes out without Send)
     if (key === 'appt' && textOn && (current.phone || current.backup)) { const id = current.id; setTimeout(() => setQuo({ id, first: 'booked', afterBook: true }), 0); }
+    // called into a presentation: how did it go? (George, 2026-11-28) Sale / No sale count as a presentation
+    if (key === 'calledinto') setCiAsk({ id: current.id, name: `${current.first} ${current.last}`.trim() });
     endCall(current.id);
     setPicked(null);
     if (auto) setCountdown(3);
@@ -462,8 +465,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const lastDial = useMemo(() => todayLog.reduce((m, e) => (e.kind === 'Dial' && e.at > m ? e.at : m), 0) || null, [todayLog]);
   const boardRows = useDialBoard({ id: agent, name: me.name }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial },
     dayKey(d.now, TZ), !!d.ready);
-  const calledInto = useMemo(() => new Set(todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId)).size
-    + d.appts.filter(a => tagKind(a.contact.tag) === 'calledInto').length, [todayLog, d.appts]);
+  // each contact once: tagged Called into today, or still waiting for a result (George, 2026-11-28: one tap counted 2)
+  const calledInto = useMemo(() => new Set([...todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId),
+    ...d.appts.filter(a => tagKind(a.contact.tag) === 'calledInto').map(a => a.contact.id)]).size, [todayLog, d.appts]);
   const salesToday = d.sales.filter(x => sameDay(x.at, d.now, TZ));
   const alp = salesToday.reduce((a, x) => a + saleAlp(x), 0);
   const monthAlp = useMemo(() => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit' }).format(d.now);
@@ -995,6 +999,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </footer>
       </div></div>
 
+      {ciAsk && <Dialog title={`How did the presentation with ${ciAsk.name} go?`} onClose={() => setCiAsk(null)}>
+        <div className="ciask">
+          <button className="btn primary" onClick={() => { setModal({ kind: 'sold', id: ciAsk.id }); setCiAsk(null); }}>Sale</button>
+          <button className="btn" onClick={() => { setModal({ kind: 'presented', id: ciAsk.id }); setCiAsk(null); }}>No sale</button>
+          <button className="btn" onClick={() => { d.outcome(ciAsk.id, 'noshow'); setCiAsk(null); }}>No-show</button>
+        </div>
+        <p className="hint">Sale and No sale count as a presentation. Close this to answer later from Appointments.</p>
+      </Dialog>}
       {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} onClose={() => setModal(null)}
         onSave={(form) => {
           if (modal.amend) d.amend(modal.amend, modal.kind === 'reschedule' ? 'scheduled' : modal.kind, form);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
 import { digits10 } from '../../src/contacts/phones';
-import { conversations, missedCalls, prettyPhone, type Convo, type PhoneEvent, type Who } from '../../src/phone/inbox';
+import { conversations, missedCalls, recentCalls, prettyPhone, type Convo, type PhoneEvent, type Who } from '../../src/phone/inbox';
 import type { PhoneSeen } from '../../src/live/usePhone';
 import { TextCost, PicturePick, useCard } from './quo';
 
@@ -220,9 +220,13 @@ function Keypad(p: PhoneProps & { who: (p: string) => Who | null; goText: (phone
   });
   const w = d.length >= 10 ? p.who(digits10(d)) : null;
   const sugg = d.length >= 3 && d.length < 10 ? p.contacts.filter(c => digits10(c.phone).includes(d)).slice(0, 4) : [];
-  return <div className="keypad panel">
+  const recent = useMemo(() => recentCalls(p.events, p.who), [p.events, p.who]);
+  const fmtT = (at: number) => new Intl.DateTimeFormat('en-US', { timeZone: p.tz, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
+  const shown = d.length === 10 ? prettyPhone(d) : d.length > 6 && !/[*#]/.test(num) ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : d.length > 3 && !/[*#]/.test(num) ? `(${d.slice(0, 3)}) ${d.slice(3)}` : num;
+  return <div className="kpwrap">
+  <div className="keypad panel">
     <div className="kpdisp">
-      <input value={num} onChange={e => setNum(e.target.value.replace(/[^\d*#+()\- ]/g, ''))} placeholder="Enter a number" aria-label="Number to call" inputMode="tel" />
+      <input value={shown} onChange={e => setNum(e.target.value.replace(/[^\d*#]/g, ''))} placeholder="Enter a number" aria-label="Number to call" inputMode="tel" />
       {num && <button className="linkish" onClick={() => setNum(n => n.slice(0, -1))} aria-label="Delete">⌫</button>}
     </div>
     <div className="kpwho">{w ? <button className="linkish" onClick={() => p.openContact(w.id)}>{w.name}</button> : d.length >= 10 ? 'Not in your contacts' : p.inCall ? 'On a call: keys send tones' : ' '}</div>
@@ -235,5 +239,15 @@ function Keypad(p: PhoneProps & { who: (p: string) => Who | null; goText: (phone
       {p.textVia && d.length >= 10 && <button className="btn" onClick={() => p.goText(d)}>Text</button>}
     </div>
     {!p.canCall && <p className="hint">Dispatch calling isn&rsquo;t on for you, so this opens your phone app instead.</p>}
+  </div>
+  <div className="kprecent panel">
+    <div className="kprhead"><b>Recent calls</b><small className="muted">Click one to put the number in</small></div>
+    {!recent.length && <p className="hint pad">No calls yet.</p>}
+    {recent.map(r => <button key={r.id} className={`kpr ${r.kind}`} onClick={() => setNum(r.phone)}>
+      <span className="kprico" aria-hidden="true">{r.kind === 'out' ? '↗' : r.kind === 'in' ? '↙' : '✕'}</span>
+      <span className="mmid"><b>{r.who?.name ?? prettyPhone(r.phone)}</b><small>{r.kind === 'missed' ? 'Missed' : r.kind === 'in' ? 'Incoming' : 'Outgoing'}{r.secs ? ` · ${Math.floor(r.secs / 60)}m ${String(r.secs % 60).padStart(2, '0')}s` : r.kind === 'out' ? ' · no answer' : ''}</small></span>
+      <small className="kprt">{fmtT(r.at)}</small>
+    </button>)}
+  </div>
   </div>;
 }

@@ -88,5 +88,24 @@ export function missedCalls(events: PhoneEvent[], whoByPhone: (p10: string) => W
   return out.sort((a, b) => b.at - a.at);
 }
 
+export interface Recent { id: string; phone: string; who: Who | null; at: number; kind: 'out' | 'in' | 'missed'; secs: number }
+
+/** Calls made and taken, newest first (the keypad's Recent calls). */
+export function recentCalls(events: PhoneEvent[], whoByPhone: (p10: string) => Who | null, max = 30): Recent[] {
+  const out: Recent[] = [];
+  for (const e of events) {
+    const p10 = digits10(e.phone);
+    if (p10.length !== 10) continue;
+    if (e.type === 'call.missed') { out.push({ id: e.id, phone: p10, who: whoByPhone(p10), at: e.at, kind: 'missed', secs: 0 }); continue; }
+    if (e.type !== 'call.completed') continue;
+    const o = rec(e.payload);
+    const secs = typeof o.duration === 'number' ? o.duration : o.answeredAt && o.completedAt ? Math.max(0, Math.round((Date.parse(o.completedAt) - Date.parse(o.answeredAt)) / 1000)) : 0;
+    const incoming = /^in/i.test(String(o.direction ?? ''));
+    if (incoming && e.payload?.source !== 'twilio' && !secs && !o.answeredAt) { out.push({ id: e.id, phone: p10, who: whoByPhone(p10), at: e.at, kind: 'missed', secs: 0 }); continue; }
+    out.push({ id: e.id, phone: p10, who: whoByPhone(p10), at: e.at, kind: incoming ? 'in' : 'out', secs });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, max);
+}
+
 /** (615) 555-0123 */
 export const prettyPhone = (p: string) => { const d = digits10(p); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
