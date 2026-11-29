@@ -72,3 +72,11 @@ describe('next step and sign-off', () => {
     expect(signoffFor(Date.parse('2026-11-24T23:00:00Z'))).toBe('Have a wonderful evening,');
   });
 });
+
+describe('tailored openings on the other emails', () => {
+  const ns = { kind: 'nosale' as const, first: 'Pat', to: 'pat@example.com', when: 'today' as const, amount: 4000, group: '', cert: 'blank' as const, childKit: false };
+  it('no-cost benefits email uses Claude\'s opening when there is one', () => {
+    expect(buildFollowUp({ ...ns, opening: 'It was great meeting with you and hearing about your new job.' }, sig, NOON).html).toContain('It was great meeting with you and hearing about your new job. As a member in good standing');
+    expect(buildFollowUp(ns, sig, NOON).html).toContain('Thanks for taking some time with me today! As a member');
+  });
+});

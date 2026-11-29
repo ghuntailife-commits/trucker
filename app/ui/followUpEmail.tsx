@@ -8,6 +8,8 @@ import { loadState, saveState } from '../../src/app-store/store';
 import { BLANK_CERT_AMOUNT, GEORGE_SIGNATURE, blankSignature, buildFollowUp, emailProblems, type FollowUp, type MetWhen,
   type NoSaleCert, type SaleCert, type Signature } from '../../src/email/followUp';
 import { Dialog } from './shared';
+import { contactForClaude } from '../../src/brief/text';
+import type { Contact } from '../../src/rules/types';
 import { money, tidyCoverage, tidyDay, tidyMonth, tidyMonthly } from '../../src/email/tidy';
 
 // ---------- signature ----------
@@ -77,8 +79,8 @@ const pdfToB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new F
 export const num = (v: string) => money(v) || Number(String(v).replace(/[$,\s]/g, '')) || 0;   // "4k" works too
 const defaultWhen = (): MetWhen => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(Date.now())); return h >= 17 ? 'this evening' : 'today'; };
 
-export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClose, onSent }: {
-  agent: string; agentName: string; agentEmail?: string; start: EmailStart; onClose: () => void; onSent: (note: string, email: string) => void;
+export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, contact, onClose, onSent }: {
+  agent: string; agentName: string; agentEmail?: string; start: EmailStart; contact?: Contact; onClose: () => void; onSent: (note: string, email: string) => void;
 }) {
   const [sig, setSig] = useState<Signature | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
@@ -105,6 +107,28 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClo
   const [startMonth, setStartMonth] = useState('');
   const [trial, setTrial] = useState(!!start.trial);
   const [willKit, setWillKit] = useState(true);
+  // Claude's tailored opening when this contact has call or Meet notes (George, 2026-11-29)
+  const [noOpening, setNoOpening] = useState('');
+  const [ai, setAi] = useState<{ state: 'busy' | 'done' | 'off'; notes?: number }>({ state: LIVE && contact ? 'busy' : 'off' });
+  useEffect(() => {
+    if (!LIVE || !contact) return;
+    let live = true;
+    void (async () => {
+      try {
+        const { data } = await db().auth.getSession();
+        const r = await fetch('/api/email/opening', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: start.kind, first: start.first, phones: [contact.phone, contact.backup].filter(Boolean), contactId: contact.id, contactText: contactForClaude(contact, Date.now(), 'America/New_York') }) });
+        const j = await r.json().catch(() => ({})) as { opening?: string; notes?: number };
+        if (!live) return;
+        if (!r.ok || !j.opening) { setAi({ state: 'off' }); return; }
+        if (start.kind === 'sale') setOpening(j.opening); else setNoOpening(j.opening);
+        setAi({ state: 'done', notes: j.notes });
+      } catch { if (live) setAi({ state: 'off' }); }
+    })();
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const aiLine = ai.state === 'busy' ? <p className="hint">Claude is reading the call notes for a tailored opening…</p>
+    : ai.state === 'done' ? <p className="hint">Opening written by Claude from {ai.notes} call note{ai.notes === 1 ? '' : 's'}. Edit freely.</p> : null;
   // sending
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -116,7 +140,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClo
   const email: FollowUp = sale
     ? { kind: 'sale', first, to, cc, when: when === 'this evening' ? 'today' : when, opening, coverage: coverage.map(tidyCoverage), monthly: num(monthly), draftDay: tidyDay(draftDay), startMonth: tidyMonth(startMonth), trial,
       add: hasAdd ? { amount: num(amount), group, cert: saleCert } : null, childKit, willKit }
-    : { kind: 'nosale', first, to, cc, when, amount: num(amount), group, cert: noCert, childKit };
+    : { kind: 'nosale', first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, childKit };
   const problems = emailProblems(email, { hasUpload: !!file });
   // a test goes to the agent, so it doesn't need the client's address (Bradley, 2026-11-28)
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
@@ -155,7 +179,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClo
         <label className="fld"><span>Cc <em>optional, e.g. spouse</em></span><input type="email" value={cc} onChange={e => setCc(e.target.value)} /></label>
 
         {sale && <>
-          <label className="fld"><span>Opening line <em>about them</em></span><textarea rows={2} value={opening} onChange={e => setOpening(e.target.value)} /></label>
+          <label className="fld"><span>Opening line <em>about them</em></span><textarea rows={ai.state === 'done' ? 4 : 2} value={opening} onChange={e => setOpening(e.target.value)} /></label>
+          {aiLine}
           <div className="chips mini">{[['Single', 'You made a great decision for your financial future.'], ['Wants a family', 'You made a great decision for your financial future by adding an investment of your own, as well as for your future family.'],
             ['Married, kids', 'You made a great decision for your financial future and for your wife and kids.'], ['Both covered', "You both made a great decision for your family's financial future."]]
             .map(([l, t]) => <button type="button" key={l} className={opening === t ? 'on' : ''} onClick={() => setOpening(t)}>{l}</button>)}</div>
@@ -173,6 +198,10 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClo
           <label className="chk"><input type="checkbox" checked={hasAdd} onChange={e => setHasAdd(e.target.checked)} /> Include their AD&amp;D benefit</label>
         </>}
 
+        {!sale && (aiLine || noOpening) && <>
+          {noOpening && <label className="fld"><span>Opening <em>blank = &ldquo;Thanks for taking some time with me&rdquo;</em></span><textarea rows={4} value={noOpening} onChange={e => setNoOpening(e.target.value)} /></label>}
+          {aiLine}
+        </>}
         {hasAdd && <div className="fubox">
           <div className="grid2">
             <label className="fld"><span>AD&amp;D amount</span><input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} onBlur={e => { const n = num(e.target.value); if (n) setAmount(n.toLocaleString('en-US')); }} placeholder="4k or 4,000" /></label>

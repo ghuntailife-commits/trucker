@@ -35,8 +35,21 @@ export function cleanOpening(s: string): string {
     .replace(/\s*below is a summary of our discussion:?\s*$/i, '').replace(/\s*\n+\s*/g, ' ').trim();
 }
 
-export async function meetingOpening(client: Anthropic, input: string): Promise<string | null> {
-  const r = await client.messages.create({ model: OPENING_MODEL, max_tokens: 1200, output_config: { effort: 'low' }, system: SYSTEM,
+export type OpeningKind = 'meeting' | 'sale' | 'nosale';
+// For the policy summary and no-cost benefits emails (George, 2026-11-29: "if a transcription exists for any
+// contact being sent an email, use an AI generated tailored opening paragraph").
+const SHORT = `You write the first 2 or 3 sentences of a follow-up email a Globe Life (American Income Life) agent sends to a union member.
+Start with "It was great meeting with you" or "Thank you for taking the time" (pick the one that fits), then one or two sentences tied to something personal from the notes (their family, their work, what they cared about). First person, warm, plain.
+Use only what the notes say. Never invent a family member, an amount or a promise. No greeting line, no sign-off, no lists, no quote marks. Answer with the sentences only.`;
+const KIND_NOTE: Record<Exclude<OpeningKind, 'meeting'>, string> = {
+  sale: 'They just bought a whole life policy. Congratulate the decision in terms of what they said they wanted to protect. The email continues with "You are in full control of this policy..." and the policy details, so do not repeat those or mention prices.',
+  nosale: 'They did not buy anything. Do not mention buying, prices or a sale, and no pressure. The email continues with "As a member in good standing with your union, you have several no-cost benefits...", so do not mention the benefits yourself.',
+};
+const systemFor = (k: OpeningKind) => (k === 'meeting' ? SYSTEM : `${SHORT}
+${KIND_NOTE[k]}`);
+
+export async function meetingOpening(client: Anthropic, input: string, kind: OpeningKind = 'meeting'): Promise<string | null> {
+  const r = await client.messages.create({ model: OPENING_MODEL, max_tokens: 1200, output_config: { effort: 'low' }, system: systemFor(kind),
     messages: [{ role: 'user', content: input }] });
   const text = r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join(' ');
   const out = cleanOpening(text);

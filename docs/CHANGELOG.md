@@ -185,3 +185,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-28 | Tidier menus: Bring over sheet work removed; the profile menu is grouped (My setup, Team, More); Settings has tabs (Team, Calling & texting, Dialing rules). | George |
 | 2026-11-28 | My profile: each agent picks a photo and the name the team sees (their screen, Top dialers board, team feed). The official name stays in Settings and reports. | George |
 | 2026-11-29 | Removed Integrations and Switch over from sheets from the menu. New "Email meeting overview…" on the contact menu: Claude writes the opening from the call and Meet notes (or type your own), key points in George's wording, optional Gold/Silver/Bronze coverage options, next step and sign-off. | George |
+| 2026-11-29 | Policy summary and no-cost benefits emails: when the contact has call or Meet notes, Claude writes a tailored opening (editable). | George |

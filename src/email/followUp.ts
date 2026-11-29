@@ -17,7 +17,7 @@ export type NoSaleCert = 'attach' | 'blank' | 'digital';
 export interface SaleEmail { kind: 'sale'; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
   add: null | { amount: number; group: string; cert: SaleCert }; childKit: boolean; willKit: boolean }
-export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; amount: number; group: string; cert: NoSaleCert; childKit: boolean }
+export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; childKit: boolean }
 /** One coverage option in the meeting email: whole life plus, optionally, accidental death (ADB) or term on top. */
 export interface Tier { name: string; whole: number; extra: number; extraKind: 'adb' | 'term'; monthly: number }
 /** "Meeting Overview & Key Points" (George, 2026-11-29): after a presentation, what was covered and, usually, the
@@ -103,7 +103,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
       ? 'You should have received a separate email to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.'
       : 'Your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.';
     const html = wrap([hi,
-      P(`Thanks for taking some time with me ${e.when}! As a member in good standing with ${group}, you have several no-cost benefits provided to you by American Income Life. Your Accidental Death &amp; Dismemberment (AD&amp;D) benefit has been activated, and the details on each of your benefits are below:`, 16),
+      P(`${e.opening?.trim() ? esc(e.opening.trim()) : `Thanks for taking some time with me ${e.when}!`} As a member in good standing with ${group}, you have several no-cost benefits provided to you by American Income Life. Your Accidental Death &amp; Dismemberment (AD&amp;D) benefit has been activated, and the details on each of your benefits are below:`, 16),
       BOX('#00558C', 'Your AD&amp;D Benefit &ndash; Activated', addLines(e.amount)),
       P(certP),
       H('AIL Plus Discount Card'), P('The AIL Plus Discount Card is designed to help lower your out-of-pocket medical expenses and will not affect your existing health coverage. This benefit is at no cost to you and everyone in your household, and provides a 10 to 85% discount on prescriptions, vision, hearing, chiropractic services and much more. You access the discount card with the AIL Plus mobile app: plug in your zip code and medications, and you will see all of the local providers and how you can save money for you and your family right away. A flyer with more details is attached.'),
