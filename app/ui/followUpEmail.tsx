@@ -9,6 +9,8 @@ import { BLANK_CERT_AMOUNT, GEORGE_SIGNATURE, blankSignature, buildFollowUp, ema
   type NoSaleCert, type SaleCert, type Signature } from '../../src/email/followUp';
 import { Dialog } from './shared';
 import { contactForClaude } from '../../src/brief/text';
+import { addReady, type AddProfile } from '../../src/email/addCert';
+import { MyAddDialog, loadAddProfile } from './myAdd';
 import type { Contact } from '../../src/rules/types';
 import { money, tidyCoverage, tidyDay, tidyMonth, tidyMonthly } from '../../src/email/tidy';
 
@@ -85,6 +87,10 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const [sig, setSig] = useState<Signature | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
   useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
+  // the agent's side of the standard certificate (My AD&D)
+  const [addP, setAddP] = useState<AddProfile | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  useEffect(() => { void loadAddProfile(agent).then(setAddP); }, [agent, addOpen]);
   const sale = start.kind === 'sale';
   // shared
   const [first, setFirst] = useState(start.first);
@@ -156,7 +162,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
+        body: JSON.stringify({ email, signature: sig, add: addReady(addP) ? addP : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -217,6 +223,9 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
             <input type="file" accept="application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>}
           {tooBig && <p className="warnline">That PDF is over 2.8 MB. Save a smaller copy and attach that.</p>}
           {blankWarn && <p className="warnline">The standard blank certificate is printed for $2,000, and this client&rsquo;s amount is {`$${num(amount).toLocaleString('en-US')}`}. Attach their own certificate if you have it.</p>}
+          {cert === 'blank' && (addReady(addP)
+            ? <p className="hint">Goes out with your side filled in and signed (My AD&amp;D).</p>
+            : <p className="hint">Set up <button type="button" className="linkish" onClick={() => setAddOpen(true)}>My AD&amp;D</button> and the certificate goes out with your name, agency and signature filled in.</p>)}
           {cert === 'attach' && <p className="hint">Check the name on the certificate matches {first || 'the client'}.</p>}
         </div>}
 
@@ -240,5 +249,6 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
       <button className="btn primary" disabled={!!busy || !!problems.length || !!tooBig || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
     </div>
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+    {addOpen && <MyAddDialog agent={agent} name={agentName} onClose={() => setAddOpen(false)} onSaved={() => {}} />}
   </Dialog>;
 }

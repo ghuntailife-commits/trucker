@@ -244,3 +244,6 @@ export function emailProblems(e: FollowUp, opts: { hasUpload: boolean }): string
 
 /** The blank certificate is printed for $2,000. */
 export const BLANK_CERT_AMOUNT = 2000;
+
+/** "11/28/2026" in Eastern, for the certificate's "Date Certificate Delivered". */
+export const deliveredDate = (now: number, tz = 'America/New_York') => new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit', day: '2-digit', year: 'numeric' }).format(now);

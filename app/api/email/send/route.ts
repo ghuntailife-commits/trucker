@@ -6,7 +6,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { buildFollowUp, emailProblems, type FollowUp, type Signature } from '../../../../src/email/followUp';
+import { buildFollowUp, deliveredDate, emailProblems, type FollowUp, type Signature } from '../../../../src/email/followUp';
+import { addReady, cleanAddProfile, fillAddCert } from '../../../../src/email/addCert';
 import { buildMime, fromHeader, type MimePart } from '../../../../src/email/mime';
 
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean };
+    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean; add?: unknown };
     const cert = body.certificate ? Buffer.from(body.certificate, 'base64') : null;
     if (cert && cert.subarray(0, 4).toString() !== '%PDF') return NextResponse.json({ error: 'The certificate has to be a PDF.' }, { status: 400 });
     const missing = emailProblems(body.email, { hasUpload: !!cert }).filter(p => !body.test || (p !== 'a valid email address' && p !== 'a valid cc address'));
@@ -38,7 +39,12 @@ export async function POST(req: Request) {
     const to = body.test ? (tok.email ?? sig.email) : built.to;
     const files: MimePart[] = [];
     for (const a of built.attachments) {
-      const data = a.file === 'upload' ? cert! : await readFile(path.join(ASSETS, a.file));
+      let data: Buffer = a.file === 'upload' ? cert! : await readFile(path.join(ASSETS, a.file));
+      // the standard certificate goes out with the agent's side filled in, once they set up My AD&D (George, 2026-11-28)
+      if (a.file === 'add-certificate-blank.pdf' && body.add) {
+        const p = cleanAddProfile(body.add);
+        if (!('error' in p) && addReady(p)) data = Buffer.from(await fillAddCert(data, p, deliveredDate(Date.now())));
+      }
       files.push({ filename: a.filename, mime: a.mime, data });
     }
     const inline: MimePart[] = [];

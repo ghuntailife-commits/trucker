@@ -1723,3 +1723,11 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .mtrow1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .mtname { font-weight: 600; width: 140px; }
 .mttiers .fld span select { font-size: 12px; padding: 1px 4px; }
+/* My AD&D (2026-11-28) */
+.addform .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0 0 8px; }
+.addform .seg button { flex: 1; border: 0; background: var(--panel); padding: 7px 6px; font-size: 13px; cursor: pointer; color: var(--text); }
+.addform .seg button.on { background: var(--accent); color: var(--accent-ink); }
+.sigpad { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.sigpad canvas { width: 100%; height: 110px; background: #fff; border: 1px dashed var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; }
+.sigshow { margin: 10px 0 0; min-height: 56px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; display: flex; align-items: center; }
+.sigshow img { max-height: 48px; max-width: 100%; }
