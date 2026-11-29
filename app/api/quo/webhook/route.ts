@@ -11,6 +11,7 @@ import { quoParts, quoNumberId, transcriptText } from '../../../../src/quo/event
 import { type CallTags } from '../../../../src/quo/coach';
 import { tagTranscript } from '../../../../src/quo/tagCall';
 import { quoWorkspaces, type QuoWorkspace } from '../../../../src/quo/keys';
+import { aiClient } from '../../../../src/ai/spend';
 
 /** The agent's Quo number from Quo's id for it (PN...), asked from Quo once per server start. */
 const numberIds = new Map<string, string>();
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
     if (text.length <= 40) ai = '';   // nothing said worth a note (a hang-up or a greeting): '' = checked, not failed
     else {
       try {
-        const got = await tagTranscript(new Anthropic(), text);
+        const got = await tagTranscript(aiClient('Call notes'), text);
         ai = got?.note || null; tags = got?.tags ?? null;
       } catch (e) { ai = null; console.error('call notes failed', (e as Error).message); }
     }

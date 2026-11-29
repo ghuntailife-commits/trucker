@@ -74,8 +74,11 @@ export async function GET(req: Request) {
     }));
     // database size (needs dispatch_db_size() from dispatch-speed-indexes-2.sql; null before that)
     const dbSize = await Promise.race([Promise.resolve(db.rpc('dispatch_db_size')).then(r => (r.error ? null : Number(r.data) || null), () => null), new Promise<null>(r => setTimeout(() => r(null), 3000))]);
+    // AI spend by feature, last 31 days (src/ai/spend.ts)
+    const { data: spendRows } = await db.from('kv').select('part,value').eq('key', 'dispatch-ai-spend').gte('part', new Date(now - 31 * 86_400_000).toISOString().slice(0, 10));
+    const aiSpend = ((spendRows ?? []) as { part: string; value: Record<string, { calls: number; usd: number }> }[]).map(r => ({ day: r.part, by: r.value }));
     return NextResponse.json({
-      now, build: process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'dev', agents,
+      aiSpend, now, build: process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'dev', agents,
       crashes: ((crashes.data ?? []) as Any[]).map(r => r.value).filter(v => v && now - v.at < 7 * 86_400_000).sort((a, b) => b.at - a.at),
       setup: { anthropic: !!process.env.ANTHROPIC_API_KEY, google: !!(process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID), quo: ws.map(w => w.agent ?? 'george'),
         unassignedQuo: q.get('?')?.calls7 ?? 0, dbSize },

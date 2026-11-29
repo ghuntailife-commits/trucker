@@ -16,6 +16,7 @@ import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../
 import { twilioEnv } from '../../../../src/twilio/twilio';
 import { agentForSip, callAction, readSetup, readCred, validTelnyx } from '../../../../src/telnyx/server';
 import { dialogueFromText, recordBody, amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
+import { aiClient } from '../../../../src/ai/spend';
 
 export const maxDuration = 60;
 
@@ -199,7 +200,7 @@ async function saveTranscript(text: string, st: CallState, tid: string, callId: 
     let ai: string | null = null, tags: unknown = null;
     if (plain.length <= 40) ai = '';
     else if (process.env.ANTHROPIC_API_KEY) {
-      try { const got = await tagTranscript(new Anthropic(), plain); ai = got?.note || null; tags = got?.tags ?? null; }
+      try { const got = await tagTranscript(aiClient('Call notes'), plain); ai = got?.note || null; tags = got?.tags ?? null; }
       catch (e) { console.error('telnyx transcript: notes failed', (e as Error).message); }
     }
     const row: Record<string, unknown> = { id: `call.transcript.completed:${tid}`, agent_id: st.a || null, type: 'call.transcript.completed', call_id: callId,

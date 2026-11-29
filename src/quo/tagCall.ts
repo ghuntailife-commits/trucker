@@ -10,7 +10,7 @@ import { NOTE_PROMPT } from './events';
 export const NOTE_MODEL = 'claude-sonnet-5-5';
 
 export async function tagTranscript(client: Anthropic, text: string) {
-  // Sonnet for call notes, low effort (George, 2026-11-28: half the price of Opus); coaching and the Playbook stay on Opus
+  // Sonnet for call notes, low effort (George, 2026-11-28: half the price of Opus). 2026-11-29: everything else moved to Sonnet too
   const r = await client.messages.create({ model: NOTE_MODEL, max_tokens: 6000, output_config: { effort: 'low' },
     system: `${NOTE_PROMPT}\nAlways answer by calling the save_call tool exactly once. Also tag the call for the agent's coaching and the team Playbook (opener, how far it got, each objection with the agent's answer), and list every fact the contact shared about themselves (job, hours, best time, family, what they had going on that day, and so on) for the next call's brief. Save everything with the save_call tool.`,
     tools: [CALL_TOOL], tool_choice: { type: 'auto' },

@@ -8,6 +8,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
 import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, readPresTool, type CalEvent, type Person } from '../../../../src/meet/present';
+import { aiClient } from '../../../../src/ai/spend';
 
 export const maxDuration = 300;
 const DAY = 86_400_000, PER_RUN = 2;
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
     if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, unmatched, done: matched.length });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' });
 
-    const client = new Anthropic();
+    const client = aiClient('Meet summaries');
     let saved = 0;
     const skipped: { title: string; why: string }[] = [];   // shown on the Presentations page, so a stuck one says why
     for (const { e, who } of todo.slice(0, PER_RUN)) {
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
       const text = (await r.text()).trim();
       if (text.length < 200) { skipped.push({ title: e.summary ?? '', why: `The transcript is almost empty (${text.length} characters).` }); continue; }
       // a long presentation's notes can run past 6,000 tokens, which cut the answer off (George, 2026-11-27: Philip)
-      const msg = await client.messages.create({ model: 'claude-opus-5-5', max_tokens: 14000,
+      const msg = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 14000, output_config: { effort: 'medium' },
         system: `${PRES_PROMPT}\nAlways answer by calling the save_presentation tool exactly once.`,
         tools: [PRES_TOOL], tool_choice: { type: 'auto' },   // Opus 5.5 does not allow a forced tool choice
         messages: [{ role: 'user', content: `${/transcript/i.test(doc.title ?? '') ? 'Presentation transcript' : "Google Meet's notes on the presentation"} (${doc.title}):\n\n${text.slice(0, 150_000)}\n\nSave it with the save_presentation tool.` }] });

@@ -8,7 +8,7 @@ import { linesFor, worst, type AgentRaw, type Level } from '../../src/status/che
 import type { Team } from '../../src/app-store/useTeam';
 
 type Crash = { agent: string; at: number; message: string; stack: string; page: string; ua: string };
-type Resp = { now: number; build: string; agents: AgentRaw[]; crashes?: Crash[]; setup: { anthropic: boolean; google: boolean; quo: string[]; unassignedQuo: number; dbSize?: number | null }; error?: string };
+type Resp = { aiSpend?: { day: string; by: Record<string, { calls: number; usd: number }> }[]; now: number; build: string; agents: AgentRaw[]; crashes?: Crash[]; setup: { anthropic: boolean; google: boolean; quo: string[]; unassignedQuo: number; dbSize?: number | null }; error?: string };
 const DOT: Record<Level, [string, string]> = { ok: ['All good', 'green'], warn: ['Look', 'amber'], bad: ['Problem', 'red'], off: ['Not used', 'grey'] };
 const ORDER: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 
@@ -72,6 +72,7 @@ export function StatusPage({ t }: { t: Team }) {
             {r.setup.unassignedQuo > 0 && <Ln l="warn" label="Quo calls with no agent" d={`${r.setup.unassignedQuo} calls this week came from a number no agent has in Settings > Team`} />}
           </div>
         </Panel>
+        <AiSpend days={r.aiSpend ?? []} />
         {rows.map(({ a, ls, w }) => (
           <Panel key={a.id} span={2} title={name.get(a.id) ?? a.id} meta={<span className={`spill ${DOT[w][1]}`}>{DOT[w][0]}</span>}
             foot={<>{a.email ?? 'No sign-in email'}{a.role !== 'agent' ? ` · ${a.role}` : ''}</>}>
@@ -85,4 +86,26 @@ export function StatusPage({ t }: { t: Team }) {
 
 function Ln({ l, label, d }: { l: Level; label: string; d: React.ReactNode }) {
   return <div className={`stline ${l}`}><i aria-label={DOT[l][0]} /><b>{label}</b><span>{d}</span></div>;
+}
+
+/** AI spend by feature (George, 2026-11-29): today, last 7 days and the month, from Dispatch's own count. */
+function AiSpend({ days }: { days: { day: string; by: Record<string, { calls: number; usd: number }> }[] }) {
+  const fmtDay = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  const today = fmtDay(Date.now()), weekAgo = fmtDay(Date.now() - 6 * 86_400_000), month = today.slice(0, 7);
+  const sum = (keep: (d: string) => boolean) => {
+    const out = new Map<string, { calls: number; usd: number }>();
+    for (const d of days) if (keep(d.day)) for (const [f, t] of Object.entries(d.by ?? {})) { const o = out.get(f) ?? { calls: 0, usd: 0 }; out.set(f, { calls: o.calls + (t.calls || 0), usd: o.usd + (t.usd || 0) }); }
+    return out;
+  };
+  const cols = [sum(d => d === today), sum(d => d >= weekAgo), sum(d => d.startsWith(month))];
+  const feats = [...cols[2].keys()].sort((a, b) => (cols[2].get(b)?.usd ?? 0) - (cols[2].get(a)?.usd ?? 0));
+  const usd = (n: number | undefined) => `$${(n ?? 0).toFixed(2)}`;
+  const total = (m: Map<string, { usd: number }>) => [...m.values()].reduce((t, x) => t + x.usd, 0);
+  return <Panel span={4} title="AI spend by feature" meta={<span className="spill grey">{usd(total(cols[0]))} today</span>}
+    foot="Dispatch's own estimate from list prices, counted since Nov 29. Anthropic's Console (Usage and Cost) has the exact bill.">
+    {feats.length ? <table className="aispend"><thead><tr><th>Feature</th><th>Today</th><th>Last 7 days</th><th>This month</th><th>Calls this month</th></tr></thead>
+      <tbody>{feats.map(f => <tr key={f}><td>{f}</td><td>{usd(cols[0].get(f)?.usd)}</td><td>{usd(cols[1].get(f)?.usd)}</td><td>{usd(cols[2].get(f)?.usd)}</td><td>{cols[2].get(f)?.calls ?? 0}</td></tr>)}
+        <tr><td><b>Total</b></td><td><b>{usd(total(cols[0]))}</b></td><td><b>{usd(total(cols[1]))}</b></td><td><b>{usd(total(cols[2]))}</b></td><td /></tr></tbody></table>
+      : <p className="hint">Nothing counted yet. It fills in as Dispatch uses Claude (call notes, briefs, coaching).</p>}
+  </Panel>;
 }

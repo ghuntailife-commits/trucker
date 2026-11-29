@@ -12,6 +12,7 @@ import { transcriptText } from '../../../src/quo/events';
 import { tagTranscript } from '../../../src/quo/tagCall';
 import { ASK_PROMPT, rebuttalsFor, type Playbook } from '../../../src/quo/playbook';
 import { PRES_TYPE, presForClaude, type PresRow, type PresTags } from '../../../src/meet/present';
+import { aiClient } from '../../../src/ai/spend';
 
 /** The agent's Google Meet presentations Claude has read since a time, as lines for Claude. */
 async function presLines(db: ReturnType<typeof adminDb>, agent: string, since: number) {
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     const { agent, action, question, history } = await req.json() as { agent: string; action: 'week' | 'tag' | 'ask' | 'profile'; question?: string; history?: { q: string; a: string }[] };
     if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'You can only see your own coaching.' }, { status: 403 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
-    const client = new Anthropic();
+    const client = aiClient('Coaching');
 
     if (action === 'ask') {
       const q = String(question ?? '').trim().slice(0, 2000);
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
       const msgs: { role: 'user' | 'assistant'; content: string }[] = [];
       for (const h of (history ?? []).slice(-6)) { msgs.push({ role: 'user', content: String(h.q).slice(0, 2000) }, { role: 'assistant', content: String(h.a).slice(0, 4000) }); }
       msgs.push({ role: 'user', content: q });
-      const r = await client.messages.create({ model: 'claude-opus-5-5', max_tokens: 2000,
+      const r = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2000, output_config: { effort: 'medium' },
         system: `${ASK_PROMPT}\n\n# Team Playbook\n${book}\n\n# George's teachings\n${teachText}\n\n# ${mineText}${pres ? `\n\n# This agent's ${pres}` : ''}`, messages: msgs });
       const text = r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
       return NextResponse.json({ ok: true, text });
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
       note: e.ai_note ?? '', tags: (e.ai_tags as CallTags | null) ?? null }));
     const pres = await presLines(db, agent, Date.now() - WEEK);
     if (!calls.some(c => c.tags) && !pres) return NextResponse.json({ error: 'No tagged calls or presentations in the last 7 days yet.' }, { status: 400 });
-    const r = await client.messages.create({ model: 'claude-opus-5-5', max_tokens: 800,
+    const r = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2000, output_config: { effort: 'medium' },
       system: `${WEEKLY_PROMPT}\nIf video presentations are included, also give one line on their presentations: the most common reason they didn't close and what to do about it.`,
       messages: [{ role: 'user', content: `${weekForClaude(calls)}${pres ? `\n\n${pres}` : ''}` }] });
     const text = r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();

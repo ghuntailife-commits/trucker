@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { Brief, BriefKind } from './brief';
 
-export const BRIEF_MODEL = 'claude-opus-5-5';
+export const BRIEF_MODEL = 'claude-sonnet-5-5';
 
 const BriefSchema = z.object({
   who: z.string(),

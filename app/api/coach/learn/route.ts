@@ -9,6 +9,7 @@ import { transcriptText } from '../../../../src/quo/events';
 import { tagTranscript } from '../../../../src/quo/tagCall';
 import type { CallTags } from '../../../../src/quo/coach';
 import { LEARN_PROMPT, LEARN_TOOL, applyLearn, emptyPlaybook, learnInput, type Playbook, type StudyCall } from '../../../../src/quo/playbook';
+import { aiClient } from '../../../../src/ai/spend';
 
 export const maxDuration = 300;
 const BATCH = 120, RETAG = 16;
@@ -17,7 +18,7 @@ const NO_TALK = ['Voicemail', 'No answer', 'Wrong number'];
 async function learn(): Promise<Record<string, unknown>> {
   const db = adminDb();
   if (!process.env.ANTHROPIC_API_KEY) return { error: 'ANTHROPIC_API_KEY is not set on Vercel.' };
-  const client = new Anthropic();
+  const client = aiClient('Team Playbook');
   const [{ data: pbRow }, { data: tRow }] = await Promise.all([
     db.from('kv').select('value').eq('key', 'dispatch-team-playbook').eq('part', 'all').maybeSingle(),
     db.from('kv').select('value').eq('key', 'dispatch-team-teach').eq('part', 'all').maybeSingle(),
@@ -63,7 +64,7 @@ async function learn(): Promise<Record<string, unknown>> {
     next = { ...pb, callsStudied: pb.callsStudied + calls.length, watermark: Math.max(pb.watermark, ...calls.map(c => c.at)), updatedAt: Date.now() };
   } else {
     const input = learnInput(pb, talk, teach);
-    const msg = await client.messages.stream({ model: 'claude-opus-5-5', max_tokens: 32000, system: `${LEARN_PROMPT}\nAlways answer by calling the ${LEARN_TOOL.name} tool exactly once.`,
+    const msg = await client.messages.stream({ model: 'claude-sonnet-5-5', max_tokens: 32000, output_config: { effort: 'medium' }, system: `${LEARN_PROMPT}\nAlways answer by calling the ${LEARN_TOOL.name} tool exactly once.`,
       tools: [LEARN_TOOL], tool_choice: { type: 'auto' },   // Opus 5.5 does not allow a forced tool choice
       messages: [{ role: 'user', content: input.text }] }).finalMessage();
     if (msg.stop_reason === 'max_tokens') return { error: 'The learning run was cut short. Try again; it will take fewer calls.' };

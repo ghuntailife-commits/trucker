@@ -1734,3 +1734,6 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .txlog { margin-top: 8px; font-size: 12px; } .txlog summary { cursor: pointer; color: var(--muted, #666); }
 .txlog ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow: auto; } .txlog li { padding: 2px 0; border-bottom: 1px solid var(--line, #eee); }
 .txlog li.bad { color: var(--red, #c00); }
+
+.aispend { width: 100%; border-collapse: collapse; font-size: 13px; } .aispend th, .aispend td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line, #eee); }
+.aispend th:first-child, .aispend td:first-child { text-align: left; } .aispend th { font-weight: 600; color: var(--muted, #666); font-size: 12px; }

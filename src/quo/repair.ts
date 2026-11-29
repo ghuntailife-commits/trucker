@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { transcriptText } from './events';
 import { tagTranscript } from './tagCall';
+import { aiClient } from '../ai/spend';
 
 export async function repairNotes(db: SupabaseClient, budgetMs: number, days = 7): Promise<{ fixed: number; empty: number; failed: number; left: number }> {
   const start = Date.now();
@@ -14,7 +15,7 @@ export async function repairNotes(db: SupabaseClient, budgetMs: number, days = 7
   if (error) throw new Error(error.message);
   const rows = data ?? [];
   let fixed = 0, empty = 0, failed = 0, done = 0;
-  const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+  const client = process.env.ANTHROPIC_API_KEY ? aiClient('Call notes') : null;
   for (const e of rows) {
     if (Date.now() - start > budgetMs) break;
     done++;
