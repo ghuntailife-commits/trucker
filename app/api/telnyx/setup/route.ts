@@ -33,7 +33,8 @@ export async function POST(req: Request) {
     // Telnyx must reach the www address (the bare one redirects, and webhooks don't follow redirects)
     const base = publicUrl(req).base.replace('://dispatchdialer.com', '://www.dispatchdialer.com');
     const setup = await setUpTelnyx(base, s => log.push(s));
-    await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'setup', value: setup }, { onConflict: 'key,part' });
+    const { error: saveErr } = await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'setup', owner: 'george', value: setup, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    if (saveErr) throw new Error(`Telnyx is set up, but Dispatch could not remember it: ${saveErr.message}`);
     return NextResponse.json({ setup, log });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message, log }, { status: 500 });

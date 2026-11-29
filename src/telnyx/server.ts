@@ -51,7 +51,8 @@ export async function credFor(db: SupabaseClient, agent: string, setup: TelnyxSe
   const { data } = await telnyxApi<{ data: { id: string; sip_username: string } }>('/telephony_credentials',
     { body: { connection_id: setup.browserId, name: `dispatch-${agent}`, tag: 'dispatch' } });
   const cred = { id: data.id, sip: data.sip_username };
-  await db.from('kv').upsert({ key: 'dispatch-telnyx', part: `cred:${agent}`, value: cred }, { onConflict: 'key,part' });
+  const { error } = await db.from('kv').upsert({ key: 'dispatch-telnyx', part: `cred:${agent}`, owner: 'george', value: cred, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+  if (error) throw new Error(`Could not save your Telnyx phone login: ${error.message}`);
   return cred;
 }
 /** Which agent a browser login belongs to. */

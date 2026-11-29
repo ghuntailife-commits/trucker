@@ -115,7 +115,7 @@ async function answered(st: CallState | null, id: string, leg: string, at: strin
   if (!st?.k) return;
   const db = adminDb();
   if (st.k === 'ob' || st.k === 'ib') {
-    await db.from('kv').upsert({ key: 'dispatch-telnyx-live', part: leg, value: { answeredAt: at } }, { onConflict: 'key,part' });
+    await db.from('kv').upsert({ key: 'dispatch-telnyx-live', part: leg, owner: 'george', value: { answeredAt: at }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     return;
   }
   if (st.k === 'vm') {
@@ -166,6 +166,6 @@ async function noteEvent(e: Record<string, string>) {
     const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'log').maybeSingle();
     const list = Array.isArray(data?.value) ? data.value as unknown[] : [];
     const row = Object.fromEntries(Object.entries({ at: new Date().toISOString(), ...e }).filter(([, v]) => v));
-    await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'log', value: [row, ...list].slice(0, 20) }, { onConflict: 'key,part' });
+    await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'log', owner: 'george', value: [row, ...list].slice(0, 20), updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
   } catch { /* the log is only a help */ }
 }
