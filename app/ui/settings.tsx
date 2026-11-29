@@ -53,7 +53,7 @@ export function SettingsPage({ t }: { t: Team }) {
   const save = () => {
     for (const a of agents) t.setAgent(a.id, a);
     t.setRules(rules);
-    t.setTeamField({ coachingHour: hour, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: true, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
+    t.setTeamField({ coachingHour: hour, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
     setReview(false);
   };
   const undoAll = () => { setAgents(structuredClone(t.team.agents)); setRules(structuredClone(t.team.rules)); setHour(t.team.coachingHour);
@@ -135,7 +135,7 @@ export function SettingsPage({ t }: { t: Team }) {
             <label>Record calls</label>
             <Toggle on={twRec} label="Record Dispatch calls" onChange={setTwRec} />
             <label>Tell them first</label>
-            <span className="hint">Always on when calls are recorded: they hear &ldquo;This call may be recorded&rdquo; when they pick up.</span>
+            <Toggle on={twNotice} label="Play This call may be recorded" onChange={setTwNotice} />
             <p className="hint">When on, the contact hears &ldquo;This call may be recorded&rdquo; as they pick up. Some states require both sides to agree to recording.</p>
             <label>Transcribe calls</label>
             <Toggle on={twTx} label="Transcribe Dispatch calls" onChange={setTwTx} />

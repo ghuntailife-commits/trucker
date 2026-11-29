@@ -11,5 +11,5 @@ export async function POST(req: Request) {
   if (!to || !callerId) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, that call could not be placed.</Say></Response>');
   const team = await teamSettings(adminDb());
   return xml(bridgeTwiml(q.get('n') ?? '', outboundTwiml({ to, callerId, base: tw.base, agent, contactPhone: to,
-    record: team?.twilioRecord !== false, notice: true /* always on (George, 2026-11-28: all-party consent states) */ })));
+    record: team?.twilioRecord !== false, notice: team?.twilioNotice !== false })));
 }

@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       applied: true, payload: { source: 'twilio', from: twilioE164(from) } }, { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
     // auto-dial asks Twilio to check for voicemail machines (Ref = the screen's own name for this call)
     const amdRef = p.Auto === '1' && /^[\w-]{6,64}$/.test(p.Ref ?? '') ? p.Ref : undefined;
-    return xml(outboundTwiml({ to, callerId: twilioE164(from), base, agent, contactPhone: to, record: team?.twilioRecord !== false, notice: true /* always on (George, 2026-11-28: all-party consent states) */, amdRef }));
+    return xml(outboundTwiml({ to, callerId: twilioE164(from), base, agent, contactPhone: to, record: team?.twilioRecord !== false, notice: team?.twilioNotice !== false, amdRef }));
   }
   // someone calling in: show it on the agent's screen, ring their Dispatch, else take a message
   const from = twilioE164(p.From ?? '') || p.From || '';
