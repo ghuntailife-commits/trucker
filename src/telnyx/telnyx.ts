@@ -88,3 +88,31 @@ export function missedRow(leg: string, agent: string | null, from: string, why: 
   return { id: `call.missed:${leg}`, agent_id: agent, type: 'call.missed', call_id: leg, phone: from, at: new Date().toISOString(), applied: true,
     payload: { source: 'twilio', carrier: 'telnyx', type: 'call.missed', data: { object: { id: leg, why } } } };
 }
+
+/** Telnyx's transcript as Quo-shaped dialogue (the agent's lines carry a userId), so notes and coaching read it like
+ * the others. Telnyx gives one text; with speaker labels ("Speaker 0: …") the first voice on a call Dispatch placed is
+ * the contact answering ("Hello?"), and on an incoming call it's the agent. No labels: one block, read as the call. */
+export function dialogueFromText(text: string, o: { voicemail: boolean; incoming?: boolean }): { userId?: string; identifier: string; content: string }[] {
+  const t = String(text ?? '').trim(); if (!t) return [];
+  if (o.voicemail) return [{ identifier: 'contact', content: t.replace(/^\s*(speaker|channel)\s*\d+\s*:\s*/gim, '').trim() }];
+  const re = /(?:^|\n|\s)(?:speaker|channel)\s*(\d+)\s*:\s*/gi;
+  const marks = [...t.matchAll(re)];
+  if (marks.length < 2) return [{ identifier: 'call', content: t }];
+  const first = marks[0][1];
+  const out: { userId?: string; identifier: string; content: string }[] = [];
+  marks.forEach((m, i) => {
+    const content = t.slice((m.index ?? 0) + m[0].length, i + 1 < marks.length ? marks[i + 1].index : t.length).trim();
+    if (!content) return;
+    const agent = o.incoming ? m[1] === first : m[1] !== first;
+    out.push(agent ? { userId: 'agent', identifier: 'agent', content } : { identifier: 'contact', content });
+  });
+  return out;
+}
+
+/** What record_start asks for: both sides, mp3, and (when on) a transcript with the two voices told apart. */
+export function recordBody(state: string, transcribe: boolean, voicemail = false): Record<string, unknown> {
+  return { format: 'mp3', channels: voicemail ? 'single' : 'dual', client_state: state,
+    ...(voicemail ? { play_beep: true, max_length: 120, timeout_secs: 8 } : {}),
+    ...(transcribe ? { transcription: true, transcription_engine: 'deepgram/nova-3', transcription_language: 'en',
+      ...(voicemail ? {} : { transcription_speaker_diarization: true, transcription_min_speaker_count: 2, transcription_max_speaker_count: 2 }) } : {}) };
+}

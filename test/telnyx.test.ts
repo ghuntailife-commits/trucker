@@ -66,3 +66,26 @@ describe('telnyx webhook check', () => {
     expect(await validTelnyx(body, null, ts, raw, now)).toBe(false);
   });
 });
+
+import { dialogueFromText, recordBody } from '../src/telnyx/telnyx';
+describe('telnyx transcripts', () => {
+  it('splits labeled speakers: on a call Dispatch placed, the first voice is the contact', () => {
+    const d = dialogueFromText('Speaker 0: Hello? Speaker 1: Hi, this is George with Globe Life. Speaker 0: Oh hey.', { voicemail: false });
+    expect(d).toEqual([
+      { identifier: 'contact', content: 'Hello?' },
+      { userId: 'agent', identifier: 'agent', content: 'Hi, this is George with Globe Life.' },
+      { identifier: 'contact', content: 'Oh hey.' },
+    ]);
+  });
+  it('flips it for incoming calls, and keeps unlabeled text as one block', () => {
+    expect(dialogueFromText('Speaker 0: Dispatch, George speaking.\nSpeaker 1: Hi, you called me.', { voicemail: false, incoming: true })[0].userId).toBe('agent');
+    expect(dialogueFromText('hi there this is a test', { voicemail: false })).toEqual([{ identifier: 'call', content: 'hi there this is a test' }]);
+    expect(dialogueFromText('Speaker 0: call me back', { voicemail: true })).toEqual([{ identifier: 'contact', content: 'call me back' }]);
+    expect(dialogueFromText('', { voicemail: false })).toEqual([]);
+  });
+  it('asks for dual-channel mp3 with a transcript only when on', () => {
+    expect(recordBody('s', true)).toMatchObject({ format: 'mp3', channels: 'dual', transcription: true, transcription_speaker_diarization: true });
+    expect(recordBody('s', false)).not.toHaveProperty('transcription');
+    expect(recordBody('s', true, true)).toMatchObject({ channels: 'single', play_beep: true, transcription: true });
+  });
+});

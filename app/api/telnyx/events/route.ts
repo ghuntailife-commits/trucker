@@ -5,6 +5,9 @@
 //   Then hang-ups, recordings and the voicemail check are stored in quo_events, like Twilio's.
 // Set as the webhook URL of both "Dispatch browser phones" and "Dispatch numbers" by Settings > Set up Telnyx.
 import { NextResponse, after } from 'next/server';
+import Anthropic from '@anthropic-ai/sdk';
+import { transcriptText } from '../../../../src/quo/events';
+import { tagTranscript } from '../../../../src/quo/tagCall';
 import { adminDb, teamSettings } from '../../../../src/live/server';
 import { publicUrl, within, lastAgentFor, lastFromFor, dialsToday, DAILY_CAP, readGreeting } from '../../../../src/twilio/server';
 import { pickFrom } from '../../../../src/quo/localMatch';
@@ -12,9 +15,9 @@ import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
 import { twilioEnv } from '../../../../src/twilio/twilio';
 import { agentForSip, callAction, readSetup, readCred, validTelnyx } from '../../../../src/telnyx/server';
-import { amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
+import { dialogueFromText, recordBody, amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 type Ev = { data?: { event_type?: string; occurred_at?: string; payload?: Record<string, unknown> } };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -39,10 +42,13 @@ export async function POST(req: Request) {
     else if (type === 'call.answered') await answered(st, id, leg, at);
     else if (type === 'call.hangup') await hungUp(p, st, leg, session, at);
     else if (type === 'call.speak.ended' || type === 'call.playback.ended') {
-      if (st?.k === 'vm') await callAction(id, 'record_start', { format: 'mp3', channels: 'single', play_beep: true, max_length: 120, timeout_secs: 8, client_state: packState(st) });
+      if (st?.k === 'vm') await recordStart(id, st, true);
     } else if (type === 'call.machine.detection.ended' && st?.k === 'ob' && st.r) {
       const row = amdRow({ ref: st.r, agent: st.a ?? '', phone: st.p ?? '', leg, result: str(p.result) });
       if (row) await adminDb().from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+    } else if (type === 'call.recording.transcription.saved' && st?.a !== undefined) {
+      const text = str(p.transcription_text);
+      after(() => saveTranscript(text, st, str(p.recording_transcription_id) || leg, session || leg));
     } else if (type === 'call.recording.saved' && st?.a !== undefined) {
       const row = recordingRow({ leg, session, agent: st.a ?? '', phone: st.p ?? '', base, secret: env.apiKey,
         started: str(p.recording_started_at), ended: str(p.recording_ended_at), voicemail: st.k === 'vm' });
@@ -83,7 +89,6 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     const mine: CallState = { k: 'oa', a: agent, p: to, ...(ref ? { r: ref } : {}) };
     await callAction(id, 'transfer', {
       to, from, timeout_secs: 30, client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
-      ...(team?.twilioRecord !== false ? { record: 'record-from-answer', record_channels: 'dual', record_format: 'mp3' } : {}),
       ...(ref ? { answering_machine_detection: 'detect' } : {}),
     });
     // counted for the spam watch (applied: the screen's pull skips it)
@@ -115,6 +120,8 @@ async function answered(st: CallState | null, id: string, leg: string, at: strin
   if (!st?.k) return;
   const db = adminDb();
   if (st.k === 'ob' || st.k === 'ib') {
+    // record the contact's leg from answer (calls Dispatch placed), with a transcript for the notes and coaching
+    if (st.k === 'ob') await recordStart(id, st, false).catch(e => noteEvent({ type: 'record_start', error: (e as Error).message }));
     await db.from('kv').upsert({ key: 'dispatch-telnyx-live', part: leg, owner: 'george', value: { answeredAt: at }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     return;
   }
@@ -168,4 +175,38 @@ async function noteEvent(e: Record<string, string>) {
     const row = Object.fromEntries(Object.entries({ at: new Date().toISOString(), ...e }).filter(([, v]) => v));
     await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'log', owner: 'george', value: [row, ...list].slice(0, 20), updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
   } catch { /* the log is only a help */ }
+}
+
+/** Starts recording a leg, with a transcript when Settings says so. If Telnyx refuses the transcript part, it records anyway. */
+async function recordStart(id: string, st: CallState, voicemail: boolean) {
+  const team = await within(3000, teamSettings(adminDb()), null);
+  if (!voicemail && team?.twilioRecord === false) return;
+  const transcribe = team?.twilioTranscribe !== false;
+  try { await callAction(id, 'record_start', recordBody(packState(st), transcribe, voicemail)); }
+  catch (e) {
+    if (!transcribe) throw e;
+    await noteEvent({ type: 'record_start', error: `transcript refused, recording without it: ${(e as Error).message}` });
+    await callAction(id, 'record_start', recordBody(packState(st), false, voicemail));
+  }
+}
+
+/** Telnyx's transcript is ready: Claude writes the call notes and coaching tags, stored like a Twilio transcript. */
+async function saveTranscript(text: string, st: CallState, tid: string, callId: string) {
+  try {
+    const dialogue = dialogueFromText(text, { voicemail: st.k === 'vm', incoming: st.k === 'ib' });
+    const payload = { source: 'twilio', carrier: 'telnyx', type: 'call.transcript.completed', data: { object: { id: tid, dialogue } } };
+    const plain = transcriptText(payload);
+    let ai: string | null = null, tags: unknown = null;
+    if (plain.length <= 40) ai = '';
+    else if (process.env.ANTHROPIC_API_KEY) {
+      try { const got = await tagTranscript(new Anthropic(), plain); ai = got?.note || null; tags = got?.tags ?? null; }
+      catch (e) { console.error('telnyx transcript: notes failed', (e as Error).message); }
+    }
+    const row: Record<string, unknown> = { id: `call.transcript.completed:${tid}`, agent_id: st.a || null, type: 'call.transcript.completed', call_id: callId,
+      phone: st.p ?? '', at: new Date().toISOString(), applied: false, payload, ai_note: ai };
+    const db = adminDb();
+    let { error } = await db.from('quo_events').upsert(tags ? { ...row, ai_tags: tags } : row, { onConflict: 'id', ignoreDuplicates: true });
+    if (error && tags && /ai_tags/.test(error.message)) ({ error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }));
+    if (error) throw new Error(error.message);
+  } catch (e) { await noteEvent({ type: 'transcript', error: (e as Error).message }); }
 }
