@@ -1731,3 +1731,6 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .sigpad canvas { width: 100%; height: 110px; background: #fff; border: 1px dashed var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; }
 .sigshow { margin: 10px 0 0; min-height: 56px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; display: flex; align-items: center; }
 .sigshow img { max-height: 48px; max-width: 100%; }
+.txlog { margin-top: 8px; font-size: 12px; } .txlog summary { cursor: pointer; color: var(--muted, #666); }
+.txlog ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow: auto; } .txlog li { padding: 2px 0; border-bottom: 1px solid var(--line, #eee); }
+.txlog li.bad { color: var(--red, #c00); }
