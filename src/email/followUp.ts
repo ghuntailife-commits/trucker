@@ -18,7 +18,13 @@ export interface SaleEmail { kind: 'sale'; first: string; to: string; cc?: strin
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
   add: null | { amount: number; group: string; cert: SaleCert }; childKit: boolean; willKit: boolean }
 export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; amount: number; group: string; cert: NoSaleCert; childKit: boolean }
-export type FollowUp = SaleEmail | NoSaleEmail;
+/** One coverage option in the meeting email: whole life plus, optionally, accidental death (ADB) or term on top. */
+export interface Tier { name: string; whole: number; extra: number; extraKind: 'adb' | 'term'; monthly: number }
+/** "Meeting Overview & Key Points" (George, 2026-11-29): after a presentation, what was covered and, usually, the
+ * coverage options. The opening is Claude's (from the call notes) or the agent's own. */
+export interface MeetingEmail { kind: 'meeting'; first: string; to: string; cc?: string; opening: string; tiers: Tier[];
+  foc: boolean; termWhole: boolean; nextStep: string; signoff: string }
+export type FollowUp = SaleEmail | NoSaleEmail | MeetingEmail;
 
 /** Files the email carries. 'upload' is the client's own certificate the agent attached. */
 export type FileKey = 'add-certificate-blank.pdf' | 'ail-plus.pdf' | 'ail-plus-small.pdf' | 'will-kit.pdf' | 'child-safe-kit.pdf' | 'upload';
@@ -114,6 +120,8 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
     return { subject: 'Your No-Cost Benefits', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
   }
 
+  if (e.kind === 'meeting') return buildMeeting(e, hi, end, sig);
+
   // sale
   const when = e.when;
   const opening = e.opening.trim() || 'You made a great decision for your financial future.';
@@ -161,6 +169,46 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   return { subject: 'Your Policy Summary & No-Cost Benefits', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
+const TIER_COLORS: Record<string, string> = { gold: '#C9A227', silver: '#9AA4AE', bronze: '#B0703C', platinum: '#5B6B7A' };
+const tierColor = (name: string, i: number) => TIER_COLORS[name.trim().toLowerCase()] ?? ['#00558C', '#319B42', '#6B7C8F'][i % 3];
+/** "$225,000 of Whole Life Coverage, $200,000 ADB ($425,000 if accidental death)" */
+export function tierLine(t: Tier): string {
+  const parts = [`${dollars(t.whole)} of Whole Life Coverage`];
+  if (t.extra > 0) parts.push(t.extraKind === 'adb' ? `${dollars(t.extra)} ADB (${dollars(t.whole + t.extra)} if accidental death)` : `${dollars(t.extra)} temporary (term) coverage`);
+  return parts.join(', ');
+}
+const usedTiers = (e: MeetingEmail) => e.tiers.filter(t => t.whole > 0 || t.monthly > 0);
+
+function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature): Built {
+  const opening = e.opening.trim().replace(/\s*(below is a summary of our discussion:?)\s*$/i, '');
+  const tiers = usedTiers(e);
+  const rows = tiers.map((t, i) => `<tr>\n<td width="14" style="width:14px;padding:12px 0 12px 16px;vertical-align:top${i ? ';border-top:1px solid #DCE5EC' : ''}"><div style="width:14px;height:14px;border-radius:7px;background:${tierColor(t.name, i)};font-size:0;line-height:0">&nbsp;</div></td>\n` +
+    `<td style="padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:21px;color:#1a1a1a${i ? ';border-top:1px solid #DCE5EC' : ''}"><b>${esc(t.name.trim() || `Option ${i + 1}`)}</b><br><span style="color:#3a4a58">${esc(tierLine(t))}</span></td>\n` +
+    `<td align="right" style="padding:10px 16px 10px 8px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:21px;font-weight:bold;color:#00558C;white-space:nowrap;vertical-align:middle${i ? ';border-top:1px solid #DCE5EC' : ''}">${t.monthly > 0 ? `${esc(dollars(t.monthly))}<span style="font-size:12px;font-weight:normal;color:#6B7C8F">/month</span>` : ''}</td>\n</tr>`).join('\n');
+  const options = tiers.length ? `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
+    `<tr><td colspan="3" style="padding:14px 16px 4px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your Coverage Options</td></tr>\n${rows}\n</table>` : '';
+  const html = wrap([hi,
+    P(`${esc(opening)}${opening ? ' ' : ''}Below is a summary of our discussion:`, 20),
+    ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'),
+      P('Standard life insurance policies often take 3 to 6 months to pay out due to administrative processes: a death claim has to be filed, which typically takes 30&ndash;60 days, then the claim must be received, reviewed and certified. After that the money can be sent, and the family has to deposit the check and wait for the funds to become available. This leaves families out of pocket for immediate costs. We realized this was a huge issue for the union families we work with, so our company put this in place.', 12),
+      UL(['<b>24&ndash;72 Hour Guaranteed Payout:</b> Our Freedom of Choice Certificate guarantees a payout within 24 to 72 hours, so immediate final expenses are covered without delay.',
+        '<b>Cost Protection &amp; Control:</b> Beneficiaries present this certificate directly to the funeral director without revealing the full policy amount. This lets you negotiate a fair price upfront, write the agreed amount on the back, and let us handle the rest so the process is as stress-free and simple as possible.'])] : []),
+    ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),
+      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', '<div style="margin:0 0 4px 0">Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.</div>\n' +
+        '<div style="margin:0 0 4px 0">Statistics show term insurance pays out only about <b>1% of the time</b>, because most people outlive the policy term.</div>\n' +
+        '<div style="margin:0;color:#3a4a58"><i>Like renting a home:</i> you pay monthly rent, but once the lease ends you don&rsquo;t build equity or get any money back.</div>'),
+      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', '<div style="margin:0 0 6px 0"><b>Guaranteed payout:</b> whole life is 100% guaranteed to pay out no matter how, when, or where you pass away.</div>\n' +
+        '<div style="margin:0 0 6px 0"><b>Locked-in rates:</b> premiums are based on your age and health when you apply. Once locked in, your rate never goes up a single penny, so locking in your health now, before you move into a new age bracket, makes a real difference.</div>\n' +
+        '<div style="margin:0 0 6px 0"><b>Cash value &amp; living benefits:</b> unlike term, whole life builds cash value (tax-deferred growth around 4.5% interest), similar to a savings or 401(k) component attached to a death benefit. You can access the cash value like a savings account, or borrow against it as a loan. When you stop working, the value of the policy can pay the premiums, so you no longer pay in and stay protected for the rest of your life.</div>\n' +
+        '<div style="margin:0;color:#3a4a58"><i>Like buying a home:</i> your monthly payments build equity, and eventually the policy is fully paid off. Most members end up making money on their policies after paying in for a number of years.</div>')] : []),
+    P('All of these policies are 100% member-owned, meaning you are in full control of the amount you pay into the policy, the cash value (accessing it or borrowing against it) and how much coverage is in place. The most important thing is getting approved while you are the youngest and healthiest you will ever be, locking in your rate.'),
+    options,
+    ...(e.nextStep.trim() ? [P(esc(e.nextStep.trim()))] : []),
+    P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
+    end].join('\n'));
+  return { subject: tiers.length ? 'Meeting Key Points & Coverage Amounts' : 'Meeting Overview & Key Points', html, text: htmlToText(html, sig), attachments: [], to: e.to.trim(), cc: (e.cc ?? '').trim() };
+}
+
 /** Plain-text copy for mail apps that don't show HTML. */
 export function htmlToText(html: string, sig: Signature): string {
   const body = html.split('<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr>')[0]
@@ -178,7 +226,10 @@ export function emailProblems(e: FollowUp, opts: { hasUpload: boolean }): string
   if (!e.first.trim()) out.push('the client\'s first name');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.to.trim())) out.push('a valid email address');
   if (e.cc?.trim() && !e.cc.split(',').every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.trim()))) out.push('a valid cc address');
-  if (e.kind === 'nosale') {
+  if (e.kind === 'meeting') {
+    if (e.opening.trim().length < 20) out.push('an opening paragraph');
+    usedTiers(e).forEach((t, i) => { if (!(t.whole > 0) || !(t.monthly > 0)) out.push(`the ${t.name.trim() || `option ${i + 1}`} amount and monthly price`); });
+  } else if (e.kind === 'nosale') {
     if (!(e.amount > 0)) out.push('the AD&D amount');
     if (e.cert === 'attach' && !opts.hasUpload) out.push('the certificate PDF');
   } else {

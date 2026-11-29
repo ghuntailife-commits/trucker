@@ -1716,3 +1716,10 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .profphoto { display: flex; align-items: center; gap: 16px; margin-bottom: 6px; }
 .profbtns { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .proflbl { font-weight: 600; font-size: 13px; }
+/* meeting overview email (2026-11-29) */
+.mtai { display: flex; gap: 6px; margin: -2px 0 4px; }
+.mtai input { flex: 1; min-width: 0; font-size: 13px; }
+.mttiers .mttier + .mttier { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; }
+.mtrow1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.mtname { font-weight: 600; width: 140px; }
+.mttiers .fld span select { font-size: 12px; padding: 1px 4px; }

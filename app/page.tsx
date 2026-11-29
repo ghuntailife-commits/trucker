@@ -56,7 +56,7 @@ import { useSort } from './ui/sort';
 import { CoachPage } from './ui/coach';
 import { LibraryPage, LicensesDialog } from './ui/library';
 import { useLibrary } from '../src/app-store/useLibrary';
-import { ProfileMenu, ShortcutsDialog, IntegrationsPage, ProfileDialog } from './ui/profile';
+import { ProfileMenu, ShortcutsDialog, ProfileDialog } from './ui/profile';
 import { useProfiles } from '../src/live/useProfiles';
 import { shownName } from '../src/team/profile';
 import { buildBrief, briefKind } from '../src/brief/brief';
@@ -77,11 +77,12 @@ import { healthCheck, healthCount } from '../src/team/health';
 import { suggestText, type TextKey } from '../src/quo/quo';
 import { useMyTexts } from '../src/app-store/useMyTexts';
 import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/followUpEmail';
+import { MeetingEmailDialog } from './ui/meetingEmail';
 import { useIncomingCall } from '../src/live/useIncomingCall';
 import { useTwilio } from '../src/live/useTwilio';
 import { MyTextsDialog } from './ui/myTexts';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
-import { LiveGate, SwitchPage, useSaveStatus } from './ui/live';
+import { LiveGate, useSaveStatus } from './ui/live';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { usePhone } from '../src/live/usePhone';
 import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
@@ -91,7 +92,7 @@ import { matchContact } from '../src/quo/quo';
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', team: 'Team', library: 'Contact library', settings: 'Settings', integrations: 'Integrations', status: 'System status' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -211,15 +212,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [sigOpen, setSigOpen] = useState(false);
   const [cellOpen, setCellOpen] = useState(false);
   const cellPref = useCellPref(agent);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
-    setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
+  const [meetMail, setMeetMail] = useState<Contact | null>(null);
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
+    kind === 'meeting' ? setMeetMail(c) : setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
       monthly: sale?.monthly, wholeLife: sale?.wholeLife, trial: sale?.alpType === 'Trial' });
   const incoming = useIncomingCall(agent, !!me.quo);   // Quo calls still ring in Quo; Dispatch calling has its own card for its numbers
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [todaySet, setTodaySet] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
-  const [switching, setSwitching] = useState(false);
   const saveSt = useSaveStatus();
   // live Quo: calls, texts, recordings and AI call notes land on the contact's notes (checked every 30 seconds)
   const dRef = useRef(d0); dRef.current = d0;
@@ -621,7 +622,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   return (
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
-      <Sidebar sb={sb} page={page} go={p => { setSwitching(false); setPage(p); }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
+      <Sidebar sb={sb} page={page} go={p => setPage(p)} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
         ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
@@ -674,8 +675,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'My setup', key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },
             { group: 'Team', key: 'settings', label: 'Settings', sub: 'Agents, calling, rules, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
             { group: 'Team', key: 'status', label: 'System status', sub: 'Is everything working for everyone', onClick: () => setPage('status'), hidden: !pages.includes('status') },
-            { group: 'Team', key: 'integrations', label: 'Integrations', sub: 'Quo, Google, Claude AI', onClick: () => setPage('integrations') },
-            { group: 'Team', key: 'switch', label: 'Switch over from sheets', sub: 'Copy every agent\u2019s sheet in, read only', onClick: () => setSwitching(true), hidden: !LIVE || t.person?.role !== 'admin' },
             { group: 'More', key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
             { group: 'More', key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
             { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
@@ -688,27 +687,25 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
-      {switching && <SwitchPage onDone={() => location.reload()} />}
-      {!switching && page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
-      {!switching && page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
+      {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} />}
-      {!switching && page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onText={textContact} agentName={me.name}
+      {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
-      {!switching && page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={cal} />}
-      {!switching && page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
-      {!switching && page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={cal} />}
+      {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
+      {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
-      {!switching && page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
-      {!switching && page === 'settings' && <SettingsPage t={t} />}
-      {!switching && page === 'integrations' && <IntegrationsPage t={t} />}
-      {!switching && page === 'status' && <StatusPage t={t} />}
-      {!switching && page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
-      {!switching && page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textContact} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
+      {page === 'settings' && <SettingsPage t={t} />}
+      {page === 'status' && <StatusPage t={t} />}
+      {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
+      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textContact} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
-      {!switching && page === 'today' && <>
+      {page === 'today' && <>
       <section className="hero">
         <div className="title">
           <div className="eyebrow">{dateLine} · {states.size > 1 ? 'All states' : [...states][0] ?? 'All states'} · Pass {d.pass}</div>
@@ -1036,6 +1033,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onSent={(body, _k, pic) => { d.noteFacts(quo.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${[pic ? '[a picture]' : '', body.slice(0, 300)].filter(Boolean).join(' ')}"`, [], Date.now()); }} />}
       {fuMail && <FollowUpEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} start={fuMail}
         onClose={() => setFuMail(null)} onSent={(note) => { if (d.byId.has(fuMail.contactId)) d.noteFacts(fuMail.contactId, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
+      {meetMail && <MeetingEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(meetMail.id) ?? meetMail}
+        onClose={() => setMeetMail(null)} onSent={(note) => { if (d.byId.has(meetMail.id)) d.noteFacts(meetMail.id, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {cellOpen && <RingCellDialog pref={cellPref.pref} onSave={p => { cellPref.save(p); d0.say(p.on ? `Dispatch calls will ring ${p.cell}.` : 'Dispatch calls ring the computer again.'); }} onClose={() => setCellOpen(false)} />}
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}

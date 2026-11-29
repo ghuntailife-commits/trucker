@@ -74,7 +74,7 @@ export interface EmailStart {
 }
 
 const pdfToB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = bad; r.readAsDataURL(f); });
-const num = (v: string) => money(v) || Number(String(v).replace(/[$,\s]/g, '')) || 0;   // "4k" works too
+export const num = (v: string) => money(v) || Number(String(v).replace(/[$,\s]/g, '')) || 0;   // "4k" works too
 const defaultWhen = (): MetWhen => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(Date.now())); return h >= 17 ? 'this evening' : 'today'; };
 
 export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, onClose, onSent }: {
