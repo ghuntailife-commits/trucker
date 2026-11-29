@@ -187,3 +187,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-29 | Removed Integrations and Switch over from sheets from the menu. New "Email meeting overview…" on the contact menu: Claude writes the opening from the call and Meet notes (or type your own), key points in George's wording, optional Gold/Silver/Bronze coverage options, next step and sign-off. | George |
 | 2026-11-29 | Policy summary and no-cost benefits emails: when the contact has call or Meet notes, Claude writes a tailored opening (editable). | George |
 | 2026-11-28 | My AD&D (profile menu): agent's sponsor name, agent code and adopted signature; the standard AD&D certificate in emails goes out with the agent side filled in (Agent, Simon Arias, (412) 235-2385, date delivered, bottom agent line) and signed. | George |
+| 2026-11-28 | Recording notice is always on for recorded Dispatch calls (no switch). | George |
