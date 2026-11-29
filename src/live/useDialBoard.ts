@@ -42,8 +42,10 @@ export function useDialBoard(me: { id: string; name: string }, mine: { dials: nu
   };
   useEffect(() => {
     void pull();
-    const t = setInterval(() => void pull(), 30_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) void pull(); }, 30_000);   // only while Dispatch is in view
+    const vis = () => { if (!document.hidden) void pull(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, me.id, LIVE ? 0 : mine.dials]);
   return rows;

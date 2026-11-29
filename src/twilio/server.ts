@@ -29,11 +29,19 @@ export async function readTwilio(req: Request): Promise<{ p: Record<string, stri
 /** The team's Twilio numbers (Settings > Team: shared caller IDs). */
 export const teamTwilioNumbers = (t: TeamSettings | null): string[] => quoNumbers(t?.twilioNumbers ?? '');
 
+/** The ways one number can be stored ("+16155550123", "6155550123", "16155550123"), so a lookup can use the phone index
+ * instead of scanning every row with LIKE '%…' (George, 2026-11-28: Supabase Disk IO warning). */
+export const phoneForms = (d10: string) => [`+1${d10}`, d10, `1${d10}`];
+/** A lookup that answers in time, or the fallback. */
+export function within<T>(ms: number, p: PromiseLike<T>, fallback: T): Promise<T> {
+  return Promise.race([Promise.resolve(p).then(v => v, () => fallback), new Promise<T>(r => setTimeout(() => r(fallback), ms))]);
+}
+
 /** Who an incoming call should ring: the Dispatch agent who last called or texted this number, if they use Twilio. */
 export async function lastAgentFor(db: SupabaseClient, t: TeamSettings | null, phone: string): Promise<string | null> {
   const d = phone.replace(/\D/g, '').slice(-10);
   if (d.length !== 10) return null;
-  const { data } = await db.from('quo_events').select('agent_id,phone').like('phone', `%${d}`).not('agent_id', 'is', null).order('at', { ascending: false }).limit(5);
+  const { data } = await db.from('quo_events').select('agent_id,phone').in('phone', phoneForms(d)).not('agent_id', 'is', null).order('at', { ascending: false }).limit(5);
   const on = new Set((t?.agents ?? []).filter(a => a.twilio).map(a => a.id));
   const last = ((data ?? []) as { agent_id: string }[]).map(r => r.agent_id).find(a => on.has(a));
   if (last) return last;
@@ -97,6 +105,6 @@ export async function contactName(db: SupabaseClient, agent: string, phone: stri
 /** The number this contact already knows us by (a past Dispatch call or text). */
 export async function lastFromFor(db: SupabaseClient, phone: string): Promise<string | null> {
   const d = phone.replace(/\D/g, '').slice(-10); if (d.length !== 10) return null;
-  const { data } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).like('phone', `%${d}`).order('at', { ascending: false }).limit(1);
+  const { data } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(d)).order('at', { ascending: false }).limit(1);
   return (data?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from ?? null;
 }

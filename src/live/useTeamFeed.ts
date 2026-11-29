@@ -67,8 +67,10 @@ export function useTeamFeed(agent: { id: string; name: string }, snap: Snap, rea
   }, []);
   useEffect(() => {
     void pull();
-    const t = setInterval(() => void pull(), 45_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) void pull(); }, 45_000);   // only while Dispatch is in view
+    const vis = () => { if (!document.hidden) void pull(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [pull, agent.id]);
 
   const dismiss = useCallback((id: string) => setToasts(t => t.filter(x => x.id !== id)), []);

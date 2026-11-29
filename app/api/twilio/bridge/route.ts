@@ -2,7 +2,7 @@
 // when they pick up it says who, then connects the contact (bridge-twiml). Also hangs that call up from the screen.
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
-import { DAILY_CAP, dialsToday, lastFromFor, publicUrl, readCell, teamTwilioNumbers, twilioApi } from '../../../../src/twilio/server';
+import { DAILY_CAP, dialsToday, lastFromFor, publicUrl, readCell, teamTwilioNumbers, twilioApi, within } from '../../../../src/twilio/server';
 import { twilioE164 } from '../../../../src/twilio/twilio';
 import { cellReady } from '../../../../src/twilio/cell';
 import { pickFrom } from '../../../../src/quo/localMatch';
@@ -18,16 +18,16 @@ export async function POST(req: Request) {
       await twilioApi(`/Calls/${body.hangup}.json`, { form: { Status: 'completed' } }).catch(() => { /* already over */ });
       return NextResponse.json({ ok: true });
     }
-    const team = await teamSettings(db);
+    const team = await within(5000, teamSettings(db), null);
     const agent = team?.agents.find(a => a.id === me.agentId);
     if (!agent?.twilio) return NextResponse.json({ error: 'Calling through Dispatch is not turned on for you in Settings.' }, { status: 400 });
-    const pref = await readCell(db, agent.id);
+    const pref = await within(4000, readCell(db, agent.id), null);
     if (!cellReady(pref)) return NextResponse.json({ error: 'Add your cell number under Ring my cell first.' }, { status: 400 });
     const to = twilioE164(body.to ?? '');
     if (!to) return NextResponse.json({ error: 'That number is not a full 10-digit number.' }, { status: 400 });
     const pool = teamTwilioNumbers(team);
-    const used = await dialsToday(db).catch(() => ({}));
-    const { from } = pickFrom(pool, to, await lastFromFor(db, to), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
+    const used = await within(4000, dialsToday(db), {} as Record<string, number>);
+    const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
     if (!from) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
     const { base } = publicUrl(req);
     const q = new URLSearchParams({ a: agent.id, p: to, f: twilioE164(from), n: String(body.name ?? '').slice(0, 60) });

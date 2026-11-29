@@ -3,7 +3,7 @@
 // number missing from it, so nothing needs setting up by hand in Twilio.
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
-import { publicUrl, teamTwilioNumbers, twilioApi } from '../../../../src/twilio/server';
+import { phoneForms, publicUrl, teamTwilioNumbers, twilioApi, within } from '../../../../src/twilio/server';
 import { twilioE164, twilioEnv } from '../../../../src/twilio/twilio';
 import { smsProblem, textFrom } from '../../../../src/twilio/sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from '../../../../src/twilio/mms';
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { to: rawTo, content, media } = await req.json() as { to: string; content: string; media?: string };
-    const team = await teamSettings(db);
+    const team = await within(6000, teamSettings(db), null);
     const agent = team?.agents.find(a => a.id === me.agentId);
     if (!agent?.twilioText) return NextResponse.json({ error: 'Dispatch texting is not turned on for you in Settings.' }, { status: 400 });
     const to = twilioE164(rawTo ?? '');
@@ -59,8 +59,8 @@ export async function POST(req: Request) {
     const { base } = publicUrl(req);
     await setUp(base, pool);
     // the number this contact last heard from (a Dispatch call or text)
-    const { data: last } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).like('phone', `%${to.slice(-10)}`)
-      .order('at', { ascending: false }).limit(1);
+    const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
+      .order('at', { ascending: false }).limit(1), { data: null });
     const from = textFrom(pool, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
     if (!from) return NextResponse.json({ error: 'No Dispatch number to text from.' }, { status: 400 });
     const env = twilioEnv(); if (!env) return NextResponse.json({ error: 'Twilio is not set up on Vercel yet.' }, { status: 500 });

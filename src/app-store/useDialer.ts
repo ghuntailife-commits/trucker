@@ -163,7 +163,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [agent]);
   useEffect(() => {
     if (!s) return;
-    const id = setInterval(() => void pullInbox(), 60_000);
+    const id = setInterval(() => { if (!document.hidden) void pullInbox(); }, 60_000);   // a hidden tab catches up when it comes back
     const vis = () => { if (document.visibilityState === 'visible') void pullInbox(); };
     document.addEventListener('visibilitychange', vis); window.addEventListener('focus', vis);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis); };

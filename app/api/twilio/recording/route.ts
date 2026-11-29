@@ -2,7 +2,7 @@
 import { NextResponse, after } from 'next/server';
 import { adminDb, teamSettings } from '../../../../src/live/server';
 import { startTranscript } from '../../../../src/twilio/intel';
-import { readTwilio } from '../../../../src/twilio/server';
+import { readTwilio, within } from '../../../../src/twilio/server';
 import { recordingRow, twilioEnv } from '../../../../src/twilio/twilio';
 
 export const maxDuration = 30;
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
       if (error) console.error('twilio recording: could not store', error.message);
       // then a transcript, for the call notes and coaching (Settings > Dispatch calling > Transcribe calls)
       const db = adminDb();
-      const team = await teamSettings(db);
+      const team = await within(5000, teamSettings(db), null);
       if (team?.twilioTranscribe !== false && tw.p.RecordingSid && Number(tw.p.RecordingDuration ?? 0) >= (tw.q.get('vm') === '1' ? 3 : 20)) {   // short hang-ups aren't worth a transcript (George, 2026-11-28: cost)
         await startTranscript(tw.base, tw.p.RecordingSid, { agent: tw.q.get('a') ?? '', phone: tw.q.get('p') ?? '', callSid: tw.p.CallSid ?? '', voicemail: tw.q.get('vm') === '1' })
           .catch(e => console.error('twilio recording: transcript not started', (e as Error).message));

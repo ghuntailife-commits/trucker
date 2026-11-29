@@ -1,7 +1,7 @@
 // Twilio asks here what to do with a call: one the agent starts in Dispatch (from "client:<agent>"), or someone
 // calling one of the team's numbers (George, 2026-11-27). Set as the TwiML App's Voice URL and each number's Voice URL.
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName } from '../../../../src/twilio/server';
+import { readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
 import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164 } from '../../../../src/twilio/twilio';
 import { pickFrom } from '../../../../src/quo/localMatch';
@@ -9,10 +9,6 @@ import { missedRow } from '../../../../src/phone/inbox';
 
 const RING_CELL = false;
 
-/** A lookup that answers in time, or the fallback. */
-function within<T>(ms: number, p: PromiseLike<T>, fallback: T): Promise<T> {
-  return Promise.race([Promise.resolve(p).catch(() => fallback), new Promise<T>(r => setTimeout(() => r(fallback), ms))]);
-}
 
 export async function POST(req: Request) {
   const tw = await readTwilio(req);

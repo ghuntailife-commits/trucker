@@ -8,7 +8,7 @@ import { linesFor, worst, type AgentRaw, type Level } from '../../src/status/che
 import type { Team } from '../../src/app-store/useTeam';
 
 type Crash = { agent: string; at: number; message: string; stack: string; page: string; ua: string };
-type Resp = { now: number; build: string; agents: AgentRaw[]; crashes?: Crash[]; setup: { anthropic: boolean; google: boolean; quo: string[]; unassignedQuo: number }; error?: string };
+type Resp = { now: number; build: string; agents: AgentRaw[]; crashes?: Crash[]; setup: { anthropic: boolean; google: boolean; quo: string[]; unassignedQuo: number; dbSize?: number | null }; error?: string };
 const DOT: Record<Level, [string, string]> = { ok: ['All good', 'green'], warn: ['Look', 'amber'], bad: ['Problem', 'red'], off: ['Not used', 'grey'] };
 const ORDER: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 
@@ -68,6 +68,7 @@ export function StatusPage({ t }: { t: Team }) {
             <Ln l={r.setup.quo.length ? 'ok' : 'warn'} label="Quo workspaces" d={r.setup.quo.length ? r.setup.quo.map(id => name.get(id) ?? id).join(', ') : 'None set up'} />
             {missing > 0 && <Ln l="warn" label="Missing AI notes" d={<>{missing} call{missing === 1 ? '' : 's'} this week {missing === 1 ? 'has' : 'have'} no AI notes yet. They are retried every morning, or{' '}
               <button className="linkish" disabled={fixing} onClick={() => void fix()}>{fixing ? 'filling in…' : 'fill them in now'}</button>{fixMsg && <> · {fixMsg}</>}</>} />}
+            <Ln l={r.setup.dbSize == null ? 'warn' : r.setup.dbSize > 6e9 ? 'warn' : 'ok'} label="Database size" d={r.setup.dbSize == null ? 'Run dispatch-speed-indexes-2.sql in Supabase to see it' : `${(r.setup.dbSize / 1e9).toFixed(2)} GB${r.setup.dbSize > 6e9 ? ' · getting full, time for cleanup or a bigger disk' : ''}`} />
             {r.setup.unassignedQuo > 0 && <Ln l="warn" label="Quo calls with no agent" d={`${r.setup.unassignedQuo} calls this week came from a number no agent has in Settings > Team`} />}
           </div>
         </Panel>

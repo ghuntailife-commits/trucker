@@ -72,11 +72,13 @@ export async function GET(req: Request) {
       quo: q.get(p.agent_id) ?? (wsAgents.has(p.agent_id) ? { workspace: true, last: null, calls7: 0, texts7: 0, transcripts7: 0, notesMissing: 0, stuck: 0 } : null),
       cal: { connected: tok.has(p.agent_id), email: tok.get(p.agent_id), events: calCount.get(p.agent_id) ?? 0, ...(cal.get(p.agent_id) ?? {}) },
     }));
+    // database size (needs dispatch_db_size() from dispatch-speed-indexes-2.sql; null before that)
+    const dbSize = await Promise.race([Promise.resolve(db.rpc('dispatch_db_size')).then(r => (r.error ? null : Number(r.data) || null), () => null), new Promise<null>(r => setTimeout(() => r(null), 3000))]);
     return NextResponse.json({
       now, build: process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'dev', agents,
       crashes: ((crashes.data ?? []) as Any[]).map(r => r.value).filter(v => v && now - v.at < 7 * 86_400_000).sort((a, b) => b.at - a.at),
       setup: { anthropic: !!process.env.ANTHROPIC_API_KEY, google: !!(process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID), quo: ws.map(w => w.agent ?? 'george'),
-        unassignedQuo: q.get('?')?.calls7 ?? 0 },
+        unassignedQuo: q.get('?')?.calls7 ?? 0, dbSize },
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

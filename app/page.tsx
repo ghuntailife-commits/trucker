@@ -267,7 +267,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     })();
     // every 10 seconds, or every 3 while a call is going, so hanging up in Quo ends the call here quickly (George, 2026-11-27)
     let n = 0;
-    const id = setInterval(() => { n++; if (onCallRef.current || n % 3 === 0) void pull(); }, 3_000);
+    // hidden tab: every 30 seconds instead (George, 2026-11-28: Supabase Disk IO warning)
+    const id = setInterval(() => { n++; if (onCallRef.current || (document.hidden ? n % 10 === 0 : n % 3 === 0)) void pull(); }, 3_000);
     return () => { stop = true; clearInterval(id); };
   }, [agent, quoOn, me.twilio, me.twilioText, d0.ready]);
   const [keysOpen, setKeysOpen] = useState(false);
