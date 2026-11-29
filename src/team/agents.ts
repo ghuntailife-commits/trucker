@@ -59,6 +59,8 @@ export interface TeamSettings {
   twilioDailyCap?: number;
   /** transcribe recorded Dispatch calls for notes and coaching (Twilio Voice Intelligence; default on) */
   twilioTranscribe?: boolean;
+  /** which carrier Dispatch calls go through: Twilio (default) or Telnyx, the backup (George, 2026-11-28) */
+  carrier?: 'twilio' | 'telnyx';
 }
 
 export const RULE_KEYS: RuleKey[] = ['retryDays', 'restDays', 'backupDials', 'callbackTries', 'noShowTries', 'listSize',

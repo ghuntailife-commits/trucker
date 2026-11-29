@@ -80,7 +80,8 @@ import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/foll
 import { MeetingEmailDialog } from './ui/meetingEmail';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
-import { useTwilio } from '../src/live/useTwilio';
+import { useTwilio, type CallEnd } from '../src/live/useTwilio';
+import { useTelnyx } from '../src/live/useTelnyx';
 import { MyTextsDialog } from './ui/myTexts';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
@@ -291,14 +292,20 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // auto-dial logs the calls nobody picks up, and voicemail machines, by itself; it only asks when a person answers (George, 2026-11-28)
   const autoRef = useRef(false);
   const autoLog = useRef<(id: string, machine: boolean) => void>(() => {});
-  const tw = useTwilio(LIVE && !!me.twilio, (end) => {
+  const onCallEnded = (end?: CallEnd) => {
     const c = callNow.current; if (!c) return;
     endRef.current(c.id); callNow.current = null;
     if (end?.auto && autoRef.current && !end.byMe && (!end.answered || end.machine)) autoLog.current(c.id, end.machine);
-  }, cellPref.ready, () => {
+  };
+  const onMachine = () => {
     const c = callNow.current;
     if (c && autoRef.current && AUTO_VOICEMAIL === 'hangup') autoLog.current(c.id, true);
-  }, me.id);
+  };
+  // Twilio, or Telnyx when Settings says so (George, 2026-11-28: Twilio turned voice off; Telnyx is the backup)
+  const viaTelnyx = t.team.carrier === 'telnyx';
+  const twCalls = useTwilio(LIVE && !!me.twilio && !viaTelnyx, onCallEnded, cellPref.ready, onMachine, me.id);
+  const txCalls = useTelnyx(LIVE && !!me.twilio && viaTelnyx, onCallEnded, onMachine, me.id);
+  const tw = viaTelnyx ? txCalls : twCalls;
   const [keypad, setKeypad] = useState(false);
   const callRef = useRef(call); callRef.current = call;
   const infoRef = useRef({ viewing: '', page: '' });

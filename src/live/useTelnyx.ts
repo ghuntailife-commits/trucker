@@ -1,0 +1,169 @@
+'use client';
+// Calling inside Dispatch through Telnyx, the backup to Twilio (George, 2026-11-28). Same shape as useTwilio, so the
+// screen doesn't care which one is on (Settings > Calling & texting > Calls go through). The browser is the phone: it
+// signs in to Telnyx with a pass from /api/telnyx/token, then places and takes calls. Dispatch's server picks the
+// local number and records (see app/api/telnyx/events). Not here yet: ring my cell, and the live sound bars.
+import { dialProblem } from '../twilio/dialCheck';
+import { callErrorText } from '../twilio/errorText';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { db } from './supabase';
+import type { CallEnd, TwState } from './useTwilio';
+
+type TxCall = {
+  id: string; state: string; direction: string; options: { remoteCallerNumber?: string; destinationNumber?: string };
+  answer: () => Promise<void>; hangup: () => Promise<void>; muteAudio: () => void; unmuteAudio: () => void; dtmf: (d: string) => void;
+};
+type TxClient = {
+  connect: () => Promise<void>; disconnect: () => Promise<void>; newCall: (o: Record<string, unknown>) => TxCall;
+  on: (ev: string, fn: (...a: unknown[]) => void) => void; remoteElement?: unknown;
+};
+
+async function getToken(): Promise<string> {
+  const { data } = await db().auth.getSession();
+  const r = await fetch('/api/telnyx/token', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+  const j = await r.json().catch(() => ({})) as { token?: string; error?: string };
+  if (!r.ok || !j.token) throw new Error(j.error ?? `Could not start calling (${r.status})`);
+  return j.token;
+}
+
+const ENDED = new Set(['hangup', 'destroy', 'purge']);
+const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
+
+export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachine?: () => void, agent = '') {
+  const [st, setSt] = useState<TwState>({ status: 'off', error: '', live: null, incoming: null });
+  const cli = useRef<TxClient | null>(null);
+  const call = useRef<TxCall | null>(null);
+  const ring = useRef<TxCall | null>(null);
+  const muted = useRef(false);
+  const ended = useRef(onEnded); ended.current = onEnded;
+  const machineCb = useRef(onMachine); machineCb.current = onMachine;
+  const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
+  const level = useRef({ i: 0, o: 0 });
+
+  /** Auto-dial: look for Telnyx's voicemail answer for about 15 seconds after pick-up (stored by the server). */
+  const listenForMachine = async (c: TxCall, ref: string) => {
+    for (let k = 0; k < 15 && call.current === c; k++) {
+      await new Promise(r => setTimeout(r, 1000));
+      if (call.current !== c) return;
+      const { data } = await db().from('quo_events').select('payload').eq('id', `call.amd:${ref}`).limit(1);
+      const by = (data?.[0] as { payload?: { answeredBy?: string } } | undefined)?.payload?.answeredBy;
+      if (!by) continue;
+      if (/^(machine|fax)/.test(by) && call.current === c) {
+        info.current.machine = true;
+        setSt(s => (s.live ? { ...s, live: { ...s.live, machine: true } } : s));
+        machineCb.current?.();
+      }
+      return;
+    }
+  };
+
+  /** Follows one call's state changes (Telnyx reports them all through one notification). */
+  const update = useCallback((c: TxCall) => {
+    if (c === ring.current) {
+      if (ENDED.has(c.state)) { ring.current = null; setSt(s => ({ ...s, incoming: null })); }
+      return;
+    }
+    if (c !== call.current) {
+      // a new incoming call
+      if (c.direction === 'inbound' && !ENDED.has(c.state)) {
+        if (call.current) { void c.hangup().catch(() => {}); return; }   // already on a call: it goes to voicemail
+        ring.current = c;
+        setSt(s => ({ ...s, incoming: { phone: c.options.remoteCallerNumber ?? '' } }));
+      }
+      return;
+    }
+    if (ENDED.has(c.state)) {
+      call.current = null; muted.current = false;
+      setSt(s => ({ ...s, live: null }));
+      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref });
+      return;
+    }
+    if (c.state === 'active') {
+      if (!info.current.answered) { info.current.answered = true; if (info.current.ref) void listenForMachine(c, info.current.ref); }
+      setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
+    } else if (c.state === 'ringing' || c.state === 'early') {
+      setSt(s => (s.live && s.live.state !== 'open' ? { ...s, live: { ...s.live, state: 'ringing' } } : s));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!on) return;
+    let stop = false;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    // the contact's voice plays here
+    const audio = document.createElement('audio');
+    audio.autoplay = true; audio.id = 'dispatch-telnyx-audio'; document.body.appendChild(audio);
+    setSt(s => ({ ...s, status: 'loading', error: '' }));
+    const start = async () => {
+      try {
+        const token = await getToken();
+        const { TelnyxRTC } = await import('@telnyx/webrtc');
+        if (stop) return;
+        const c = new TelnyxRTC({ login_token: token }) as unknown as TxClient;
+        c.remoteElement = audio;
+        cli.current = c;
+        c.on('telnyx.ready', () => { if (!stop) setSt(s => ({ ...s, status: 'ready', error: '' })); });
+        c.on('telnyx.error', (e) => { if (!stop) setSt(s => ({ ...s, error: callErrorText(e, 'Dispatch calling had a problem') })); });
+        // a dropped connection: say so and sign in again by itself, between calls
+        c.on('telnyx.socket.close', () => {
+          if (stop || cli.current !== c) return;
+          setSt(s => ({ ...s, error: 'Lost the connection to Telnyx. Reconnecting…' }));
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(() => { if (!stop && cli.current === c && !call.current) { cli.current = null; void start(); } }, 3000);
+        });
+        c.on('telnyx.notification', (n) => {
+          const note = n as { type?: string; call?: TxCall };
+          if (note.type === 'callUpdate' && note.call) update(note.call);
+        });
+        await c.connect();
+      } catch (e) { if (!stop) setSt(s => ({ ...s, status: 'error', error: callErrorText(e, 'Dispatch calling is unavailable right now') })); }
+    };
+    void start();
+    return () => {
+      stop = true; if (retry) clearTimeout(retry);
+      void cli.current?.disconnect().catch(() => {}); cli.current = null; call.current = null; ring.current = null;
+      audio.remove();
+      setSt({ status: 'off', error: '', live: null, incoming: null });
+    };
+  }, [on, update]);
+
+  /** Calls a number. Returns false when calling isn't ready (the screen falls back to the phone app). */
+  const start = useCallback(async (to: string, _name = '', auto = false): Promise<boolean | null> => {
+    const bad = dialProblem(to);
+    if (bad) { setSt(s => ({ ...s, error: bad })); return null; }
+    const c = cli.current; if (!c || call.current) return false;
+    const d = to.replace(/\D/g, '').slice(-10);
+    const ref = auto ? `${agent || 'a'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` : '';
+    setSt(s => (s.error ? { ...s, error: '' } : s));
+    try {
+      // the server reads who is calling (and auto-dial's reference) from clientState, then dials from the local number
+      const tc = c.newCall({ destinationNumber: `+1${d}`, callerNumber: '', audio: true, video: false,
+        clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
+      call.current = tc; muted.current = false;
+      info.current = { answered: false, byMe: false, machine: false, ref };
+      setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
+      return true;
+    } catch (e) { setSt(s => ({ ...s, error: callErrorText(e) })); return false; }
+  }, [agent]);
+  const hangup = useCallback(() => {
+    const c = call.current; if (!c) return;
+    info.current.byMe = true;
+    void c.hangup().catch(() => {});
+  }, []);
+  const mute = useCallback(() => {
+    const c = call.current; if (!c) return;
+    muted.current = !muted.current;
+    if (muted.current) c.muteAudio(); else c.unmuteAudio();
+    setSt(s => (s.live ? { ...s, live: { ...s.live, muted: muted.current } } : s));
+  }, []);
+  const digits = useCallback((k: string) => { call.current?.dtmf(k); }, []);
+  const answer = useCallback(() => {
+    const c = ring.current; if (!c) return;
+    ring.current = null; call.current = c; muted.current = false;
+    info.current = { answered: true, byMe: false, machine: false, ref: '' };
+    setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
+    void c.answer().catch(e => setSt(s => ({ ...s, error: callErrorText(e, 'Could not answer') })));
+  }, []);
+  const decline = useCallback(() => { const c = ring.current; ring.current = null; void c?.hangup().catch(() => {}); setSt(s => ({ ...s, incoming: null })); }, []);
+  return { ...st, level, ready: st.status === 'ready', onCall: () => !!call.current, start, hangup, mute, digits, answer, decline };
+}

@@ -9,6 +9,7 @@ import { agentChanges, checkRules, defaultRules, ruleChanges, RULE_LABEL, type A
 import { Panel } from './charts';
 import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
+import { TelnyxSetup } from './telnyxSetup';
 import { quoNumbers } from '../../src/team/agents';
 
 const hourOpt = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
@@ -24,6 +25,8 @@ export function SettingsPage({ t }: { t: Team }) {
   const [twCap, setTwCap] = useState(String(t.team.twilioDailyCap ?? 100));
   const [twTx, setTwTx] = useState(t.team.twilioTranscribe !== false);
   const [getNums, setGetNums] = useState(false);
+  // which carrier Dispatch calls go through (George, 2026-11-28: Telnyx as the backup to Twilio)
+  const [carrier, setCarrier] = useState<'twilio' | 'telnyx'>(t.team.carrier ?? 'twilio');
   // numbers bought from "Get local numbers" are saved straight away (they're already paid for)
   const addNums = (nums: string[]) => setTwNums(cur => {
     const have = new Set(quoNumbers(cur).map(n => n.replace(/\D/g, '').slice(-10)));
@@ -41,6 +44,7 @@ export function SettingsPage({ t }: { t: Team }) {
 
   const changes = [...agentChanges(t.team.agents, agents), ...ruleChanges(rules, t.team.rules),
     ...(hour !== t.team.coachingHour ? [`Monday coaching note goes out at ${hourOpt(hour)} (was ${hourOpt(t.team.coachingHour)})`] : []),
+    ...(carrier !== (t.team.carrier ?? 'twilio') ? [`Dispatch calls go through ${carrier === 'telnyx' ? 'Telnyx' : 'Twilio'}`] : []),
     ...(twNums !== (t.team.twilioNumbers ?? '') ? [`Dispatch calling numbers: ${twNums || '(none)'}`] : []),
     ...(twTx !== (t.team.twilioTranscribe !== false) ? [`Transcribe Dispatch calls: ${twTx ? 'on' : 'off'}`] : []),
     ...(Number(twCap) !== (t.team.twilioDailyCap ?? 100) && Number(twCap) > 0 ? [`Calls per number per day: ${Number(twCap)} (was ${t.team.twilioDailyCap ?? 100})`] : []),
@@ -53,11 +57,11 @@ export function SettingsPage({ t }: { t: Team }) {
   const save = () => {
     for (const a of agents) t.setAgent(a.id, a);
     t.setRules(rules);
-    t.setTeamField({ coachingHour: hour, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
+    t.setTeamField({ coachingHour: hour, carrier, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
     setReview(false);
   };
   const undoAll = () => { setAgents(structuredClone(t.team.agents)); setRules(structuredClone(t.team.rules)); setHour(t.team.coachingHour);
-    setTwNums(t.team.twilioNumbers ?? ''); setTwRec(t.team.twilioRecord !== false); setTwNotice(t.team.twilioNotice !== false); setTwCap(String(t.team.twilioDailyCap ?? 100)); setTwTx(t.team.twilioTranscribe !== false);
+    setCarrier(t.team.carrier ?? 'twilio'); setTwNums(t.team.twilioNumbers ?? ''); setTwRec(t.team.twilioRecord !== false); setTwNotice(t.team.twilioNotice !== false); setTwCap(String(t.team.twilioDailyCap ?? 100)); setTwTx(t.team.twilioTranscribe !== false);
     setGoalText(Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)]))); };
 
   return (
@@ -122,8 +126,16 @@ export function SettingsPage({ t }: { t: Team }) {
           </div>
         </Panel>
 
-        <Panel span={4} title="Dispatch calling" meta="Calls inside Dispatch through Twilio. Turn it on per agent in the table above.">
+        <Panel span={4} title="Dispatch calling" meta="Calls inside Dispatch through Twilio or Telnyx. Turn it on per agent in the table above.">
           <div className="setform">
+            <label>Calls go through</label>
+            <select value={carrier} onChange={e => setCarrier(e.target.value as 'twilio' | 'telnyx')} aria-label="Calls go through" style={{ maxWidth: 200 }}>
+              <option value="twilio">Twilio</option>
+              <option value="telnyx">Telnyx (backup)</option>
+            </select>
+            <p className="hint">Everyone with Dispatch calling switches together, so change it between calls. Texts stay on Twilio either way.</p>
+            <label>Telnyx</label>
+            <TelnyxSetup />
             <label>Team numbers (Twilio)</label>
             <input placeholder="+13055550100, +16155550100" value={twNums} onChange={e => setTwNums(e.target.value)} aria-label="Team Twilio numbers" />
             <p className="hint">Each call goes out from a number with the contact&rsquo;s area code, else their state, else their time zone, else the first one. Someone calling one back rings the agent who called them last.</p>
