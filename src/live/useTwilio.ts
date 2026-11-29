@@ -113,7 +113,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         });
         await d.register();
         if (!stop) setSt(s => ({ ...s, status: 'ready' }));
-      } catch (e) { if (!stop) setSt(s => ({ ...s, status: 'error', error: (e as Error).message })); }
+      } catch (e) { if (!stop) setSt(s => ({ ...s, status: 'error', error: callErrorText(e, 'Dispatch calling is unavailable right now') })); }
     })();
     return () => { stop = true; dev.current?.destroy(); dev.current = null; call.current = null; setSt({ status: 'off', error: '', live: null, incoming: null }); };
   }, [on]);
@@ -132,7 +132,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         bridge.current = j.sid;
         setSt(s => ({ ...s, error: '', live: { phone: to, state: 'ringing', muted: false, incoming: false, cell: true } }));
         return true;
-      } catch (e) { setSt(s => ({ ...s, error: (e as Error).message })); return false; }
+      } catch (e) { setSt(s => ({ ...s, error: callErrorText(e, 'Could not ring your cell') })); return false; }
     }
     const d = dev.current; if (!d || call.current) return false;
     const ref = auto ? `${agent || 'a'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` : '';
