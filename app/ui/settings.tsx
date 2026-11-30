@@ -10,6 +10,7 @@ import { Panel } from './charts';
 import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
 import { TelnyxSetup } from './telnyxSetup';
+import { AddAgentDialog } from './addAgent';
 import { quoNumbers } from '../../src/team/agents';
 
 const hourOpt = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
@@ -35,6 +36,7 @@ export function SettingsPage({ t }: { t: Team }) {
     return next;
   });
   const [review, setReview] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<'team' | 'phone' | 'rules'>('team');   // George 2026-11-28: tidier Settings
   const [goalText, setGoalText] = useState<Record<string, string>>(() => Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)])));
 
@@ -78,7 +80,7 @@ export function SettingsPage({ t }: { t: Team }) {
           {([['team', 'Team'], ['phone', 'Calling & texting'], ['rules', 'Dialing rules']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {tab === 'team' && <>
-        <Panel span={4} title="Agents" meta="Who they are under, licensed states, goals and the Monday coaching note">
+        <Panel span={4} title="Agents" meta={<button className="btn sm" disabled={!LIVE} onClick={() => setAdding(true)}>Add agent</button>}>
           <div className="tscroll">
             <table className="rt settable">
               <thead><tr><th>Agent</th><th>Role</th><th>Under</th><th>Licensed states</th><th>Monthly goal</th><th>Monday note</th></tr></thead>
@@ -208,6 +210,9 @@ export function SettingsPage({ t }: { t: Team }) {
         </>}
       </div>
 
+      {adding && <AddAgentDialog agents={agents} onClose={() => setAdding(false)} onAdded={a => {
+        t.addAgent(a); setAgents(xs => [...xs, a]); setGoalText(g => ({ ...g, [a.id]: String(a.goal) }));
+      }} />}
       {getNums && <LocalNumbersDialog owned={twNums} onAdded={addNums} onClose={() => setGetNums(false)} />}
 
       {review && (

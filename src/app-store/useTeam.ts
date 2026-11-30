@@ -39,13 +39,15 @@ export function useTeam(person?: Person) {
     if (LIVE && change.states) saveState(`dispatch-lic-${id}`, change.states);
     setTeam(t => (t ? { ...t, agents: t.agents.map(a => (a.id === id ? { ...a, ...change } : a)) } : t));
   }, []);
+  /** Settings > Team > Add agent (George, 2026-11-30). */
+  const addAgent = useCallback((a: AgentSetting) => setTeam(t => (t && !t.agents.some(x => x.id === a.id) ? { ...t, agents: [...t.agents, a] } : t)), []);
   const setRules = useCallback((rules: RuleSettings) => setTeam(t => (t ? { ...t, rules } : t)), []);
   const setTeamField = useCallback((change: Partial<Pick<TeamSettings, 'coachingHour' | 'coachingCopyTo' | 'twilioNumbers' | 'twilioRecord' | 'twilioNotice' | 'twilioDailyCap' | 'twilioTranscribe' | 'carrier'>>) => setTeam(t => (t ? { ...t, ...change } : t)), []);
   const reset = useCallback(() => setTeam(defaultTeam()), []);
 
   const me = team?.agents.find(a => a.id === viewer);
   const role = viewer === 'boss' ? 'boss' : me?.role ?? 'agent';
-  return { ready: !!team, team: team ?? defaultTeam(), viewer, role, me, person, setViewer, setAgent, setRules, setTeamField, reset,
+  return { ready: !!team, team: team ?? defaultTeam(), viewer, role, me, person, setViewer, setAgent, addAgent, setRules, setTeamField, reset,
     cfg: configFor(team?.rules) } as const;
 }
 export type Team = ReturnType<typeof useTeam>;
