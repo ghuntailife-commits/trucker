@@ -7,6 +7,8 @@ import { phoneForms, publicUrl, teamTwilioNumbers, twilioApi, within } from '../
 import { twilioE164, twilioEnv } from '../../../../src/twilio/twilio';
 import { smsProblem, textFrom } from '../../../../src/twilio/sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from '../../../../src/twilio/mms';
+import { readSetup, telnyxApi } from '../../../../src/telnyx/server';
+import { telnyxSmsProblem } from '../../../../src/telnyx/sms';
 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
 let ready: { at: number; base: string; pool: string } | null = null;
@@ -54,9 +56,10 @@ export async function POST(req: Request) {
     if (pic && 'error' in pic) return NextResponse.json({ error: pic.error }, { status: 400 });
     if (!body && !pic) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
     if (body.length > 1600) return NextResponse.json({ error: 'That text is too long (1,600 characters at most).' }, { status: 400 });
+    const { base } = publicUrl(req);
+    if (team?.textCarrier === 'telnyx') return await viaTelnyx(db, base, me.agentId, to, body, !!pic);
     const pool = teamTwilioNumbers(team);
     if (!pool.length) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
-    const { base } = publicUrl(req);
     await setUp(base, pool);
     // the number this contact last heard from (a Dispatch call or text)
     const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
@@ -82,4 +85,29 @@ export async function POST(req: Request) {
       applied: true, payload: { source: 'twilio', from, text: [pic ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
     return NextResponse.json({ ok: true, from });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
+}
+
+/** The same text through Telnyx (George, 2026-11-30): from the number the contact last heard from, else the best local one. */
+async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: boolean) {
+  if (picture) return NextResponse.json({ error: 'Picture texts only go through Twilio for now. Send it without the picture.' }, { status: 400 });
+  if (!body) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
+  const setup = await readSetup(db);
+  if (!setup?.msgProfileId) return NextResponse.json({ error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.' }, { status: 400 });
+  if (!setup.numbers.length) return NextResponse.json({ error: 'There are no Telnyx numbers to text from.' }, { status: 400 });
+  const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
+    .order('at', { ascending: false }).limit(1), { data: null });
+  const from = textFrom(setup.numbers, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
+  if (!from) return NextResponse.json({ error: 'No Telnyx number to text from.' }, { status: 400 });
+  let id = '';
+  try {
+    const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, text: body, messaging_profile_id: setup.msgProfileId,
+      webhook_url: `${base}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
+    id = r.data.id;
+  } catch (e) {
+    const m = (e as Error).message; const code = /\b(4\d{4})\b/.exec(m)?.[1];
+    return NextResponse.json({ error: code ? telnyxSmsProblem(code, m) : `Telnyx said: ${m}` }, { status: 502 });
+  }
+  await db.from('quo_events').upsert({ id: `message.sent:${id}`, agent_id: agent, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
+    applied: true, payload: { source: 'twilio', carrier: 'telnyx', from, text: body.slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
+  return NextResponse.json({ ok: true, from });
 }

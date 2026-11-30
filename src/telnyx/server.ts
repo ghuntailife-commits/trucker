@@ -32,7 +32,7 @@ export async function validTelnyx(body: string, sig: string | null, ts: string |
 }
 
 /** What "Set up Telnyx" made, kept in kv dispatch-telnyx/setup. */
-export interface TelnyxSetup { profileId: string; browserId: string; appId: string; numbers: string[]; at: string }
+export interface TelnyxSetup { profileId: string; browserId: string; appId: string; numbers: string[]; at: string; msgProfileId?: string }
 export async function readSetup(db: SupabaseClient): Promise<TelnyxSetup | null> {
   const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'setup').maybeSingle();
   return (data?.value as TelnyxSetup | undefined) ?? null;
@@ -103,5 +103,23 @@ export async function setUpTelnyx(base: string, log: (s: string) => void = () =>
     numbers.push(n.phone_number);
   }
   log(`${numbers.length} number${numbers.length === 1 ? '' : 's'} ready`);
-  return { profileId, browserId, appId, numbers, at: new Date().toISOString() };
+  // 5. texting (George, 2026-11-30): a messaging profile sending texts' news to Dispatch, with every number on it.
+  // Kept apart so a texting problem never stops calls from being set up.
+  let msgProfileId: string | undefined;
+  try {
+    const msgBody = { name: NAMES.texts, enabled: true, webhook_url: hook, webhook_api_version: '2', whitelisted_destinations: ['US', 'CA'] };
+    const mp = await findByName('/messaging_profiles', 'name', NAMES.texts);
+    msgProfileId = mp ? (await telnyxApi(`/messaging_profiles/${mp.id}`, { method: 'PATCH', body: msgBody }), mp.id)
+      : (await telnyxApi<{ data: Named }>('/messaging_profiles', { body: msgBody })).data.id;
+    let moved = 0;
+    for (const n of nums ?? []) {
+      if (n.status && n.status !== 'active') continue;
+      const cur = await telnyxApi<{ data: { messaging_profile_id?: string | null } }>(`/phone_numbers/${n.id}/messaging`).catch(() => null);
+      if (cur?.data?.messaging_profile_id === msgProfileId) continue;
+      await telnyxApi(`/phone_numbers/${n.id}/messaging`, { method: 'PATCH', body: { messaging_profile_id: msgProfileId } });
+      moved++;
+    }
+    log(`Texting profile ${mp ? 'updated' : 'made'}${moved ? `, ${moved} number${moved === 1 ? '' : 's'} added` : ''}`);
+  } catch (e) { log(`Texting not set up yet: ${(e as Error).message}`); }
+  return { profileId, browserId, appId, numbers, at: new Date().toISOString(), ...(msgProfileId ? { msgProfileId } : {}) };
 }

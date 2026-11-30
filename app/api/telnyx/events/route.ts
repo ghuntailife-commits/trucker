@@ -15,6 +15,7 @@ import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
 import { twilioEnv } from '../../../../src/twilio/twilio';
 import { agentForSip, callAction, readSetup, readCred, validTelnyx } from '../../../../src/telnyx/server';
+import { telnyxFailedRow, telnyxInboundRow } from '../../../../src/telnyx/sms';
 import { dialogueFromText, recordBody, amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
 import { aiClient } from '../../../../src/ai/spend';
 
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
   const st = readState(str(p.client_state));
   const { base } = publicUrl(req);
   try {
+    if (type === 'message.received' || type === 'message.finalized') { await textEvent(type, p, new URL(req.url).searchParams.get('a')); return NextResponse.json({ ok: true }); }
     if (type === 'call.initiated') await initiated(p, st, id);
     else if (type === 'call.answered') await answered(st, id, leg, at);
     else if (type === 'call.hangup') await hungUp(p, st, leg, session, at);
@@ -210,4 +212,21 @@ async function saveTranscript(text: string, st: CallState, tid: string, callId: 
     if (error && tags && /ai_tags/.test(error.message)) ({ error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }));
     if (error) throw new Error(error.message);
   } catch (e) { await noteEvent({ type: 'transcript', error: (e as Error).message }); }
+}
+
+/** Texts (George, 2026-11-30): a reply goes to the agent who last called or texted that person; a text the carrier
+ * refused is noted for the agent who sent it. */
+async function textEvent(type: string, p: Record<string, unknown>, sender: string | null) {
+  const db = adminDb();
+  let row: Record<string, unknown> | null;
+  if (type === 'message.received') {
+    const team = await within(5000, teamSettings(db), null);
+    const from = (row = telnyxInboundRow(p, null))?.phone as string | undefined;
+    if (!row || !from) return;
+    row.agent_id = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+  } else row = telnyxFailedRow(p, sender);
+  if (!row) return;
+  const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) console.error('telnyx text:', error.message);
+  await noteEvent({ type, from: String(row.phone ?? '') });
 }

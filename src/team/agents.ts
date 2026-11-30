@@ -61,6 +61,8 @@ export interface TeamSettings {
   twilioTranscribe?: boolean;
   /** which carrier Dispatch calls go through: Twilio (default) or Telnyx, the backup (George, 2026-11-28) */
   carrier?: 'twilio' | 'telnyx';
+  /** which carrier Dispatch texts go through (George, 2026-11-30); Telnyx needs its 10DLC approval first */
+  textCarrier?: 'twilio' | 'telnyx';
 }
 
 export const RULE_KEYS: RuleKey[] = ['retryDays', 'restDays', 'backupDials', 'callbackTries', 'noShowTries', 'listSize',

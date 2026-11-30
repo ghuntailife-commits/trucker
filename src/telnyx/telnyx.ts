@@ -16,7 +16,7 @@ export const telnyxMissing = (env: Record<string, string | undefined> = process.
   ['TELNYX_API_KEY', 'TELNYX_PUBLIC_KEY'].filter(k => !env[k]?.trim());
 
 /** Names Dispatch gives what it sets up in Telnyx, so a second "Set up" finds them instead of making more. */
-export const NAMES = { profile: 'Dispatch calls', browser: 'Dispatch browser phones', numbers: 'Dispatch numbers' } as const;
+export const NAMES = { profile: 'Dispatch calls', browser: 'Dispatch browser phones', numbers: 'Dispatch numbers', texts: 'Dispatch texts' } as const;
 
 /** What a call carries between webhooks (Telnyx's client_state, base64 JSON).
  * k: oa = the agent's own leg of a call they started, ob = the contact's leg; ia = someone calling in, ib = the agent's

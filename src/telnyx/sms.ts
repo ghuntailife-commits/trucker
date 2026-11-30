@@ -1,0 +1,44 @@
+// Texting through Telnyx (George, 2026-11-30, after Twilio locked the account). Same as Dispatch's Twilio texting:
+// a text goes from the number the contact last heard from, replies land on the contact's notes like Quo's, and a
+// text the carrier refused shows up for the agent. Needs Telnyx's 10DLC approval. Pure parts, tested in test/telnyxSms.test.ts.
+import { twilioE164 } from '../twilio/twilio';
+
+type P = Record<string, unknown>;
+const s = (v: unknown) => (typeof v === 'string' ? v : '');
+const num = (v: unknown) => twilioE164(s((v as P | undefined)?.phone_number) || s(v)) || s((v as P | undefined)?.phone_number) || s(v);
+
+/** What a Telnyx texting error means, in plain words. */
+export function telnyxSmsProblem(code: string | number | undefined, detail = ''): string {
+  switch (String(code ?? '')) {
+    case '40300': return 'This person texted STOP, so texts to them are blocked. They can text START to allow them again.';
+    case '40001': case '40012': case '40013': return 'That number can\'t get texts (it isn\'t a valid mobile number).';
+    case '40010': case '40011': case '40329': case '40330': return 'The Telnyx texting registration (10DLC) isn\'t approved for that number yet.';
+    case '40002': case '40003': case '40004': return 'The phone company filtered that text as spam.';
+    case '40005': case '40006': case '40008': case '40009': return 'That number can\'t get texts right now (unreachable or a landline).';
+    case '40305': case '40310': case '40311': return 'That Dispatch number isn\'t set up for texting yet. Press Set up again in Settings.';
+    default: return detail ? `Telnyx said: ${detail}` : 'The text did not go through.';
+  }
+}
+
+/** A text someone sent to a team number, stored like Quo's so the notes read "Text from them: …". */
+export function telnyxInboundRow(p: P, agent: string | null): Record<string, unknown> | null {
+  const id = s(p.id); if (!id) return null;
+  const media = Array.isArray(p.media) ? p.media.length : 0;
+  const text = [s(p.text).trim(), media ? `[${media === 1 ? 'a picture' : `${media} pictures`}]` : ''].filter(Boolean).join(' ');
+  const from = num(p.from);
+  const to = Array.isArray(p.to) ? num(p.to[0]) : num(p.to);
+  return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date().toISOString(), applied: false,
+    payload: { source: 'twilio', carrier: 'telnyx', type: 'message.received', data: { object: { id, text, from, to } } } };
+}
+
+/** A text the carrier would not deliver, so the agent finds out (the screen already noted it as sent). */
+export function telnyxFailedRow(p: P, agent: string | null): Record<string, unknown> | null {
+  const id = s(p.id); if (!id) return null;
+  const to0 = (Array.isArray(p.to) ? p.to[0] : p.to) as P | undefined;
+  const status = s(to0?.status);
+  if (status !== 'delivery_failed' && status !== 'sending_failed' && status !== 'delivery_unconfirmed') return null;
+  if (status === 'delivery_unconfirmed') return null;   // the carrier just didn't confirm; usually delivered
+  const err = (Array.isArray(p.errors) ? p.errors[0] : undefined) as P | undefined;
+  return { id: `message.failed:${id}`, agent_id: agent, type: 'message.failed', call_id: null, phone: num(to0), at: new Date().toISOString(), applied: false,
+    payload: { source: 'twilio', carrier: 'telnyx', type: 'message.failed', data: { object: { id, why: telnyxSmsProblem(s(err?.code), s(err?.detail) || s(err?.title)) } } } };
+}
