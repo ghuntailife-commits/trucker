@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, readPresTool, type CalEvent, type Person } from '../../../../src/meet/present';
+import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, pairLooseDocs, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
 
 export const maxDuration = 300;
@@ -48,6 +48,7 @@ export async function POST(req: Request) {
     if (cl.status === 403 && /insufficient|scope/i.test(await cl.clone().text())) return NextResponse.json({ connected: true, reconnect: true, needs: 'calendars' });
     const cals = cl.ok ? ((await cl.json()) as { items?: { id: string }[] }).items?.map(c => c.id) ?? ['primary'] : ['primary'];
     const events: CalEvent[] = [];
+    const allLive: CalEvent[] = [];
     const seenCodes = new Set<string>();
     for (const cal of cals.length ? cals : ['primary']) {
     let page: string | undefined;
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
       const j = await r.json() as { items?: (CalEvent & { status?: string })[]; nextPageToken?: string };
       const live = (j.items ?? []).filter(e => e.status !== 'cancelled');
       events.push(...live.filter(e => meetDocs(e).length));
+      allLive.push(...live);
       // Google doesn't always attach the transcript to the event (George, 2026-11-27: Philip's call). For recent events
       // with a Meet link and nothing attached, look for the transcript by the meeting code ("pnk-nist-fnd (date) - Transcript").
       for (const e of live.filter(x => !meetDocs(x).length && x.hangoutLink && Date.parse(x.start?.dateTime ?? '') > now - 14 * DAY).slice(-30)) {
@@ -74,6 +76,19 @@ export async function POST(req: Request) {
       }
       page = j.nextPageToken;
     } while (page && events.length < 1000);
+    }
+    // Meet files on no event (an instant meeting with the link texted, George 2026-11-30): pair them with the appointment
+    // that starts closest, else list them so the agent picks the contact
+    {
+      const fq = new URLSearchParams({ q: `mimeType = 'application/vnd.google-apps.document' and trashed = false and modifiedTime > '${new Date(now - 14 * DAY).toISOString()}' and (name contains 'Notes by Gemini' or name contains 'Transcript')`,
+        fields: 'files(id,name,createdTime)', pageSize: '100', orderBy: 'createdTime desc' });
+      const fr = await fetch(`https://www.googleapis.com/drive/v3/files?${fq}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (fr.ok) {
+        const docs = ((await fr.json()) as { files?: DriveDoc[] }).files ?? [];
+        const attached = new Set(events.flatMap(e => (e.attachments ?? []).map(a => a.fileId ?? '')));
+        const candidates = [...new Map(allLive.map(e => [e.id, e])).values()];
+        for (const e of pairLooseDocs(docs, candidates, attached)) events.push(e);
+      }
     }
     // the same meeting can sit on two calendars: keep one
     const uniq = new Map(events.map(e => [e.id, e])); events.length = 0; events.push(...uniq.values());

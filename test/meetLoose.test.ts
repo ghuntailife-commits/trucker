@@ -1,0 +1,31 @@
+// Meet files on no calendar event (George, 2026-11-30). Made-up contacts.
+import { describe, expect, it } from 'vitest';
+import { docStart, pairLooseDocs, type CalEvent } from '../src/meet/present';
+
+const appt = (id: string, iso: string, summary = 'Avery Calloway - Acme - (214) 555-0101 - TX'): CalEvent => ({ id, summary, start: { dateTime: iso } });
+
+describe('Meet files on no event', () => {
+  it('reads the meeting start from the file name', () => {
+    expect(new Date(docStart({ id: 'a', name: 'Meeting started 2026/11/30 14:57 EST - Notes by Gemini' })).toISOString()).toBe('2026-11-30T19:57:00.000Z');
+    expect(new Date(docStart({ id: 'b', name: 'abc-defg-hij (2026-11-30 14:57 GMT-5) - Transcript' })).toISOString()).toBe('2026-11-30T19:57:00.000Z');
+    expect(new Date(docStart({ id: 'c', name: 'Notes by Gemini', createdTime: '2026-11-30T20:40:00Z' })).toISOString()).toBe('2026-11-30T20:10:00.000Z');
+  });
+  it('puts an instant meeting on the appointment that starts closest', () => {
+    const out = pairLooseDocs([
+      { id: 'n1', name: 'Meeting started 2026/11/30 14:57 EST - Notes by Gemini' },
+      { id: 't1', name: 'Meeting started 2026/11/30 14:57 EST - Transcript' },
+    ], [appt('e1', '2026-11-30T14:00:00-05:00'), appt('e2', '2026-11-30T15:00:00-05:00')], new Set());
+    expect(out).toHaveLength(1);
+    expect(out[0].id).toBe('e2');
+    expect(out[0].attachments?.map(a => a.fileId)).toEqual(['n1', 't1']);
+  });
+  it('skips files already on an event, and lists ones no appointment fits', () => {
+    const out = pairLooseDocs([
+      { id: 'old', name: 'Meeting started 2026/11/30 14:57 EST - Notes by Gemini' },
+      { id: 'x', name: 'Meeting started 2026/11/29 09:00 EST - Notes by Gemini' },
+    ], [appt('e2', '2026-11-30T15:00:00-05:00')], new Set(['old']));
+    expect(out).toHaveLength(1);
+    expect(out[0].id).toBe('doc-x');
+    expect(out[0].summary).toBe('Meeting started 2026/11/29 09:00 EST');
+  });
+});

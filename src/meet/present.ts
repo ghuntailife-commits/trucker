@@ -89,6 +89,45 @@ export function meetDocs(ev: CalEvent): CalAttachment[] {
   return docs.sort((a, b) => Number(/transcript/i.test(b.title ?? '')) - Number(/transcript/i.test(a.title ?? '')));
 }
 
+
+// ---------- Meet files that sit on no calendar event (George, 2026-11-30: Heather's presentation) ----------
+// An instant meeting ("Meeting started 2026/11/30 14:57 EST - Notes by Gemini", or "abc-defg-hij (2026-11-30 14:57 GMT-5) -
+// Transcript") isn't attached to the appointment, so it is paired with the appointment that starts closest to it.
+export interface DriveDoc { id: string; name: string; createdTime?: string }
+const ZONES: Record<string, number> = { EST: -5, EDT: -4, CST: -6, CDT: -5, MST: -7, MDT: -6, PST: -8, PDT: -7, AKST: -9, AKDT: -8, HST: -10, UTC: 0, GMT: 0 };
+/** When the meeting in a Meet file's name started, else about when the file was made (it is made as the meeting ends). */
+export function docStart(d: DriveDoc): number {
+  const m = /(\d{4})[/-](\d{2})[/-](\d{2})\s+(\d{1,2}):(\d{2})\s*(?:GMT([+-]\d{1,2})(?::?(\d{2}))?|([A-Z]{3,4}))?/.exec(d.name);
+  if (m) {
+    const off = m[6] !== undefined ? Number(m[6]) + (Number(m[7] ?? 0) / 60) * Math.sign(Number(m[6]) || 1) : m[8] && m[8] in ZONES ? ZONES[m[8]] : -5;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - off * 3_600_000;
+  }
+  const c = Date.parse(d.createdTime ?? '');
+  return Number.isNaN(c) ? 0 : c - 30 * 60_000;
+}
+const evStart = (e: CalEvent) => Date.parse(e.start?.dateTime ?? '') || 0;
+/** Puts loose Meet files on the appointment that starts within 45 minutes of the meeting (closest first). Files no
+ *  appointment fits become an event of their own, named after the file, so the agent can pick the contact. Pure. */
+export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Set<string>): CalEvent[] {
+  const groups = new Map<number, DriveDoc[]>();
+  for (const d of docs) {
+    if (attached.has(d.id) || !/transcript|notes by gemini/i.test(d.name)) continue;
+    const at = docStart(d); if (!at) continue;
+    const key = [...groups.keys()].find(k => Math.abs(k - at) <= 5 * 60_000) ?? at;
+    groups.set(key, [...(groups.get(key) ?? []), d]);
+  }
+  const out: CalEvent[] = [];
+  const used = new Set<string>();
+  for (const [at, ds] of groups) {
+    const files = ds.map(d => ({ fileId: d.id, title: d.name, mimeType: GDOC }));
+    const near = events.filter(e => !used.has(e.id) && !meetDocs(e).length && evStart(e) && Math.abs(evStart(e) - at) <= 45 * 60_000)
+      .sort((a, b) => Math.abs(evStart(a) - at) - Math.abs(evStart(b) - at))[0];
+    if (near) { used.add(near.id); out.push({ ...near, attachments: [...(near.attachments ?? []), ...files] }); }
+    else out.push({ id: `doc-${ds[0].id}`, summary: ds[0].name.replace(/\s*-\s*(transcript|notes by gemini)$/i, ''), start: { dateTime: new Date(at).toISOString() }, attachments: files });
+  }
+  return out;
+}
+
 const d10 = (p: string) => p.replace(/\D/g, '').slice(-10);
 const norm = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
 
