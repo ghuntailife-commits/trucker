@@ -43,7 +43,10 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const level = useRef({ i: 0, o: 0 });
   // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
   const ringStop = useRef<(() => void) | null>(null);
-  const stopRing = () => { ringStop.current?.(); ringStop.current = null; };
+  // the call's own sound stays off until the contact picks up, so only Dispatch's ring is heard (George, 2026-11-30:
+  // the phone company's ring still came through and mixed with ours)
+  const audioEl = useRef<HTMLAudioElement | null>(null);
+  const stopRing = () => { ringStop.current?.(); ringStop.current = null; if (audioEl.current) audioEl.current.muted = false; };
 
   /** Auto-dial: look for Telnyx's voicemail answer (a greeting that ends in a beep) for about 40 seconds after pick-up. */
   const listenForMachine = async (c: TxCall, ref: string) => {
@@ -99,7 +102,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     let retry: ReturnType<typeof setTimeout> | null = null;
     // the contact's voice plays here
     const audio = document.createElement('audio');
-    audio.autoplay = true; audio.id = 'dispatch-telnyx-audio'; document.body.appendChild(audio);
+    audio.autoplay = true; audio.id = 'dispatch-telnyx-audio'; document.body.appendChild(audio); audioEl.current = audio;
     setSt(s => ({ ...s, status: 'loading', error: '' }));
     const start = async () => {
       try {
@@ -147,7 +150,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       const tc = c.newCall({ destinationNumber: `+1${d}`, callerNumber: '', audio: true, video: false,
         clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
       call.current = tc; muted.current = false;
-      stopRing(); ringStop.current = startRingback();
+      stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
       info.current = { answered: false, byMe: false, machine: false, ref };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
