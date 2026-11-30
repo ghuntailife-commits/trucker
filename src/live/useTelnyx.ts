@@ -26,6 +26,8 @@ async function getToken(): Promise<string> {
   return j.token;
 }
 
+import { startRingback } from './ringback';
+
 const ENDED = new Set(['hangup', 'destroy', 'purge']);
 const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
 
@@ -39,6 +41,9 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
   const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
   const level = useRef({ i: 0, o: 0 });
+  // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
+  const ringStop = useRef<(() => void) | null>(null);
+  const stopRing = () => { ringStop.current?.(); ringStop.current = null; };
 
   /** Auto-dial: look for Telnyx's voicemail answer for about 15 seconds after pick-up (stored by the server). */
   const listenForMachine = async (c: TxCall, ref: string) => {
@@ -73,12 +78,14 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       return;
     }
     if (ENDED.has(c.state)) {
+      stopRing();
       call.current = null; muted.current = false;
       setSt(s => ({ ...s, live: null }));
       const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref });
       return;
     }
     if (c.state === 'active') {
+      stopRing();
       if (!info.current.answered) { info.current.answered = true; if (info.current.ref) void listenForMachine(c, info.current.ref); }
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
     } else if (c.state === 'ringing' || c.state === 'early') {
@@ -120,7 +127,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     };
     void start();
     return () => {
-      stop = true; if (retry) clearTimeout(retry);
+      stop = true; if (retry) clearTimeout(retry); stopRing();
       void cli.current?.disconnect().catch(() => {}); cli.current = null; call.current = null; ring.current = null;
       audio.remove();
       setSt({ status: 'off', error: '', live: null, incoming: null });
@@ -140,6 +147,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       const tc = c.newCall({ destinationNumber: `+1${d}`, callerNumber: '', audio: true, video: false,
         clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
       call.current = tc; muted.current = false;
+      stopRing(); ringStop.current = startRingback();
       info.current = { answered: false, byMe: false, machine: false, ref };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
@@ -148,6 +156,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const hangup = useCallback(() => {
     const c = call.current; if (!c) return;
     info.current.byMe = true;
+    stopRing();
     void c.hangup().catch(() => {});
   }, []);
   const mute = useCallback(() => {

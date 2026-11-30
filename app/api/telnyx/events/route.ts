@@ -91,7 +91,8 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     const ref = st?.r && /^[\w-]{6,64}$/.test(st.r) ? st.r : undefined;
     const mine: CallState = { k: 'oa', a: agent, p: to, ...(ref ? { r: ref } : {}) };
     await callAction(id, 'transfer', {
-      to, from, timeout_secs: 30, client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
+      to, from, timeout_secs: 30, early_media: false,   // the agent's screen plays its own ring (George, 2026-11-30)
+      client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
       ...(ref ? { answering_machine_detection: 'detect' } : {}),
     });
     // counted for the spam watch (applied: the screen's pull skips it)
