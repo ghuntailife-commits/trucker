@@ -24,7 +24,12 @@ export async function POST(req: Request) {
       ...(f.contactId ? { contactId: String(f.contactId).slice(0, 80) } : {}) } as FeedItem));
     if (!clean.length) return NextResponse.json({ ok: true });
     const { data } = await db.from('kv').select('value').eq('key', KEY).eq('part', agent).maybeSingle();
-    const next = trimFeed([...clean, ...((data?.value as FeedItem[] | null) ?? [])], now);
+    const have = (data?.value as FeedItem[] | null) ?? [];
+    // already posted (by another screen of the same agent, or the admin viewing them): keep the first, so nobody sees it twice
+    const ids = new Set(have.map(f => f.id));
+    const add = clean.filter(f => !ids.has(f.id));
+    if (!add.length) return NextResponse.json({ ok: true });
+    const next = trimFeed([...add, ...have], now);
     const { error } = await db.from('kv').upsert({ key: KEY, part: agent, owner: 'shared', value: next, updated_at: new Date().toISOString() });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });

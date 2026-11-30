@@ -21,6 +21,13 @@ describe('team feed', () => {
     expect([leads.n, leads.where]).toEqual([2, ['Ohio', 'Texas']]);
     expect(newItems(seenOf(next), next, me, now)).toEqual([]);
   });
+  it('announces one booking per contact, not a second one minutes later', () => {
+    const tag = (at: number) => ({ at, contactId: 'a', list: 'Ohio', first: 'Sam', last: 'Test', phone: '', kind: 'Tag' as const, count: 1, tag: TAGS.scheduled, dials: 1 });
+    const both: Snap = { ...empty, log: [tag(now - 120_000), tag(now - 60_000)] };
+    expect(newItems(seenOf(empty), both, me, now).filter(f => f.kind === 'booked')).toHaveLength(1);
+    const first: Snap = { ...empty, log: [tag(now - 120_000)] };
+    expect(newItems(seenOf(first), both, me, now)).toEqual([]);
+  });
   it('says it plainly, and "you" for your own', () => {
     const leads = { id: '1', at: now, agent: 'ivan', name: 'Ivan', kind: 'leads' as const, n: 11, where: ['Ohio'] };
     expect(feedText(leads, 'ivan').text).toBe('11 Leads Assigned to you!');

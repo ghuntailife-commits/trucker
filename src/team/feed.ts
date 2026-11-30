@@ -29,8 +29,15 @@ export function newItems(seen: Seen, s: Snap, agent: { id: string; name: string 
   for (const x of s.sales) if (!seen.sales.has(sk(x))) out.push({ ...base, id: `sale:${agent.id}:${sk(x)}`, at: now, kind: 'sale', alp: Math.round(x.alp || 0), contactId: x.contactId });
   for (const x of s.noSales) if (!x.again && !seen.noSales.has(sk(x)))
     out.push({ ...base, id: `pres:${agent.id}:${sk(x)}`, at: now, kind: 'presented', reason: x.objections?.[0] || x.reason || '', contactId: x.contactId });
-  for (const e of s.log) if (e.kind === 'Tag' && tagKind(e.tag) === 'scheduled' && now - e.at < 3_600_000 && !seen.booked.has(`${e.contactId}|${e.at}`))
+  // one booking per contact: a second "scheduled" result for the same person within 30 minutes (a fix, a move) isn't news
+  const bookedAt = new Map<string, number[]>();
+  for (const k of seen.booked) { const [c, at] = k.split('|'); (bookedAt.get(c) ?? bookedAt.set(c, []).get(c)!).push(Number(at)); }
+  for (const e of s.log) if (e.kind === 'Tag' && tagKind(e.tag) === 'scheduled' && now - e.at < 3_600_000 && !seen.booked.has(`${e.contactId}|${e.at}`)) {
+    const near = bookedAt.get(e.contactId) ?? [];
+    if (near.some(t => Math.abs(t - e.at) < 30 * 60_000)) continue;
+    bookedAt.set(e.contactId, [...near, e.at]);
     out.push({ ...base, id: `book:${agent.id}:${e.contactId}|${e.at}`, at: now, kind: 'booked', contactId: e.contactId });
+  }
   const arrived = s.contacts.filter(c => !seen.contacts.has(c.id) && c.addedAt && now - c.addedAt < 30 * 60_000);
   if (arrived.length) {
     const where = [...new Set(arrived.map(c => c.list))];

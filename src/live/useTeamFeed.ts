@@ -10,6 +10,7 @@ import { newItems, seenOf, type FeedItem, type Seen, type Snap } from '../team/f
 
 const KEY = 'dispatch-team-feed';
 const LS_SEEN = 'dispatch-feed-seen';
+const LS_SHOWN = 'dispatch-feed-shown';
 const local: FeedItem[] = [];          // the demo's feed
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
@@ -57,13 +58,16 @@ export function useTeamFeed(agent: { id: string; name: string }, snap: Snap, rea
     } else all = [...local];
     // leads assigned show only to the agent who got them (George, 2026-11-27)
     all = all.filter(f => f.kind !== 'leads' || f.agent === me.current);
-    all.sort((a, b) => b.at - a.at);
+    all.sort((a, b) => a.at - b.at);
+    all = all.filter((f, i) => all.findIndex(x => x.id === f.id) === i).reverse();   // one per id (the first posted)
     setItems(all);
     const last = Number(get(LS_SEEN)) || 0;
     const now = Date.now();
     if (!last) { put(LS_SEEN, String(now)); return; }          // first visit: no backlog of notes
-    const fresh = all.filter(f => f.at > last).slice(0, 4);
-    if (fresh.length) { put(LS_SEEN, String(Math.max(...fresh.map(f => f.at)))); setToasts(t => [...fresh.filter(f => !t.some(x => x.id === f.id)), ...t].slice(0, 4)); }
+    // ids already shown in this browser never show again, even if a later post moved their time (George, 2026-11-30: doubles)
+    let shown: string[] = []; try { shown = JSON.parse(get(LS_SHOWN) || '[]'); } catch { /* */ }
+    const fresh = all.filter(f => f.at > last && !shown.includes(f.id)).slice(0, 4);
+    if (fresh.length) { put(LS_SHOWN, JSON.stringify([...fresh.map(f => f.id), ...shown].slice(0, 200))); put(LS_SEEN, String(Math.max(...fresh.map(f => f.at)))); setToasts(t => [...fresh.filter(f => !t.some(x => x.id === f.id)), ...t].slice(0, 4)); }
   }, []);
   useEffect(() => {
     void pull();
