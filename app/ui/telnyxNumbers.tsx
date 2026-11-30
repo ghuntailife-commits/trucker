@@ -40,7 +40,7 @@ export function TelnyxNumbersDialog({ owned, agents, onDone, onClose }: { owned:
   const plan = useMemo(() => (phones ? planNumbers(phones, owned, count, Number.MAX_SAFE_INTEGER) : null), [phones, owned, count]);
   const targets = plan?.areas ?? [];
   const find = async () => {
-    setErr(''); setBusy('Finding numbers…');
+    setErr(''); setBusy('Finding numbers (about a second each)…');
     try { setFound((await api<{ found: Found[] }>({ action: 'search', areaCodes: targets.map(t => t.areaCode) })).found); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
@@ -68,7 +68,7 @@ export function TelnyxNumbersDialog({ owned, agents, onDone, onClose }: { owned:
         <button className="btn primary" disabled={!targets.length || !!busy} onClick={() => void find()}>{busy || `Find ${targets.length} numbers`}</button></div>
     </> : <>
       <table className="aispend"><thead><tr><th>Area code</th><th>Number</th><th>Monthly</th></tr></thead>
-        <tbody>{found.map(f => <tr key={f.areaCode}><td>{f.areaCode}</td><td>{f.phone ? fmt(f.phone) : <span className="muted">{f.error ? `Search failed: ${f.error}` : 'None available'}</span>}</td><td>{f.phone ? `$${f.monthly.toFixed(2)}` : ''}</td></tr>)}</tbody></table>
+        <tbody>{found.map(f => <tr key={f.areaCode}><td>{f.areaCode}</td><td>{f.phone ? fmt(f.phone) : <span className="muted">{f.error ? `Search failed: ${f.error}` : 'None available in this area code right now'}</span>}</td><td>{f.phone ? `$${f.monthly.toFixed(2)}` : ''}</td></tr>)}</tbody></table>
       <p className="hint">{avail.length} numbers · about ${upfront.toFixed(2)} today, then ${monthly.toFixed(2)} a month, charged to your Telnyx balance.</p>
       <div className="bar"><button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={!avail.length || !!busy} onClick={() => void buy()}>{busy || `Buy ${avail.length} numbers`}</button></div>

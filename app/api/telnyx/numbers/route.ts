@@ -21,15 +21,26 @@ export async function POST(req: Request) {
 
     if (b.action === 'search') {
       const codes = [...new Set((b.areaCodes ?? []).filter(c => /^[2-9]\d\d$/.test(c)))].slice(0, 25);
-      const found = await Promise.all(codes.map(async code => {
-        try {
-          const q = `filter[country_code]=US&filter[national_destination_code]=${code}&filter[phone_number_type]=local&filter[features][]=voice&filter[limit]=1&filter[exclude_held_numbers]=true`;
-          const { data } = await telnyxApi<{ data: { phone_number: string; cost_information?: { monthly_cost?: string; upfront_cost?: string } }[] }>(`/available_phone_numbers?${q}`);
-          const n = data?.[0];
-          return n ? { areaCode: code, phone: n.phone_number, monthly: Number(n.cost_information?.monthly_cost ?? 1) || 1, upfront: Number(n.cost_information?.upfront_cost ?? 1) || 1 }
-            : { areaCode: code, phone: '', monthly: 0, upfront: 0 };
-        } catch (e) { return { areaCode: code, phone: '', monthly: 0, upfront: 0, error: (e as Error).message }; }
-      }));
+      // One at a time with a short pause: Telnyx refuses quick bursts of searches ("Too many requests").
+      const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+      const one = async (code: string) => {
+        const q = `filter[country_code]=US&filter[national_destination_code]=${code}&filter[phone_number_type]=local&filter[features][]=voice&filter[limit]=1&filter[exclude_held_numbers]=true`;
+        for (let tries = 0; ; tries++) {
+          try {
+            const { data } = await telnyxApi<{ data: { phone_number: string; cost_information?: { monthly_cost?: string; upfront_cost?: string } }[] }>(`/available_phone_numbers?${q}`);
+            const n = data?.[0];
+            return n ? { areaCode: code, phone: n.phone_number, monthly: Number(n.cost_information?.monthly_cost ?? 1) || 1, upfront: Number(n.cost_information?.upfront_cost ?? 1) || 1 }
+              : { areaCode: code, phone: '', monthly: 0, upfront: 0 };
+          } catch (e) {
+            const m = (e as Error).message;
+            if (/too many requests/i.test(m) && tries < 3) { await wait(1500 * (tries + 1)); continue; }
+            if (/no numbers found/i.test(m)) return { areaCode: code, phone: '', monthly: 0, upfront: 0 };
+            return { areaCode: code, phone: '', monthly: 0, upfront: 0, error: m };
+          }
+        }
+      };
+      const found = [];
+      for (const code of codes) { found.push(await one(code)); await wait(400); }
       return NextResponse.json({ found });
     }
 
