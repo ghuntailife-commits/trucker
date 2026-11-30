@@ -44,3 +44,13 @@ describe('not a presentation', () => {
     expect(notAPresentation('Not a presentation', { presOutcome: 'Sold' } as never)).toBe(false);
   });
 });
+
+describe('Today and This week ranges', () => {
+  it('Today is midnight to midnight Eastern; This week starts Monday', async () => {
+    const { rangeFor } = await import('../src/reports/results');
+    const now = Date.parse('2026-11-30T22:00:00Z');   // Monday 5 PM ET
+    const t = rangeFor('today', now, 'America/New_York');
+    expect([new Date(t.from).toISOString(), new Date(t.to).toISOString()]).toEqual(['2026-11-30T05:00:00.000Z', '2026-12-01T05:00:00.000Z']);
+    expect(new Date(rangeFor('week', Date.parse('2026-12-03T15:00:00Z'), 'America/New_York').from).toISOString()).toBe('2026-11-30T05:00:00.000Z');
+  });
+});

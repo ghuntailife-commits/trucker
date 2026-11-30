@@ -21,7 +21,7 @@ type Pick = (title: string, s?: ((x: SaleRecord) => boolean) | null, n?: ((x: No
 const dayOf = (t: number) => startOfDay(t, TZ);
 const wdOf = (t: number) => (parts(t, TZ).wd + 6) % 7;
 type Tab = 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
-type RangeKind = 'month' | '30d' | 'all';
+type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
 const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' }), monthYear = f({ month: 'long', year: 'numeric' });
@@ -63,7 +63,7 @@ export function ResultsPage({ d, onDial, onResult, onText }: { d: D; onDial: (id
         <div className="rtools">
           {tab !== 'sales' && tab !== 'history' && (
             <div className="seg mini" role="group" aria-label="Date range">
-              {([['month', 'This month'], ['30d', 'Last 30 days'], ['all', 'All time']] as [RangeKind, string][]).map(([k, l]) =>
+              {([['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['30d', 'Last 30 days'], ['all', 'All time']] as [RangeKind, string][]).map(([k, l]) =>
                 <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}
             </div>
           )}

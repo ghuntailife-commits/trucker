@@ -18,8 +18,8 @@ import { useTips } from './results';
 import { TodayNow, DailyHistory } from './teamDaily';
 import { NumbersReport } from './numbers';
 
-type RangeKind = 'week' | 'lastweek' | 'month' | '30d';
-const RANGES: [RangeKind, string][] = [['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['30d', 'Last 30 days']];
+type RangeKind = 'today' | 'week' | 'lastweek' | 'month' | '30d';
+const RANGES: [RangeKind, string][] = [['today', 'Today'], ['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['30d', 'Last 30 days']];
 const HUES: Hue[] = ['a1', 'a2', 'a3', 'a4'];
 
 /** Which group an agent belongs to on the Team page: the admin's or a lead's team, or the Greater agents with no lead. */
@@ -45,6 +45,7 @@ const mdShort = f({ month: 'short', day: 'numeric' }), wdShort = f({ weekday: 's
 
 function rangeOf(k: RangeKind, now: number): R.Range {
   const today = startOfDay(now, TZ), mon = addDays(today, -wdIdx(now), TZ);
+  if (k === 'today') return { from: today, to: addDays(today, 1, TZ), label: 'Today' };
   if (k === 'week') return { from: mon, to: addDays(today, 1, TZ), label: 'This week' };
   if (k === 'lastweek') return { from: addDays(mon, -7, TZ), to: mon, label: 'Last week' };
   return R.rangeFor(k === 'month' ? 'month' : '30d', now, TZ);

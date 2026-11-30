@@ -203,3 +203,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Presentations: Claude now says whether a Meet recording was a real presentation; ones that were not (agent alone, a meeting that ended in seconds, office talk) are dropped and never read again, including ones already listed | George |
 | 2026-11-30 | Telnyx calls: Dispatch plays its own steady ring in the headset until the contact picks up (the phone company ring sometimes went quiet while the call was still ringing) | George |
 | 2026-11-30 | Team feed notes go away by themselves after 8 seconds each (each on its own clock; holding the mouse over them keeps them up) | George |
+| 2026-11-30 | Results and Team: "Today" range added (Results also gets "This week") | George |

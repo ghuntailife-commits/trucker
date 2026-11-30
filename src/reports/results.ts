@@ -17,8 +17,11 @@ const inR = (t: number, r: Range) => t >= r.from && t < r.to;
 export const pct = (a: number, b: number) => (b > 0 ? a / b : 0);
 
 /** This month so far, last 30 days, or everything. */
-export function rangeFor(kind: 'month' | '30d' | 'all', now: number, tz: string, firstAt = 0): Range {
+export function rangeFor(kind: 'today' | 'week' | 'month' | '30d' | 'all', now: number, tz: string, firstAt = 0): Range {
   const end = addDays(startOfDay(now, tz), 1, tz);
+  // Today and This week on Results and Team (George, 2026-11-30); weeks start Monday
+  if (kind === 'today') return { from: startOfDay(now, tz), to: end, label: 'Today' };
+  if (kind === 'week') { const wd = (parts(now, tz).wd + 6) % 7; return { from: addDays(startOfDay(now, tz), -wd, tz), to: end, label: 'This week' }; }
   if (kind === 'month') { const p = parts(now, tz); return { from: zoned(p.y, p.m, 1, 0, 0, tz), to: end, label: new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'long' }).format(now) }; }
   if (kind === '30d') return { from: addDays(startOfDay(now, tz), -29, tz), to: end, label: 'Last 30 days' };
   return { from: Math.min(firstAt || now, now), to: end, label: 'All time' };
