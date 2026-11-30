@@ -54,3 +54,14 @@ describe('Today and This week ranges', () => {
     expect(new Date(rangeFor('week', Date.parse('2026-12-03T15:00:00Z'), 'America/New_York').from).toISOString()).toBe('2026-11-30T05:00:00.000Z');
   });
 });
+
+describe('No answer after Dispatch already logged it', () => {
+  it('is quiet, and Voicemail still adds the note without another dial', async () => {
+    const { dialerAction } = await import('../src/rules/engine');
+    const c = { id: 'x', first: 'Avery', last: 'Calloway', phone: '2145550101', backup: '', notes: '', tag: '', dials: 3, lastDialed: Date.now() - 5000 } as never;
+    const a = dialerAction(c, 'noanswer', Date.now(), undefined, {});
+    expect(a.ignored).toBe(true); expect(a.message).toBe('');
+    const v = dialerAction(c, 'voicemail', Date.now(), undefined, {});
+    expect(v.ignored).toBeFalsy(); expect(v.contact.dials).toBe(3); expect(v.contact.notes).toMatch(/Left voicemail/);
+  });
+});

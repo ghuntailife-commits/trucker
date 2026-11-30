@@ -378,10 +378,14 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
   let r: Result;
   if (opts.backupMode && (key === 'noanswer' || key === 'voicemail' || key === 'bad')) {
     r = backupTry(c, key, now, cfg, opts.lastBackupTryAt ?? null);
-    if (r.refused || r.ignored) return r;
+    if (r.refused) return r;
+    // Dispatch already logged the unanswered call: the button just moves on, no warning (George, 2026-11-30)
+    if (r.ignored) { if (key === 'noanswer' && !note) return { ...r, message: '' }; r = { contact: c, events: [], message: `${who}: noted (the dial was already counted).` }; }
   } else if (key === 'noanswer' || key === 'voicemail') {
     r = dial(c, now, cfg);
-    if (r.ignored) return { ...r, message: 'Already logged a moment ago. Extra press ignored.' };
+    // Dispatch already logged the unanswered call (or it was a double click): No answer says nothing; Voicemail or a
+    // note is still added to their notes, without counting another dial (George, 2026-11-30: the yellow banner every call)
+    if (r.ignored) { if (key === 'noanswer' && !note) return { ...r, message: '' }; r = { contact: c, events: [], message: `${who}: noted (the dial was already counted).` }; }
     if (key === 'voicemail') parts.push('Left voicemail');
   } else {
     const start = opts.backupMode ? promoteBackup(c) : c;
