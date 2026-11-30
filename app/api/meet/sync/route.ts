@@ -50,6 +50,7 @@ export async function POST(req: Request) {
     const events: CalEvent[] = [];
     const allLive: CalEvent[] = [];
     const seenCodes = new Set<string>();
+    let loose = -1;   // Meet files on no event (for checking: -1 = Drive didn't answer)
     for (const cal of cals.length ? cals : ['primary']) {
     let page: string | undefined;
     do {
@@ -80,14 +81,16 @@ export async function POST(req: Request) {
     // Meet files on no event (an instant meeting with the link texted, George 2026-11-30): pair them with the appointment
     // that starts closest, else list them so the agent picks the contact
     {
-      const fq = new URLSearchParams({ q: `mimeType = 'application/vnd.google-apps.document' and trashed = false and modifiedTime > '${new Date(now - 14 * DAY).toISOString()}' and (name contains 'Notes by Gemini' or name contains 'Transcript')`,
-        fields: 'files(id,name,createdTime)', pageSize: '100', orderBy: 'createdTime desc' });
+      const fq = new URLSearchParams({ q: `mimeType = 'application/vnd.google-apps.document' and trashed = false and createdTime > '${new Date(now - 14 * DAY).toISOString().replace(/\.\d+Z$/, 'Z')}'`,
+        fields: 'files(id,name,createdTime)', pageSize: '200', orderBy: 'createdTime desc' });
+      // Drive's "name contains" only matches the start of a name, so the Meet files are picked out here by name
       const fr = await fetch(`https://www.googleapis.com/drive/v3/files?${fq}`, { headers: { Authorization: `Bearer ${token}` } });
       if (fr.ok) {
-        const docs = ((await fr.json()) as { files?: DriveDoc[] }).files ?? [];
+        const docs = (((await fr.json()) as { files?: DriveDoc[] }).files ?? []).filter(d => /transcript|notes by gemini/i.test(d.name));
         const attached = new Set(events.flatMap(e => (e.attachments ?? []).map(a => a.fileId ?? '')));
         const candidates = [...new Map(allLive.map(e => [e.id, e])).values()];
-        for (const e of pairLooseDocs(docs, candidates, attached)) events.push(e);
+        const paired = pairLooseDocs(docs, candidates, attached); loose = paired.length;
+        for (const e of paired) events.push(e);
       }
     }
     // the same meeting can sit on two calendars: keep one
@@ -118,7 +121,7 @@ export async function POST(req: Request) {
     // newest first, so a presentation from today isn't stuck behind a year of older recordings (George, 2026-11-27: Philip)
     const startOf = (e: CalEvent) => Date.parse(e.start?.dateTime ?? `${e.start?.date}T12:00:00Z`) || 0;
     const todo = matched.filter(f => !done.has(`meet:${f.e.id}`)).sort((a, b) => startOf(b.e) - startOf(a.e));
-    if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, unmatched, done: matched.length });
+    if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' });
 
     const client = aiClient('Meet summaries');
