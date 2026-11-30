@@ -12,7 +12,7 @@ const fmt = (n: string) => { const d = n.replace(/\D/g, '').slice(-10); return d
 async function call(method: 'GET' | 'POST') {
   const { data } = await db().auth.getSession();
   const r = await fetch('/api/telnyx/setup', { method, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
-  return await r.json().catch(() => ({ error: `Telnyx setup said ${r.status}` })) as { setup?: Setup | null; missing?: string[]; log?: (string | Record<string, string>)[]; error?: string };
+  return await r.json().catch(() => ({ error: `Telnyx setup said ${r.status}` })) as { setup?: Setup | null; missing?: string[]; log?: (string | Record<string, string>)[]; errors?: Record<string, string>[]; error?: string };
 }
 
 export function TelnyxSetup({ agents }: { agents: AgentSetting[] }) {
@@ -22,8 +22,9 @@ export function TelnyxSetup({ agents }: { agents: AgentSetting[] }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [events, setEvents] = useState<Record<string, string>[]>([]);
+  const [problems, setProblems] = useState<Record<string, string>[]>([]);
   const load = () => call('GET').then(j => { if (j.error) setMsg(j.error); setSetup(j.setup ?? null); setMissing(j.missing ?? []);
-    setEvents((j.log ?? []).filter((x): x is Record<string, string> => typeof x === 'object')); });
+    setEvents((j.log ?? []).filter((x): x is Record<string, string> => typeof x === 'object')); setProblems(j.errors ?? []); });
   useEffect(() => {
     if (!LIVE) return;
     void load();
@@ -43,12 +44,20 @@ export function TelnyxSetup({ agents }: { agents: AgentSetting[] }) {
     {setup && <button className="btn sm" disabled={busy || !LIVE} onClick={() => setBuying(true)} style={{ marginLeft: 8 }}>Get Telnyx numbers…</button>}
     {buying && setup && <TelnyxNumbersDialog owned={setup.numbers} agents={agents} onClose={() => setBuying(false)} onDone={numbers => setSetup({ ...setup, numbers })} />}
     {msg && <p className="hint" role="status">{msg}</p>}
-    {setup && <details className="txlog">
-      <summary>Recent Telnyx events ({events.length}) <button className="linkish" onClick={e => { e.preventDefault(); void load(); }}>Refresh</button></summary>
-      {events.length ? <ul>{events.map((e, i) => <li key={i} className={e.error || e.type?.startsWith('refused') ? 'bad' : ''}>
+    {setup && (() => {
+      const today = new Date().toDateString();
+      const todays = problems.filter(e => new Date(e.at).toDateString() === today);
+      const line = (e: Record<string, string>, i: number) => <li key={i} className={e.error || e.type?.startsWith('refused') ? 'bad' : ''}>
         <b>{new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</b> {e.type}{e.k ? ` (${e.k})` : ''}
-        {e.from || e.to ? ` · ${e.from ?? ''} → ${e.to ?? ''}` : ''}{e.cause ? ` · ${e.cause}` : ''}{e.error ? ` · ${e.error}` : ''}</li>)}</ul>
-        : <p className="hint">Nothing from Telnyx yet. A test call should show here within seconds.</p>}
-    </details>}
+        {e.from || e.to ? ` · ${e.from ?? ''} → ${e.to ?? ''}` : ''}{e.cause ? ` · ${e.cause}` : ''}{e.error ? ` · ${e.error}` : ''}</li>;
+      return <>
+        <p className="hint">{todays.length ? <span className="spill red">{todays.length} Telnyx problem{todays.length === 1 ? '' : 's'} today</span> : <span className="spill green">No Telnyx problems today</span>}</p>
+        {problems.length > 0 && <details className="txlog"><summary>Telnyx problems ({problems.length}, newest first)</summary><ul>{problems.map(line)}</ul></details>}
+        <details className="txlog">
+          <summary>Recent Telnyx events ({events.length}) <button className="linkish" onClick={e => { e.preventDefault(); void load(); }}>Refresh</button></summary>
+          {events.length ? <ul>{events.map(line)}</ul> : <p className="hint">Nothing from Telnyx yet. A test call should show here within seconds.</p>}
+        </details>
+      </>;
+    })()}
   </div>;
 }

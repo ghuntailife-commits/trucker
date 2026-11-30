@@ -169,14 +169,19 @@ async function hungUp(p: Record<string, unknown>, st: CallState | null, leg: str
   if (st.o) await callAction(st.o, 'answer', { client_state: packState({ k: 'vm', a: st.a, p: st.p }) }).catch(() => null);
 }
 
-/** The last 20 Telnyx events, shown in Settings > Telnyx so a failed test call says why (George, 2026-11-28). */
+/** The last 300 Telnyx events, shown in Settings > Telnyx so a failed call says why (George, 2026-11-28; 300 from 2026-11-30).
+ * Problems (errors, refusals) are also kept in their own list of 100, so a busy day can't push them out of sight. */
 async function noteEvent(e: Record<string, string>) {
   try {
     const db = adminDb();
-    const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'log').maybeSingle();
-    const list = Array.isArray(data?.value) ? data.value as unknown[] : [];
     const row = Object.fromEntries(Object.entries({ at: new Date().toISOString(), ...e }).filter(([, v]) => v));
-    await db.from('kv').upsert({ key: 'dispatch-telnyx', part: 'log', owner: 'george', value: [row, ...list].slice(0, 20), updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    const add = async (part: string, keep: number) => {
+      const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', part).maybeSingle();
+      const list = Array.isArray(data?.value) ? data.value as unknown[] : [];
+      await db.from('kv').upsert({ key: 'dispatch-telnyx', part, owner: 'george', value: [row, ...list].slice(0, keep), updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    };
+    await add('log', 300);
+    if (e.error || e.type?.startsWith('refused')) await add('errors', 100);
   } catch { /* the log is only a help */ }
 }
 

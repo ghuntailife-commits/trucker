@@ -19,8 +19,9 @@ async function admin(req: Request) {
 export async function GET(req: Request) {
   const { db, error } = await admin(req);
   if (error) return NextResponse.json({ error }, { status: 401 });
-  const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'log').maybeSingle();
-  return NextResponse.json({ missing: telnyxMissing(), setup: await readSetup(db), log: Array.isArray(data?.value) ? data.value : [] });
+  const { data } = await db.from('kv').select('part,value').eq('key', 'dispatch-telnyx').in('part', ['log', 'errors']);
+  const part = (k: string) => { const v = (data ?? []).find(r => r.part === k)?.value; return Array.isArray(v) ? v : []; };
+  return NextResponse.json({ missing: telnyxMissing(), setup: await readSetup(db), log: part('log'), errors: part('errors') });
 }
 
 export async function POST(req: Request) {

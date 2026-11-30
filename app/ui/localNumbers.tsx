@@ -141,6 +141,6 @@ export function NumberUsage({ cap }: { cap: number }) {
   if (!rows.length) return null;
   const sorted = [...rows].sort((a, b) => b.today - a.today);
   return <details className="lnusage"><summary>Calls per number today ({rows.reduce((t, r) => t + r.today, 0)} total)</summary>
-    <table className="rt"><tbody>{sorted.map(r => <tr key={r.phone}><td>{fmt(r.phone)}{!r.inTeam && <small className="muted"> not in team numbers</small>}</td>
+    <table className="rt"><tbody>{sorted.map(r => <tr key={r.phone}><td>{fmt(r.phone)}{r.name === 'Telnyx' && <small className="muted"> Telnyx</small>}{!r.inTeam && <small className="muted"> not in team numbers</small>}</td>
       <td className="n">{r.today}{r.today >= cap ? <span className="spill amber" style={{ marginLeft: 6 }}>resting</span> : null}</td></tr>)}</tbody></table></details>;
 }

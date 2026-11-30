@@ -198,3 +198,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Contact library: one "Import contacts" button opens a choice of a CSV or Excel file, or the Lead Library sheet (was two buttons) | George |
 | 2026-11-30 | Team feed: a booking (or any news) shows once. Another screen posting the same news no longer re-shows it, each browser remembers what it showed, and a second "scheduled" result for the same contact within 30 minutes is not announced again | George |
 | 2026-11-30 | Contact library: "Date uploaded" column (sortable), set when contacts are imported or sent back by an agent; earlier ones show a dash. Contacts tab column renamed "Date assigned" | George |
+| 2026-11-30 | Settings > Telnyx keeps the last 300 events (was 20), keeps Telnyx problems in their own list, and says whether there were any today. Calls per number today now lists Telnyx numbers and still works when Twilio is unreachable. | George |

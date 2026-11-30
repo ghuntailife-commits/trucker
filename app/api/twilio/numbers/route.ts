@@ -9,6 +9,7 @@ import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server
 import { DAILY_CAP, dialsToday, teamTwilioNumbers, twilioApi } from '../../../../src/twilio/server';
 import { numberStats, numberTotals, type Ev } from '../../../../src/twilio/numberStats';
 import { twilioEnv } from '../../../../src/twilio/twilio';
+import { readSetup } from '../../../../src/telnyx/server';
 
 export const maxDuration = 120;
 
@@ -28,12 +29,19 @@ export async function GET(req: Request) {
   const a = await admin(req); if ('error' in a) return a.error;
   try {
     if (new URL(req.url).searchParams.get('stats')) return NextResponse.json(await statsReport(a.db));
-    const [owned, used, team] = await Promise.all([twilioApi<Owned>('/IncomingPhoneNumbers.json?PageSize=500'), dialsToday(a.db), teamSettings(a.db)]);
+    // Twilio may be unreachable (George's account was locked 2026-11-29): Telnyx numbers still show (2026-11-30)
+    const [owned, used, team, tx] = await Promise.all([twilioApi<Owned>('/IncomingPhoneNumbers.json?PageSize=500').catch(() => null), dialsToday(a.db), teamSettings(a.db), readSetup(a.db).catch(() => null)]);
     const inTeam = new Set(teamTwilioNumbers(team).map(n => n.replace(/\D/g, '').slice(-10)));
-    return NextResponse.json({ numbers: (owned.incoming_phone_numbers ?? []).map(n => {
+    const tw = (owned?.incoming_phone_numbers ?? []).map(n => {
       const d = n.phone_number.replace(/\D/g, '').slice(-10);
       return { phone: n.phone_number, name: n.friendly_name, today: used[d] ?? 0, inTeam: inTeam.has(d), sms: !!n.capabilities?.sms };
-    }) });
+    });
+    const txNums = (tx?.numbers ?? []).map(p => {
+      const d = p.replace(/\D/g, '').slice(-10);
+      return { phone: p, name: 'Telnyx', today: used[d] ?? 0, inTeam: true, sms: !!tx?.msgProfileId };
+    });
+    if (!owned && !txNums.length) return NextResponse.json({ error: 'Twilio did not answer, and there are no Telnyx numbers yet.' }, { status: 500 });
+    return NextResponse.json({ numbers: [...txNums, ...tw] });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 
