@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, pairLooseDocs, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
+import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, notAPresentation, pairLooseDocs, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
 
 export const maxDuration = 300;
@@ -94,12 +94,24 @@ export async function POST(req: Request) {
     const uniq = new Map(events.map(e => [e.id, e])); events.length = 0; events.push(...uniq.values());
 
     // not on this Dispatch but clearly a presentation (phone or a person's name as the title): still read it, for coaching (George, 2026-11-27)
-    const found = events.filter(e => pins[e.id] !== 'skip').map(e => ({ e, who: (pins[e.id] as Person | undefined) ?? matchEvent(e, people ?? []) ?? guessPerson(e) }));
+    const found = events.filter(e => pins[e.id] !== 'skip').map(e => ({ e, who: (pins[e.id] as Person | undefined) ?? matchEvent(e, people ?? []) ?? (e.id.startsWith('doc-') ? null : guessPerson(e)) }));
     const matched = found.filter(f => f.who);
     const unmatched = found.filter(f => !f.who).map(f => ({ eventId: f.e.id, title: f.e.summary ?? '(no title)', at: Date.parse(f.e.start?.dateTime ?? `${f.e.start?.date}T12:00:00Z`) }))
       .sort((a, b) => b.at - a.at).slice(0, 40);
     const ids = matched.map(f => `meet:${f.e.id}`);
-    const { data: have } = ids.length ? await db.from('quo_events').select('id,ai_tags,payload').in('id', ids) : { data: [] };
+    const { data: have } = ids.length ? await db.from('quo_events').select('id,ai_tags,ai_note,payload').in('id', ids) : { data: [] };
+    // ones read before that turned out not to be presentations: dropped, and not read again (George, 2026-11-30)
+    const notPres = ((have ?? []) as { id: string; ai_note: string | null; ai_tags: unknown }[]).filter(h => notAPresentation(h.ai_note ?? '', h.ai_tags as never)).map(h => h.id);
+    // a dated "phone" guessed from an instant meeting's name (built 2026-11-30 earlier the same day) was never a contact
+    const saved0 = new Set(((have ?? []) as { id: string }[]).map(h => h.id));
+    for (const f of found) if (f.e.id.startsWith('doc-') && saved0.has(`meet:${f.e.id}`) && !pins[f.e.id] && !matchEvent(f.e, people ?? [])) notPres.push(`meet:${f.e.id}`);
+    if (notPres.length) {
+      for (const id of notPres) pins[id.replace(/^meet:/, '')] = 'skip';
+      await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() });
+      await db.from('quo_events').delete().in('id', notPres).eq('agent_id', agent);
+      const gone = new Set(notPres);
+      for (let i = matched.length - 1; i >= 0; i--) if (gone.has(`meet:${matched[i].e.id}`)) matched.splice(i, 1);
+    }
     // read before but Claude's answer didn't save (George, 2026-11-27: Philip): try again, up to 3 times
     const tries = new Map(((have ?? []) as { id: string; ai_tags: unknown; payload: { tries?: number } | null }[]).map(h => [h.id, h.ai_tags ? 99 : h.payload?.tries ?? 1]));
     const done = new Set([...tries].filter(([, n]) => n >= 3).map(([id]) => id));
@@ -131,7 +143,14 @@ export async function POST(req: Request) {
         system: `${PRES_PROMPT}\nAlways answer by calling the save_presentation tool exactly once.`,
         tools: [PRES_TOOL], tool_choice: { type: 'auto' },   // Opus 5.5 does not allow a forced tool choice
         messages: [{ role: 'user', content: `${/transcript/i.test(doc.title ?? '') ? 'Presentation transcript' : "Google Meet's notes on the presentation"} (${doc.title}):\n\n${text.slice(0, 150_000)}\n\nSave it with the save_presentation tool.` }] });
-      const got = readPresTool((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input);
+      const read = readPresTool((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input);
+      if (read?.notPresentation) {   // not kept, and never read again
+        pins[e.id] = 'skip';
+        await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() });
+        await db.from('quo_events').delete().eq('id', `meet:${e.id}`).eq('agent_id', agent);
+        continue;
+      }
+      const got = read;
       if (!got) { console.error('meet sync: Claude gave no presentation for', e.id, msg.stop_reason); skipped.push({ title: e.summary ?? '', why: `Claude's notes didn't come back (${msg.stop_reason}). It tries again next check.` }); }
       const tried = (tries.get(`meet:${e.id}`) ?? 0) + (got ? 0 : 1);
       const at = Date.parse(e.start?.dateTime ?? `${e.start?.date}T12:00:00Z`);

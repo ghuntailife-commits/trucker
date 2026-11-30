@@ -29,3 +29,13 @@ describe('Meet files on no event', () => {
     expect(out[0].summary).toBe('Meeting started 2026/11/29 09:00 EST');
   });
 });
+
+describe('not a presentation', () => {
+  it('is flagged and not kept', async () => {
+    const { readPresTool, notAPresentation } = await import('../src/meet/present');
+    expect(readPresTool({ is_presentation: false, summary: 'Only George was on.' })?.notPresentation).toBe(true);
+    expect(notAPresentation('This was not a presentation to a contact. George Hunt was the only attendee.', { presOutcome: 'Unclear' } as never)).toBe(true);
+    expect(notAPresentation('Avery listened and wants to think.', { presOutcome: 'Unclear' } as never)).toBe(false);
+    expect(notAPresentation('Not a presentation', { presOutcome: 'Sold' } as never)).toBe(false);
+  });
+});

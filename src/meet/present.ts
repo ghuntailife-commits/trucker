@@ -38,6 +38,7 @@ export const PRES_TOOL = {
   input_schema: {
     type: 'object' as const,
     properties: {
+      is_presentation: { type: 'boolean', description: 'false when this was not a real presentation to a contact: the agent alone or only teammates on, a meeting that ended in seconds, office talk, a test, or no coverage talked about. Then the rest can be short.' },
       summary: { type: 'string', description: '3 to 5 short plain sentences for the contact notes.' },
       outcome: { type: 'string', enum: [...PRES_OUTCOMES], description: 'Sold = they bought; Follow-up set = a time was set to decide or talk again; No sale = they said no; Unclear = cannot tell.' },
       objections: { type: 'array', items: { type: 'string' }, description: `Objections raised, using these labels when they fit: ${OBJECTIONS.join('; ')}; Uninsurable (health); Wants to shop around; Price too high. Empty if none.` },
@@ -50,16 +51,19 @@ export const PRES_TOOL = {
       exchanges: { ...PLAYBOOK_FIELDS.exchanges, description: 'Each objection and how the agent answered it, in order. saved = they moved on toward buying after it. Empty if none.' },
       ...FACT_FIELDS,
     },
-    required: ['summary', 'outcome', 'objections', 'why_not', 'close_asked', 'close_how', 'products', 'went_well', 'try_next', 'exchanges', 'facts'],
+    required: ['is_presentation', 'summary', 'outcome', 'objections', 'why_not', 'close_asked', 'close_how', 'products', 'went_well', 'try_next', 'exchanges', 'facts'],
   },
 };
 
 const s = (x: unknown, n: number) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const list = (x: unknown, k: number, n: number) => Array.isArray(x) ? x.map(v => s(v, n)).filter(Boolean).slice(0, k) : [];
 
-export function readPresTool(input: unknown): { note: string; tags: PresTags } | null {
+export function readPresTool(input: unknown): { note: string; tags: PresTags; notPresentation?: true } | null {
   const x = input as Record<string, unknown> | null;
-  if (!x || typeof x.summary !== 'string' || !x.summary.trim()) return null;
+  if (!x) return null;
+  // not a real presentation (George, 2026-11-30: a 21-second meeting and office chatter were listed): not kept
+  if (x.is_presentation === false) return { note: '', tags: null as unknown as PresTags, notPresentation: true };
+  if (typeof x.summary !== 'string' || !x.summary.trim()) return null;
   const presOutcome = (PRES_OUTCOMES as readonly string[]).includes(String(x.outcome)) ? x.outcome as PresOutcome : 'Unclear';
   return { note: s(x.summary, 1500), tags: {
     kind: 'presentation', presOutcome,
@@ -68,6 +72,10 @@ export function readPresTool(input: unknown): { note: string; tags: PresTags } |
     closeAsked: x.close_asked === true, closeHow: s(x.close_how, 300), products: list(x.products, 8, 40),
     wentWell: s(x.went_well, 300), tryNext: s(x.try_next, 300), exchanges: readExchanges(x.exchanges), facts: readFacts(x.facts) } };
 }
+
+/** A presentation read before Dispatch asked whether it was one, whose notes say it wasn't (George, 2026-11-30). */
+export const notAPresentation = (note: string, t: PresTags | null | undefined) =>
+  t?.presOutcome === 'Unclear' && /not (actually )?a presentation|no presentation|only attendee|was the only (one|person|attendee)|office (chatter|talk)/i.test(note);
 
 /** The line that goes on the contact's notes. */
 export function presNote(note: string, t: PresTags | null | undefined): string {
