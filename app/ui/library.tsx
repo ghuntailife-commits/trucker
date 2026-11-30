@@ -40,6 +40,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [reading, setReading] = useState('');
   const [over, setOver] = useState<string | null>(null);
   const [limit, setLimit] = useState(400);
+  const [importing, setImporting] = useState(false);
   const [moving, setMoving] = useState(false);
 
   const counts = useMemo(() => stateCounts(lib.lib), [lib.lib]);
@@ -189,9 +190,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                 </select></label>
               <span className="firstn">First <input type="number" min={1} max={500} value={firstN} onChange={e => setFirstN(Math.max(1, +e.target.value || 1))} />
                 <button className="btn" disabled={!pickable.length} onClick={pickFirst}>Pick</button></span>
-              <label className="btn">Import CSV or Excel<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
+              <button className="btn" disabled={!!reading} onClick={() => setImporting(true)}>{reading ? 'Reading…' : 'Import contacts'}</button>
               <button className="btn" onClick={() => setMoving(true)} title="Open an agent's contacts and move some to another agent">Move between agents</button>
-              {LIVE && <button className="btn" disabled={!!reading} onClick={() => readSheet()} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">{reading ? 'Reading…' : 'Bring over Lead Library'}</button>}
               <button className="btn primary" disabled={!agent || !picked.size} onClick={() => review()}>Review {picked.size || ''}{agent ? ` for ${agent.name}` : ''}</button>
             </div>
           </div>
@@ -246,6 +246,14 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             <button className="btn primary" disabled={!adding.add.length} onClick={addNow}>Add {adding.add.length.toLocaleString('en-US')} to library</button></div>
         </Dialog>
       )}
+      {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
+        <p>Add contacts to the library from a file, or from your Lead Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
+        <div className="bar left">
+          <label className="btn primary">Choose a CSV or Excel file<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setImporting(false); void importCsv(f); } }} /></label>
+          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">Bring over Lead Library sheet</button>}
+        </div>
+        <p className="hint">Excel files: Dispatch reads the first sheet.</p>
+      </Dialog>}
       {moving && <MoveContacts t={t} lib={lib} now={now} say={say} onClose={() => setMoving(false)} />}
       {plan && agent && (
         <Dialog title={`Send to ${agent.name}?`} onClose={() => setPlan(null)} wide>
