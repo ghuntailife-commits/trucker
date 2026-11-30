@@ -52,7 +52,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       && (!n || `${c.first} ${c.last} ${c.company} ${c.city} ${c.givenTo}`.toLowerCase().includes(n)));
   }, [lib.lib, state, show, q]);
   const { sorted: sortedRows, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
-    phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt });
+    phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => c.addedAt ?? null });
   const canPick = (c: typeof rows[number]) => !c.givenTo && (!agent || licensed(agent.states, c.state));
   const pickable = sortedRows.filter(canPick);
   const shownRows = sortedRows.slice(0, limit);
@@ -201,7 +201,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               <thead><tr>
                 <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickable.length && pickable.every(c => picked.has(c.id))}
                   onChange={e => setPicked(x => { const s = new Set(x); for (const c of pickable) { if (e.target.checked) s.add(c.id); else s.delete(c.id); } return s; })} /></th>
-                {th('name', 'Contact')}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{th('given', 'Given to')}{th('at', 'Date given', 'num')}
+                {th('name', 'Contact')}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{th('given', 'Given to')}{th('at', 'Date given', 'num')}{th('up', 'Date uploaded', 'num')}
               </tr></thead>
               <tbody>
                 {sortedRows.slice(0, limit).map(c => {
@@ -216,9 +216,10 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     <td className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
                     <td>{c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
                     <td className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
+                    <td className="muted" title={c.addedAt ? '' : 'Uploaded before Dispatch kept upload dates (11/30)'}>{c.addedAt ? md(c.addedAt) : '—'}</td>
                   </tr>;
                 })}
-                {!rows.length && <tr><td colSpan={8} className="emptyrow">No contacts match.</td></tr>}
+                {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts match.</td></tr>}
               </tbody>
             </table>
           </div>

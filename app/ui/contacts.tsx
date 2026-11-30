@@ -140,7 +140,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
                   {onMove && <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
                     onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>}
                   {th('name', 'Contact')}{th('phone', 'Phone')}{th('backup', 'Backup')}{th('list', 'List')}{th('loc', 'Location · Zone')}{th('company', 'Company — Role')}
-                  {th('status', 'Status')}{th('dials', 'Dials', 'num')}{th('last', 'Last', 'num')}{th('next', 'Next', 'num')}{th('added', 'Assigned', 'num')}{th('note', 'Notes (newest)')}
+                  {th('status', 'Status')}{th('dials', 'Dials', 'num')}{th('last', 'Last', 'num')}{th('next', 'Next', 'num')}{th('added', 'Date assigned', 'num')}{th('note', 'Notes (newest)')}
                 </tr></thead>
                 <tbody>
                   {rows.slice(0, shown).map(x => {

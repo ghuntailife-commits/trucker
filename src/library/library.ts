@@ -16,6 +16,8 @@ export interface LibraryContact {
   /** Who has it, as written on the sheet ("George", "Marshall"); empty while it is still in the library. */
   givenTo: string;
   givenAt: number | null;
+  /** When it came into the library (George, 2026-11-30: "Date uploaded"); missing on contacts from before then. */
+  addedAt?: number;
   /** Set when an agent sent it back from their list: where they got to with it. */
   history?: { dials: number; tag: string; lastDialed: number | null; returnedBy: string; returnedAt: number; reason: string };
 }
@@ -195,7 +197,7 @@ export interface LibraryAddPlan { add: LibraryContact[]; skipped: { name: string
  * "if it shows on the sheet that it has been given to an agent already don't add it"), ones with no usable state,
  * and ones already in the library or already in an agent's lists (same phone, or same name and company).
  */
-export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[], agentsContacts: { phone: string; backup: string; first: string; last: string; company: string }[] = []): LibraryAddPlan {
+export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[], agentsContacts: { phone: string; backup: string; first: string; last: string; company: string }[] = [], now = Date.now()): LibraryAddPlan {
   const d10 = (p: string) => p.replace(/\D/g, '').slice(-10);
   const phones = new Set<string>(), names = new Set<string>();
   const remember = (c: { phone: string; backup: string; first: string; last: string; company: string }) => {
@@ -212,7 +214,7 @@ export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[]
     if (!parseState(c.state)) { skipped.push({ name, why: `No state${c.state ? ` ("${c.state}")` : ''}` }); continue; }
     const ph = [c.phone, c.backup].map(d10).filter(d => d.length === 10);
     if (ph.some(d => phones.has(d)) || names.has(`${nk(c.first)}|${nk(c.last)}|${nk(c.company)}`)) { skipped.push({ name, why: 'Already in the library or with an agent' }); continue; }
-    add.push({ ...c, state: parseState(c.state)!.abbr, givenTo: '', givenAt: null });
+    add.push({ ...c, state: parseState(c.state)!.abbr, givenTo: '', givenAt: null, addedAt: now });
     remember(c);
   }
   return { add, skipped };
@@ -235,7 +237,7 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history }); updated++; }
     else {
       contacts.push({ id: nextId(i), first: c.first, last: c.last, phone: c.phone, job: c.job, company: c.company, city: c.city, state: c.state,
-        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, history });
+        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, addedAt: r.at, history });
       added++;
     }
   });
