@@ -9,7 +9,7 @@ import { digits10 } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey } from '../src/rules/time';
 import { parseWhen } from '../src/rules/parseWhen';
 import { reachByDial } from '../src/rules/stats';
-import { QUALIFIERS } from '../src/rules/engine';
+import { QUALIFIERS, promoteBackup } from '../src/rules/engine';
 
 import { ContactsPage } from './ui/contacts';
 import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
@@ -921,6 +921,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   <button className="btn sm callalt" onClick={() => { const alt = !backupMode; endCall(current.id); setBackupMode(alt); startCall(current, alt); }}
                     title="Ends this call and dials the other number"><Ico d={IC.phone} size={14} /> Call {backupMode ? 'main' : 'backup'} {otherNum}</button>
                   <button className="linkish" onClick={() => setBackupMode(!backupMode)} title="Switch number without calling (B)">switch</button>
+                  {/* George 2026-11-30: make the backup the main number by hand (U undoes it) */}
+                  <button className="linkish" disabled={!!call} onClick={() => { d.batch('Backup made main', { changed: [promoteBackup(current)] }, `${current.first} ${current.last}: ${current.backup} is now the main number (U to undo).`); setBackupMode(false); }}
+                    title="Swap the numbers: the backup becomes the main number">make {backupMode ? 'this' : 'backup'} main</button>
                 </span> : <span />}
                 <span>{textOn && dialNum && <button className="linkish quobtn" onClick={() => quoFor(current)}>{textBtn}</button>}
                   {current.dials} dials · last {current.lastDialed ? md(current.lastDialed, TZ) : 'never'}</span>

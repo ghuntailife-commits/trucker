@@ -236,6 +236,8 @@ function Detail({ c, d, onDial, onDelete, onText }: { c: Contact; d: D; onDial: 
 
       <div className="form">
         {input('first', true)}{input('last', true)}{input('phone', true)}{input('backup', true)}
+        {f.backup.trim() && <button className="linkish" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => setF({ ...f, phone: f.backup, backup: f.phone })}
+          title="Swaps the two numbers; review below, then Save">Make the backup the main number</button>}
         {input('job', true)}{input('company', true)}{input('city', true)}{input('state', true)}{input('linkedin')}
       </div>
       {dirty && (
