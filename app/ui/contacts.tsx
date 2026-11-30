@@ -1,5 +1,6 @@
 'use client';
 // Contacts: every contact on every list, with search, filters, details, edits, add, import and delete.
+import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useEffect, useMemo, useState } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
@@ -337,8 +338,9 @@ function ImportDialog({ d, onClose, allAgents }: { d: D; onClose: () => void; al
         <p className="hint">Already worked somewhere else? Add {WORKED_COLUMNS.join(' · ')} after Notes, and each contact keeps its result and dials.</p>
         <textarea rows={9} value={text} onChange={e => setText(e.target.value)} placeholder={'Avery\tCalloway\t214-555-0101\tDriver\tLonestar Freight\tDallas\tTX'} />
         <div className="bar left">
-          <label className="filepick btn">Choose a file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={async e => {
-            const f = e.target.files?.[0]; if (f) setText(await f.text());
+          <label className="filepick btn">Choose a file<input type="file" accept={TABLE_FILES} onChange={async e => {
+            const f = e.target.files?.[0]; if (f) try { setText(await readTableFile(f)); } catch (err) { d.say((err as Error).message, 'warn'); }
+            e.target.value = '';
           }} /></label>
           <label className="check"><input type="checkbox" checked={hc} onChange={e => setHc(e.target.checked)} /> These are Hardcards (union) contacts</label>
         </div>

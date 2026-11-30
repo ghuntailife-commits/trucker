@@ -1,5 +1,6 @@
 'use client';
 // Needs Number: type the numbers you found, review what will be saved, then save them all at once.
+import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useEffect, useMemo, useState } from 'react';
 import { loadState, saveState } from '../../src/app-store/store';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -93,7 +94,9 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
   };
   const importCsv = async (f: File) => {
     const waiting = [...groups.needs, ...groups.newNumber];
-    const m = matchNeedsCsv(parseTable(await f.text()), waiting);
+    let text = '';
+    try { text = await readTableFile(f); } catch (e) { d.say((e as Error).message, 'warn'); return; }
+    const m = matchNeedsCsv(parseTable(text), waiting);
     setDraft(x => { const n = { ...x }; for (const e of m.entries) n[e.id] = e; return n; });
     d.say(`${m.matched.toLocaleString('en-US')} number${m.matched === 1 ? '' : 's'} filled in from ${f.name}.${m.noNumber ? ` ${m.noNumber} rows had no number.` : ''}${m.unmatched.length ? ` ${m.unmatched.length} rows didn't match anyone waiting.` : ''} Check them, then Review and save.`, m.matched ? 'ok' : 'warn');
   };
@@ -128,7 +131,7 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
                 : <>
                   <input className="libq" type="search" placeholder="Search name, company, city, state" value={q} onChange={e => setQ(e.target.value)} aria-label="Search Needs Number" />
                   <button className="btn" disabled={!rows.length} onClick={exportCsv} title="Ticked contacts, or everyone shown if none are ticked">Export CSV{picked.size ? ` (${picked.size})` : ''}</button>
-                  <label className="btn" title="A CSV with numbers filled in. They go into the boxes below for you to review and save.">Import numbers<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
+                  <label className="btn" title="A CSV or Excel file with numbers filled in. They go into the boxes below for you to review and save.">Import numbers<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
                   {tab === 'today' ? <>
                     <button className="btn" disabled={!picked.size} onClick={removeToday}>Take {picked.size || ''} off the list</button>
                     <button className="btn" disabled={!rows.some(c => !onSheet.has(c.id))} onClick={() => setSendPlan(planSend(rows.filter(c => !onSheet.has(c.id)).map(c => c.id), d.contacts, sheetRows, d.now, TZ))}>Send the whole list to number sheet</button>

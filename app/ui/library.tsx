@@ -1,6 +1,7 @@
 'use client';
 // Contact library (admin, George 2026-11-26): the Lead Library sheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
+import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
 import { useEffect, useMemo, useState } from 'react';
 import type { AgentId } from '../../src/team/agents';
@@ -82,7 +83,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   // every agent's contacts, so nothing already on someone's list comes into the library again
   const everyone = async () => (await Promise.all(t.team.agents.map(a => lib.contactsOf(a.id, now)))).flat();
   const importCsv = async (f: File) => {
-    const rows = parseTable(await f.text());
+    let text = '';
+    try { text = await readTableFile(f); } catch (e) { say((e as Error).message, 'warn'); return; }
+    const rows = parseTable(text);
     setAdding({ ...planLibraryAdd(libraryFromTable(rows, i => `${newId()}-${i}`), lib.lib, await everyone().catch(() => mine)), from: f.name });
   };
   const readSheet = async (resume = false) => {
@@ -186,7 +189,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                 </select></label>
               <span className="firstn">First <input type="number" min={1} max={500} value={firstN} onChange={e => setFirstN(Math.max(1, +e.target.value || 1))} />
                 <button className="btn" disabled={!pickable.length} onClick={pickFirst}>Pick</button></span>
-              <label className="btn">Import CSV<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
+              <label className="btn">Import CSV or Excel<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
               <button className="btn" onClick={() => setMoving(true)} title="Open an agent's contacts and move some to another agent">Move between agents</button>
               {LIVE && <button className="btn" disabled={!!reading} onClick={() => readSheet()} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">{reading ? 'Reading…' : 'Bring over Lead Library'}</button>}
               <button className="btn primary" disabled={!agent || !picked.size} onClick={() => review()}>Review {picked.size || ''}{agent ? ` for ${agent.name}` : ''}</button>
