@@ -19,6 +19,11 @@ describe('Meet files on no event', () => {
     expect(out[0].id).toBe('e2');
     expect(out[0].attachments?.map(a => a.fileId)).toEqual(['n1', 't1']);
   });
+  it("prefers the contact's appointment over a reminder at the same time", () => {
+    const out = pairLooseDocs([{ id: 'n1', name: 'Meeting started 2026/11/30 14:57 EST - Notes by Gemini' }],
+      [appt('r', '2026-11-30T15:00:00-05:00', 'Reset • walk, water, refocus'), appt('e2', '2026-11-30T15:00:00-05:00')], new Set(), e => e.id === 'e2');
+    expect(out[0].id).toBe('e2');
+  });
   it('skips files already on an event, and lists ones no appointment fits', () => {
     const out = pairLooseDocs([
       { id: 'old', name: 'Meeting started 2026/11/30 14:57 EST - Notes by Gemini' },

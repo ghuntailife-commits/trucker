@@ -116,7 +116,7 @@ export function docStart(d: DriveDoc): number {
 const evStart = (e: CalEvent) => Date.parse(e.start?.dateTime ?? '') || 0;
 /** Puts loose Meet files on the appointment that starts within 45 minutes of the meeting (closest first). Files no
  *  appointment fits become an event of their own, named after the file, so the agent can pick the contact. Pure. */
-export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Set<string>): CalEvent[] {
+export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Set<string>, isAppt: (e: CalEvent) => boolean = () => true): CalEvent[] {
   const groups = new Map<number, DriveDoc[]>();
   for (const d of docs) {
     if (attached.has(d.id) || !/transcript|notes by gemini/i.test(d.name)) continue;
@@ -129,7 +129,8 @@ export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Se
   for (const [at, ds] of groups) {
     const files = ds.map(d => ({ fileId: d.id, title: d.name, mimeType: GDOC }));
     const near = events.filter(e => !used.has(e.id) && !meetDocs(e).length && evStart(e) && Math.abs(evStart(e) - at) <= 45 * 60_000)
-      .sort((a, b) => Math.abs(evStart(a) - at) - Math.abs(evStart(b) - at))[0];
+      // a contact's appointment beats a work block or reminder at the same time (George, 2026-11-30: "Reset • walk" at 3:00)
+      .sort((a, b) => Number(isAppt(b)) - Number(isAppt(a)) || Math.abs(evStart(a) - at) - Math.abs(evStart(b) - at))[0];
     if (near) { used.add(near.id); out.push({ ...near, attachments: [...(near.attachments ?? []), ...files] }); }
     else out.push({ id: `doc-${ds[0].id}`, summary: ds[0].name.replace(/\s*-\s*(transcript|notes by gemini)$/i, ''), start: { dateTime: new Date(at).toISOString() }, attachments: files });
   }

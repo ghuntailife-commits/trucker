@@ -89,7 +89,7 @@ export async function POST(req: Request) {
         const docs = (((await fr.json()) as { files?: DriveDoc[] }).files ?? []).filter(d => /transcript|notes by gemini/i.test(d.name));
         const attached = new Set(events.flatMap(e => (e.attachments ?? []).map(a => a.fileId ?? '')));
         const candidates = [...new Map(allLive.map(e => [e.id, e])).values()];
-        const paired = pairLooseDocs(docs, candidates, attached); loose = paired.length;
+        const paired = pairLooseDocs(docs, candidates, attached, e => !!matchEvent(e, people ?? [])); loose = paired.length;
         for (const e of paired) events.push(e);
       }
     }
