@@ -205,3 +205,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Team feed notes go away by themselves after 8 seconds each (each on its own clock; holding the mouse over them keeps them up) | George |
 | 2026-11-30 | Results and Team: "Today" range added (Results also gets "This week") | George |
 | 2026-11-30 | Make the backup number the main one by hand: "make backup main" next to the backup number on Today (Undo puts it back), and "Make the backup the main number" in the contact form (review, then Save) | George |
+| 2026-11-30 | Auto-dial (Telnyx) no longer skips call screeners: it only hangs up on a voicemail greeting that ends in a beep, so the agent stays on through Google and iPhone call screening | George |

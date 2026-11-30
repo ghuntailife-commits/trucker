@@ -46,8 +46,12 @@ export async function POST(req: Request) {
     else if (type === 'call.hangup') await hungUp(p, st, leg, session, at);
     else if (type === 'call.speak.ended' || type === 'call.playback.ended') {
       if (st?.k === 'vm') await recordStart(id, st, true);
-    } else if (type === 'call.machine.detection.ended' && st?.k === 'ob' && st.r) {
-      const row = amdRow({ ref: st.r, agent: st.a ?? '', phone: st.p ?? '', leg, result: str(p.result) });
+    } else if ((type === 'call.machine.detection.ended' || type === 'call.machine.greeting.ended') && st?.k === 'ob' && st.r) {
+      // auto-dial only skips a real voicemail: a machine that ends in a beep. Call screeners (Google, iPhone) don't beep,
+      // so the agent stays on and talks through them (George, 2026-11-30)
+      const res = str(p.result);
+      const result = type === 'call.machine.greeting.ended' ? (res === 'beep_detected' ? 'machine' : '') : res === 'human' ? 'human' : '';
+      const row = amdRow({ ref: st.r, agent: st.a ?? '', phone: st.p ?? '', leg, result });
       if (row) await adminDb().from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
     } else if (type === 'call.recording.transcription.saved' && st?.a !== undefined) {
       const text = str(p.transcription_text);
@@ -93,7 +97,7 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     await callAction(id, 'transfer', {
       to, from, timeout_secs: 30, early_media: false,   // the agent's screen plays its own ring (George, 2026-11-30)
       client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
-      ...(ref ? { answering_machine_detection: 'detect' } : {}),
+      ...(ref ? { answering_machine_detection: 'detect_beep' } : {}),
     });
     // counted for the spam watch (applied: the screen's pull skips it)
     await within(3000, db.from('quo_events').upsert({ id: `call.dialed:${id}`, agent_id: agent, type: 'call.dialed', call_id: id, phone: to, at: new Date().toISOString(),

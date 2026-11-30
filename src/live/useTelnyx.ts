@@ -45,9 +45,9 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const ringStop = useRef<(() => void) | null>(null);
   const stopRing = () => { ringStop.current?.(); ringStop.current = null; };
 
-  /** Auto-dial: look for Telnyx's voicemail answer for about 15 seconds after pick-up (stored by the server). */
+  /** Auto-dial: look for Telnyx's voicemail answer (a greeting that ends in a beep) for about 40 seconds after pick-up. */
   const listenForMachine = async (c: TxCall, ref: string) => {
-    for (let k = 0; k < 15 && call.current === c; k++) {
+    for (let k = 0; k < 40 && call.current === c; k++) {
       await new Promise(r => setTimeout(r, 1000));
       if (call.current !== c) return;
       const { data } = await db().from('quo_events').select('payload').eq('id', `call.amd:${ref}`).limit(1);
