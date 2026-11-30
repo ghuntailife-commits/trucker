@@ -137,7 +137,7 @@ export function SettingsPage({ t }: { t: Team }) {
             </select>
             <p className="hint">Everyone with Dispatch calling switches together, so change it between calls. Texts stay on Twilio either way.</p>
             <label>Telnyx</label>
-            <TelnyxSetup />
+            <TelnyxSetup agents={t.team.agents} />
             <label>Team numbers (Twilio)</label>
             <input placeholder="+13055550100, +16155550100" value={twNums} onChange={e => setTwNums(e.target.value)} aria-label="Team Twilio numbers" />
             <p className="hint">Each call goes out from a number with the contact&rsquo;s area code, else their state, else their time zone, else the first one. Someone calling one back rings the agent who called them last.</p>

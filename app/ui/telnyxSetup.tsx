@@ -3,6 +3,8 @@
 // and points the team's Telnyx numbers at Dispatch. Safe to press again (after buying more numbers, for example).
 import { useEffect, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
+import type { AgentSetting } from '../../src/team/agents';
+import { TelnyxNumbersDialog } from './telnyxNumbers';
 
 interface Setup { numbers: string[]; at: string }
 const fmt = (n: string) => { const d = n.replace(/\D/g, '').slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : n; };
@@ -13,7 +15,8 @@ async function call(method: 'GET' | 'POST') {
   return await r.json().catch(() => ({ error: `Telnyx setup said ${r.status}` })) as { setup?: Setup | null; missing?: string[]; log?: (string | Record<string, string>)[]; error?: string };
 }
 
-export function TelnyxSetup() {
+export function TelnyxSetup({ agents }: { agents: AgentSetting[] }) {
+  const [buying, setBuying] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -37,6 +40,8 @@ export function TelnyxSetup() {
     {setup ? <p className="hint"><span className="spill green">Set up</span> {setup.numbers.length} Telnyx number{setup.numbers.length === 1 ? '' : 's'}: {setup.numbers.map(fmt).join(', ') || 'none yet'}.</p>
       : !missing.length && <p className="hint"><span className="spill amber">Not set up yet</span> Press the button once. It takes about 10 seconds.</p>}
     <button className="btn sm" disabled={busy || missing.length > 0 || !LIVE} onClick={() => void run()}>{busy ? 'Setting up…' : setup ? 'Set up again (after buying numbers)' : 'Set up Telnyx'}</button>
+    {setup && <button className="btn sm" disabled={busy || !LIVE} onClick={() => setBuying(true)} style={{ marginLeft: 8 }}>Get Telnyx numbers…</button>}
+    {buying && setup && <TelnyxNumbersDialog owned={setup.numbers} agents={agents} onClose={() => setBuying(false)} onDone={numbers => setSetup({ ...setup, numbers })} />}
     {msg && <p className="hint" role="status">{msg}</p>}
     {setup && <details className="txlog">
       <summary>Recent Telnyx events ({events.length}) <button className="linkish" onClick={e => { e.preventDefault(); void load(); }}>Refresh</button></summary>
