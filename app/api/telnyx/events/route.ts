@@ -13,7 +13,7 @@ import { publicUrl, within, lastAgentFor, lastFromFor, dialsToday, DAILY_CAP, re
 import { pickFrom } from '../../../../src/quo/localMatch';
 import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
-import { twilioEnv } from '../../../../src/twilio/twilio';
+import { twilioEnv, AUTO_RING_SECS } from '../../../../src/twilio/twilio';
 import { agentForSip, callAction, readSetup, readCred, validTelnyx } from '../../../../src/telnyx/server';
 import { telnyxFailedRow, telnyxInboundRow } from '../../../../src/telnyx/sms';
 import { dialogueFromText, recordBody, amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
@@ -96,7 +96,8 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     const ref = st?.r && /^[\w-]{6,64}$/.test(st.r) ? st.r : undefined;
     const mine: CallState = { k: 'oa', a: agent, p: to, ...(ref ? { r: ref } : {}) };
     await callAction(id, 'transfer', {
-      to, from, timeout_secs: 30, early_media: false,   // the agent's screen plays its own ring (George, 2026-11-30)
+      to, from, timeout_secs: ref ? AUTO_RING_SECS : 30, early_media: false,   // auto-dial rings 20 s (George, 2026-12-01)
+        // the agent's screen plays its own ring (George, 2026-11-30)
       client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
       ...(ref ? { answering_machine_detection: 'detect_beep' } : {}),
     });

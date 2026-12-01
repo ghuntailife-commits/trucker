@@ -31,6 +31,8 @@ import { startRingback } from './ringback';
 
 /** An unanswered call is ended by the screen after this long, in case the server's 30 second limit never arrives. */
 export const RING_LIMIT_MS = 35_000;
+/** Auto-dial's screen-side limit: the server gives up at 20 s (AUTO_RING_SECS), this is the safety net. */
+export const AUTO_RING_LIMIT_MS = 25_000;
 
 const ENDED = new Set(['hangup', 'destroy', 'purge']);
 const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
@@ -164,7 +166,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
         clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
-      ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, RING_LIMIT_MS);
+      ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, ref ? AUTO_RING_LIMIT_MS : RING_LIMIT_MS);
       info.current = { answered: false, byMe: false, machine: false, ref };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;

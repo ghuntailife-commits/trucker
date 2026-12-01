@@ -44,6 +44,9 @@ export { e164 as twilioE164 };
 /** A link to a recording that works without signing in but can't be guessed. */
 export const recKey = (secret: string, sid: string) => createHmac('sha256', secret).update(`rec:${sid}`).digest('hex').slice(0, 24);
 
+/** Auto-dial rings a contact this long before moving on (George, 2026-12-01: "make the dialer quicker on auto dial"). */
+export const AUTO_RING_SECS = 20;
+
 /** What Twilio does when the agent calls a contact: dial them from callerId, record both sides, report the result. */
 export function outboundTwiml(o: { to: string; callerId: string; base: string; agent: string; contactPhone: string; record: boolean; notice: boolean; amdRef?: string }): string {
   const q = `a=${encodeURIComponent(o.agent)}&p=${encodeURIComponent(o.contactPhone)}`;
@@ -51,7 +54,7 @@ export function outboundTwiml(o: { to: string; callerId: string; base: string; a
   const whisper = o.record && o.notice ? ` url="${esc(`${o.base}/api/twilio/notice`)}"` : '';
   // auto-dial: Twilio listens in the background for a voicemail machine (the contact hears the agent right away)
   const amd = o.amdRef ? ` machineDetection="Enable" machineDetectionTimeout="8" amdStatusCallbackMethod="POST" amdStatusCallback="${esc(`${o.base}/api/twilio/amd?${q}&r=${encodeURIComponent(o.amdRef)}`)}"` : '';
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${esc(o.callerId)}" answerOnBridge="true" timeout="30" action="${esc(`${o.base}/api/twilio/dialed?${q}`)}"${rec}>` +
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${esc(o.callerId)}" answerOnBridge="true" timeout="${o.amdRef ? AUTO_RING_SECS : 30}" action="${esc(`${o.base}/api/twilio/dialed?${q}`)}"${rec}>` +
     `<Number statusCallback="${esc(`${o.base}/api/twilio/status?${q}`)}" statusCallbackEvent="initiated ringing answered completed"${whisper}${amd}>${esc(o.to)}</Number></Dial></Response>`;
 }
 
