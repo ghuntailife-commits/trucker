@@ -324,6 +324,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const infoRef = useRef({ viewing: '', page: '' });
   const stale = useUpdateCheck(() => !!callRef.current, () => infoRef.current);   // a newer Dispatch is live: reload between calls
   const [auto, setAuto] = useState(false);
+  const hcCount = useMemo(() => d.contacts.filter(c => c.list === 'Hardcards' && (c.phone || c.backup)).length, [d.contacts]);
   autoRef.current = auto;
   const [countdown, setCountdown] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('All');
@@ -763,6 +764,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
                   else { autoRef.current = true; setAuto(true); if (current && !call) startCall(current); }
                 }}><span className="led" />{auto ? (countdown != null ? `Next in ${countdown}…` : 'Auto-dial on') : 'Auto-dial'}</button>
+                {(hcCount > 0 || d.deck === 'hardcards') && <div className="seg mini deck" role="group" aria-label="Which list Today dials">
+                  {([['truckers', 'Truckers'], ['hardcards', `Hardcards ${hcCount.toLocaleString('en-US')}`]] as const).map(([k, l]) =>
+                    <button key={k} className={d.deck === k ? 'on' : ''} aria-pressed={d.deck === k} onClick={() => {
+                      if (d.deck === k) return;
+                      if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
+                      d.setDeck(k);
+                    }}>{l}</button>)}
+                </div>}
                 <button className="btn" onClick={d.reSort}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>

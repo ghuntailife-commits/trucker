@@ -1868,3 +1868,8 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .chk .mmsthumb.sm { vertical-align: middle; margin-left: 6px; }
 .bcard .bar a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
 .bcard .bar label.btn { font: inherit; font-size: 14px; font-weight: 500; color: var(--text); display: inline-flex; align-items: center; cursor: pointer; }
+
+/* Today: Truckers or Hardcards, never mixed (George, 2026-12-01) */
+.tbtns .seg.deck { margin-right: 4px; align-self: stretch; align-items: center; }
+.tbtns .seg.deck button { padding: 6px 12px; font-size: 13.5px; }
+.tbtns .seg.deck button.on { font-weight: 700; }

@@ -69,7 +69,7 @@ interface Saved {
 }
 /** An agent's own Today settings (George, 2026-11-26): how many, the fresh/retry mix, lists left out. */
 /** The agent's own Today settings (My Today). zonesOff: time zones left off; focus: companies first; freshOnly / retriesOnly. */
-export interface TodayPrefs { listSize?: number; freshShare?: number; offLists?: string[]; zonesOff?: string[]; focus?: string[]; minDials?: number; maxDials?: number }
+export interface TodayPrefs { /** Which contacts Today dials: truckers (every list but Hardcards) or Hardcards only, never mixed (George, 2026-12-01). */ deck?: 'truckers' | 'hardcards'; listSize?: number; freshShare?: number; offLists?: string[]; zonesOff?: string[]; focus?: string[]; minDials?: number; maxDials?: number }
 export function withPrefs(CFG: Config, p?: TodayPrefs): Config {
   if (!p) return CFG;
   return { ...CFG, ...(p.listSize ? { listSize: p.listSize } : {}), ...(p.freshShare != null ? { freshShare: p.freshShare, freshShareByBlock: null } : {}),
@@ -78,7 +78,8 @@ export function withPrefs(CFG: Config, p?: TodayPrefs): Config {
 const feeds = (s: Saved) => {
   const p = s.prefs ?? {}, off = new Set(p.offLists ?? []), zoff = new Set(p.zonesOff ?? []);
   // callbacks, appointments and follow-ups (tagged) always stay; the zone and dial filters only shape untagged contacts
-  return s.contacts.filter(c => c.list !== 'Hardcards' && !off.has(c.list)
+  const hc = p.deck === 'hardcards';
+  return s.contacts.filter(c => (hc ? c.list === 'Hardcards' : c.list !== 'Hardcards' && !off.has(c.list))
     && (c.tag ? true : !(zoff.has(c.zone || '?')) && (p.maxDials == null || c.dials <= p.maxDials) && (p.minDials == null || c.dials >= p.minDials)));
 };
 
@@ -216,6 +217,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const pinned: TodayRow[] = [];
     for (const p of pins) {
       const c = byId.get(p.id); if (!c || isHeld(c, now) || skips.has(c.id)) continue;
+      if ((c.list === 'Hardcards') !== (s.prefs?.deck === 'hardcards')) continue;   // a pin stays on its own deck
       const done = c.lastDialed != null && c.lastDialed >= p.at;
       if (!done) pinned.push({ contact: c, why: 'Added by you', done: false, nextAction: c.callAt, category: 1 });
     }
@@ -434,6 +436,11 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       say(n ? `Today re-sorted with ${n} new contact${n === 1 ? '' : 's'}.` : 'Today re-sorted: a fresh pass.');
     });
   }, [say, pullInbox]);
+  /** Switches Today between Truckers and Hardcards and builds that list fresh (George, 2026-12-01). */
+  const setDeck = useCallback((deck: 'truckers' | 'hardcards') => {
+    setS(p => (p ? resort({ ...p, prefs: { ...(p.prefs ?? {}), deck } }, Date.now(), CFG) : p)); setNow(Date.now());
+    say(deck === 'hardcards' ? 'Today is now your Hardcards list. Truckers are off until you switch back.' : 'Today is now your Truckers list. Hardcards are off until you switch back.');
+  }, [say]);
   /** Takes contacts off this agent's list and sends them back to the contact library with notes and history. */
   const removeToLibrary = useCallback(async (ids: string[], reason: string, agentName: string) => {
     const cs = ids.map(id => byId.get(id)).filter((c): c is Contact => !!c);
@@ -468,5 +475,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s?.contacts]);
 
   return { ready: !!s, now, today, appts, queue, stats, toast, byId, recent, noteFacts, learnFacts, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, removeToLibrary, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
