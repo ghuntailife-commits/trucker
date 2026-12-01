@@ -100,6 +100,8 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
       client_state: packState(mine), target_leg_client_state: packState({ ...mine, k: 'ob', o: id }),
       ...(ref ? { answering_machine_detection: 'detect_beep' } : {}),
     });
+    // shows in Settings' event list whether auto-dial's voicemail check was asked for on this call (2026-12-01 check)
+    await noteEvent({ type: ref ? 'transfer (auto-dial: voicemail check on)' : 'transfer', k: 'oa', to, from });
     // counted for the spam watch (applied: the screen's pull skips it)
     await within(3000, db.from('quo_events').upsert({ id: `call.dialed:${id}`, agent_id: agent, type: 'call.dialed', call_id: id, phone: to, at: new Date().toISOString(),
       applied: true, payload: { source: 'twilio', carrier: 'telnyx', from } }, { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
