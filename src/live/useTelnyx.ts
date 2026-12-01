@@ -28,6 +28,9 @@ async function getToken(): Promise<string> {
 
 import { startRingback } from './ringback';
 
+/** An unanswered call is ended by the screen after this long, in case the server's 30 second limit never arrives. */
+export const RING_LIMIT_MS = 35_000;
+
 const ENDED = new Set(['hangup', 'destroy', 'purge']);
 const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
 
@@ -46,7 +49,10 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   // the call's own sound stays off until the contact picks up, so only Dispatch's ring is heard (George, 2026-11-30:
   // the phone company's ring still came through and mixed with ours)
   const audioEl = useRef<HTMLAudioElement | null>(null);
-  const stopRing = () => { ringStop.current?.(); ringStop.current = null; if (audioEl.current) audioEl.current.muted = false; };
+  // safety net (George, 2026-11-30): the server ends an unanswered call at 30 seconds; if that never reaches the screen, the screen ends it itself
+  const ringLimit = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopRing = () => { ringStop.current?.(); ringStop.current = null; if (audioEl.current) audioEl.current.muted = false;
+    if (ringLimit.current) { clearTimeout(ringLimit.current); ringLimit.current = null; } };
 
   /** Auto-dial: look for Telnyx's voicemail answer (a greeting that ends in a beep) for about 40 seconds after pick-up. */
   const listenForMachine = async (c: TxCall, ref: string) => {
@@ -151,6 +157,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
         clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
+      ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, RING_LIMIT_MS);
       info.current = { answered: false, byMe: false, machine: false, ref };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
