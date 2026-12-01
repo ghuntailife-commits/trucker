@@ -11,6 +11,7 @@ import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
 import { TelnyxSetup } from './telnyxSetup';
 import { AddAgentDialog } from './addAgent';
+import { ClaudeConnector } from './claudeConnector';
 import { quoNumbers } from '../../src/team/agents';
 
 const hourOpt = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
@@ -129,6 +130,8 @@ export function SettingsPage({ t }: { t: Team }) {
             </table>
           </div>
         </Panel>
+
+        <ClaudeConnector agents={agents} me={t.person?.agent_id ?? 'george'} />
 
         <Panel span={4} title="Dispatch calling" meta="Calls inside Dispatch through Twilio or Telnyx. Turn it on per agent in the table above.">
           <div className="setform">
