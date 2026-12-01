@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySocial, emptySocial, likedBy, newReactions, salesOf, socialByItem } from '../src/team/social';
+import { applySocial, emptySocial, gifUrl, likedBy, newReactions, salesOf, socialByItem } from '../src/team/social';
 
 describe('likes and comments on sales', () => {
   it('likes once, unlikes, and trims comment text', () => {
@@ -43,5 +43,16 @@ describe('likes and comments on sales', () => {
     expect(r.notes.map(n => n.text)).toEqual(['Pat liked your $1,840 sale', 'Pat commented on your $1,840 sale']);
     expect(r.notes[1].sub).toBe('Huge!');
     expect(newReactions(parts, 'me', mine, new Set(r.keys), 11).notes).toEqual([]);
+  });
+  it('keeps GIFs to GIPHY and Tenor images, and posts a GIF with no words', () => {
+    expect(gifUrl('https://giphy.com/gifs/party-hard-3o7abKhOpu0NwenH3O')).toBe('https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif');
+    expect(gifUrl('https://media2.giphy.com/media/abc123/giphy.gif?cid=x')).toBe('https://media2.giphy.com/media/abc123/giphy.gif');
+    expect(gifUrl('https://media.tenor.com/AbC/cheer.gif')).toBe('https://media.tenor.com/AbC/cheer.gif');
+    expect(gifUrl('http://media.giphy.com/media/abc123/giphy.gif')).toBeNull();
+    expect(gifUrl('https://evil.example/giphy.gif')).toBeNull();
+    expect(gifUrl('javascript:alert(1)')).toBeNull();
+    const s = applySocial(emptySocial('Pat'), { do: 'comment', item: 'sale:a:1', text: '', id: 'g1', gif: 'https://media.tenor.com/AbC/cheer.gif' }, 3);
+    expect(s.comments[0]).toEqual({ id: 'g1', item: 'sale:a:1', text: '', at: 3, gif: 'https://media.tenor.com/AbC/cheer.gif' });
+    expect(applySocial(emptySocial('Pat'), { do: 'comment', item: 'sale:a:1', text: '', id: 'g2', gif: 'https://evil.example/x.gif' }, 3).comments).toEqual([]);
   });
 });

@@ -217,3 +217,5 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Library: Date uploaded and its sort also work for contacts uploaded before the column existed (the time is read from the contact id) | George |
 | 2026-11-30 | Home: Live sales sits in the slot under Top dialers, beside This week's focus | George |
 | 2026-11-30 | System status: a Check Quo button on each agent asks Quo about their workspace (numbers, webhook address, events, on or off) and says in plain words what is wrong. A webhook that arrives with the wrong signing secret is now remembered and named | George |
+| 2026-11-30 | Check Quo no longer says a webhook is missing when Quo just does not list hand-made webhooks | George |
+| 2026-11-30 | Live sales: cleaner look (ALP badge, sales today, liker faces, chat-bubble comments), quick emoji reactions, an emoji picker and GIFs (GIPHY search once GIPHY_API_KEY is on Vercel; GIPHY and Tenor links work now) | George |

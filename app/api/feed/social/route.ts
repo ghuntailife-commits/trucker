@@ -2,7 +2,7 @@
 // kv dispatch-feed-social (owner "shared", so every signed-in agent can read it). See src/team/social.ts.
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
-import { applySocial, emptySocial, type Social, type SocialAction } from '../../../../src/team/social';
+import { applySocial, emptySocial, gifUrl, type Social, type SocialAction } from '../../../../src/team/social';
 
 const KEY = 'dispatch-feed-social';
 
@@ -15,11 +15,12 @@ export async function POST(req: Request) {
     const item = 'item' in a ? String(a.item ?? '').slice(0, 200) : '';
     let act: SocialAction;
     if (a.do === 'like' || a.do === 'unlike') act = { do: a.do, item };
-    else if (a.do === 'comment') act = { do: 'comment', item, text: String(a.text ?? ''), id: String(a.id ?? '').replace(/[^\w-]/g, '').slice(0, 40) };
+    else if (a.do === 'comment') act = { do: 'comment', item, text: String(a.text ?? ''), id: String(a.id ?? '').replace(/[^\w-]/g, '').slice(0, 40), ...(a.gif ? { gif: gifUrl(String(a.gif)) ?? '' } : {}) };
     else if (a.do === 'uncomment') act = { do: 'uncomment', id: String(a.id ?? '').slice(0, 40) };
     else return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
     if (act.do !== 'uncomment' && !/^sale:/.test(act.item)) return NextResponse.json({ error: 'That is not a sale.' }, { status: 400 });
     if (act.do === 'comment' && !act.id) return NextResponse.json({ error: 'The comment has no id.' }, { status: 400 });
+    if (act.do === 'comment' && 'gif' in act && act.gif === '') return NextResponse.json({ error: 'Only GIFs from GIPHY or Tenor can be posted.' }, { status: 400 });
     const name = (await teamSettings(db))?.agents.find(x => x.id === me.agentId)?.name ?? me.agentId;
     const { data } = await db.from('kv').select('value').eq('key', KEY).eq('part', me.agentId).maybeSingle();
     const next = applySocial({ ...((data?.value as Social | null) ?? emptySocial()), name }, act, Date.now());
