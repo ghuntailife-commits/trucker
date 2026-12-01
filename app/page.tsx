@@ -448,7 +448,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     d.press(id, 'noanswer', { note: machine ? 'Voicemail picked up (auto-dial hung up)' : '', backupMode });
     endCall(id); callNow.current = null;
     setPicked(null);
-    if (autoRef.current) setCountdown(3);
+    if (autoRef.current) setCountdown(0);   // no answer / voicemail: straight to the next contact (George, 2026-12-01)
   };
   onCallRef.current = !!call;
 
@@ -465,7 +465,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (key === 'calledinto') setCiAsk({ id: current.id, name: `${current.first} ${current.last}`.trim() });
     endCall(current.id);
     setPicked(null);
-    if (auto) setCountdown(3);
+    // after a result: 1 second (was 3), and none after No answer (George, 2026-12-01: "make the dialer quicker")
+    if (auto) setCountdown(key === 'noanswer' || key === 'voicemail' ? 0 : 1);
   };
 
   // call timer, and the auto-dial countdown to the next contact

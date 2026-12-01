@@ -264,3 +264,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 5:35 PM
 - My time zone: a new choice is saved to the account before the screen reloads, so it no longer flips back to the old zone.
+
+## 2026-12-01 6:15 PM
+- Faster auto-dial: an unanswered auto-dial call rings 20 seconds (was 30), the next contact comes 1 second after a result (was 3), and right away after No answer, voicemail or an unanswered call.
