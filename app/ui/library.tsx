@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
-import { givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
+import { givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
 import type { Contact } from '../../src/rules/types';
 import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
@@ -52,7 +52,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       && (!n || `${c.first} ${c.last} ${c.company} ${c.city} ${c.givenTo}`.toLowerCase().includes(n)));
   }, [lib.lib, state, show, q]);
   const { sorted: sortedRows, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
-    phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => c.addedAt ?? null });
+    phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
   const canPick = (c: typeof rows[number]) => !c.givenTo && (!agent || licensed(agent.states, c.state));
   const pickable = sortedRows.filter(canPick);
   const shownRows = sortedRows.slice(0, limit);
@@ -216,7 +216,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     <td className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
                     <td>{c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
                     <td className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
-                    <td className="muted" title={c.addedAt ? '' : 'Uploaded before Dispatch kept upload dates (11/30)'}>{c.addedAt ? md(c.addedAt) : '—'}</td>
+                    <td className="muted" title={uploadedAt(c) ? new Date(uploadedAt(c)!).toLocaleString('en-US') : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>
                   </tr>;
                 })}
                 {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts match.</td></tr>}

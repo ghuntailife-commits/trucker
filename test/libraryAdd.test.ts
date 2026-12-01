@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { libraryFromTable, planLibraryAdd, fromSheet } from '../src/library/library';
+import { libraryFromTable, planLibraryAdd, fromSheet, uploadedAt } from '../src/library/library';
 import { parseTable } from '../src/contacts/csv';
 
 const id = (i: number) => `x${i}`;
@@ -44,5 +44,12 @@ describe('Needs Number CSV round trip', () => {
     const p = planLibraryAdd([row('Avery', 'Calloway', ''), row('Dale', 'Pruitt', ''), row('R', 'O', '(918) 555-0103'), row('New', 'Person', ''), row('New', 'Person', ''), row('', '', '9185550109'), row('', '', '9185550110')] as never, lib as never, withAgents);
     expect(p.skipped.map(s => s.why)).toEqual(['Already in the library, not given out yet', 'Already in the library, given to Pat', 'Already with Lee Marsh', 'Twice in this file']);
     expect(p.add).toHaveLength(3);   // the new person once, and two with no name but their own numbers
+  });
+  it('reads the upload time from an older id', () => {
+    const at = Date.UTC(2026, 10, 30, 15, 0, 0);
+    expect(uploadedAt({ id: `c-${at.toString(36)}-l3-12` }, at + 1000)).toBe(at);
+    expect(uploadedAt({ id: 'c-abc', addedAt: 5 })).toBe(5);
+    expect(uploadedAt({ id: 'lib-17' })).toBeNull();
+    expect(uploadedAt({ id: 'c-zzzzzzzzz-l1-0' }, at)).toBeNull();   // a time in the future is not a time
   });
 });

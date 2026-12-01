@@ -249,3 +249,12 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
   });
   return { state: { ...state, contacts }, added, updated };
 }
+
+/** When a library contact was uploaded. Contacts uploaded before Dispatch kept the date (11/30) still carry the time in
+ *  their id ("c-<time in base 36>-..."), so the Date uploaded column and its sort work for them too (George, 2026-11-30). */
+export function uploadedAt(c: { id: string; addedAt?: number }, now = Date.now()): number | null {
+  if (c.addedAt) return c.addedAt;
+  const m = /^c-([0-9a-z]{8,9})-/.exec(c.id);
+  const t = m ? parseInt(m[1], 36) : NaN;
+  return t > Date.UTC(2026, 10, 1) && t <= now + 60_000 ? t : null;
+}

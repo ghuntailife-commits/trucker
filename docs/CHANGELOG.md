@@ -214,3 +214,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Live sales is a vertical feed, and the seller gets a note when someone likes or comments on their sale | George |
 | 2026-11-30 | Library import says where each left-out contact already is (in the library, given to whom, with which agent, or twice in the file), with a list to open. Rows with no name no longer match each other | George |
 | 2026-11-30 | The Sale / No sale question after Called into stays until answered (a double click used to close it), with an Answer later button | George |
+| 2026-11-30 | Library: Date uploaded and its sort also work for contacts uploaded before the column existed (the time is read from the contact id) | George |
