@@ -1030,13 +1030,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
       {profOpen && <ProfileDialog official={me.name} profile={prof.mine} onSave={prof.save} onClose={() => setProfOpen(false)} />}
       {vmOpen && <VoicemailDialog agent={agent} name={me.name} onClose={() => setVmOpen(false)} onSaved={m => d0.say(m)} />}
-      {ciAsk && <Dialog title={`How did the presentation with ${ciAsk.name} go?`} onClose={() => setCiAsk(null)}>
+      {/* stays until answered: a quick double click on Called into used to close it by landing on the dimmed background (George, 2026-11-30) */}
+      {ciAsk && <Dialog title={`How did the presentation with ${ciAsk.name} go?`} onClose={() => { /* only its buttons close it */ }}>
         <div className="ciask">
           <button className="btn primary" onClick={() => { setModal({ kind: 'sold', id: ciAsk.id }); setCiAsk(null); }}>Sale</button>
           <button className="btn" onClick={() => { setModal({ kind: 'presented', id: ciAsk.id }); setCiAsk(null); }}>No sale</button>
           <button className="btn" onClick={() => { d.outcome(ciAsk.id, 'noshow'); setCiAsk(null); }}>No-show</button>
+          <button className="btn" onClick={() => setCiAsk(null)}>Answer later</button>
         </div>
-        <p className="hint">Sale and No sale count as a presentation. Close this to answer later from Appointments.</p>
+        <p className="hint">Sale and No sale count as a presentation. Answer later keeps them under Needs a result on Appointments.</p>
       </Dialog>}
       {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} onClose={() => setModal(null)}
         onSave={(form) => {
