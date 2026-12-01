@@ -35,6 +35,8 @@ export interface AgentSetting {
   twilioText?: boolean;
   /** Picture texts (MMS) from Dispatch texting, like a business card (George, 2026-11-28). Off until turned on. */
   twilioMms?: boolean;
+  /** This agent's calls go through this carrier instead of the team's (George, 2026-12-01: try Twilio on himself first). */
+  carrier?: 'twilio' | 'telnyx';
 }
 
 /** The rules an admin can change from Settings. Everything else stays as approved in config.ts. */
@@ -179,6 +181,7 @@ export function agentChanges(before: AgentSetting[], after: AgentSetting[]): str
     if (!!a.twilio !== !!b.twilio) out.push(`${a.name}: Dispatch calling ${a.twilio ? 'on' : 'off'}`);
     if (!!a.twilioText !== !!b.twilioText) out.push(`${a.name}: Dispatch texting ${a.twilioText ? 'on' : 'off'}`);
     if (!!a.twilioMms !== !!b.twilioMms) out.push(`${a.name}: picture texts ${a.twilioMms ? 'on' : 'off'}`);
+    if ((a.carrier ?? '') !== (b.carrier ?? '')) out.push(`${a.name}: calls go through ${a.carrier === 'telnyx' ? 'Telnyx' : a.carrier === 'twilio' ? 'Twilio' : 'the team carrier'}`);
     if (a.coaching !== b.coaching) out.push(`${a.name}: Monday coaching note ${a.coaching ? 'on' : 'off'}`);
     if (a.states.join() !== b.states.join()) out.push(`${a.name}: states ${a.states.join(', ') || '(none)'}`);
     if (a.active !== b.active) out.push(`${a.name}: ${a.active ? 'active' : 'paused'}`);

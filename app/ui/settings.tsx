@@ -113,7 +113,7 @@ export function SettingsPage({ t }: { t: Team }) {
         <Panel span={4} title="Calling and texting" meta="Per agent: Quo, Dispatch calling, Dispatch texting and picture texts">
           <div className="tscroll">
             <table className="rt settable">
-              <thead><tr><th>Agent</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Which carrier this agent's Dispatch calls use. Team default follows the switch below.">Calls go through</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th></tr></thead>
               <tbody>
                 {agents.map(a => (
                   <tr key={a.id}>
@@ -122,6 +122,9 @@ export function SettingsPage({ t }: { t: Team }) {
                     <td><input placeholder={a.quo ? 'One or more, with commas' : '—'} disabled={!a.quo} value={a.quoNumber} aria-label={`${a.name} Quo number`}
                       onChange={e => setA(a.id, { quoNumber: e.target.value })} /></td>
                     <td><Toggle on={!!a.twilio} label={`Dispatch calling for ${a.name}`} onChange={v => setA(a.id, { twilio: v })} /></td>
+                    <td>{a.twilio ? <select value={a.carrier ?? ''} aria-label={`Calls go through for ${a.name}`} onChange={e => setA(a.id, { carrier: (e.target.value || undefined) as 'twilio' | 'telnyx' | undefined })}>
+                      <option value="">Team ({(t.team.carrier ?? 'twilio') === 'telnyx' ? 'Telnyx' : 'Twilio'})</option><option value="twilio">Twilio</option><option value="telnyx">Telnyx</option></select>
+                      : <span className="muted">—</span>}</td>
                     <td><Toggle on={!!a.twilioText} label={`Dispatch texting for ${a.name}`} onChange={v => setA(a.id, { twilioText: v })} /></td>
                     <td>{a.twilioText ? <Toggle on={!!a.twilioMms} label={`Picture texts for ${a.name}`} onChange={v => setA(a.id, { twilioMms: v })} /> : <span className="muted" title="Turn on Dispatch texting first">—</span>}</td>
                   </tr>

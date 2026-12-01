@@ -258,3 +258,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 5:15 PM
 - Start dialing here remembers the rows from the picked one down, so a result that re-sorts Today or drops a contact never jumps back up the list.
+
+## 2026-12-01 5:25 PM
+- Settings > Calling & texting: a "Calls go through" choice per agent (Team, Twilio or Telnyx), so one agent can try a carrier before the whole team.
