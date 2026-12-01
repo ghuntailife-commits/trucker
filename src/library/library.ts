@@ -196,15 +196,20 @@ export interface LibraryAddPlan { add: LibraryContact[]; skipped: { name: string
  * What adding these contacts would do, without doing it. Skips ones already given to an agent (George 2026-11-26:
  * "if it shows on the sheet that it has been given to an agent already don't add it"), ones with no usable state,
  * and ones already in the library or already in an agent's lists (same phone, or same name and company).
+ * Each one left out says where its match is: in the library, with which agent, or twice in the file (George, 2026-11-30:
+ * "it said they were already in with an agent, where are they").
  */
-export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[], agentsContacts: { phone: string; backup: string; first: string; last: string; company: string }[] = [], now = Date.now()): LibraryAddPlan {
+export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[], agentsContacts: { phone: string; backup: string; first: string; last: string; company: string; agent?: string }[] = [], now = Date.now()): LibraryAddPlan {
   const d10 = (p: string) => p.replace(/\D/g, '').slice(-10);
-  const phones = new Set<string>(), names = new Set<string>();
-  const remember = (c: { phone: string; backup: string; first: string; last: string; company: string }) => {
-    for (const p of [c.phone, c.backup]) { const d = d10(p); if (d.length === 10) phones.add(d); }
-    names.add(`${nk(c.first)}|${nk(c.last)}|${nk(c.company)}`);
+  // the first place each phone and each name was seen
+  const phones = new Map<string, string>(), names = new Map<string, string>();
+  const nameKey = (c: { first: string; last: string; company: string }) => (nk(c.first) || nk(c.last) ? `${nk(c.first)}|${nk(c.last)}|${nk(c.company)}` : '');   // no name: never a name match
+  const remember = (c: { phone: string; backup: string; first: string; last: string; company: string }, where: string) => {
+    for (const p of [c.phone, c.backup]) { const d = d10(p); if (d.length === 10 && !phones.has(d)) phones.set(d, where); }
+    const k = nameKey(c); if (k && !names.has(k)) names.set(k, where);
   };
-  lib.forEach(remember); agentsContacts.forEach(remember);
+  agentsContacts.forEach(c => remember(c, c.agent ? `Already with ${c.agent}` : 'Already with an agent'));
+  lib.forEach(c => remember(c, c.givenTo ? `Already in the library, given to ${c.givenTo}` : 'Already in the library, not given out yet'));
   const add: LibraryContact[] = [], skipped: { name: string; why: string }[] = [];
   for (const c of incoming) {
     const name = `${c.first} ${c.last}`.trim();
@@ -213,9 +218,10 @@ export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[]
     if (c.givenTo) { skipped.push({ name, why: `Already given to ${c.givenTo}` }); continue; }
     if (!parseState(c.state)) { skipped.push({ name, why: `No state${c.state ? ` ("${c.state}")` : ''}` }); continue; }
     const ph = [c.phone, c.backup].map(d10).filter(d => d.length === 10);
-    if (ph.some(d => phones.has(d)) || names.has(`${nk(c.first)}|${nk(c.last)}|${nk(c.company)}`)) { skipped.push({ name, why: 'Already in the library or with an agent' }); continue; }
+    const where = ph.map(d => phones.get(d)).find(Boolean) ?? names.get(nameKey(c));
+    if (where) { skipped.push({ name, why: where }); continue; }
     add.push({ ...c, state: parseState(c.state)!.abbr, givenTo: '', givenAt: null, addedAt: now });
-    remember(c);
+    remember(c, 'Twice in this file');
   }
   return { add, skipped };
 }

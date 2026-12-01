@@ -18,7 +18,7 @@ describe('adding to the contact library', () => {
     const mine = [{ phone: '5555550103', backup: '', first: 'Lee', last: 'Three', company: 'Sample Co' }];
     const p = planLibraryAdd(sheet, [], mine);
     expect(p.add.map(c => c.first)).toEqual(['Pat', 'Kim']);   // Kim keeps the tab's state (Texas)
-    expect(p.skipped.map(s => s.why)).toEqual(['Already given to Austin', 'Already in the library or with an agent']);
+    expect(p.skipped.map(s => s.why)).toEqual(['Already given to Austin', 'Already with an agent']);
     expect(planLibraryAdd(p.add, p.add).add).toEqual([]);      // running it twice adds nothing
   });
 });
@@ -36,5 +36,13 @@ describe('Needs Number CSV round trip', () => {
     expect(m.entries.map(e => [e.id, e.phone, e.note])).toEqual([['c1', '(555) 555-0101', 'From CSV'], ['c2', '555-555-0102', 'Found online']]);
     expect(m.noNumber).toBe(1);
     expect(needsSearch(a, 'ups')).toBe(true); expect(needsSearch(b, 'ups')).toBe(false);
+  });
+  it('says where each left-out contact already is', () => {
+    const row = (first: string, last: string, phone: string, givenTo = '') => ({ id: first, first, last, phone, job: '', company: 'Ironvale Pipe', city: 'Tulsa', state: 'OK', linkedin: '', backup: '', notes: '', givenTo, givenAt: null, addedAt: 0 });
+    const lib = [row('Avery', 'Calloway', '9185550101'), row('Dale', 'Pruitt', '9185550102', 'Pat')];
+    const withAgents = [{ ...row('Renee', 'Okafor', '9185550103'), agent: 'Lee Marsh' }];
+    const p = planLibraryAdd([row('Avery', 'Calloway', ''), row('Dale', 'Pruitt', ''), row('R', 'O', '(918) 555-0103'), row('New', 'Person', ''), row('New', 'Person', ''), row('', '', '9185550109'), row('', '', '9185550110')] as never, lib as never, withAgents);
+    expect(p.skipped.map(s => s.why)).toEqual(['Already in the library, not given out yet', 'Already in the library, given to Pat', 'Already with Lee Marsh', 'Twice in this file']);
+    expect(p.add).toHaveLength(3);   // the new person once, and two with no name but their own numbers
   });
 });

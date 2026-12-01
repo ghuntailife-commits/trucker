@@ -1797,3 +1797,8 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 
 .aispend { width: 100%; border-collapse: collapse; font-size: 13px; } .aispend th, .aispend td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line, #eee); }
 .aispend th:first-child, .aispend td:first-child { text-align: left; } .aispend th { font-weight: 600; color: var(--muted, #666); font-size: 12px; }
+
+/* library import: who was left out and where they are (George, 2026-11-30) */
+.skiplist { margin: 8px 0; }
+.skiplist summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.skiplist .plan { max-height: 240px; overflow: auto; }

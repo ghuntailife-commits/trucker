@@ -82,7 +82,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   };
   // adding to the library: preview first, then add
   // every agent's contacts, so nothing already on someone's list comes into the library again
-  const everyone = async () => (await Promise.all(t.team.agents.map(a => lib.contactsOf(a.id, now)))).flat();
+  const everyone = async () => (await Promise.all(t.team.agents.map(async a => (await lib.contactsOf(a.id, now)).map(c => ({ ...c, agent: a.name }))))).flat();
   const importCsv = async (f: File) => {
     let text = '';
     try { text = await readTableFile(f); } catch (e) { say((e as Error).message, 'warn'); return; }
@@ -237,8 +237,12 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       {adding && (
         <Dialog title="Add to the contact library?" onClose={() => setAdding(null)} wide>
           <p>From <b>{adding.from}</b>: <b>{adding.add.length.toLocaleString('en-US')}</b> will be added{adding.skipped.length ? <>, <b>{adding.skipped.length.toLocaleString('en-US')}</b> left out</> : ''}.</p>
-          {(() => { const why = new Map<string, number>(); adding.skipped.forEach(s => why.set(s.why.replace(/^Already given to .*/, 'Already given to an agent').replace(/^No state.*/, 'No state'), (why.get(s.why.replace(/^Already given to .*/, 'Already given to an agent').replace(/^No state.*/, 'No state')) ?? 0) + 1));
-            return why.size ? <ul className="skipwhy">{[...why].map(([w, n]) => <li key={w}>{w}: {n.toLocaleString('en-US')}</li>)}</ul> : null; })()}
+          {(() => { const why = new Map<string, number>(); adding.skipped.forEach(s => { const w = s.why.replace(/^No state.*/, 'No state'); why.set(w, (why.get(w) ?? 0) + 1); });
+            return why.size ? <ul className="skipwhy">{[...why].sort((a, b) => b[1] - a[1]).map(([w, n]) => <li key={w}>{w}: {n.toLocaleString('en-US')}</li>)}</ul> : null; })()}
+          {adding.skipped.length > 0 && <details className="skiplist"><summary>See who was left out and where they are</summary>
+            <div className="plan">{adding.skipped.slice(0, 500).map((s, i) => <div key={i}><span>–</span><b>{s.name || 'No name'}</b><em>{s.why}</em></div>)}
+              {adding.skipped.length > 500 && <div><span /><b /><em>…and {(adding.skipped.length - 500).toLocaleString('en-US')} more</em></div>}</div>
+          </details>}
           <div className="plan">
             {adding.add.slice(0, 200).map(c => <div key={c.id} className="ok"><span>✓</span><b>{c.first} {c.last}</b><em>{c.state} · {c.company || '—'}{c.phone ? '' : ' · needs a number'}</em></div>)}
             {adding.add.length > 200 && <div className="ok"><span /><b /><em>…and {(adding.add.length - 200).toLocaleString('en-US')} more</em></div>}
