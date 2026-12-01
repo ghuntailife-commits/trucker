@@ -25,7 +25,8 @@ export function afterHours(at: number, tz = 'America/New_York'): boolean {
   return h < 9 || h >= 21 || wd === 'Sun';
 }
 
-export interface Msg { id: string; at: number; mine: boolean; text: string; failed?: boolean; via: 'Dispatch' | 'Quo' }
+export interface Msg { id: string; at: number; mine: boolean; text: string; failed?: boolean; via: 'Dispatch' | 'Quo'; pics?: string[] }
+const links = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && /^https:\/\//.test(x)).slice(0, 10);
 export interface Convo { phone: string; who: Who | null; msgs: Msg[]; last: Msg; unread: number }
 
 /** Texts grouped by the other person's number, newest conversation first. `seen` = when each was last opened. */
@@ -47,7 +48,10 @@ export function conversations(events: PhoneEvent[], whoByPhone: (p10: string) =>
       continue;
     }
     if (!m) continue;
-    if (!m.text) m.text = m.mine ? '(text sent)' : '(empty text)';
+    // pictures (George, 2026-12-01): sent ones keep their link from now on; received ones carry the carrier's links
+    const pics = links(e.type === 'message.sent' ? e.payload?.pic : (rec(e.payload).media ?? rec(e.payload).mediaUrls ?? rec(e.payload).media_urls));
+    if (pics.length) { m.pics = pics; m.text = m.text.replace(/\s*\[(a picture|\d+ pictures)\]\s*/, ' ').trim(); }
+    if (!m.text && !m.pics) m.text = m.mine ? '(text sent)' : '(empty text)';
     (by.get(p10) ?? by.set(p10, []).get(p10)!).push(m);
   }
   const out: Convo[] = [];

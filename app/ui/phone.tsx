@@ -145,7 +145,8 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
         return <div key={m.id} className="mrow">
           {newDay && <div className="mday">{dayLabel(m.at, p.tz)}</div>}
           <div className={`tmsg ${m.mine ? 'me' : 'them'}`} title={`${new Intl.DateTimeFormat('en-US', { timeZone: p.tz, hour: 'numeric', minute: '2-digit' }).format(m.at)} · ${m.via}`}>
-            <span>{m.text}</span>
+            {m.pics?.map((u, k) => <a key={k} className="mpic" href={u} target="_blank" rel="noopener noreferrer" title="Open the picture"><img src={u} alt="Picture" loading="lazy" onError={e => { (e.currentTarget.parentElement as HTMLElement).replaceWith(Object.assign(document.createElement('em'), { textContent: '[a picture]' })); }} /></a>)}
+            {m.text && <span>{m.text}</span>}
           </div>
           {m.failed && <small className="mfail">Not delivered</small>}
         </div>;

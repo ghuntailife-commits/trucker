@@ -38,7 +38,8 @@ export function inboundRow(p: Record<string, string>, agent: string | null): Rec
   const text = [String(p.Body ?? '').trim(), media ? `[${media === 1 ? 'a picture' : `${media} pictures`}]` : ''].filter(Boolean).join(' ');
   const from = twilioE164(p.From ?? '') || p.From || '';
   return { id: `message.received:${sid}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date().toISOString(), applied: false,
-    payload: { source: 'twilio', type: 'message.received', data: { object: { id: sid, text, from, to: twilioE164(p.To ?? '') || p.To || '' } } } };
+    payload: { source: 'twilio', type: 'message.received', data: { object: { id: sid, text, from, to: twilioE164(p.To ?? '') || p.To || '',
+      media: Array.from({ length: Math.min(media, 10) }, (_, i) => p[`MediaUrl${i}`]).filter(Boolean) } } } };
 }
 
 /** A text the carrier would not deliver, so the agent finds out (the screen already noted it as sent). */

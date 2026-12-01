@@ -28,7 +28,7 @@ export function telnyxInboundRow(p: P, agent: string | null): Record<string, unk
   const from = num(p.from);
   const to = Array.isArray(p.to) ? num(p.to[0]) : num(p.to);
   return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date().toISOString(), applied: false,
-    payload: { source: 'twilio', carrier: 'telnyx', type: 'message.received', data: { object: { id, text, from, to } } } };
+    payload: { source: 'twilio', carrier: 'telnyx', type: 'message.received', data: { object: { id, text, from, to, media: Array.isArray(p.media) ? (p.media as P[]).map(m => s(m?.url)).filter(Boolean) : [] } } } };
 }
 
 /** A text the carrier would not deliver, so the agent finds out (the screen already noted it as sent). */
