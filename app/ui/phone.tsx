@@ -6,7 +6,7 @@ import type { AgentSetting } from '../../src/team/agents';
 import { digits10 } from '../../src/contacts/phones';
 import { conversations, missedCalls, recentCalls, prettyPhone, type Convo, type PhoneEvent, type Who } from '../../src/phone/inbox';
 import type { PhoneSeen } from '../../src/live/usePhone';
-import { TextCost, PicturePick, useCard } from './quo';
+import { TextCost, PicturePick, useCard, textPicture } from './quo';
 
 export type PhoneTab = 'messages' | 'missed' | 'keypad';
 
@@ -109,25 +109,68 @@ function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | n
   </div>;
 }
 
+// ---------- one conversation, iMessage style (George, 2026-12-01: times on texts, pictures, richer texting) ----------
+const GAP = 60 * 60_000;        // a time header when an hour passes between texts
+const GROUP = 5 * 60_000;       // texts from the same side within 5 minutes sit together; the time shows under the last one
+const clockT = (t: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(t);
+const fullT = (t: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t);
+/** "Today 2:47 PM", "Yesterday 9:10 AM", "Monday 4:12 PM", "Nov 3 4:12 PM" */
+export function stampLabel(at: number, now: number, tz: string): string {
+  const day = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(t);
+  const d = day(at);
+  const head = d === day(now) ? 'Today' : d === day(now - 86_400_000) ? 'Yesterday'
+    : now - at < 6 * 86_400_000 ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(at)
+    : new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric', ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) }).format(at);
+  return `${head} ${clockT(at, tz)}`;
+}
+/** Web links and phone numbers in a text become tappable. */
+function Linked({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b)/g);
+  return <>{parts.map((x, i) => i % 2 === 0 ? x
+    : /^\(?\d/.test(x) ? <a key={i} href={`tel:${x.replace(/\D/g, '').slice(-10)}`}>{x}</a>
+    : <a key={i} href={/^www\./.test(x) ? `https://${x}` : x} target="_blank" rel="noopener noreferrer">{x}</a>)}</>;
+}
+const QUICK = ['Sounds good!', 'What time works best for you?', 'I just tried calling you. Give me a call back when you can.', "I'll call you in 5 minutes.", 'Thank you!'];
+const EMOJI_T = ['👍', '😊', '🙏', '👋', '🎉', '✅', '📞', '📅', '🙌', '😂', '❤️', '🔥', '💯', '👌', '🤝', '⏰'];
+const drafts = new Map<string, string>();   // an unsent text stays with its conversation while you look at others
+
 function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
   const { c } = p;
-  const [body, setBody] = useState('');
+  const [body, setBodyRaw] = useState(() => drafts.get(c.phone) ?? '');
+  const setBody = (v: string) => { setBodyRaw(v); if (v) drafts.set(c.phone, v); else drafts.delete(c.phone); };
   const [pic, setPic] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [tray, setTray] = useState<'' | 'emoji' | 'quick'>('');
+  const [dropping, setDropping] = useState(false);
   const mms = p.textVia === 'dispatch' && !!p.me.twilioMms;
   const card = useCard(p.me.id, mms);
   const box = useRef<HTMLDivElement>(null);
+  const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [c.phone, c.msgs.length]);
-  useEffect(() => { setBody(''); setPic(''); setErr(''); }, [c.phone]);
+  useEffect(() => { setBodyRaw(drafts.get(c.phone) ?? ''); setPic(''); setErr(''); setTray(''); }, [c.phone]);
   const send = async () => {
     if (busy || (!body.trim() && !pic)) return;
     setBusy(true); setErr('');
     const e = await p.send(c.phone, body.trim(), pic);
     setBusy(false);
-    if (e) setErr(e); else { setBody(''); setPic(''); }
+    if (e) setErr(e); else { setBody(''); setPic(''); setTray(''); }
+  };
+  /** puts text where the cursor is */
+  const insert = (t: string) => {
+    const el = ta.current; const at = el ? el.selectionStart : body.length, end = el ? el.selectionEnd : body.length;
+    const next = body.slice(0, at) + t + body.slice(end); setBody(next);
+    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = at + t.length; } });
+  };
+  // a picture pasted or dropped in (picture texts on)
+  const takeFile = async (f: File | null | undefined) => {
+    if (!f || !f.type.startsWith('image/')) return false;
+    if (!mms) { setErr('Picture texts are off. George can turn them on in Settings.'); return true; }
+    try { setPic(await textPicture(f)); } catch (e) { setErr((e as Error).message); }
+    return true;
   };
   const name = c.who?.name ?? prettyPhone(c.phone);
+  const lastMine = [...c.msgs].reverse().find(m => m.mine);
   return <>
     <header className="mthead">
       <button className="linkish mback" onClick={p.onBack} aria-label="Back to conversations">‹</button>
@@ -138,29 +181,44 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
         {c.who && <button className="btn sm" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
       </span>
     </header>
-    <div className="mbody" ref={box}>
+    <div className={`mbody ${dropping ? 'dropping' : ''}`} ref={box}
+      onDragOver={e => { if (p.textVia && [...e.dataTransfer.items].some(i => i.type.startsWith('image/'))) { e.preventDefault(); setDropping(true); } }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={e => { setDropping(false); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('image/')) { e.preventDefault(); void takeFile(f); } }}>
       {!c.msgs.length && <p className="hint pad">No texts with {name} yet.</p>}
       {c.msgs.map((m, i) => {
-        const newDay = i === 0 || dayLabel(c.msgs[i - 1].at, p.tz) !== dayLabel(m.at, p.tz);
-        return <div key={m.id} className="mrow">
-          {newDay && <div className="mday">{dayLabel(m.at, p.tz)}</div>}
-          <div className={`tmsg ${m.mine ? 'me' : 'them'}`} title={`${new Intl.DateTimeFormat('en-US', { timeZone: p.tz, hour: 'numeric', minute: '2-digit' }).format(m.at)} · ${m.via}`}>
+        const prev = c.msgs[i - 1], next = c.msgs[i + 1];
+        const header = !prev || m.at - prev.at > GAP || dayLabel(prev.at, p.tz) !== dayLabel(m.at, p.tz);
+        const endsGroup = !next || next.mine !== m.mine || next.at - m.at > GROUP;
+        const startsGroup = header || !prev || prev.mine !== m.mine || m.at - prev.at > GROUP;
+        return <div key={m.id} className={`mrow ${startsGroup ? 'gstart' : ''}`}>
+          {header && <div className="mday">{stampLabel(m.at, p.now, p.tz)}</div>}
+          <div className={`tmsg ${m.mine ? 'me' : 'them'} ${endsGroup ? 'tail' : ''}`} title={`${fullT(m.at, p.tz)} · ${m.mine ? 'sent' : 'received'} via ${m.via}`}>
             {m.pics?.map((u, k) => <a key={k} className="mpic" href={u} target="_blank" rel="noopener noreferrer" title="Open the picture"><img src={u} alt="Picture" loading="lazy" onError={e => { (e.currentTarget.parentElement as HTMLElement).replaceWith(Object.assign(document.createElement('em'), { textContent: '[a picture]' })); }} /></a>)}
-            {m.text && <span>{m.text}</span>}
+            {m.text && <span><Linked text={m.text} /></span>}
           </div>
-          {m.failed && <small className="mfail">Not delivered</small>}
+          {m.failed ? <small className="mfail">Not delivered · {clockT(m.at, p.tz)}</small>
+            : endsGroup && <small className={`mtime ${m.mine ? 'me' : 'them'}`}>{m === lastMine ? `${m.via === 'Quo' ? 'Delivered' : 'Sent'} · ` : ''}{clockT(m.at, p.tz)}</small>}
         </div>;
       })}
+      {dropping && <div className="mdrop">Drop the picture to add it to your text</div>}
     </div>
     {p.textVia ? <div className="mcompose">
       {mms && <PicturePick pic={pic} card={card.img} onPick={setPic} onSaveCard={card.save} />}
+      {tray === 'emoji' && <div className="mtray" aria-label="Emoji">{EMOJI_T.map(e => <button key={e} onClick={() => insert(e)} aria-label={`Add ${e}`}>{e}</button>)}</div>}
+      {tray === 'quick' && <div className="mtray quick" aria-label="Quick replies">{QUICK.map(t => <button key={t} onClick={() => { setBody(t); setTray(''); ta.current?.focus(); }}>{t}</button>)}</div>}
       <div className="mcrow">
-        <textarea rows={2} placeholder={`Text ${c.who ? c.who.name.split(' ')[0] : 'them'}…`} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message"
+        <span className="mtools">
+          <button className={`btn sm ${tray === 'emoji' ? 'on' : ''}`} onClick={() => setTray(tray === 'emoji' ? '' : 'emoji')} title="Emoji" aria-label="Emoji">😊</button>
+          <button className={`btn sm ${tray === 'quick' ? 'on' : ''}`} onClick={() => setTray(tray === 'quick' ? '' : 'quick')} title="Quick replies" aria-label="Quick replies">⚡</button>
+        </span>
+        <textarea ref={ta} rows={2} placeholder={`Text ${c.who ? c.who.name.split(' ')[0] : 'them'}…`} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message"
+          onPaste={e => { const f = [...e.clipboardData.items].find(i => i.type.startsWith('image/'))?.getAsFile(); if (f) { e.preventDefault(); void takeFile(f); } }}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
         <button className="btn primary" disabled={busy || (!body.trim() && !pic)} onClick={() => void send()}>{busy ? 'Sending…' : 'Send'}</button>
       </div>
       <div className="qmeta">{pic ? <span className="tcost">{body.length} characters · <b>picture text</b> (about 3¢)</span> : <TextCost text={body} onFix={setBody} />}
-        <small className="muted"> · from your {p.textVia === 'dispatch' ? 'Dispatch' : 'Quo'} number · Enter sends, Shift+Enter for a new line</small></div>
+        <small className="muted"> · from your {p.textVia === 'dispatch' ? 'Dispatch' : 'Quo'} number · Enter sends, Shift+Enter for a new line{mms ? ' · paste or drop a picture' : ''}</small></div>
       {err && <p className="warnline">{err}</p>}
     </div> : <p className="hint pad">Texting isn&rsquo;t turned on for you. Ask George to turn on Dispatch texting in Settings.</p>}
   </>;

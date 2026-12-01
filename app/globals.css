@@ -1914,3 +1914,18 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .modal .bar a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
 .tmsg .mpic { display: block; margin: 2px 0 4px; }
 .tmsg .mpic img { display: block; max-width: 220px; max-height: 260px; border-radius: 10px; }
+/* iMessage-style threads (2026-12-01) */
+.mbody { gap: 2px; position: relative; }
+.mrow.gstart { margin-top: 8px; }
+.mrow .mday { font-weight: 600; }
+.mtime { font-size: 11px; color: var(--faint); margin: 2px 6px 0; }
+.mtime.me { align-self: flex-end; } .mtime.them { align-self: flex-start; }
+.tmsg span a { color: inherit; text-decoration: underline; }
+.tmsg.me:not(.tail) span { border-bottom-right-radius: 16px; } .tmsg.them:not(.tail) span { border-bottom-left-radius: 16px; }
+.mbody.dropping { outline: 2px dashed var(--link); outline-offset: -8px; }
+.mdrop { position: sticky; bottom: 8px; align-self: center; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+.mtools { display: flex; flex-direction: column; gap: 4px; }
+.mtools .btn.on { outline: 2px solid var(--link); }
+.mtray { display: flex; flex-wrap: wrap; gap: 4px; }
+.mtray button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 3px 7px; font-size: 18px; cursor: pointer; }
+.mtray.quick button { font-size: 13px; border-radius: 999px; padding: 5px 11px; }

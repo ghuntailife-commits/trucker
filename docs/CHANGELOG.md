@@ -233,3 +233,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Hardcard photos bulk upload takes a whole folder or a .zip file; photos named after the contact match automatically. |
 | 2026-12-01 | Appointment and callback times are typed in the contact's time zone (3pm for a Central contact = 3 PM CT, 4 PM on an Eastern calendar). The preview shows both clocks; add "et" (or ct/mt/pt) to pick a zone. |
 | 2026-12-01 | Phone tab text threads show pictures: ones you send (from now on) and ones contacts send. Click a picture to open it full size. |
+| 2026-12-01 | Phone tab texts, iMessage style: time headers (Today 2:47 PM), a time under each group of texts, Sent/Delivered on your last text, tappable links and phone numbers, emoji and quick replies, paste or drop a picture, and unsent drafts kept per conversation. |
