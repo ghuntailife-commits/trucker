@@ -315,6 +315,14 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const ci = before?.tag.startsWith('CALLED INTO') ?? false;
     const apptAt = before?.callAt ?? null;
     commit(id, key, (c, t) => {
+      // moving a booked appointment (calendar drag, Move): not a new booking and not a dial, just a new time
+      // (George, 2026-12-01: every move said "booked an appointment" and counted as another booking)
+      if (key === 'reschedule' && tagKind(c.tag) === 'scheduled' && form?.when != null) {
+        const md = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' });
+        const mdt = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        return { contact: { ...c, callAt: form.when, confirmedAt: null, notes: addNote(c.notes, `${md.format(t)}: Appointment moved to ${mdt.format(form.when)}`) },
+          events: [], message: `${c.first} ${c.last}: appointment moved.` };
+      }
       const r = disposition(c, tag, t, CFG, { when: form?.when ?? null });
       const line = key === 'sold' && form?.sale ? saleNote(form.sale, t, CFG.tz)
         : key === 'presented' && form?.noSale ? noSaleNote(form.noSale, t, CFG.tz) : '';

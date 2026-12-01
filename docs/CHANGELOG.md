@@ -246,3 +246,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Booking link: turn it on in Colors & settings and text it to contacts; they pick an open half hour and it lands on your calendar as a confirmed appointment. |
 | 2026-12-01 | My headset (profile menu): pick the speaker and microphone Dispatch calls use. Right-click menu on the calendar no longer closes by itself. |
 | 2026-12-01 | Claude connector (Settings > Calling & texting): a private link that lets a Claude task text contacts from Dispatch's numbers (send_text, get_thread, list_numbers). Refuses anyone who texted STOP; an idempotency key stops double texts. |
+| 2026-12-01 | Moving a booked appointment (drag on the calendar, or Move) no longer counts as a new booking or a dial, and no longer posts "booked an appointment" to the team. It just changes the time, with a note. |
