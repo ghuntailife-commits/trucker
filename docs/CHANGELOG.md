@@ -231,3 +231,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Hardcard photos: hover a thumbnail to zoom it inside the panel; click opens it right in the panel (no dark full-screen view). |
 | 2026-12-01 | Calling through the phone app (Quo) no longer pops up Chrome's "Leave site?" box when a save is still in progress. |
 | 2026-12-01 | Hardcard photos bulk upload takes a whole folder or a .zip file; photos named after the contact match automatically. |
+| 2026-12-01 | Appointment and callback times are typed in the contact's time zone (3pm for a Central contact = 3 PM CT, 4 PM on an Eastern calendar). The preview shows both clocks; add "et" (or ct/mt/pt) to pick a zone. |

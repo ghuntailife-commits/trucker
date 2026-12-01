@@ -328,13 +328,13 @@ describe('Dialer buttons', () => {
   });
   it('callback needs a time', () => {
     expect(dialerAction(contact(), 'callback', et(5, 10)).refused).toMatch(/callback time/);
-    const r = dialerAction(contact(), 'callback', et(5, 10), CFG, { when: 'tomorrow 2pm', note: 'busy driving' });
+    const r = dialerAction(contact(), 'callback', et(5, 10), CFG, { when: 'tomorrow 2pm et', note: 'busy driving' });
     expect(r.contact.callAt).toBe(et(6, 14));
     expect(r.contact.notes).toBe('11/5: Callback Fri 11/6 2:00 PM - busy driving');
   });
   it('appointment on the backup number makes it the main number', () => {
     const c = contact({ backup: '(214) 555-0666' });
-    const r = dialerAction(c, 'appt', et(5, 10), CFG, { when: 'sat 11am', backupMode: true });
+    const r = dialerAction(c, 'appt', et(5, 10), CFG, { when: 'sat 11am et', backupMode: true });
     expect(r.contact.phone).toBe('(214) 555-0666');
     expect(r.contact.backup).toBe(c.phone);
     expect(r.contact.tag).toBe(TAGS.scheduled);
@@ -368,5 +368,25 @@ describe('Hung up, Called into and Do not call buttons (George, 2026-11-26)', ()
     expect(ci.contact.tag).toBe(TAGS.calledInto); expect(ci.contact.notes).toContain('Called into');
     const d = dialerAction(contact(), 'dnc', et(5, 10));
     expect(d.contact.tag).toBe(TAGS.dnc); expect(d.contact.notes).toContain('Do Not Call');
+  });
+});
+
+// A typed time is on the contact's clock when they're in another zone (George, 2026-12-01). Made-up contact.
+import { parseWhenFor, splitZone } from '../src/rules/parseWhen';
+describe('typed times and time zones', () => {
+  const now = Date.UTC(2026, 11, 1, 15, 0);   // Tue 12/1 10:00 AM ET
+  it("reads 3pm as the contact's time and shows both clocks", () => {
+    const w = parseWhenFor('tomorrow 3pm', now, 'America/New_York', 'America/Chicago');
+    expect(w && !('error' in w) && w.date).toBe(Date.UTC(2026, 11, 2, 21, 0));   // 3 PM CT = 4 PM ET
+    expect(w && !('error' in w) && w.label).toMatch(/3:00 PM CT \(4:00 PM your time\)/);
+  });
+  it('a zone word wins', () => {
+    const w = parseWhenFor('tomorrow 3pm et', now, 'America/New_York', 'America/Chicago');
+    expect(w && !('error' in w) && w.date).toBe(Date.UTC(2026, 11, 2, 20, 0));
+    expect(splitZone('fri 10am Central')).toEqual({ text: 'fri 10am', tz: 'America/Chicago' });
+  });
+  it('same zone: one clock', () => {
+    const w = parseWhenFor('tomorrow 3pm', now, 'America/New_York', 'America/New_York');
+    expect(w && !('error' in w) && w.label).not.toMatch(/your time/);
   });
 });

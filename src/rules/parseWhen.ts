@@ -63,3 +63,37 @@ export function parseWhen(txt: string, now: number, tz: string, whole: boolean):
   if (d < now - 60_000) return { error: `That time has already passed (${wdMdTime(d, tz)}).` };
   return { date: d, label: wdMdTime(d, tz) };
 }
+
+// ---------- whose clock a typed time is on (George, 2026-12-01) ----------
+/** Which clock a typed appointment/callback time means when the contact is in another time zone:
+ *  'contact' = their time (3pm for a Central contact = 3 PM CT, 4 PM on an Eastern calendar), 'agent' = the agent's own. */
+export const TYPED_TIME_ZONE: 'contact' | 'agent' = 'contact';
+const ZONE_WORDS: [RegExp, string][] = [
+  [/\b(et|est|edt|eastern)\b/, 'America/New_York'], [/\b(ct|cst|cdt|central)\b/, 'America/Chicago'],
+  [/\b(mt|mst|mdt|mountain)\b/, 'America/Denver'], [/\b(pt|pst|pdt|pacific)\b/, 'America/Los_Angeles'],
+  [/\b(akt|akst|akdt|alaska)\b/, 'America/Anchorage'], [/\b(ht|hst|hawaii)\b/, 'Pacific/Honolulu'],
+];
+/** "fri 3pm ct" -> { text: "fri 3pm", tz: "America/Chicago" }. No zone word: tz is null. */
+export function splitZone(txt: string): { text: string; tz: string | null } {
+  const s = ' ' + String(txt).toLowerCase() + ' ';
+  for (const [re, tz] of ZONE_WORDS) if (re.test(s)) return { text: s.replace(re, ' ').replace(/\s+/g, ' ').trim(), tz };
+  return { text: String(txt), tz: null };
+}
+/** The text to read and the clock to read it on: a zone word wins, else the contact's zone (or the agent's, per TYPED_TIME_ZONE). */
+export function typedZone(txt: string, agentTz: string, theirTz: string | null, mode: 'contact' | 'agent' = TYPED_TIME_ZONE): { text: string; tz: string } {
+  const z = splitZone(txt);
+  return { text: z.text, tz: z.tz ?? (mode === 'contact' && theirTz ? theirTz : agentTz) };
+}
+const abbr = (ms: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(ms)
+  .find(p => p.type === 'timeZoneName')?.value.replace(/^([A-Z])[SD]T$/, '$1T') ?? '';
+const clock = (ms: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(ms);
+/** Reads a typed time on the right clock. When the contact's clock differs from the agent's, the label shows both:
+ *  "Wed 12/3 3:00 PM CT (4:00 PM your time)". */
+export function parseWhenFor(txt: string, now: number, agentTz: string, theirTz: string | null, mode: 'contact' | 'agent' = TYPED_TIME_ZONE): When {
+  const { text, tz } = typedZone(txt, agentTz, theirTz, mode);
+  const w = parseWhen(text, now, tz, false);
+  if (!w || 'error' in w) return w;
+  const show = theirTz ?? tz;
+  if (clock(w.date, show) === clock(w.date, agentTz)) return { date: w.date, label: wdMdTime(w.date, agentTz) };
+  return { date: w.date, label: `${wdMdTime(w.date, show)} ${abbr(w.date, show)} (${clock(w.date, agentTz)} your time)` };
+}

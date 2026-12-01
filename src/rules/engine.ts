@@ -5,8 +5,8 @@ import type { Config } from './config';
 import { DEFAULT_CONFIG } from './config';
 import type { Contact, LogEvent, Result, EventKind } from './types';
 import { TAGS, tagKind, countsAsDial } from './tags';
-import { DAY_MS, md, mdTime, sameDay, dayKey } from './time';
-import { parseWhen } from './parseWhen';
+import { DAY_MS, md, mdTime, sameDay, dayKey, wdMdTime, contactTz } from './time';
+import { parseWhen, parseWhenFor } from './parseWhen';
 
 // ---------- small helpers ----------
 export const addNote = (notes: string, line: string): string => {
@@ -361,10 +361,11 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
   const note = String(opts.note || '').trim();
   let when: { date: number; label: string } | null = null;
   if (String(opts.when || '').trim()) {
-    const w = parseWhen(String(opts.when), now, tz, false);
+    // a typed time is on the contact's clock when they're in another zone, unless it says otherwise ("3pm et") (George, 2026-12-01)
+    const w = parseWhenFor(String(opts.when), now, tz, c.zone ? contactTz(c) : null);
     if (!w || 'error' in w) return { contact: c, events: [], message: '',
       refused: w && 'error' in w ? w.error : 'Could not read that time. Try tomorrow 2pm or fri 10am.' };
-    when = w;
+    when = { date: w.date, label: wdMdTime(w.date, tz) };   // notes keep the agent's own clock
   }
   if (key === 'callback' && !when) return { contact: c, events: [], refused: 'Enter a callback time first.', message: '' };
   if (key === 'appt' && !when) return { contact: c, events: [], refused: 'Enter the appointment time first.', message: '' };

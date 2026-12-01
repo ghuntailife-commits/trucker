@@ -6,8 +6,8 @@ import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10 } from '../src/contacts/phones';
-import { mdTime, md, sameDay, dayKey } from '../src/rules/time';
-import { parseWhen } from '../src/rules/parseWhen';
+import { mdTime, md, sameDay, dayKey, contactTz } from '../src/rules/time';
+import { parseWhenFor } from '../src/rules/parseWhen';
 import { reachByDial } from '../src/rules/stats';
 import { QUALIFIERS, promoteBackup } from '../src/rules/engine';
 
@@ -494,14 +494,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   }, [healthOpen]);
   const preview = useMemo(() => {
     if (!when.trim()) return '';
-    const w = parseWhen(when, d.now, TZ, false);
+    const w = parseWhenFor(when, d.now, TZ, current?.zone ? contactTz(current) : null);
     return !w ? 'Could not read that time' : 'error' in w ? w.error : w.label;
-  }, [when, d.now]);
+  }, [when, d.now, current]);
   const farOut = useMemo(() => {
     if (pending !== 'appt' || !when.trim()) return false;
-    const w = parseWhen(when, d.now, TZ, false);
+    const w = parseWhenFor(when, d.now, TZ, current?.zone ? contactTz(current) : null);
     return !!w && !('error' in w) && w.date - d.now > d.cfg.apptSoonHours * 3_600_000;
-  }, [when, d.now, pending, d.cfg.apptSoonHours]);
+  }, [when, d.now, pending, d.cfg.apptSoonHours, current]);
 
   // today's events: called-into count, ALP and the hourly chart
   const todayLog = useMemo(() => d.log.filter(e => sameDay(e.at, d.now, TZ)), [d.log, d.now]);
@@ -987,7 +987,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
               {pending && (
                 <div className="fieldset">
-                  <label>{pending === 'appt' ? 'Appointment' : 'Callback'} time</label>
+                  <label>{pending === 'appt' ? 'Appointment' : 'Callback'} time{current?.zone && contactTz(current) !== TZ && <span className="opt"> in their time ({current.zone}) · add &ldquo;et&rdquo; for yours</span>}</label>
                   <div className="row2">
                     <input ref={whenRef} placeholder="e.g. fri 10am" value={when} onChange={e => setWhen(e.target.value)}
                            onKeyDown={e => { if (e.key === 'Enter') act(pending); if (e.key === 'Escape') setPending(null); }} />

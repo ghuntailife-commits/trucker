@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import { money, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, type SaleRecord, type NoSaleRecord, type SaleSource } from '../../src/rules/results';
-import { parseWhen } from '../../src/rules/parseWhen';
-import { DAY_MS, zoned } from '../../src/rules/time';
+import { parseWhenFor } from '../../src/rules/parseWhen';
+import { DAY_MS, zoned, contactTz } from '../../src/rules/time';
 import { Dialog, TZ } from './shared';
 
 export type ResultKind = 'sold' | 'presented' | 'reschedule';
@@ -144,7 +144,7 @@ function NoSaleForm({ who, sub, now, onClose, onSave, init, title }: P & { init?
 
 function MoveForm({ who, contact, now, onClose, onSave, title }: { who: string; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; title?: string }) {
   const [when, setWhen] = useState(''); const [err, setErr] = useState('');
-  const w = when.trim() ? parseWhen(when, now, TZ, false) : null;
+  const w = when.trim() ? parseWhenFor(when, now, TZ, contact?.zone ? contactTz(contact) : null) : null;
   const ok = w && !('error' in w) ? w : null;
   const save = () => { if (!ok) return setErr(w && 'error' in w ? w.error : 'Type a time like thu 6pm.'); onSave({ when: ok.date }); };
   return (
