@@ -1,14 +1,16 @@
 'use client';
-// Likes and comments on the Live sales card (George, 2026-11-30). Reads everyone's reactions every 20 seconds while
-// the card is on screen; a like or comment shows at once and is then saved through /api/feed/social.
+// Likes and comments on the Live sales card (George, 2026-11-30). Reads everyone's reactions every 30 seconds; a like or comment shows at once and is then saved through /api/feed/social.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIVE, db } from './supabase';
-import { applySocial, emptySocial, type Social, type SocialAction } from '../team/social';
+import { applySocial, emptySocial, newReactions, type Social, type SocialAction } from '../team/social';
+import type { FeedItem } from '../team/feed';
 
 const KEY = 'dispatch-feed-social';
 const local: Record<string, Social> = {};   // the demo's reactions
 
-export function useFeedSocial(me: { id: string; name: string }, on: boolean) {
+export type FeedSocial = ReturnType<typeof useFeedSocial>;
+
+export function useFeedSocial(me: { id: string; name: string }, on: boolean, feed: FeedItem[] = []) {
   const [parts, setParts] = useState<Record<string, Social>>({});
   const [error, setError] = useState('');
   const busy = useRef(0);
@@ -22,7 +24,7 @@ export function useFeedSocial(me: { id: string; name: string }, on: boolean) {
   useEffect(() => {
     if (!on) return;
     void pull();
-    const t = setInterval(() => { if (!document.hidden) void pull(); }, 20_000);
+    const t = setInterval(() => { if (!document.hidden) void pull(); }, 30_000);
     return () => clearInterval(t);
   }, [on, pull]);
   const act = useCallback(async (a: SocialAction) => {
@@ -38,5 +40,17 @@ export function useFeedSocial(me: { id: string; name: string }, on: boolean) {
     busy.current--;
     void pull();
   }, [me.id, me.name, pull]);
-  return { parts, act, error };
+  // someone liked or commented on one of your sales: a note, once per browser (the first look announces nothing)
+  const [notes, setNotes] = useState<FeedItem[]>([]);
+  useEffect(() => {
+    if (!on || !feed.length || !Object.keys(parts).length) return;
+    const k = `dispatch-social-seen-${me.id}`;
+    let seen: Set<string> | null = null;
+    try { const v = localStorage.getItem(k); if (v) seen = new Set(JSON.parse(v) as string[]); } catch { /* no storage */ }
+    const r = newReactions(parts, me.id, feed, seen, Date.now());
+    try { localStorage.setItem(k, JSON.stringify([...new Set([...r.keys, ...(seen ?? [])])].slice(0, 600))); } catch { /* no storage */ }
+    if (r.notes.length) setNotes(n => [...r.notes.filter(x => !n.some(y => y.id === x.id)), ...n].slice(0, 4));
+  }, [parts, feed, on, me.id]);
+  const dismiss = useCallback((id: string) => setNotes(n => n.filter(x => x.id !== id)), []);
+  return { parts, act, error, notes, dismiss };
 }

@@ -7,10 +7,12 @@ import type { Contact, LogEvent } from '../rules/types';
 import type { NoSaleRecord, SaleRecord } from '../rules/results';
 import { tagKind } from '../rules/tags';
 
-export type FeedKind = 'leads' | 'sale' | 'presented' | 'booked';
+export type FeedKind = 'leads' | 'sale' | 'presented' | 'booked' | 'social';
 export interface FeedItem {
   id: string; at: number; agent: string; name: string; kind: FeedKind;
   n?: number; where?: string[]; alp?: number; reason?: string; contactId?: string;
+  /** 'social' only: a like or comment on this agent's sale, shown as a note on their screen and never stored in the feed. */
+  text?: string; sub?: string;
 }
 
 export interface Snap { contacts: Contact[]; log: LogEvent[]; sales: SaleRecord[]; noSales: NoSaleRecord[] }
@@ -57,6 +59,7 @@ export function feedText(f: FeedItem, me: string, contact?: string): { text: str
     case 'sale': return { mine, text: `${who} made a sale! ${usd(f.alp)} ALP${c}` };
     case 'presented': return { mine, text: `${who} presented${c}. No sale yet`, sub: f.reason ? `Reason: ${f.reason}` : undefined };
     case 'booked': return { mine, text: `${who} booked an appointment${c}` };
+    case 'social': return { mine: false, text: f.text ?? '', sub: f.sub };
   }
 }
 

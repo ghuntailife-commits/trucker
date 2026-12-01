@@ -38,11 +38,12 @@ import { useTeamFeed } from '../src/live/useTeamFeed';
 import { feedText, type Snap, type FeedKind } from '../src/team/feed';
 import { FeedToasts } from './ui/feedToasts';
 import { SalesCard } from './ui/salesCard';
+import { useFeedSocial } from '../src/live/useFeedSocial';
 import { LiveWave } from './ui/liveWave';
 import { useCellPref, RingCellDialog } from './ui/ringCell';
 const NONE: never[] = [];
-const FEED_TONE: Record<FeedKind, Recent['tone']> = { leads: 'blue', sale: 'green', presented: 'amber', booked: 'violet' };
-const FEED_GO: Record<FeedKind, Recent['go']> = { leads: 'contacts', sale: 'results', presented: 'results', booked: 'appts' };
+const FEED_TONE: Record<FeedKind, Recent['tone']> = { leads: 'blue', sale: 'green', presented: 'amber', booked: 'violet', social: 'green' };
+const FEED_GO: Record<FeedKind, Recent['go']> = { leads: 'contacts', sale: 'results', presented: 'results', booked: 'appts', social: undefined };
 
 /** Local match for calls (George, 2026-11-27): Quo's app can't be told which line to call from, so the Call button
  *  says which of the agent's numbers is closest to the contact. Only when they have more than one. */
@@ -196,6 +197,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const myName = shownName(me.name, prof.mine);
   const [profOpen, setProfOpen] = useState(false);
   const feed = useTeamFeed({ id: agent, name: myName }, feedSnap, !!d0.ready, isAdmin);
+  const social = useFeedSocial({ id: agent, name: myName }, !!d0.ready, feed.items);   // likes and comments on sales (George, 2026-11-30)
   const quoOn = me.quo;
   /** Texts go through Dispatch's own numbers when that's on for the agent (George, 2026-11-27), else Quo. */
   // agents with both pick in the text box which one sends; Dispatch remembers their last pick (George, 2026-11-28)
@@ -707,7 +709,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
-      {page === 'home' && <HomePage salesCard={<SalesCard items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
@@ -1154,7 +1156,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
-      <FeedToasts toasts={feed.toasts} me={agent} nameOf={nameOf} dismiss={feed.dismiss} onLeads={() => setPage('contacts')} />
+      <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
       {licOpen && <LicensesDialog states={me.states} onClose={() => setLicOpen(false)} onSave={st => { t.setAgent(agent, { states: st }); d.say(`Licensed states saved: ${st.length}.`); }} />}
       {healthOpen && (
         <div className="drill-bg" onClick={e => { if (e.target === e.currentTarget) setHealthOpen(false); }} onKeyDown={e => { if (e.key === 'Escape') setHealthOpen(false); }}>

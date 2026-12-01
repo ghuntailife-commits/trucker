@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySocial, emptySocial, likedBy, salesOf, socialByItem } from '../src/team/social';
+import { applySocial, emptySocial, likedBy, newReactions, salesOf, socialByItem } from '../src/team/social';
 
 describe('likes and comments on sales', () => {
   it('likes once, unlikes, and trims comment text', () => {
@@ -31,5 +31,17 @@ describe('likes and comments on sales', () => {
   it('keeps only sales, newest first', () => {
     const f = (id: string, kind: 'sale' | 'booked', at: number) => ({ id, kind, at, agent: 'a', name: 'A' });
     expect(salesOf([f('1', 'sale', 1), f('2', 'booked', 5), f('3', 'sale', 9)]).map(x => x.id)).toEqual(['3', '1']);
+  });
+  it('tells the seller about new likes and comments from others, once', () => {
+    const mine = [{ id: 'sale:me:1', kind: 'sale' as const, at: 1, agent: 'me', name: 'Me', alp: 1840 }, { id: 'sale:pat:9', kind: 'sale' as const, at: 2, agent: 'pat', name: 'Pat Vale', alp: 500 }];
+    const parts = {
+      me: { name: 'Me', likes: ['sale:me:1'], comments: [] },
+      pat: { name: 'Pat Vale', likes: ['sale:me:1', 'sale:pat:9'], comments: [{ id: 'c1', item: 'sale:me:1', text: 'Huge!', at: 5 }] },
+    };
+    expect(newReactions(parts, 'me', mine, null, 10).notes).toEqual([]);   // first look: nothing announced
+    const r = newReactions(parts, 'me', mine, new Set(), 10);
+    expect(r.notes.map(n => n.text)).toEqual(['Pat liked your $1,840 sale', 'Pat commented on your $1,840 sale']);
+    expect(r.notes[1].sub).toBe('Huge!');
+    expect(newReactions(parts, 'me', mine, new Set(r.keys), 11).notes).toEqual([]);
   });
 });

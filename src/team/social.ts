@@ -51,3 +51,26 @@ export function likedBy(likes: { agent: string; name: string }[], me: string): s
   const rest = names.length - 2;
   return `Liked by ${names[0]}, ${names[1]} and ${rest} other${rest === 1 ? '' : 's'}`;
 }
+
+const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
+/** Likes and comments by other people on this agent's sales that this browser has not shown yet, as notes for the seller
+ * (George, 2026-11-30). `seen` = keys already shown; null on the first look, when nothing is announced. Returns every key now present. */
+export function newReactions(parts: Record<string, Social>, me: string, mySales: FeedItem[], seen: Set<string> | null, now: number): { keys: string[]; notes: FeedItem[] } {
+  const mine = new Map(mySales.filter(f => f.kind === 'sale' && f.agent === me).map(f => [f.id, f]));
+  const keys: string[] = [], notes: FeedItem[] = [];
+  for (const [agent, s] of Object.entries(parts)) {
+    if (agent === me) continue;
+    const first = (s?.name || agent).split(' ')[0];
+    for (const item of s?.likes ?? []) {
+      const sale = mine.get(item); if (!sale) continue;
+      const k = `like:${agent}:${item}`; keys.push(k);
+      if (seen && !seen.has(k)) notes.push({ id: k, at: now, agent, name: s.name || agent, kind: 'social', text: `${first} liked your ${usd(sale.alp)} sale` });
+    }
+    for (const c of s?.comments ?? []) {
+      const sale = mine.get(c.item); if (!sale) continue;
+      const k = `c:${c.id}`; keys.push(k);
+      if (seen && !seen.has(k)) notes.push({ id: k, at: c.at, agent, name: s.name || agent, kind: 'social', text: `${first} commented on your ${usd(sale.alp)} sale`, sub: c.text.length > 90 ? `${c.text.slice(0, 90)}…` : c.text });
+    }
+  }
+  return { keys, notes: notes.slice(0, 4) };
+}

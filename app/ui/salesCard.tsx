@@ -3,7 +3,7 @@
 // social feed. Other agents' contacts are never named: only the agent who made the sale sees whose it was.
 import { useMemo, useState } from 'react';
 import type { FeedItem } from '../../src/team/feed';
-import { useFeedSocial } from '../../src/live/useFeedSocial';
+import type { FeedSocial } from '../../src/live/useFeedSocial';
 import { COMMENT_MAX, likedBy, salesOf, socialByItem } from '../../src/team/social';
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('');
@@ -12,11 +12,10 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 const Heart = ({ on }: { on: boolean }) => <svg width="18" height="18" viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z" /></svg>;
 const Bubble = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z" /></svg>;
 
-export function SalesCard({ items, me, photos, nameOf, ago }: {
-  items: FeedItem[]; me: { id: string; name: string; admin: boolean }; photos: Record<string, string>;
+export function SalesCard({ items, me, photos, nameOf, ago, social }: {
+  social: FeedSocial; items: FeedItem[]; me: { id: string; name: string; admin: boolean }; photos: Record<string, string>;
   nameOf: (contactId?: string) => string | undefined; ago: (at: number) => string;
 }) {
-  const social = useFeedSocial(me, true);
   const by = useMemo(() => socialByItem(social.parts), [social.parts]);
   const sales = useMemo(() => salesOf(items), [items]);
   const [more, setMore] = useState(false);
