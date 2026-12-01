@@ -95,6 +95,7 @@ import { usePhone } from '../src/live/usePhone';
 import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
 import { VoicemailDialog } from './ui/voicemail';
 import { matchContact } from '../src/quo/quo';
+import { openExternal } from '../src/live/kvStore';
 
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
@@ -396,7 +397,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
     const n = digits10(num);
     if (tw.ready) void tw.start(n, '');
-    else { try { const a = document.createElement('a'); a.href = `tel:${n}`; a.click(); } catch { /* the number is on screen */ } }
+    else openExternal(`tel:${n}`);
   };
   const textContact = textOn ? (id: string) => { const c = d.byId.get(id); if (c) quoFor(c); } : undefined;
 
@@ -405,7 +406,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     const num = (useBackup && c.backup ? c.backup : c.phone || c.backup).replace(/[^\d+]/g, '');
     if (!num) return;
     setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
-    const phoneApp = () => { try { const a = document.createElement('a'); a.href = `tel:${num}`; a.rel = 'noopener'; a.click(); } catch { /* the number is on screen */ } };
+    const phoneApp = () => openExternal(`tel:${num}`);
     if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim(), autoRef.current).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
     else phoneApp();
   };

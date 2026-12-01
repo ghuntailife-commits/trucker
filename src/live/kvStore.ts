@@ -102,4 +102,19 @@ export function liveSave(key: string, value: unknown) {
 
 /** True while something is still waiting to be saved (the page warns before closing). */
 export const unsaved = () => timers.size > 0 || pending.size > 0;
-if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
+// A tel:/sms:/mailto: link hands off to the phone app (Quo) without leaving Dispatch, but Chrome still asks "Leave site?"
+// when a save is pending (Bradley, 2026-12-01: every Quo call right after a result). Those links don't count as leaving.
+let externalAt = 0;
+const EXTERNAL = /^(tel|sms|mailto|openphone|quo):/i;
+/** Opens a tel:/sms: link in the phone app without the "Leave site?" warning. */
+export function openExternal(href: string) {
+  externalAt = Date.now();
+  try { const a = document.createElement('a'); a.href = href; a.rel = 'noopener'; a.click(); } catch { /* the number is on screen */ }
+}
+if (typeof window !== 'undefined') {
+  document.addEventListener('click', e => {
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (a && EXTERNAL.test(a.getAttribute('href') ?? '')) externalAt = Date.now();
+  }, true);
+  window.addEventListener('beforeunload', e => { if (unsaved() && Date.now() - externalAt > 3000) e.preventDefault(); });
+}

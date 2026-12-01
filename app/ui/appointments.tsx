@@ -23,6 +23,7 @@ import { Dialog } from './shared';
 import { addNote } from '../../src/rules/engine';
 import type { ResultKind, ResultInitial } from './forms';
 import type { AmendTarget } from '../../src/rules/amend';
+import { openExternal } from '../../src/live/kvStore';
 
 type D = ReturnType<typeof useDialer>;
 export type OnResult = (kind: ResultKind, id: string, extra?: { amend?: AmendTarget; initial?: ResultInitial }) => void;
@@ -300,7 +301,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onResu
         if (!it || !x) return [];
         const open = canMove(it);
         return [
-          ...(phone ? [['Call', () => { location.href = `tel:${phone}`; }], ['Text', () => onText ? onText(x.id) : (location.href = `sms:${phone}`)]] : []),
+          ...(phone ? [['Call', () => openExternal(`tel:${phone}`)], ['Text', () => onText ? onText(x.id) : openExternal(`sms:${phone}`)]] : []),
           ...(it.kind === 'appt' && open && it.at >= d.now && it.label !== 'Confirmed' ? [['Mark confirmed', () => d.confirm(x.id)]] : []),
           ...(open ? [['Move…', () => onResult('reschedule', x.id)]] : []),
           ['Open in dialer', () => onDial(x.id)],
