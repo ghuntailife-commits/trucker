@@ -48,9 +48,10 @@ export function diagnoseQuo(f: QuoFacts, now: number): Finding[] {
     const ours = f.hooks.filter(h => isOurs(h.url));
     if (!ours.length) {
       const near = f.hooks.filter(h => /dispatch/i.test(h.url));
-      out.push({ level: 'bad', text: near.length
-        ? `The webhook address is wrong: ${near.map(h => h.url).join(', ')}. It must be exactly ${WEBHOOK_URL}`
-        : `Quo's API lists no webhook pointing at Dispatch${f.hooks.length ? ` (it has ${f.hooks.length} other${f.hooks.length === 1 ? '' : 's'})` : ''}. If one was added by hand in Quo > Settings > Webhooks, check its address is exactly ${WEBHOOK_URL}` });
+      // Quo's API only lists webhooks made through the API, not ones added by hand in the Quo app (George's own works
+      // and is not listed), so an empty list proves nothing (George, 2026-11-30)
+      if (near.length) out.push({ level: 'bad', text: `The webhook address is wrong: ${near.map(h => h.url).join(', ')}. It must be exactly ${WEBHOOK_URL}` });
+      else out.push({ level: 'warn', text: `Quo doesn't show webhooks added by hand in the Quo app, so check it by eye in Quo > Settings > Webhooks: address exactly ${WEBHOOK_URL}, switched on, and all six events ticked (${NEEDED_EVENTS.join(', ')}).` });
     } else {
       for (const h of ours) {
         if (!/^https:\/\/www\./i.test(h.url.trim()) && /dispatchdialer\.com/i.test(h.url)) out.push({ level: 'bad', text: `The webhook address is missing "www": ${h.url}. Quo does not follow the redirect. Change it to ${WEBHOOK_URL}` });

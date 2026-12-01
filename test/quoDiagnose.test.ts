@@ -17,7 +17,7 @@ describe('why a Quo workspace is not reaching Dispatch', () => {
     expect(bads({ ...good, dispatchNumbers: ['+15555550199'] })[0]).toMatch(/\(555\) 555-0199, which is not a number in this Quo workspace/);
   });
   it('catches a wrong address, a missing www, a switched-off webhook and missing events', () => {
-    expect(bads({ ...good, hooks: [] })[0]).toMatch(/lists no webhook pointing at Dispatch/);
+    expect(bads({ ...good, hooks: [] })).toEqual([]);   // hand-made webhooks are not listed by Quo's API
     expect(bads({ ...good, hooks: [{ url: 'https://www.dispatchdialer.com/api/quo', events: NEEDED_EVENTS }] })[0]).toMatch(/address is wrong/);
     expect(bads({ ...good, hooks: [{ url: 'https://dispatchdialer.com/api/quo/webhook', status: 'enabled', events: NEEDED_EVENTS }] })[0]).toMatch(/missing "www"/);
     expect(bads({ ...good, hooks: [{ url: WEBHOOK_URL, status: 'disabled', events: NEEDED_EVENTS }] })[0]).toMatch(/switched off/);
