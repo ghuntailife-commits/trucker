@@ -9,6 +9,7 @@ import { contactForClaude } from '../../src/brief/text';
 import type { Contact } from '../../src/rules/types';
 import { Dialog } from './shared';
 import { SignatureDialog, loadSignature, num } from './followUpEmail';
+import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard';
 
 const TZ = 'America/New_York';
 const blankTier = (name: string): Tier => ({ name, whole: 0, extra: 0, extraKind: 'adb', monthly: 0 });
@@ -39,6 +40,8 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   const now = useMemo(() => Date.now(), []);
   const [sig, setSig] = useState<Signature | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false); const [cardRev, setCardRev] = useState(0);
+  const bcard = useEmailCard(agent, cardRev);
   useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
   const [first, setFirst] = useState(contact.first);
   const [to, setTo] = useState(contact.email ?? '');
@@ -92,7 +95,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, test }) });
+        body: JSON.stringify({ email, signature: sig, card: bcard.attach ? bcard.card : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -161,6 +164,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
       <button className="btn" disabled={!!busy || !!testProblems.length || !LIVE} onClick={() => void send(true)}>Send me a test</button>
       <button className="btn primary" disabled={!!busy || !!problems.length || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
     </div>
+    {cardOpen && <BusinessCardDialog agent={agent} mms onClose={() => { setCardOpen(false); setCardRev(r => r + 1); }} />}
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
   </Dialog>;
 }

@@ -100,14 +100,14 @@ export function TextCost({ text, onFix }: { text: string; onFix?: (t: string) =>
 const cardKey = (agent: string) => `dispatch-card-${agent}`;
 
 /** The agent's saved picture (their business card), kept with their own data. */
-export function useCard(agent: string, on: boolean) {
+export function useCard(agent: string, on: boolean, rev = 0) {
   const [img, setImg] = useState('');
   useEffect(() => {
     if (!on) return;
     let live = true;
-    loadState<{ img: string }>(cardKey(agent)).then(v => { if (live && v?.img) setImg(v.img); }).catch(() => {});
+    loadState<{ img: string }>(cardKey(agent)).then(v => { if (live) setImg(v?.img ?? ''); }).catch(() => {});
     return () => { live = false; };
-  }, [agent, on]);
+  }, [agent, on, rev]);
   return { img, save: (v: string) => { setImg(v); saveState(cardKey(agent), { img: v }); } };
 }
 

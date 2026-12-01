@@ -11,6 +11,7 @@ import { Dialog } from './shared';
 import { contactForClaude } from '../../src/brief/text';
 import { addReady, type AddProfile } from '../../src/email/addCert';
 import { MyAddDialog, loadAddProfile } from './myAdd';
+import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard';
 import type { Contact } from '../../src/rules/types';
 import { money, tidyCoverage, tidyDay, tidyMonth, tidyMonthly } from '../../src/email/tidy';
 
@@ -90,6 +91,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   // the agent's side of the standard certificate (My AD&D)
   const [addP, setAddP] = useState<AddProfile | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false); const [cardRev, setCardRev] = useState(0);
+  const bcard = useEmailCard(agent, cardRev);
   useEffect(() => { void loadAddProfile(agent).then(setAddP); }, [agent, addOpen]);
   const sale = start.kind === 'sale';
   // shared
@@ -162,7 +165,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, add: addReady(addP) ? addP : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
+        body: JSON.stringify({ email, signature: sig, add: addReady(addP) ? addP : undefined, card: bcard.attach ? bcard.card : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -231,7 +234,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
 
         <label className="chk"><input type="checkbox" checked={childKit} onChange={e => setChildKit(e.target.checked)} /> Child Safe Kit (they have kids)</label>
         {sale && <label className="chk"><input type="checkbox" checked={willKit} onChange={e => setWillKit(e.target.checked)} /> Will Kit</label>}
-        <p className="hint">Attached: {built?.attachments.map(a => a.filename).join(', ') || 'nothing'}.</p>
+        <EmailCardCheck c={bcard} onSetUp={() => setCardOpen(true)} />
+        <p className="hint">Attached: {[...(built?.attachments.map(a => a.filename) ?? []), ...(bcard.attach ? ['business-card.jpg'] : [])].join(', ') || 'nothing'}.</p>
         <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
       </div>
 
@@ -249,6 +253,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
       <button className="btn primary" disabled={!!busy || !!problems.length || !!tooBig || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
     </div>
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+    {cardOpen && <BusinessCardDialog agent={agent} mms onClose={() => { setCardOpen(false); setCardRev(r => r + 1); }} />}
     {addOpen && <MyAddDialog agent={agent} name={agentName} onClose={() => setAddOpen(false)} onSaved={() => {}} />}
   </Dialog>;
 }

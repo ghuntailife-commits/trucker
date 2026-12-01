@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean; add?: unknown };
+    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean; add?: unknown; card?: string };
     const cert = body.certificate ? Buffer.from(body.certificate, 'base64') : null;
     if (cert && cert.subarray(0, 4).toString() !== '%PDF') return NextResponse.json({ error: 'The certificate has to be a PDF.' }, { status: 400 });
     const missing = emailProblems(body.email, { hasUpload: !!cert }).filter(p => !body.test || (p !== 'a valid email address' && p !== 'a valid cc address'));
@@ -47,6 +47,11 @@ export async function POST(req: Request) {
       }
       files.push({ filename: a.filename, mime: a.mime, data });
     }
+    // the agent's business card, when they ticked it (George, 2026-12-01)
+    const card = body.card ? fromDataUrl(body.card) : null;
+    if (body.card && !card) return NextResponse.json({ error: 'Your business card could not be read. Upload it again in My business card.' }, { status: 400 });
+    if (card && card.data.length > 1_500_000) return NextResponse.json({ error: 'Your business card picture is too big to attach. Upload it again.' }, { status: 400 });
+    if (card) files.push({ filename: `business-card.${card.mime === 'image/png' ? 'png' : 'jpg'}`, mime: card.mime, data: card.data });
     const inline: MimePart[] = [];
     const photo = sig.photo ? fromDataUrl(sig.photo) : null;
     if (photo) inline.push({ filename: `signature-photo.${photo.mime === 'image/png' ? 'png' : 'jpg'}`, mime: photo.mime, data: photo.data, cid: 'sigphoto' });

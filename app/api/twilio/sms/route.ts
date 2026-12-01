@@ -57,7 +57,18 @@ export async function POST(req: Request) {
     if (!body && !pic) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
     if (body.length > 1600) return NextResponse.json({ error: 'That text is too long (1,600 characters at most).' }, { status: 400 });
     const { base } = publicUrl(req);
-    if (team?.textCarrier === 'telnyx') return await viaTelnyx(db, base, me.agentId, to, body, !!pic);
+    if (team?.textCarrier === 'telnyx') {
+      // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link
+      let link = '';
+      if (pic) {
+        const env = twilioEnv(); if (!env) return NextResponse.json({ error: 'Picture texts need Twilio set up on Vercel (it signs the picture link).' }, { status: 500 });
+        const id = pictureId(pic);
+        const { error } = await db.from('kv').upsert({ key: MMS_KEY, part: id, owner: me.agentId, value: pic, updated_at: new Date().toISOString() });
+        if (error) return NextResponse.json({ error: `Could not keep the picture: ${error.message}` }, { status: 500 });
+        link = pictureUrl(base, env.apiSecret, id);
+      }
+      return await viaTelnyx(db, base, me.agentId, to, body, link);
+    }
     const pool = teamTwilioNumbers(team);
     if (!pool.length) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
     await setUp(base, pool);
@@ -88,9 +99,8 @@ export async function POST(req: Request) {
 }
 
 /** The same text through Telnyx (George, 2026-11-30): from the number the contact last heard from, else the best local one. */
-async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: boolean) {
-  if (picture) return NextResponse.json({ error: 'Picture texts only go through Twilio for now. Send it without the picture.' }, { status: 400 });
-  if (!body) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
+async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: string) {
+  if (!body && !picture) return NextResponse.json({ error: 'Write the text first.' }, { status: 400 });
   const setup = await readSetup(db);
   if (!setup?.msgProfileId) return NextResponse.json({ error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.' }, { status: 400 });
   if (!setup.numbers.length) return NextResponse.json({ error: 'There are no Telnyx numbers to text from.' }, { status: 400 });
@@ -100,7 +110,7 @@ async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: st
   if (!from) return NextResponse.json({ error: 'No Telnyx number to text from.' }, { status: 400 });
   let id = '';
   try {
-    const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, text: body, messaging_profile_id: setup.msgProfileId,
+    const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, ...(body ? { text: body } : {}), ...(picture ? { media_urls: [picture], type: 'MMS' } : {}), messaging_profile_id: setup.msgProfileId,
       webhook_url: `${base}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
     id = r.data.id;
   } catch (e) {
@@ -108,6 +118,6 @@ async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: st
     return NextResponse.json({ error: code ? telnyxSmsProblem(code, m) : `Telnyx said: ${m}` }, { status: 502 });
   }
   await db.from('quo_events').upsert({ id: `message.sent:${id}`, agent_id: agent, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
-    applied: true, payload: { source: 'twilio', carrier: 'telnyx', from, text: body.slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
+    applied: true, payload: { source: 'twilio', carrier: 'telnyx', from, text: [picture ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
   return NextResponse.json({ ok: true, from });
 }
