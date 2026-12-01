@@ -7,7 +7,7 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
-import { TZ, saveText, Reach } from './shared';
+import { TZ, saveText, Reach, useBackdropClose } from './shared';
 import { ChangeResult, contactFor, type OnResult } from './appointments';
 import { SOURCE_LABEL, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
 import { OutsideSaleForm } from './forms';
@@ -93,8 +93,9 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText }: { d: D; t: Dril
     ...t.noSales.map(i => ({ key: 'n' + i, kind: 'presented' as const, i, rec: d.noSales[i] as SaleRecord | NoSaleRecord | undefined })),
   ].filter(x => x.rec).sort((a, b) => b.rec!.at - a.rec!.at);
   const alp = t.sales.reduce((a, i) => a + (d.sales[i]?.alp ?? 0), 0);
+  const bgClose = useBackdropClose(onClose);
   return (
-    <div className="drill-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="drill-bg" {...bgClose}>
       <aside className="drill" role="dialog" aria-label={t.title}>
         <header><div><div className="eyebrow">{t.sub ?? 'Behind this number'}</div><h2>{t.title}</h2>
           <p className="hint">{[t.sales.length && `${t.sales.length} sale${t.sales.length > 1 ? 's' : ''} · ${fmt$(alp)} ALP`, t.noSales.length && `${t.noSales.length} no-sale${t.noSales.length > 1 ? 's' : ''}`].filter(Boolean).join(' · ') || 'Nothing here.'}</p></div>

@@ -816,7 +816,7 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .pmenu { position: relative; }
 .pmenu > .avatar { border: 0; cursor: pointer; }
 .pmenu > .avatar:hover, .pmenu > .avatar[aria-expanded='true'] { box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent); }
-.pm { position: absolute; right: 0; top: 44px; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.25); padding: 8px; z-index: 30; }
+.pm { position: absolute; right: 0; top: 44px; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.25); padding: 8px; z-index: 100; }
 .pmhead { display: flex; gap: 12px; align-items: center; padding: 8px 8px 10px; }
 .pmhead b { display: block; font-size: 15px; } .pmhead small { color: var(--muted); font-size: 12.5px; }
 .avatar.big { width: 40px; height: 40px; font-size: 15px; }
@@ -1941,3 +1941,4 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .callcard .ccres .btn, .callcard .ccctl .btn { white-space: normal; line-height: 1.15; min-height: 34px; font-size: 12px; padding: 4px; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
 .callcard .ccknow { font-size: 12.5px; max-height: 84px; overflow: auto; }
 .callcard .ccres, .callcard .ccctl { grid-auto-rows: 1fr; }
+.topbar:has(.pm), header:has(.pm) { z-index: 100; }

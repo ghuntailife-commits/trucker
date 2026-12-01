@@ -1,5 +1,6 @@
 // Small pieces shared by the screens.
 'use client';
+import { useRef } from 'react';
 import { myTz, zoneOf } from '../../src/rules/myZone';
 /** The agent's own time zone (set in the profile menu; Eastern unless changed). */
 export const TZ = myTz();
@@ -60,9 +61,20 @@ export function saveText(filename: string, text: string, type = 'text/csv') {
 }
 
 /** A dialog box. Click outside or press Esc to close. */
+/** Click-outside-to-close that ignores a drag which only ends outside (selecting text and letting go past the edge,
+ *  George 2026-12-01): it closes only when the press also started on the backdrop. */
+export function useBackdropClose(onClose: () => void) {
+  const down = useRef(false);
+  return {
+    onMouseDown: (e: React.MouseEvent) => { down.current = e.target === e.currentTarget; },
+    onClick: (e: React.MouseEvent) => { if (down.current && e.target === e.currentTarget) onClose(); down.current = false; },
+  };
+}
+
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean | 'x' }) {
+  const bg = useBackdropClose(onClose);
   return (
-    <div className="modal-bg" onClick={onClose} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+    <div className="modal-bg" {...bg} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div className={`modal ${wide === 'x' ? 'xwide' : wide ? 'wide' : ''}`} role="dialog" aria-label={title} onClick={e => e.stopPropagation()}>
         <h2>{title}</h2>
         {children}
