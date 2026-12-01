@@ -99,7 +99,7 @@ import { usePhone } from '../src/live/usePhone';
 import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
 import { VoicemailDialog } from './ui/voicemail';
 import { matchContact } from '../src/quo/quo';
-import { openExternal } from '../src/live/kvStore';
+import { openExternal, writeNow } from '../src/live/kvStore';
 
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
@@ -189,7 +189,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // The agent's time zone follows them to other computers (kv dispatch-tz-<id>); a change reloads so every screen uses it.
   const tzKey = `dispatch-tz-${t.person?.agent_id ?? agent}`;
   useEffect(() => { loadState<string>(tzKey).then(v => { if (v && v !== TZ && saveMyTz(v)) location.reload(); }).catch(() => {}); }, [tzKey]);
-  const pickTz = (tz: string) => { saveState(tzKey, tz); if (saveMyTz(tz)) setTimeout(() => location.reload(), 300); };
+  // saved to the account BEFORE the reload: the normal save waits 1.2 s, so a reload at 0.3 s kept the old zone and the
+  // load above switched it right back (George, 2026-12-01: "keeps switching to central time after i switch it to eastern")
+  const pickTz = async (tz: string) => {
+    if (!saveMyTz(tz)) return;
+    try { if (LIVE) await writeNow(tzKey, tz); else saveState(tzKey, tz); } catch { saveState(tzKey, tz); return; }
+    setTimeout(() => location.reload(), 300);
+  };
   const calApply = useCallback((changed: Contact[], msg: string) => d0.batch('Moved in Google Calendar', { changed }, msg), [d0.batch]);
   const cal = useGoogleCalendar(agent, d0.contacts ?? [], TZ, !!d0.ready, calApply);
   // admin "View as" (George, 2026-11-26): any agent's Dispatch, from the top bar
