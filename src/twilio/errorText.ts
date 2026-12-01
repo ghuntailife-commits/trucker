@@ -14,6 +14,8 @@ const TEXT: Record<number, string> = {
   31208: 'The browser blocked your microphone. Click the lock or mic icon in the address bar, allow the microphone, then call again.',
   31401: 'The browser blocked your microphone. Click the lock or mic icon in the address bar, allow the microphone, then call again.',
   31402: "No microphone found. Plug in your headset, then reload Dispatch.",
+  // the Twilio account itself
+  31203: "Twilio has voice calls turned off on George's account. Switch calling to Telnyx in Settings until Twilio turns voice back on.",
   // sign-in pass for calling
   20101: 'Your calling sign-in ran out. Reload Dispatch (Ctrl+Shift+R).',
   20104: 'Your calling sign-in ran out. Reload Dispatch (Ctrl+Shift+R).',
