@@ -4,6 +4,7 @@
 import { saleAlp, type SaleRecord } from '../rules/results';
 import { addDays, parts, sameDay, startOfDay, zoned } from '../rules/time';
 import { dayTheme, type DayTheme } from './dayTheme';
+import { prodMonth } from '../rules/prodMonth';
 import { wisdomOfDay, type Wisdom } from './wisdom';
 
 export interface NoteInput {
@@ -40,18 +41,18 @@ const sum = (xs: SaleRecord[]) => xs.reduce((a, s) => a + saleAlp(s), 0);
 
 export function dailyNote(x: NoteInput): DailyNote {
   const { now, tz } = x, p = parts(now, tz);
-  const monthStart = zoned(p.y, p.m, 1, 0, 0, tz), nextMonth = p.m === 12 ? zoned(p.y + 1, 1, 1, 0, 0, tz) : zoned(p.y, p.m + 1, 1, 0, 0, tz);
-  const prevStart = p.m === 1 ? zoned(p.y - 1, 12, 1, 0, 0, tz) : zoned(p.y, p.m - 1, 1, 0, 0, tz);
+  const pm = prodMonth(now, tz);   // the production month: December 2026 starts Nov 30 (src/rules/prodMonth.ts)
+  const monthStart = pm.start, nextMonth = pm.next, prevStart = pm.prevStart;
   const daysLeft = Math.round((nextMonth - startOfDay(now, tz)) / 86_400_000);   // including today
   const inMonth = x.sales.filter(s => s.at >= monthStart && s.at < nextMonth);
   const alp = sum(inMonth), trial = sum(inMonth.filter(s => s.alpType === 'Trial')), std = alp - trial;
   const toGo = Math.max(0, x.goal - alp), perDay = daysLeft ? toGo / daysLeft : toGo;
   const pct = x.goal ? Math.round((alp / x.goal) * 100) : 0;
-  const label = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'long' }).format(now);
-  const prevLabel = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'long' }).format(prevStart);
+  const label = pm.label;
+  const prevLabel = prodMonth(prevStart, tz).label;
   // last month by the same day of the month (end of that day)
   const prevMonthSales = x.sales.filter(s => s.at >= prevStart && s.at < monthStart);
-  const prevCut = Math.min(monthStart, addDays(prevStart, p.d, tz));
+  const prevCut = Math.min(monthStart, addDays(prevStart, pm.day, tz));
   const lastMonth = prevMonthSales.length ? sum(prevMonthSales.filter(s => s.at < prevCut)) : null;
   // average sale over the last 90 days
   const recent = x.sales.filter(s => s.at > now - 90 * 86_400_000 && s.at <= now);

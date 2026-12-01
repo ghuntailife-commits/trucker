@@ -62,12 +62,14 @@ describe('report math', () => {
   });
   it('sales pace against the goal', () => {
     const s = salesSummary([sale], log, now, TZ, 20000);
-    expect(s).toMatchObject({ alp: 1200, toGo: 18800, count: 1, avg: 1200, daysIn: 30, dayNo: 26 });
-    expect(Math.round(s.perDayNeeded)).toBe(Math.round(18800 / 5));
+    // November 2026's production month ends Nov 29 (December starts Nov 30), so 29 days
+    expect(s).toMatchObject({ alp: 1200, toGo: 18800, count: 1, avg: 1200, daysIn: 29, dayNo: 26 });
+    expect(Math.round(s.perDayNeeded)).toBe(Math.round(18800 / 4));
     const c = cumulative([sale], now, TZ, 20000);
     expect(c[25].total).toBe(1200);
     expect(c[26].total).toBeNull();
-    expect(c[29].goalPace).toBe(20000);
+    expect(c[28].goalPace).toBe(20000);
+    expect(c).toHaveLength(29);
   });
   it('presentations by week, objections, follow-ups', () => {
     const w = presentedByWeek(log, [sale], R, TZ);

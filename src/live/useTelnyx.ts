@@ -46,6 +46,8 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const level = useRef({ i: 0, o: 0 });
   // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
   const ringStop = useRef<(() => void) | null>(null);
+  // calls sent to voicemail: Telnyx can still report them ringing for a moment, which brought the card back (George, 2026-12-01)
+  const declined = useRef(new Set<string>());
   // the call's own sound stays off until the contact picks up, so only Dispatch's ring is heard (George, 2026-11-30:
   // the phone company's ring still came through and mixed with ours)
   const audioEl = useRef<HTMLAudioElement | null>(null);
@@ -80,7 +82,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     }
     if (c !== call.current) {
       // a new incoming call
-      if (c.direction === 'inbound' && !ENDED.has(c.state)) {
+      if (c.direction === 'inbound' && !ENDED.has(c.state) && !declined.current.has(c.id)) {
         if (call.current) { void c.hangup().catch(() => {}); return; }   // already on a call: it goes to voicemail
         ring.current = c;
         setSt(s => ({ ...s, incoming: { phone: c.options.remoteCallerNumber ?? '' } }));
@@ -184,6 +186,6 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
     void c.answer().catch(e => setSt(s => ({ ...s, error: callErrorText(e, 'Could not answer') })));
   }, []);
-  const decline = useCallback(() => { const c = ring.current; ring.current = null; void c?.hangup().catch(() => {}); setSt(s => ({ ...s, incoming: null })); }, []);
+  const decline = useCallback(() => { const c = ring.current; ring.current = null; if (c) declined.current.add(c.id); void c?.hangup().catch(() => {}); setSt(s => ({ ...s, incoming: null })); }, []);
   return { ...st, level, ready: st.status === 'ready', onCall: () => !!call.current, start, hangup, mute, digits, answer, decline };
 }

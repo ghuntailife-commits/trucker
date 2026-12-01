@@ -235,3 +235,5 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Phone tab text threads show pictures: ones you send (from now on) and ones contacts send. Click a picture to open it full size. |
 | 2026-12-01 | Phone tab texts, iMessage style: time headers (Today 2:47 PM), a time under each group of texts, Sent/Delivered on your last text, tappable links and phone numbers, emoji and quick replies, paste or drop a picture, and unsent drafts kept per conversation. |
 | 2026-12-01 | Call card: tidier layout (even buttons, company on its own line) and a context box: no-show date and tries since, when they booked, callback asked/set for, presented date and objection, dial number, last tried, last talked. |
+| 2026-12-01 | Production months: December 2026 starts Nov 30, so Nov 30 sales count for December everywhere (Home, Results, Team, goal pace). Other months start on the 1st unless added to src/rules/prodMonth.ts. |
+| 2026-12-01 | Incoming Telnyx call: Send to voicemail now closes the card (it came back while the call finished ringing). |

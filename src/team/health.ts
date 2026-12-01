@@ -5,6 +5,7 @@ import type { NoSaleRecord, SaleRecord } from '../rules/results';
 import { tagKind } from '../rules/tags';
 import { DAY_MS, startOfDay, zoned, md, parts } from '../rules/time';
 import { digits10 } from '../contacts/phones';
+import { prodMonth } from '../rules/prodMonth';
 
 export type Level = 'fix' | 'check' | 'info';
 export interface Finding {
@@ -84,7 +85,7 @@ export function healthCheck({ contacts, sales, noSales, now, tz }: HealthInput):
     detail: 'These will not dial. Fix the number, or move it to Needs Number.' });
 
   // 7. sales this month with no email (the policy summary email needs one)
-  const pt = parts(now, tz), month = zoned(pt.y, pt.m, 1, 0, 0, tz);
+  const month = prodMonth(now, tz).start;
   const noEmail = sales.filter(s => s.at >= month && !s.email?.trim()).map(s => s.contactId).filter(id => byId.has(id) && !byId.get(id)!.email);
   add({ key: 'saleEmail', level: 'info', title: 'Sales this month with no email', ids: [...new Set(noEmail)],
     detail: 'The policy summary email needs an address. Add it from the sale on the Appointments page.' });

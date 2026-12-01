@@ -6,6 +6,7 @@ import { tagKind, type TagKind } from '../rules/tags';
 import { addDays, dayKey, parts, startOfDay, zoned, DAY_MS } from '../rules/time';
 import type { SaleRecord, NoSaleRecord } from '../rules/results';
 import { OBJECTIONS } from '../rules/results';
+import { prodMonth } from '../rules/prodMonth';
 
 export interface Who { first: string; last: string; phone: string; company: string; list: string }
 export interface Range { from: number; to: number; label: string }
@@ -22,7 +23,7 @@ export function rangeFor(kind: 'today' | 'week' | 'month' | '30d' | 'all', now: 
   // Today and This week on Results and Team (George, 2026-11-30); weeks start Monday
   if (kind === 'today') return { from: startOfDay(now, tz), to: end, label: 'Today' };
   if (kind === 'week') { const wd = (parts(now, tz).wd + 6) % 7; return { from: addDays(startOfDay(now, tz), -wd, tz), to: end, label: 'This week' }; }
-  if (kind === 'month') { const p = parts(now, tz); return { from: zoned(p.y, p.m, 1, 0, 0, tz), to: end, label: new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'long' }).format(now) }; }
+  if (kind === 'month') { const pm = prodMonth(now, tz); return { from: pm.start, to: end, label: pm.label }; }   // the production month (src/rules/prodMonth.ts)
   if (kind === '30d') return { from: addDays(startOfDay(now, tz), -29, tz), to: end, label: 'Last 30 days' };
   return { from: Math.min(firstAt || now, now), to: end, label: 'All time' };
 }
@@ -164,9 +165,9 @@ export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, 
   const month = rangeFor('month', now, tz);
   const ms = sales.filter(s => inR(s.at, month));
   const alp = sum(ms.map(s => s.alp));
-  const p = parts(now, tz);
-  const daysIn = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate();
-  const dayNo = p.d, left = daysIn - dayNo + 1;
+  const pm = prodMonth(now, tz);
+  const daysIn = Math.round((pm.next - pm.start) / DAY_MS);
+  const dayNo = pm.day, left = daysIn - dayNo + 1;
   const trial = ms.filter(s => s.alpType === 'Trial'), std = ms.filter(s => s.alpType === 'Standard');
   const f = funnel(log, sales, month);
   const todays = ms.filter(s => dayKey(s.at, tz) === dayKey(now, tz));
@@ -182,16 +183,17 @@ export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, 
 
 /** Running ALP total for each day of the month, with the even-pace goal line. */
 export function cumulative(sales: SaleRecord[], now: number, tz: string, goal: number) {
-  const m = rangeFor('month', now, tz), p = parts(now, tz);
-  const daysIn = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate();
-  const out: { day: number; total: number | null; std: number; trial: number; goalPace: number }[] = [];
+  const pm = prodMonth(now, tz), m = { from: pm.start };
+  const daysIn = Math.round((pm.next - pm.start) / DAY_MS);
+  // day = the production month's day number (1 = its first day); date = the calendar day shown on the chart
+  const out: { day: number; date: number; total: number | null; std: number; trial: number; goalPace: number }[] = [];
   let run = 0;
   for (let d = 1; d <= daysIn; d++) {
-    const from = zoned(p.y, p.m, d, 0, 0, tz), to = addDays(from, 1, tz);
+    const from = addDays(pm.start, d - 1, tz), to = addDays(from, 1, tz);
     const ds = sales.filter(s => s.at >= from && s.at < to && s.at >= m.from);
     const std = sum(ds.filter(s => s.alpType === 'Standard').map(s => s.alp)), trial = sum(ds.filter(s => s.alpType === 'Trial').map(s => s.alp));
     run += std + trial;
-    out.push({ day: d, total: d <= p.d ? run : null, std, trial, goalPace: goal * d / daysIn });
+    out.push({ day: d, date: parts(from, tz).d, total: d <= pm.day ? run : null, std, trial, goalPace: goal * d / daysIn });
   }
   return out;
 }

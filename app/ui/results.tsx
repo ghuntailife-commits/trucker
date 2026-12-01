@@ -314,16 +314,16 @@ function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R
     <Panel span={2} title="Cumulative ALP" meta={<span className="goalkey">- - - Goal {fmt$(s.goal)}</span>}
       foot={<span className={s.aheadOfPace >= 0 ? 'up' : 'down'}>{s.aheadOfPace >= 0 ? '▲' : '▼'} {fmt$(Math.abs(s.aheadOfPace))} {s.aheadOfPace >= 0 ? 'ahead of' : 'behind'} goal pace</span>}>
       <div className="goalwrap">
-        <Columns height={170} labelEvery={7} max={Math.max(s.goal, s.alp)} onPick={i => pick(`${s.month.label.slice(0, 3)} ${cum[i].day}`, x => dayOf(x.at) === dayAt(cum[i].day), null, `${fmt$(cum[i].total ?? 0)} written by the end of the day`)} cols={cum.map(x => ({ label: String(x.day), on: x.day === s.dayNo,
-          tip: x.total == null ? `${x.day}: still to come · goal pace ${fmt$(x.goalPace)}` : `${s.month.label} ${x.day}: ${fmt$(x.total)} so far · goal pace ${fmt$(x.goalPace)}`,
+        <Columns height={170} labelEvery={7} max={Math.max(s.goal, s.alp)} onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, `${fmt$(cum[i].total ?? 0)} written by the end of the day`)} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
+          tip: x.total == null ? `${mdShort.format(dayAt(x.day))}: still to come · goal pace ${fmt$(x.goalPace)}` : `${mdShort.format(dayAt(x.day))}: ${fmt$(x.total)} so far · goal pace ${fmt$(x.goalPace)}`,
           bars: [{ v: x.total ?? 0, hue: 'dials' }] }))} />
         <svg className="paceline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2={100 - 100 * s.goal / Math.max(s.goal, s.alp)} /></svg>
       </div>
     </Panel>
     <Panel span={2} title="ALP by day" meta={<Legend items={[['sold', 'Standard'], ['trial', 'Trial']]} />}
-      foot={bestDay && bestDay.std + bestDay.trial > 0 && <>Best day · <b>{s.month.label.slice(0, 3)} {bestDay.day}</b> · {fmt$(bestDay.std + bestDay.trial)}</>}>
-      <Columns height={170} labelEvery={7} stacked onPick={i => pick(`${s.month.label.slice(0, 3)} ${cum[i].day}`, x => dayOf(x.at) === dayAt(cum[i].day), null, 'Sales that day')} cols={cum.map(x => ({ label: String(x.day), on: x.day === s.dayNo,
-        tip: `${s.month.label} ${x.day}: ${fmt$(x.std + x.trial)}` + (x.trial ? ` (trial ${fmt$(x.trial)})` : ''),
+      foot={bestDay && bestDay.std + bestDay.trial > 0 && <>Best day · <b>{mdShort.format(dayAt(bestDay.day))}</b> · {fmt$(bestDay.std + bestDay.trial)}</>}>
+      <Columns height={170} labelEvery={7} stacked onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, 'Sales that day')} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
+        tip: `${mdShort.format(dayAt(x.day))}: ${fmt$(x.std + x.trial)}` + (x.trial ? ` (trial ${fmt$(x.trial)})` : ''),
         bars: [{ v: x.std, hue: 'sold' }, { v: x.trial, hue: 'trial' }] }))} />
     </Panel>
     <Panel span={2} title="Sales by weekday" meta="All time" foot={bestWd.count > 0 && <>Best day · <b>{bestWd.label}</b> · {bestWd.count} sales</>}>
