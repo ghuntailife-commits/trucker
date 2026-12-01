@@ -38,11 +38,12 @@ export function within<T>(ms: number, p: PromiseLike<T>, fallback: T): Promise<T
 }
 
 /** Who an incoming call should ring: the Dispatch agent who last called or texted this number, if they use Twilio. */
-export async function lastAgentFor(db: SupabaseClient, t: TeamSettings | null, phone: string): Promise<string | null> {
+export async function lastAgentFor(db: SupabaseClient, t: TeamSettings | null, phone: string, any = false): Promise<string | null> {
   const d = phone.replace(/\D/g, '').slice(-10);
   if (d.length !== 10) return null;
   const { data } = await db.from('quo_events').select('agent_id,phone').in('phone', phoneForms(d)).not('agent_id', 'is', null).order('at', { ascending: false }).limit(5);
-  const on = new Set((t?.agents ?? []).filter(a => a.twilio).map(a => a.id));
+  // any: every active agent, not only those on Dispatch calling (George, 2026-12-01: Bradley's contacts calling back rang George)
+  const on = new Set((t?.agents ?? []).filter(a => any ? a.active !== false : a.twilio).map(a => a.id));
   const last = ((data ?? []) as { agent_id: string }[]).map(r => r.agent_id).find(a => on.has(a));
   if (last) return last;
   // never reached through Dispatch (called from Quo or a cell): ring the agent whose contact list has them (George, 2026-11-28)
