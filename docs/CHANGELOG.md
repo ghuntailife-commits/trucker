@@ -228,3 +228,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Reminders: a card 10 minutes before an appointment and when a callback is due; click to open the appointment or the dialer. Desktop notice too when Dispatch is in the background (if allowed). |
 | 2026-12-01 | Today: right-click a row > Start dialing here; each result moves to the next contact below. |
 | 2026-12-01 | Health check: a passed appointment opens on Appointments (Sold, Presented, No-show) instead of the dialer. |
+| 2026-12-01 | Hardcard photos: hover a thumbnail to zoom it inside the panel; click opens it right in the panel (no dark full-screen view). |

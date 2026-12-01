@@ -50,20 +50,24 @@ export function HardcardPhotos({ agent, c, onText, say }: { agent: string; c: Co
       {hc.photos.length < HC_MAX && <label className="linkish">{busy ? 'Saving…' : hc.photos.length ? '+ Add photo' : 'Upload hardcard photo'}
         <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={e => { void add(e.target.files); e.target.value = ''; }} /></label>}</div>
     {hc.photos.length > 0 ? <div className="hcthumbs">
-      {hc.photos.map((p, i) => <button key={i} className="hcthumb" onClick={() => setBig(i)} title="Open big"><img src={p} alt={`Hardcard ${i + 1}`} /></button>)}
+      {hc.photos.map((p, i) => <div key={i} className="hcthumbwrap">
+        <button className={`hcthumb${big === i ? ' on' : ''}`} onClick={() => setBig(big === i ? null : i)} title={big === i ? 'Close' : 'Open'}><img src={p} alt={`Hardcard ${i + 1}`} /></button>
+        {big !== i && <div className="hcpop" aria-hidden><img src={p} alt="" /></div>}
+      </div>)}
     </div> : <p className="hint">No photo of {c.first}&rsquo;s hardcard yet.</p>}
-    {big != null && hc.photos[big] && <Dialog title={`${c.first} ${c.last}: hardcard${hc.photos.length > 1 ? ` ${big + 1} of ${hc.photos.length}` : ''}`} onClose={() => setBig(null)} wide>
-      <div className="hcbig"><img src={hc.photos[big]} alt="Hardcard" /></div>
+    {big != null && hc.photos[big] && <div className="hcinline" aria-label={`Hardcard ${big + 1} of ${hc.photos.length}`}>
+      <button className="hcbig" onClick={() => setBig(null)} title="Click to close"><img src={hc.photos[big]} alt="Hardcard" /></button>
       <div className="bar">
-        {hc.photos.length > 1 && <><button className="btn" onClick={() => setBig((big + hc.photos.length - 1) % hc.photos.length)}>‹ Previous</button>
-          <button className="btn" onClick={() => setBig((big + 1) % hc.photos.length)}>Next ›</button></>}
-        <a className="btn" href={hc.photos[big]} download={`hardcard-${c.first}-${c.last}-${big + 1}.jpg`.replace(/\s+/g, '-')}>Download</a>
-        <button className="btn" onClick={() => void remove(big)}>Remove</button>
+        {hc.photos.length > 1 && <><button className="btn sm" onClick={() => setBig((big + hc.photos.length - 1) % hc.photos.length)}>‹ Prev</button>
+          <span className="hint">{big + 1} of {hc.photos.length}</span>
+          <button className="btn sm" onClick={() => setBig((big + 1) % hc.photos.length)}>Next ›</button></>}
+        <a className="btn sm" href={hc.photos[big]} download={`hardcard-${c.first}-${c.last}-${big + 1}.jpg`.replace(/\s+/g, '-')}>Download</a>
+        <button className="btn sm" onClick={() => void remove(big)}>Remove</button>
         <span className="grow" />
-        <button className="btn" onClick={() => setBig(null)}>Close</button>
-        {onText && <button className="btn primary" onClick={() => { setBig(null); onText(); }}>Text {c.first}…</button>}
+        <button className="btn sm" onClick={() => setBig(null)}>Close</button>
+        {onText && <button className="btn sm primary" onClick={() => { setBig(null); onText(); }}>Text {c.first}…</button>}
       </div>
-    </Dialog>}
+    </div>}
   </div>;
 }
 
