@@ -1,7 +1,7 @@
 'use client';
 // Needs Number: type the numbers you found, review what will be saved, then save them all at once.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { loadState, saveState } from '../../src/app-store/store';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
@@ -66,7 +66,28 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
     return m;
   }, [d.contacts, d.byId, score, findToday]);
   const inToday = useMemo(() => new Set(findToday), [findToday]);
-  const addToday = () => { const ids = [...picked].filter(id => !inToday.has(id)); setFindToday(x => [...x, ...ids]); setPicked(new Set()); d.say(`Added ${ids.length} to Find today (${findToday.length + ids.length} on the list).`); };
+  const addIds = (all: string[]) => { const ids = [...new Set(all)].filter(id => !inToday.has(id)); setFindToday(x => [...x, ...ids]); setPicked(new Set()); d.say(ids.length ? `Added ${ids.length} to Find today (${findToday.length + ids.length} on the list).` : 'Those are already on Find today.', ids.length ? 'ok' : 'warn'); };
+  const addToday = () => addIds([...picked]);
+  // Drag and drop (George, 2026-12-01): tick a group, then drag any ticked row onto the Find today tab.
+  // Dragging a row that isn't ticked carries just that one contact.
+  const [dragN, setDragN] = useState(0);
+  const [dropOver, setDropOver] = useState(false);
+  const canDrag = tab === 'needs' || tab === 'newNumber';
+  const dragStart = (id: string) => (ev: DragEvent) => {
+    const ids = picked.has(id) ? [...picked] : [id];
+    ev.dataTransfer.setData('application/x-dispatch-ids', JSON.stringify(ids));
+    ev.dataTransfer.setData('text/plain', `${ids.length} contact${ids.length === 1 ? '' : 's'}`);
+    ev.dataTransfer.effectAllowed = 'copy';
+    const tag = document.createElement('div');
+    tag.className = 'dragtag'; tag.textContent = `${ids.length} contact${ids.length === 1 ? '' : 's'} → Find today`;
+    document.body.appendChild(tag); ev.dataTransfer.setDragImage(tag, 12, 14); setTimeout(() => tag.remove(), 0);
+    setDragN(ids.length);
+  };
+  const dragEnd = () => { setDragN(0); setDropOver(false); };
+  const dropToday = (ev: DragEvent) => {
+    ev.preventDefault(); setDropOver(false); setDragN(0);
+    try { const ids = JSON.parse(ev.dataTransfer.getData('application/x-dispatch-ids')); if (Array.isArray(ids)) addIds(ids.filter((x): x is string => typeof x === 'string')); } catch { /* not ours */ }
+  };
   const removeToday = () => { const n = picked.size; setFindToday(x => x.filter(id => !picked.has(id))); setPicked(new Set()); d.say(`Took ${n} off Find today.`); };
   const entries = Object.values(draft).filter(typed);
   const set = (id: string, patch: Partial<NeedsEntry>) => setDraft(x => ({ ...x, [id]: { ...(x[id] ?? blank(id)), ...patch } }));
@@ -122,7 +143,8 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
         <section className="panel queue">
           <div className="toolbar">
             <div className="tabs" role="tablist">
-              {TABS.map(([g, label]) => <button key={g} role="tab" aria-selected={tab === g} className={tab === g ? 'on' : ''} onClick={() => setTab(g)}>{label} <span className={g === 'sheet' && look ? 'warnct' : ''}>{g === 'sheet' ? (look ? `${look} to look at` : waiting) : groups[g].length}</span></button>)}
+              {TABS.map(([g, label]) => <button key={g} role="tab" aria-selected={tab === g} className={[tab === g ? 'on' : '', g === 'today' && dragN ? 'droptarget' : '', g === 'today' && dropOver ? 'dropover' : ''].join(' ').trim()} onClick={() => setTab(g)}
+                {...(g === 'today' ? { onDragOver: (ev: DragEvent) => { if (ev.dataTransfer.types.includes('application/x-dispatch-ids')) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; setDropOver(true); } }, onDragLeave: () => setDropOver(false), onDrop: dropToday } : {})}>{label} <span className={g === 'sheet' && look ? 'warnct' : ''}>{g === 'sheet' ? (look ? `${look} to look at` : waiting) : groups[g].length}</span></button>)}
             </div>
             <div className="tbtns">
               {tab === 'sheet' ? <SheetTools ns={ns} />
@@ -154,11 +176,11 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
                 {rows.slice(0, limit).map(c => {
                   const e = draft[c.id] ?? blank(c.id), p = score(c);
                   return (
-                    <tr key={c.id} className={typed(e) ? 'typed' : ''}>
+                    <tr key={c.id} className={[typed(e) ? 'typed' : '', canDrag ? 'dragrow' : '', dragN && picked.has(c.id) ? 'dragging' : ''].join(' ').trim()}>
                       {tab !== 'cannotFind' && <td className="pickc">{onSheet.has(c.id) ? <span className="onsheet" title="Waiting on the number sheet">✓</span>
                         : <input type="checkbox" aria-label={`Send ${c.first} ${c.last} to the number sheet`} checked={picked.has(c.id)} onChange={ev => pick(c.id, ev.target.checked, ev)} />}</td>}
-                      <td className="num score" title={p.why.join(' · ')}>{p.score}</td>
-                      <td className="strong">{c.first} {c.last}{onSheet.has(c.id) && <span className="spill green mini">On sheet</span>}{tab !== 'today' && inToday.has(c.id) && <span className="spill blue mini">Find today</span>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                      <td className="num score" title={p.why.join(' · ')} {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd } : {})}>{p.score}</td>
+                      <td className="strong" {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd, title: 'Drag onto Find today' } : {})}>{c.first} {c.last}{onSheet.has(c.id) && <span className="spill green mini">On sheet</span>}{tab !== 'today' && inToday.has(c.id) && <span className="spill blue mini">Find today</span>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
                       <td><div className="why" title={p.why.join(' · ')}>{p.why.filter(w => w !== 'LinkedIn').slice(0, 2).map(w => <span key={w} className={/^Not licensed|^Missing|^No state/.test(w) ? 'bad' : ''}>{w}</span>)}</div></td>
                       <td>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                       <td>{c.city}{c.city ? ', ' : ''}{c.state}</td>
@@ -177,7 +199,7 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
                   );
                 })}
                 {rows.length > limit && <tr><td colSpan={12} className="emptyrow"><button className="btn sm" onClick={() => setLimit(l => l + 500)}>Show 500 more ({(rows.length - limit).toLocaleString('en-US')} not shown)</button> <button className="btn sm" onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}>Show all</button></td></tr>}
-                {!rows.length && <tr><td colSpan={12} className="emptyrow">{tab === 'today' ? 'Nothing on Find today yet. Tick contacts on Needs a number or Needs a new number, then Add to Find today.' : tab === 'needs' ? 'Every contact has a number.' : tab === 'newNumber' ? 'No bad numbers waiting.' : 'Nobody is on the Cannot Find list.'}</td></tr>}
+                {!rows.length && <tr><td colSpan={12} className="emptyrow">{tab === 'today' ? 'Nothing on Find today yet. Tick contacts on Needs a number or Needs a new number, then Add to Find today (or drag them onto this tab).' : tab === 'needs' ? 'Every contact has a number.' : tab === 'newNumber' ? 'No bad numbers waiting.' : 'Nobody is on the Cannot Find list.'}</td></tr>}
               </tbody>
             </table>
           </div>}

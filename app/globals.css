@@ -1850,3 +1850,11 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 /* System status: Check Quo (George, 2026-11-30) */
 .quocheck { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .quocheck .stline span { overflow-wrap: anywhere; }
+
+/* Needs Number: drag ticked contacts onto the Find today tab (George, 2026-12-01) */
+.qt.needs tr.dragrow td[draggable='true'] { cursor: grab; }
+.qt.needs tr.dragrow td[draggable='true']:active { cursor: grabbing; }
+.qt.needs tr.dragging td { background: color-mix(in srgb, var(--link) 10%, transparent); }
+.tabs button.droptarget { outline: 2px dashed var(--link); outline-offset: 2px; }
+.tabs button.dropover { background: color-mix(in srgb, var(--link) 18%, var(--panel)); outline-style: solid; }
+.dragtag { position: fixed; top: -100px; left: -100px; padding: 6px 12px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 600 13px Inter, system-ui, sans-serif; white-space: nowrap; }
