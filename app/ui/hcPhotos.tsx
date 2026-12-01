@@ -6,6 +6,17 @@ import type { Contact } from '../../src/rules/types';
 import { HC_MAX, hcPhotoIds, loadHcPhotos, matchPhotoName, saveHcPhotos } from '../../src/live/hcPhotos';
 import { textPicture } from './quo';
 import { Dialog } from './shared';
+import { unzipSync } from 'fflate';
+
+const IMG = /\.(jpe?g|png|heic|heif|webp|gif)$/i;
+/** The photos inside a .zip (folders inside it are fine; Mac's __MACOSX copies are skipped). */
+async function fromZip(z: File): Promise<File[]> {
+  const out = unzipSync(new Uint8Array(await z.arrayBuffer()), { filter: f => IMG.test(f.name) && !/(^|\/)(__MACOSX|\.)/.test(f.name) });
+  return Object.entries(out).map(([path, data]) => {
+    const name = path.split('/').pop() || path, ext = name.split('.').pop()!.toLowerCase();
+    return new File([data], name, { type: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : /^hei/.test(ext) ? 'image/heic' : 'image/jpeg' });
+  });
+}
 
 /** This contact's photos, loaded when `on`. */
 export function useHcPhotos(agent: string, id: string, on: boolean) {
@@ -78,10 +89,19 @@ export function HardcardPhotoUpload({ agent, contacts, onClose, say }: { agent: 
   const [busy, setBusy] = useState('');
   const [have, setHave] = useState<Set<string>>(new Set());
   useEffect(() => { hcPhotoIds(agent).then(setHave).catch(() => {}); }, [agent]);
-  const choose = (fs: FileList | null) => {
-    if (!fs) return;
-    setRows([...fs].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|heic|webp|gif)$/i.test(f.name))
-      .map(f => { const c = matchPhotoName(f.name, hcs); return { name: f.name, file: f, c, pick: c?.id ?? '' }; }));
+  const [reading, setReading] = useState(false);
+  const choose = async (fs: FileList | null) => {
+    if (!fs?.length) return;
+    setReading(true);
+    try {
+      const files: File[] = [];
+      for (const f of [...fs]) {
+        if (/\.zip$/i.test(f.name)) files.push(...await fromZip(f));
+        else if (f.type.startsWith('image/') || IMG.test(f.name)) files.push(f);
+      }
+      if (!files.length) { say('No photos found in what you picked.', 'warn'); return; }
+      setRows(files.map(f => { const c = matchPhotoName(f.name, hcs); return { name: f.name, file: f, c, pick: c?.id ?? '' }; }));
+    } catch (e) { say(`Couldn't open that file: ${(e as Error).message}`, 'warn'); } finally { setReading(false); }
   };
   const ready = rows.filter(r => r.pick);
   const save = async () => {
@@ -106,8 +126,11 @@ export function HardcardPhotoUpload({ agent, contacts, onClose, say }: { agent: 
   const label = (c: Contact) => `${c.first} ${c.last}${c.phone ? ` · ${c.phone}` : ''}`;
   return <Dialog title="Upload hardcard photos" onClose={busy ? () => {} : onClose} wide>
     {!rows.length ? <>
-      <p className="hint">Choose the photos (as many as you like). Name each file after the person, like <b>Pat Union.jpg</b>, or their phone number, and Dispatch matches it to their Hardcards contact. You can fix any match before saving.</p>
-      <label className="btn primary">Choose photos<input type="file" accept="image/*" multiple hidden onChange={e => choose(e.target.files)} /></label>
+      <p className="hint">Pick the photos, a whole folder, or a .zip file. Each file named after the person, like <b>Pat Union.jpg</b> (or their phone number), is matched to their Hardcards contact automatically. You see every match before anything is saved.</p>
+      <div className="bar">
+        <label className="btn primary">{reading ? 'Reading…' : 'Choose photos or a .zip'}<input type="file" accept="image/*,.zip,application/zip" multiple hidden disabled={reading} onChange={e => { void choose(e.target.files); e.target.value = ''; }} /></label>
+        <label className="btn">Choose a folder<input type="file" multiple hidden disabled={reading} {...{ webkitdirectory: '' }} onChange={e => { void choose(e.target.files); e.target.value = ''; }} /></label>
+      </div>
       {!hcs.length && <p className="warnline">You have no Hardcards contacts yet. Import them first (Contacts &gt; Import, tick Hardcards).</p>}
       <div className="bar"><button className="btn" onClick={onClose}>Cancel</button></div>
     </> : <>
