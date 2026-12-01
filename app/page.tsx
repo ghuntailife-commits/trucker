@@ -338,7 +338,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const setCardOpen = (v: boolean) => { setCardOpen0(v); try { localStorage.setItem('dispatch-callcard', v ? '1' : '0'); } catch { /* no storage */ } };
   const callRef = useRef(call); callRef.current = call;
   const infoRef = useRef({ viewing: '', page: '' });
-  const stale = useUpdateCheck(() => !!callRef.current, () => infoRef.current);   // a newer Dispatch is live: reload between calls
+  const stale = useUpdateCheck(() => !!callRef.current || autoRef.current, () => infoRef.current);   // a newer Dispatch is live: reload between calls, never while auto-dial is on (George, 2026-12-01: a reload in the 3-second gap turned auto-dial off)
   const [auto, setAuto] = useState(false);
   const hcCount = useMemo(() => d.contacts.filter(c => c.list === 'Hardcards' && (c.phone || c.backup)).length, [d.contacts]);
   autoRef.current = auto;
