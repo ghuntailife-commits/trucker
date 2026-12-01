@@ -46,7 +46,8 @@ export function TelnyxSetup({ agents }: { agents: AgentSetting[] }) {
     {msg && <p className="hint" role="status">{msg}</p>}
     {setup && (() => {
       const today = new Date().toDateString();
-      const todays = problems.filter(e => new Date(e.at).toDateString() === today);
+      // 'Call has already ended' = the person hung up a moment before Dispatch's next step; harmless, so not counted (George, 2026-12-01)
+      const todays = problems.filter(e => new Date(e.at).toDateString() === today && !/already ended/i.test(e.error ?? ''));
       const line = (e: Record<string, string>, i: number) => <li key={i} className={e.error || e.type?.startsWith('refused') ? 'bad' : ''}>
         <b>{new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</b> {e.type}{e.k ? ` (${e.k})` : ''}
         {e.from || e.to ? ` · ${e.from ?? ''} → ${e.to ?? ''}` : ''}{e.cause ? ` · ${e.cause}` : ''}{e.error ? ` · ${e.error}` : ''}</li>;
