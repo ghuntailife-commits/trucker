@@ -223,3 +223,8 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | My business card (profile menu): upload once, add it to texts with one tap (now through Telnyx too), and tick "Attach my business card" on follow-up emails. |
 | 2026-12-01 | Today: Truckers / Hardcards switch. Today dials one or the other, never mixed; switching builds that list fresh and stops auto-dial. |
 | 2026-12-01 | Auto-dial voicemail (Telnyx): a beep now wins over an early 'person' guess, and the screen watches for it 75 seconds instead of 40, so more voicemails hang up and move on by themselves. |
+| 2026-12-01 | Hardcard photos: upload on the contact (Today and Contacts), open big, download, and add to a text in one tap. Contacts > Hardcard photos uploads many at once, matched by file name. |
+| 2026-12-01 | Callbacks with a time stay off Today until that time, then go to the very top. |
+| 2026-12-01 | Reminders: a card 10 minutes before an appointment and when a callback is due; click to open the appointment or the dialer. Desktop notice too when Dispatch is in the background (if allowed). |
+| 2026-12-01 | Today: right-click a row > Start dialing here; each result moves to the next contact below. |
+| 2026-12-01 | Health check: a passed appointment opens on Appointments (Sold, Presented, No-show) instead of the dialer. |

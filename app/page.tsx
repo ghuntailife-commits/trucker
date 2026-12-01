@@ -80,6 +80,8 @@ import { suggestText, type TextKey } from '../src/quo/quo';
 import { useMyTexts } from '../src/app-store/useMyTexts';
 import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/followUpEmail';
 import { MeetingEmailDialog } from './ui/meetingEmail';
+import { Reminders } from './ui/reminders';
+import { HardcardPhotos } from './ui/hcPhotos';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
@@ -340,7 +342,18 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const tableRef = useRef<HTMLDivElement>(null);
 
 
-  const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? d.queue[0]?.contact;
+  // "Start dialing here" (George, 2026-12-01): after each result the next contact comes from below this row, not the top.
+  // A callback whose time has come still jumps in first. At the bottom it carries on from the top.
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const fromAnchor = useMemo(() => {
+    if (!anchor) return undefined;
+    const at = d.today.findIndex(r => r.contact.id === anchor);
+    if (at < 0) return undefined;
+    const dueCb = d.queue.find(r => tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now);
+    if (dueCb) return dueCb.contact;
+    return d.today.slice(at).find(r => !r.done)?.contact;
+  }, [anchor, d.today, d.queue, d.now]);
+  const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? fromAnchor ?? d.queue[0]?.contact;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
   const why = currentRow?.why ?? (current ? tagShort(current.tag) : '');
   // George 2026-11-26: a follow-up after a presentation only has three outcomes
@@ -769,10 +782,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     <button key={k} className={d.deck === k ? 'on' : ''} aria-pressed={d.deck === k} onClick={() => {
                       if (d.deck === k) return;
                       if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
-                      d.setDeck(k);
+                      setAnchor(null); d.setDeck(k);
                     }}>{l}</button>)}
                 </div>}
-                <button className="btn" onClick={d.reSort}>Re-sort</button>
+                {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>From row {d.today.findIndex(r => r.contact.id === anchor) + 1} ✕</button>}
+                <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
@@ -905,6 +919,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   return <button key={q} className={on ? 'on' : ''} aria-pressed={on} onClick={() => d.qual(current.id, q)}>{q}</button>;
                 })}
               </div>
+              <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
 
               {(shown || lastCall || known.length > 0) && (
                 <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
@@ -1063,8 +1078,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           else if (!modal.amend && fc && modal.kind === 'presented' && 'noSale' in form && form.noSale && !form.noSale.again) mailFor(fc, 'nosale');
         }} />}
       {rowMenu && d.byId.get(rowMenu.id) && <CtxMenu at={rowMenu} onClose={() => setRowMenu(null)}
-        entries={contactEntries(d, d.byId.get(rowMenu.id)!, { onToday: d.today.some(r => r.contact.id === rowMenu.id && !r.done), askRemove: ids => setRemoveIds(ids), mail: (c, k) => mailFor(c, k) })
-          .map(([l, run, tone]) => [l, () => { run(); if (picked === rowMenu.id && /Replace|Pause|Rest|Take off/.test(l)) setPicked(null); }, tone] as [string, () => void, string?])} />}
+        entries={[...(page === 'today' && d.queue.some(r => r.contact.id === rowMenu.id) ? [['Start dialing here', () => { setAnchor(rowMenu.id); setPicked(null); d.say('Dialing from here down. Each result moves to the next contact below.'); }] as [string, () => void]] : []), ...contactEntries(d, d.byId.get(rowMenu.id)!, { onToday: d.today.some(r => r.contact.id === rowMenu.id && !r.done), askRemove: ids => setRemoveIds(ids), mail: (c, k) => mailFor(c, k) })
+          .map(([l, run, tone]) => [l, () => { run(); if (picked === rowMenu.id && /Replace|Pause|Rest|Take off/.test(l)) setPicked(null); }, tone] as [string, () => void, string?])]} />}
       {removeIds && <RemoveDialog d={d} ids={removeIds} agentName={me.name} onClose={() => { if (removeIds.includes(picked ?? '')) setPicked(null); setRemoveIds(null); }} />}
       {todaySet && <TodaySettings d={d} onClose={() => setTodaySet(false)} />}
       {quo && d.byId.get(quo.id) && <QuoText key={`${quo.id}-${quo.first}`} c={d.byId.get(quo.id)!} agent={me} apptAt={quo.afterBook ? d.byId.get(quo.id)!.callAt : quo.apptAt} first={quo.first} via={textVia ?? 'quo'} onVia={textBoth ? pickTextVia : undefined}
@@ -1171,6 +1186,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
+      <Reminders contacts={d.contacts} on={agent === me.id} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
       {licOpen && <LicensesDialog states={me.states} onClose={() => setLicOpen(false)} onSave={st => { t.setAgent(agent, { states: st }); d.say(`Licensed states saved: ${st.length}.`); }} />}
       {healthOpen && (
@@ -1180,7 +1196,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <p className="hint">{findings.length ? 'Things in your contacts worth a look. Nothing here changes on its own.' : 'All clear today.'}</p></div>
               <button className="iconbtn" aria-label="Close" onClick={() => setHealthOpen(false)}>✕</button></header>
             <div className="dlist pad16"><HealthList findings={findings} name={id => { const c = d.byId.get(id); return c ? `${c.first} ${c.last}` : id; }}
-              onOpen={id => { setHealthOpen(false); setPicked(id); setPage('today'); }} /></div>
+              onOpen={id => { setHealthOpen(false); setPicked(id); setPage('today'); }}
+              onAppt={id => { setHealthOpen(false); setOpenAppt({ id, at: d.byId.get(id)?.callAt ?? null }); setPage('appts'); }} /></div>
           </aside>
         </div>
       )}

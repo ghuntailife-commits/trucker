@@ -230,7 +230,7 @@ function HealthMeta({ f }: { f: Finding[] }) {
 }
 
 const LEVEL: Record<Finding['level'], string> = { fix: 'Fix', check: 'Look', info: 'FYI' };
-export function HealthList({ findings, name, onOpen }: { findings: Finding[]; name: (id: string) => string; onOpen?: (id: string) => void }) {
+export function HealthList({ findings, name, onOpen, onAppt }: { findings: Finding[]; name: (id: string) => string; onOpen?: (id: string) => void; onAppt?: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(findings.find(f => f.level === 'fix')?.key ?? null);
   const [more, setMore] = useState(false);
   const toggle = (key: string, el: HTMLElement) => {
@@ -256,7 +256,9 @@ export function HealthList({ findings, name, onOpen }: { findings: Finding[]; na
                   {ids.map(id => (
                     <div className="hrow" key={id}>
                       <span className="hn"><b>{name(id)}</b>{f.about?.[id] && <small>{f.about[id]}</small>}</span>
-                      {onOpen && <button className="btn sm" onClick={() => onOpen(id)}>Open in dialer</button>}
+                      {/* a passed appointment opens on Appointments, where Sold / Presented / No-show live (George, 2026-12-01) */}
+                      {f.key === 'pastAppt' && onAppt ? <button className="btn sm primary" onClick={() => onAppt(id)}>Open appointment</button>
+                        : onOpen && <button className="btn sm" onClick={() => onOpen(id)}>Open in dialer</button>}
                     </div>
                   ))}
                 </div>

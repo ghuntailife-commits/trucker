@@ -91,6 +91,10 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     // George (2026-11-28): a booked contact leaves Today right away, even one booked from Today, so nobody calls
     // them again by accident. They are called from the Appointments tab.
     if (tagKind(c.tag) === 'scheduled') return;
+    // George (2026-12-01): a callback set for a time stays off Today until that time, then goes to the very top
+    const cbTimed = tagKind(c.tag) === 'callback' && c.callAt != null;
+    if (cbTimed && c.callAt! > now && !(wkd && inord)) return;
+    const cbDue = cbTimed && c.callAt! <= now && !(c.lastDialed != null && c.lastDialed >= c.callAt!);
     const due = nxtd || frsh || (wkd && inord) || pmr || ctc || fu;
     const callable = (tagKind(c.tag) !== 'scheduled' && callOrder(c, cfg) != null || fu) && phoneToCall(c) !== '';
     if (!(due && (callable || (wkd && inord)))) return;
@@ -116,8 +120,8 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     }
     const kyb = ctg === 2 ? c.dials + 100 * (ccu ? 1 : 0) + cfg.timeOfDayNudge * tcur : 0;
     picked.push({ c, idx, na, untagged, dcn: c.dials, dco, newn, dpm, ccu, dph, ctg, sbk, kyb,
-      rka: 0, kxa: 0, kxc: 0, fky: 0, psn: order.get(c.id) ?? 100000, auto, fuDay: fu ? fuDay! : null,
-      done: c.lastDialed != null && c.lastDialed > 0 && c.lastDialed >= snap && !auto,
+      rka: 0, kxa: 0, kxc: 0, fky: 0, psn: cbDue ? -1_000_000 + (c.callAt! - now) / 60_000 : order.get(c.id) ?? 100000, auto, fuDay: fu ? fuDay! : null,
+      done: c.lastDialed != null && c.lastDialed > 0 && c.lastDialed >= snap && !auto && !cbDue,
       score: ctg === 3 && ctx.freshScore ? ctx.freshScore(c) : 1, quiet });
   });
   // v2: automatic PM retries go next up: just before the first contact in the saved order not yet dialed

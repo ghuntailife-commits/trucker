@@ -8,6 +8,7 @@ import { tagKind, tagShort } from '../../src/rules/tags';
 import { md, mdTime } from '../../src/rules/time';
 import { notesNewestFirst } from '../../src/rules/notes';
 import { parseTable, toCsv } from '../../src/contacts/csv';
+import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
 import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, type ImportLine, type OtherHolder } from '../../src/contacts/importer';
 import { loadAllContacts } from '../../src/live/allContacts';
 import { useRangePick } from './rangePick';
@@ -61,7 +62,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
   const [shown, setShown] = useState(PAGE);
   const [sel, setSel] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete'>(null);
+  const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos'>(null);
 
   const lists = useMemo(() => [...new Set(d.contacts.map(c => c.list))].sort(), [d.contacts]);
   const counts = useMemo(() => {
@@ -128,6 +129,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
               <div className="tbtns">
                 <button className="btn primary" onClick={() => setDialog('add')}>Add contact</button>
                 <button className="btn" onClick={() => setDialog('import')}>Import</button>
+                {d.contacts.some(c => c.list === 'Hardcards') && <button className="btn" onClick={() => setDialog('hcphotos')} title="Upload photos of hardcards; matched to contacts by file name">Hardcard photos</button>}
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
                 {onMove && <button className="btn" disabled={!picked.size} onClick={() => onMove([...picked])}
                   title="Tick contacts (shift-click picks a range), then move them to another agent">{picked.size ? `Move ${picked.size} to another agent` : 'Move to another agent'}</button>}
@@ -196,6 +198,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
       </main>
 
       {dialog === 'add' && <AddDialog d={d} onClose={() => setDialog(null)} onAdded={id => { setSel(id); setDialog(null); }} />}
+      {dialog === 'hcphotos' && <HardcardPhotoUpload agent={d.agent} contacts={d.contacts} onClose={() => setDialog(null)} say={d.say} />}
       {dialog === 'import' && <ImportDialog d={d} onClose={() => setDialog(null)} allAgents={allAgents} />}
       {dialog === 'delete' && c && <RemoveDialog d={d} ids={[c.id]} agentName={agentName} onClose={() => { if (!d.byId.has(c.id)) setSel(null); setDialog(null); }} />}
       {menu && d.byId.get(menu.id) && <CtxMenu at={menu} onClose={() => setMenu(null)}
@@ -233,6 +236,7 @@ function Detail({ c, d, onDial, onDelete, onText }: { c: Contact; d: D; onDial: 
         {(c.phone || c.backup) && <Reach id={c.id} phone={c.phone || c.backup} first={c.first} onText={onText} />}
         {c.linkedin && /^https:\/\//.test(c.linkedin) && <a className="btn" href={c.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
       </div>
+      <HardcardPhotos agent={d.agent} c={c} onText={onText && (c.phone || c.backup) ? () => onText(c.id) : undefined} say={d.say} />
 
       <div className="form">
         {input('first', true)}{input('last', true)}{input('phone', true)}{input('backup', true)}

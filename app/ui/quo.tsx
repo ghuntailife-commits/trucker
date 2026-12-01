@@ -1,5 +1,6 @@
 // "Text with Quo": pick a message, edit it, see exactly what goes out, then send from the agent's Quo number.
 'use client';
+import { loadHcPhotos } from '../../src/live/hcPhotos';
 import { LIVE } from '../../src/live/supabase';
 import { sendQuoText } from '../../src/live/quoClient';
 import { loadState, saveState } from '../../src/app-store/store';
@@ -42,6 +43,9 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
   const mms = dsp && !!agent.twilioMms;
   const [pic, setPic] = useState('');
   const card = useCard(agent.id, mms);
+  // a Hardcards contact's own hardcard photos, one tap each (George, 2026-12-01)
+  const [hcPics, setHcPics] = useState<string[]>([]);
+  useEffect(() => { if (!mms || c.list !== 'Hardcards') return; let live = true; loadHcPhotos(agent.id, c.id).then(p => { if (live) setHcPics(p); }).catch(() => {}); return () => { live = false; }; }, [mms, agent.id, c.id, c.list]);
   const problem = pic && !body.trim() ? null : checkText({ from, to, content: body });
   const pick = (k: TextKey) => { setKind(k); setBody(textFor(k, c, fill, mine)); };
   const custom = mine?.custom ?? [];
@@ -60,7 +64,7 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
           {custom.map(t => <button key={t.id} className={kind === t.id ? 'on' : ''} onClick={() => { setKind(t.id); setBody(renderText(t.body, c, fill)); }}>{t.name}</button>)}
           {onEditTexts && <button className="linkish" onClick={onEditTexts}>Edit my texts</button>}</div>
         <textarea rows={4} autoFocus={kind === 'reply'} placeholder={kind === 'reply' ? `Write to ${c.first}…` : undefined} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message" />
-        {mms && <PicturePick pic={pic} card={card.img} onPick={setPic} onSaveCard={card.save} />}
+        {mms && <PicturePick pic={pic} card={card.img} onPick={setPic} onSaveCard={card.save} extra={hcPics} />}
         <div className="qmeta">{pic ? <span className="tcost">{body.length} characters · <b>picture text</b> (about 3¢)</span> : <TextCost text={body} onFix={setBody} />}{problem && body.trim() && <span className="warnline">{problem}</span>}</div>
         {kind !== 'reply' && <><div className="eyebrow">What {c.first} will see</div>
         <div className="bubble">{pic && <img className="mmsimg" src={pic} alt="Picture" />}{body}</div></>}
@@ -133,7 +137,7 @@ export async function textPicture(f: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function PicturePick({ pic, card, onPick, onSaveCard }: { pic: string; card: string; onPick: (v: string) => void; onSaveCard: (v: string) => void }) {
+export function PicturePick({ pic, card, onPick, onSaveCard, extra = [] }: { pic: string; card: string; onPick: (v: string) => void; onSaveCard: (v: string) => void; extra?: string[] }) {
   const [err, setErr] = useState('');
   const choose = async (f: File | undefined, asCard: boolean) => {
     if (!f) return;
@@ -142,8 +146,9 @@ export function PicturePick({ pic, card, onPick, onSaveCard }: { pic: string; ca
   };
   return <div className="qrow mmsrow"><span>Picture</span><div className="mmspick">
     {pic ? <><img className="mmsthumb" src={pic} alt="" /><button className="linkish" onClick={() => onPick('')}>Remove</button>
-      {pic !== card && <button className="linkish" onClick={() => onSaveCard(pic)}>Keep as my card</button>}</>
-      : <>{card && <button className="btn sm" onClick={() => onPick(card)}><img className="mmsthumb sm" src={card} alt="" /> Add my card</button>}
+      {pic !== card && !extra.includes(pic) && <button className="linkish" onClick={() => onSaveCard(pic)}>Keep as my card</button>}</>
+      : <>{extra.map((x, i) => <button key={i} className="btn sm" onClick={() => onPick(x)}><img className="mmsthumb sm" src={x} alt="" /> Hardcard{extra.length > 1 ? ` ${i + 1}` : ''}</button>)}
+        {card && <button className="btn sm" onClick={() => onPick(card)}><img className="mmsthumb sm" src={card} alt="" /> Add my card</button>}
         <label className="btn sm">{card ? 'Other picture…' : 'Add a picture…'}<input type="file" accept="image/*" hidden onChange={e => { void choose(e.target.files?.[0], !card); e.target.value = ''; }} /></label>
         {!card && <small className="muted">The first picture you add is kept as your card.</small>}</>}
     {err && <span className="warnline">{err}</span>}

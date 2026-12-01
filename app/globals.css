@@ -1873,3 +1873,34 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .tbtns .seg.deck { margin-right: 4px; align-self: stretch; align-items: center; }
 .tbtns .seg.deck button { padding: 6px 12px; font-size: 13.5px; }
 .tbtns .seg.deck button.on { font-weight: 700; }
+
+/* Hardcard photos (George, 2026-12-01) */
+.hcphotos { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: var(--panel2); }
+.hchead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.hchead label.linkish { cursor: pointer; font-size: 13px; }
+.hcthumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.hcthumb { padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: zoom-in; width: 96px; height: 72px; }
+.hcthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hcthumb:hover { outline: 2px solid var(--link); }
+.hcphotos .hint { margin: 0; }
+.hcbig { display: flex; justify-content: center; background: var(--panel2); border-radius: 10px; padding: 8px; }
+.hcbig img { max-width: 100%; max-height: 70vh; border-radius: 6px; }
+.hcplan > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 8px; }
+.hcplan b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcplan select { min-width: 0; }
+
+/* Reminders for appointments and callbacks (George, 2026-12-01) */
+.reminders { position: fixed; top: 72px; right: 18px; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.reminder { position: relative; display: flex; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--link); border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 25, 50, .22); animation: remIn .25s ease-out; }
+.reminder.callback { border-left-color: #d99a1e; }
+.reminder .rbody { flex: 1; text-align: left; background: none; border: 0; padding: 10px 34px 10px 14px; display: flex; flex-direction: column; gap: 2px; color: inherit; font: inherit; cursor: pointer; }
+.reminder .rkind { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.reminder b { font-size: 15px; }
+.reminder small { color: var(--muted); font-size: 12.5px; }
+.reminder .rgo { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--link); }
+.reminder .rx { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.reminder .rx:hover { background: var(--panel2); color: var(--text); }
+.reminders .rperm { align-self: flex-end; font-size: 12px; background: var(--panel); padding: 4px 8px; border-radius: 6px; }
+@keyframes remIn { from { transform: translateY(-8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .reminder { animation: none; } }
+.modal .bar a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }

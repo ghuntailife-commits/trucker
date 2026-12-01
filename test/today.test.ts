@@ -96,7 +96,20 @@ describe('Saved order and DONE TODAY', () => {
   it('contacts that become due later in the day go after the saved order', () => {
     const a = contact({ first: 'A', dials: 2, lastDialed: et(8, 9) });
     const cb = contact({ first: 'LateCallback', tag: TAGS.callback, dials: 1, lastDialed: et(9, 9), callAt: et(10, 10), status: 'Good' });
-    expect(names(buildToday([cb, a], { ...ctx, savedOrder: [a.id] }, V27))).toEqual(['A', 'LateCallback']);
+    // George (2026-12-01): once its time has come, a callback goes to the very top, ahead of the saved order
+    expect(names(buildToday([cb, a], { ...ctx, savedOrder: [a.id] }, V27))).toEqual(['LateCallback', 'A']);
+  });
+  it('a callback set for a time stays off Today until then, then jumps to the top', () => {
+    const a = contact({ first: 'A', dials: 2, lastDialed: et(8, 9) });
+    const cb = contact({ first: 'Cb4pm', tag: TAGS.callback, dials: 1, lastDialed: et(10, 9), callAt: et(10, 16), status: 'Good' });
+    // before 4 PM: only its done-today row (it was dialed this morning), nothing to call
+    const before = buildToday([cb, a], { now: et(10, 13), snap: et(10, 8), savedOrder: [a.id, cb.id] }, V27);
+    expect(before.filter(r => !r.done).map(r => r.contact.first)).toEqual(['A']);
+    // set from another screen, not on today's list yet: stays off until its time
+    expect(names(buildToday([cb, a], { now: et(10, 13), snap: et(10, 8), savedOrder: [a.id] }, V27))).toEqual(['A']);
+    const at4 = buildToday([cb, a], { now: et(10, 16, 1), snap: et(10, 8), savedOrder: [a.id, cb.id] }, V27);
+    expect(at4.map(r => r.contact.first)).toEqual(['Cb4pm', 'A']);
+    expect(at4[0].done).toBe(false);
   });
   it('after a 3 PM re-sort, morning no-answers come back as PM retries', () => {
     const m = contact({ first: 'Morning', dials: 2, lastDialed: et(10, 9) });
