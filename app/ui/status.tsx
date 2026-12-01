@@ -77,11 +77,31 @@ export function StatusPage({ t }: { t: Team }) {
           <Panel key={a.id} span={2} title={name.get(a.id) ?? a.id} meta={<span className={`spill ${DOT[w][1]}`}>{DOT[w][0]}</span>}
             foot={<>{a.email ?? 'No sign-in email'}{a.role !== 'agent' ? ` · ${a.role}` : ''}</>}>
             <div className="stlines">{ls.map(l => <Ln key={l.label} l={l.level} label={l.label} d={l.detail} />)}</div>
+            {a.quo && <QuoCheck agent={a.id} />}
           </Panel>
         ))}
       </div>}
     </div>
   );
+}
+
+/** "Check Quo": asks Quo about this agent's workspace and says in plain words what is wrong (George, 2026-11-30). */
+function QuoCheck({ agent }: { agent: string }) {
+  const [st, setSt] = useState<{ busy?: boolean; error?: string; findings?: { level: 'ok' | 'warn' | 'bad'; text: string }[] }>({});
+  const run = async () => {
+    setSt({ busy: true });
+    try {
+      const { data } = await db().auth.getSession();
+      const res = await fetch(`/api/quo/check?agent=${encodeURIComponent(agent)}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` }, cache: 'no-store' });
+      const j = await res.json() as { error?: string; findings?: { level: 'ok' | 'warn' | 'bad'; text: string }[] };
+      setSt(res.ok ? { findings: j.findings ?? [] } : { error: j.error ?? 'The check failed.' });
+    } catch (e) { setSt({ error: (e as Error).message }); }
+  };
+  return <div className="quocheck">
+    <button className="btn sm" onClick={run} disabled={st.busy}>{st.busy ? 'Checking Quo…' : st.findings ? 'Check Quo again' : 'Check Quo'}</button>
+    {st.error && <p className="warnline" role="alert">{st.error}</p>}
+    {st.findings && <div className="stlines">{st.findings.map((f, i) => <div key={i} className={`stline ${f.level}`}><i aria-label={DOT[f.level][0]} /><span>{f.text}</span></div>)}</div>}
+  </div>;
 }
 
 function Ln({ l, label, d }: { l: Level; label: string; d: React.ReactNode }) {

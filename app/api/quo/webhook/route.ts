@@ -43,6 +43,13 @@ export async function POST(req: Request) {
   }
   if (!ws) {
     console.error('quo webhook: signature did not match', [...req.headers.keys()].join(','));
+    // kept for Settings > System status > "Check Quo": Quo is reaching Dispatch, but with a secret no key on Vercel matches.
+    // The body is not trusted for anything else; it only says whose number the event was about (George, 2026-11-30).
+    try {
+      const ev = quoParts(JSON.parse(raw));
+      const who = ev?.ours ? agentByNumber(await teamSettings(adminDb()), ev.ours)?.id : null;
+      await adminDb().from('kv').upsert({ key: 'dispatch-quo-diag', part: who ?? 'unknown', owner: 'system', value: { at: Date.now(), ours: ev?.ours ?? '' }, updated_at: new Date().toISOString() });
+    } catch { /* a note only */ }
     return NextResponse.json({ error: 'bad signature' }, { status: 401 });
   }
 
