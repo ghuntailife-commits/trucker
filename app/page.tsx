@@ -8,6 +8,7 @@ import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10 } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz } from '../src/rules/time';
 import { parseWhenFor } from '../src/rules/parseWhen';
+import { callContext } from '../src/brief/callContext';
 import { reachByDial } from '../src/rules/stats';
 import { QUALIFIERS, promoteBackup } from '../src/rules/engine';
 
@@ -1152,7 +1153,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             <span className="cbwho"><b>{c.first} {c.last}</b><small>{state}</small></span>
             <button className="btn sm cbmore" aria-label="Shrink to the small call bar" title="Shrink" onClick={() => setCardOpen(false)}><Ico d="M6 9l6 6 6-6" /></button>
           </div>
-          <div className="ccsub">{[c.company, [c.city, c.state].filter(Boolean).join(', '), c.zone ? `${localTime(c.zone, d.now)} their time` : ''].filter(Boolean).join(' · ')}</div>
+          <div className="ccsub"><span className="ccco">{c.company || ' '}</span><span>{[[c.city, c.state].filter(Boolean).join(', '), c.zone ? `${localTime(c.zone, d.now)} their time` : ''].filter(Boolean).join(' · ')}</span></div>
+          {(() => { const cx = callContext(c, d.log, d.now, TZ, d.noSales);
+            return <div className={`cccx ${cx.tone}`}>{cx.head && <b>{cx.head}</b>}<span>{cx.facts.join(' · ')}</span></div>; })()}
           {(last || known) && <div className="ccknow">{last && <div><NoteText text={last.length > 180 ? `${last.slice(0, 180)}…` : last} /></div>}{known && <div className="muted">{known}</div>}</div>}
           <input className="ccnote" aria-label="Note for this call" placeholder="Type a note, it saves with the result" value={noteText} onChange={e => setNoteText(e.target.value)} />
           <div className="ccres">
