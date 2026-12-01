@@ -21,7 +21,7 @@ export const NAMES = { profile: 'Dispatch calls', browser: 'Dispatch browser pho
 /** What a call carries between webhooks (Telnyx's client_state, base64 JSON).
  * k: oa = the agent's own leg of a call they started, ob = the contact's leg; ia = someone calling in, ib = the agent's
  * browser ringing for it; vm = voicemail. a = agent, p = the contact's number, r = auto-dial's reference, o = the other leg. */
-export interface CallState { k?: 'oa' | 'ob' | 'ia' | 'ib' | 'vm'; a?: string; p?: string; r?: string; o?: string; x?: 1 }
+export interface CallState { k?: 'oa' | 'ob' | 'ia' | 'ib' | 'vm' | 'fw'; a?: string; p?: string; r?: string; o?: string; x?: 1 }
 export const packState = (s: CallState) => Buffer.from(JSON.stringify(s)).toString('base64');
 export function readState(b64: string | null | undefined): CallState | null {
   if (!b64) return null;
