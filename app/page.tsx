@@ -37,6 +37,7 @@ import { recentEvents, ago, type Recent } from '../src/home/recent';
 import { useTeamFeed } from '../src/live/useTeamFeed';
 import { feedText, type Snap, type FeedKind } from '../src/team/feed';
 import { FeedToasts } from './ui/feedToasts';
+import { SalesCard } from './ui/salesCard';
 import { LiveWave } from './ui/liveWave';
 import { useCellPref, RingCellDialog } from './ui/ringCell';
 const NONE: never[] = [];
@@ -706,7 +707,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
-      {page === 'home' && <HomePage board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {page === 'home' && <HomePage salesCard={<SalesCard items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}

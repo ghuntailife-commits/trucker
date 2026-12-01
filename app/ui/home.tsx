@@ -23,6 +23,8 @@ export interface HomeProps {
   wins: { id: string; name: string; alp: number; at: number }[];
   /** Recent news: deliveries, bookings, sales (George, 2026-11-27). */
   recent: Recent[];
+  /** Live sales with likes and comments (George, 2026-11-30). */
+  salesCard?: React.ReactNode;
   ago: (ms: number) => string;
   /** Running standard and trial ALP at the end of each day this month so far. */
   monthDays: MonthDay[];
@@ -192,6 +194,8 @@ export function HomePage(h: HomeProps) {
           {h.coach.bestTime && <p className="hint">{h.coach.bestTime}</p>}
         </section>
       )}
+
+      {h.salesCard}
 
       <section className="hcard recent">
         <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>

@@ -949,6 +949,43 @@ kbd { font: 600 12px var(--mono); background: var(--panel2); border: 1px solid v
 .pace .alpline { fill: none; stroke: var(--green); stroke-width: 2.5; stroke-linejoin: round; } .pace .alpdot { fill: var(--green); stroke: var(--panel); stroke-width: 2; }
 .nbtns { display: flex; gap: 8px; margin-top: 14px; }
 .hcard.today, .hcard.appts, .hcard.waiting { grid-column: span 4; }
+.hcard.salesfeed { grid-column: span 12; }
+/* Live sales: a small social feed (George, 2026-11-30) */
+.salesfeed .livedot { width: 10px; height: 10px; border-radius: 50%; background: #2f8f5b; box-shadow: 0 0 0 0 rgba(47, 143, 91, .5); animation: livePulse 2s infinite; }
+@keyframes livePulse { 70% { box-shadow: 0 0 0 8px rgba(47, 143, 91, 0); } 100% { box-shadow: 0 0 0 0 rgba(47, 143, 91, 0); } }
+@media (prefers-reduced-motion: reduce) { .salesfeed .livedot { animation: none; } }
+.sposts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.spost { display: flex; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--panel2); min-width: 0; }
+.sface { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--accent, #2c4a86); color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sface img { width: 100%; height: 100%; object-fit: cover; }
+.sface.sm { width: 26px; height: 26px; font-size: 11px; }
+.sbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.spost .t { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.salp { font: 600 24px var(--serif); font-variant-numeric: tabular-nums; }
+.salp small { font-family: Inter, system-ui, sans-serif; font-weight: 500; font-size: 13px; color: var(--muted); }
+.salp .swho { font-family: Inter, system-ui, sans-serif; font-weight: 400; font-size: 13.5px; color: var(--muted); }
+.sacts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sact { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+.sact:hover { border-color: var(--muted); }
+.sact.on { color: #c0364c; border-color: #e7b4bd; background: #fdf1f3; }
+.sact.on svg { animation: likePop .25s ease-out; }
+@keyframes likePop { 50% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .sact.on svg { animation: none; } }
+.sact .n { font-variant-numeric: tabular-nums; color: var(--muted); }
+.sact.on .n { color: inherit; }
+.slikes { color: var(--muted); font-size: 12.5px; }
+.smore { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.smore:hover { color: var(--text); text-decoration: underline; }
+.salesfeed > .smore { margin-top: 10px; }
+.scomments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.scomments li { display: flex; align-items: flex-start; gap: 8px; }
+.sctext { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.4; padding-top: 3px; }
+.scdel { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; }
+.scdel:hover { background: var(--panel); color: var(--text); }
+.scform { display: flex; gap: 6px; }
+.scform input { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 12px; height: 36px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sact.on { background: rgba(192, 54, 76, .16); border-color: rgba(231, 180, 189, .4); color: #f08a9b; } }
+:root[data-theme='dark'] .sact.on { background: rgba(192, 54, 76, .16); border-color: rgba(231, 180, 189, .4); color: #f08a9b; }
 .hcard.recent { grid-column: span 8; } .hcard.coach, .hcard.wins, .hcard.health, .hcard.sheet { grid-column: span 4; }
 .home:not(:has(.hcard.coach)) .hcard.recent { grid-column: span 12; }
 .hstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
