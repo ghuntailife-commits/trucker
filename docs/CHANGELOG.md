@@ -252,3 +252,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 - Typed appointment and callback times are the agent's own clock again (ET); the preview still shows the contact's time, and texts still say the time on the contact's clock.
 - Bookings count once per contact: booking the same person again within 12 hours (a move, a fix) no longer adds a booking. Also cleans up moves logged before today's fix.
 - Call buttons on Appointments and Contacts call through Dispatch, like the dialer.
+
+## 2026-12-01 5:25 PM
+- Settings > Calling & texting: a "Calls go through" choice per agent (Team, Twilio or Telnyx), so one agent can try a carrier before the whole team.

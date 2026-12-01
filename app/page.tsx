@@ -327,7 +327,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (c && autoRef.current && AUTO_VOICEMAIL === 'hangup') autoLog.current(c.id, true);
   };
   // Twilio, or Telnyx when Settings says so (George, 2026-11-28: Twilio turned voice off; Telnyx is the backup)
-  const viaTelnyx = t.team.carrier === 'telnyx';
+  const viaTelnyx = (me.carrier ?? t.team.carrier) === 'telnyx';   // an agent's own carrier wins (George, 2026-12-01)
   const twCalls = useTwilio(LIVE && !!me.twilio && !viaTelnyx, onCallEnded, cellPref.ready, onMachine, me.id);
   const txCalls = useTelnyx(LIVE && !!me.twilio && viaTelnyx, onCallEnded, onMachine, me.id);
   const tw = viaTelnyx ? txCalls : twCalls;
