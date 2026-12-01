@@ -263,3 +263,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 - Faster auto-dial: an unanswered auto-dial call rings 20 seconds (was 30), the next contact comes 1 second after a result (was 3), and right away after No answer, voicemail or an unanswered call.
 ## 2026-12-01 5:05 PM
 - Call-backs to a team Telnyx number ring the agent whose contact it is: in Dispatch if they call from Dispatch, else forwarded to their Quo number, else their voicemail. Only people who are nobody's contact ring the admin.
+
+## 2026-12-01 5:15 PM
+- Start dialing here remembers the rows from the picked one down, so a result that re-sorts Today or drops a contact never jumps back up the list.

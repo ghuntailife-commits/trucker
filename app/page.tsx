@@ -364,15 +364,23 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
   // "Start dialing here" (George, 2026-12-01): after each result the next contact comes from below this row, not the top.
   // A callback whose time has come still jumps in first. At the bottom it carries on from the top.
-  const [anchor, setAnchor] = useState<string | null>(null);
+  // The rows from the picked one down are remembered when it's picked, so a result that re-sorts the list or drops a
+  // contact off Today never sends it back up (George, 2026-12-01: "started from row 48 ... jumped up to row 40").
+  const [anchorIds, setAnchorIds] = useState<string[] | null>(null);
+  const anchor = anchorIds?.[0] ?? null;
+  const setAnchor = (id: string | null) => {
+    if (!id) { setAnchorIds(null); return; }
+    const at = d.today.findIndex(r => r.contact.id === id);
+    setAnchorIds(at < 0 ? null : d.today.slice(at).map(r => r.contact.id));
+  };
   const fromAnchor = useMemo(() => {
-    if (!anchor) return undefined;
-    const at = d.today.findIndex(r => r.contact.id === anchor);
-    if (at < 0) return undefined;
+    if (!anchorIds) return undefined;
     const dueCb = d.queue.find(r => tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now);
     if (dueCb) return dueCb.contact;
-    return d.today.slice(at).find(r => !r.done)?.contact;
-  }, [anchor, d.today, d.queue, d.now]);
+    const open = new Map(d.today.filter(r => !r.done).map(r => [r.contact.id, r.contact]));
+    for (const id of anchorIds) { const c = open.get(id); if (c) return c; }
+    return undefined;   // reached the bottom: carry on from the top
+  }, [anchorIds, d.today, d.queue, d.now]);
   const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? fromAnchor ?? d.queue[0]?.contact;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
   const why = currentRow?.why ?? (current ? tagShort(current.tag) : '');
@@ -810,7 +818,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                       setAnchor(null); d.setDeck(k);
                     }}>{l}</button>)}
                 </div>}
-                {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>From row {d.today.findIndex(r => r.contact.id === anchor) + 1} ✕</button>}
+                {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {d.today.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
                 <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
