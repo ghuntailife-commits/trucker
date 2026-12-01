@@ -5,7 +5,9 @@ import type { CalEvent } from './events';
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
-export interface WantedEvent extends CalEvent { uid: string; contactId: string }
+export interface WantedEvent extends CalEvent { uid: string; contactId: string;
+  /** Calendar upgrade (George, 2026-12-01): all day (on `day`, YYYY-MM-DD), reminders in minutes, a Google color 1-11, a Meet link. */
+  allDay?: boolean; day?: string; alerts?: number[]; colorId?: string; meet?: boolean }
 export interface Row { uid: string; google_id: string; contact_id: string; start_at: number; hash: string }
 export interface Move { contactId: string; start: number }
 
@@ -16,7 +18,10 @@ export const googleKeys = () => ({
   secret: pick('GOOGLE_CLIENT_SECRET', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_SECRET', 'GOOGLE_CLIENT_SECRET_KEY', 'GOOGLE_SECRET_KEY'),
 });
 
-export const hashOf = (e: WantedEvent) => JSON.stringify([e.title, e.start, e.end, e.description, e.location, e.guests]);
+// the extras only count when set, so events made before them don't all re-send once
+export const hashOf = (e: WantedEvent) => JSON.stringify([e.title, e.start, e.end, e.description, e.location, e.guests,
+  ...(e.allDay || e.alerts || e.colorId || e.meet ? [[!!e.allDay, e.day ?? '', e.alerts ?? null, e.colorId ?? '', !!e.meet]] : [])]);
+const nextDay = (d: string) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 
 /** What a sync has to do, worked out before any call to Google. Pure: tested in test/calendar.test.ts. */
 export function planSync(wanted: WantedEvent[], rows: Row[], google: Map<string, { start: number; cancelled: boolean }>, now: number) {
@@ -141,25 +146,31 @@ export async function listOthers(token: string, from: number, to: number): Promi
 
 const body = (e: WantedEvent, agent: string) => ({
   summary: e.title, description: `${e.description}\n\nAdded by Dispatch.`, location: e.location || undefined,
-  start: { dateTime: new Date(e.start).toISOString() }, end: { dateTime: new Date(e.end).toISOString() },
+  ...(e.allDay && e.day ? { start: { date: e.day }, end: { date: nextDay(e.day) } }
+    : { start: { dateTime: new Date(e.start).toISOString() }, end: { dateTime: new Date(e.end).toISOString() } }),
   attendees: e.guests.map(email => ({ email })),
-  reminders: e.kind === 'appt' ? { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] } : { useDefault: true },
+  reminders: e.alerts ? { useDefault: false, overrides: e.alerts.slice(0, 5).map(minutes => ({ method: 'popup', minutes })) }
+    : e.kind === 'appt' ? { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] } : { useDefault: true },
+  ...(e.colorId ? { colorId: e.colorId } : {}),
+  ...(e.meet ? { conferenceData: { createRequest: { requestId: `dispatch-${e.uid}`.replace(/[^\w-]/g, '-').slice(0, 60), conferenceSolutionKey: { type: 'hangoutsMeet' } } } } : {}),
   extendedProperties: { private: { dispatchAgent: agent, contactId: e.contactId, uid: e.uid } },
 });
 
-export async function putEvent(token: string, agent: string, e: WantedEvent, googleId?: string): Promise<string> {
-  const q = `?sendUpdates=${e.guests.length ? 'all' : 'none'}`;
+
+/** Adds or changes the event. Returns its Google id, and its Meet link when it has one. */
+export async function putEvent(token: string, agent: string, e: WantedEvent, googleId?: string): Promise<{ id: string; meet?: string }> {
+  const q = `?sendUpdates=${e.guests.length ? 'all' : 'none'}${e.meet ? '&conferenceDataVersion=1' : ''}`;
   if (googleId) {
     const b = body(e, agent);
     // an event the old sheet made: keep its text-tracking lines (Texts: ..., NO TEXTS) under Dispatch's notes
     const cur = await g<{ description?: string }>(token, `${API}/${encodeURIComponent(googleId)}`).catch(() => null);
     const keep = (cur?.description ?? '').split('\n').filter(l => /^\s*(Texts:|NO TEXTS)/i.test(l) && !b.description.includes(l.trim()));
     if (keep.length) b.description = `${b.description}\n${keep.join('\n')}`;
-    const j = await g<{ id: string }>(token, `${API}/${encodeURIComponent(googleId)}${q}`, { method: 'PUT', body: JSON.stringify({ ...b, status: 'confirmed' }) });
-    if (j) return j.id;
+    const j = await g<{ id: string; hangoutLink?: string }>(token, `${API}/${encodeURIComponent(googleId)}${q}`, { method: 'PUT', body: JSON.stringify({ ...b, status: 'confirmed' }) });
+    if (j) return { id: j.id, meet: j.hangoutLink };
   }
-  const j = await g<{ id: string }>(token, `${API}${q}`, { method: 'POST', body: JSON.stringify(body(e, agent)) });
-  return j!.id;
+  const j = await g<{ id: string; hangoutLink?: string }>(token, `${API}${q}`, { method: 'POST', body: JSON.stringify(body(e, agent)) });
+  return { id: j!.id, meet: j!.hangoutLink };
 }
 
 export async function deleteEvent(token: string, googleId: string, guests: boolean) {

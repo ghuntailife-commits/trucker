@@ -7,11 +7,14 @@ let ctx: AudioContext | null = null;
 export const ringOn = (sec: number) => sec >= 0 && sec % 6 < 2;
 
 /** Starts the ring and returns a function that stops it (safe to call more than once). Does nothing without Web Audio. */
+import { applySpeaker } from './audioDevice';
+
 export function startRingback(): () => void {
   try {
     const AC = (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
     if (!AC) return () => {};
     ctx = ctx ?? new AC();
+    applySpeaker(ctx);   // the agent's headset (George, 2026-12-01)
     const c = ctx;
     void c.resume().catch(() => {});
     const gain = c.createGain();

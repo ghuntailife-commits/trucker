@@ -160,6 +160,10 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     if (!box || isEmpty(box)) return 0;
     setS(p => (p ? fromInbox(p, box) : p));
     saveState(`dispatch-inbox-${agent}`, { contacts: [], removed: [] });
+    // booked from the agent's booking link (George, 2026-12-01)
+    const booked = [...(box.contacts ?? []), ...(box.changed ?? [])].filter(c => /Booked online for/.test(String(c.notes ?? "").split(' | ').at(-1) ?? ''));
+    if (booked.length) say(booked.length === 1 ? `${booked[0].first} ${booked[0].last} booked an appointment from your booking link. It's on your calendar.`
+      : `${booked.length} appointments were booked from your booking link. They're on your calendar.`);
     return box.contacts?.length ?? 0;
   }, [agent]);
   useEffect(() => {

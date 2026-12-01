@@ -29,6 +29,9 @@ import { useUpdateCheck } from '../src/live/useUpdateCheck';
 import { MoveContacts } from './ui/transfer';
 import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose } from './ui/shared';
 import { useTeam, type Team } from '../src/app-store/useTeam';
+import { useMyEvents } from '../src/app-store/useMyEvents';
+import { HeadsetDialog } from './ui/headset';
+import { occurrencesBetween } from '../src/calendar/myEvents';
 import { pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
 import { SettingsPage } from './ui/settings';
@@ -193,6 +196,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const selfId = (t.person?.agent_id ?? 'george') as AgentId;
   const canViewAs = !LIVE || t.person?.role === 'admin';
   const isAdmin = canViewAs;   // search every agent: admin only
+  // team calendar on Appointments (George, 2026-12-01): the admin sees every agent, a team lead their own agents
+  const myRole = LIVE ? t.person?.role : t.role;
+  const teamCal = agent !== selfId ? undefined : myRole === 'admin' ? t.team.agents.filter(a => a.active && a.id !== selfId).map(a => ({ id: a.id, name: a.name }))
+    : myRole === 'lead' ? t.team.agents.filter(a => a.active && a.leadId === selfId).map(a => ({ id: a.id, name: a.name })) : undefined;
+  // the agent's own events and calendar settings: reminders before events and appointments (George, 2026-12-01)
+  const myCal = useMyEvents(agent);
+  const occDay = Math.floor(Date.now() / 3_600_000);
+  const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
   const pages = pagesFor(t.role).filter(p => p !== 'coach' || t.role === 'admin' || me.quo || me.twilio);
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
@@ -426,6 +437,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   onCallRef.current = !!call;
 
   const [vmOpen, setVmOpen] = useState(false);
+  const [headsetOpen, setHeadsetOpen] = useState(false);
   const [ciAsk, setCiAsk] = useState<{ id: string; name: string } | null>(null);
   const act = (key: DialerKey) => {
     if (!current) return;
@@ -706,6 +718,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
+            { group: 'My setup', key: 'headset', label: 'My headset', sub: 'Which speaker and microphone calls use', onClick: () => setHeadsetOpen(true), hidden: !me.twilio },
             { group: 'My setup', key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
             { group: 'My setup', key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
             { group: 'My setup', key: 'bcard', label: 'My business card', sub: 'Add it to texts and attach it to emails', onClick: () => setBcardOpen(true) },
@@ -745,7 +758,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'settings' && <SettingsPage t={t} />}
       {page === 'status' && <StatusPage t={t} />}
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
-      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textContact} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textContact} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {page === 'today' && <>
       <section className="hero">
@@ -1191,8 +1204,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
-      <Reminders contacts={d.contacts} on={agent === me.id} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} />
+      <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
+      {headsetOpen && <HeadsetDialog onClose={() => setHeadsetOpen(false)} onSaved={() => d.say('Headset saved. Calls use it now.')} />}
       {licOpen && <LicensesDialog states={me.states} onClose={() => setLicOpen(false)} onSave={st => { t.setAgent(agent, { states: st }); d.say(`Licensed states saved: ${st.length}.`); }} />}
       {healthOpen && (
         <div className="drill-bg" {...healthBg} onKeyDown={e => { if (e.key === 'Escape') setHealthOpen(false); }}>

@@ -44,10 +44,12 @@ export async function POST(req: Request) {
     for (const m of plan.moved) await db.from('calendar_events').update({ start_at: m.start }).eq('agent_id', agent).eq('uid', m.row.uid);
     const byUid = new Map(rows.map(r => [r.uid, r]));
     const done = new Set<string>();
+    const links: Record<string, string> = {};   // Google Meet links for the agent's own events (George, 2026-12-01)
     for (const w of plan.upsert) {
       if (writes >= MAX) break;
       const r = byUid.get(w.uid);
-      const id = await putEvent(token, agent, w, r?.google_id);
+      const { id, meet } = await putEvent(token, agent, w, r?.google_id);
+      if (meet) links[w.uid] = meet;
       await db.from('calendar_events').upsert({ agent_id: agent, uid: w.uid, google_id: id, contact_id: w.contactId, start_at: w.start, hash: hashOf(w) });
       done.add(w.uid); writes++;
     }
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
     // the agent's own Google events, shown on the Appointments calendar as busy time
     const others = more ? undefined : await listOthers(token, now - 8 * 86_400_000, now + 36 * 86_400_000).catch(() => undefined);
     await noteStatus(agent, { ok: true, written: writes });
-    return NextResponse.json({ connected: true, moves: plan.moves, written: writes, more, others });
+    return NextResponse.json({ connected: true, moves: plan.moves, written: writes, more, others, links });
   } catch (e) {
     const msg = (e as Error).message;
     if (agentForStatus) await noteStatus(agentForStatus, { ok: false, error: msg === 'RECONNECT' ? 'Needs to reconnect Google' : msg.slice(0, 200) });

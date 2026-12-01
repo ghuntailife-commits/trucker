@@ -5,7 +5,9 @@ import { addDays, parts, DAY_MS } from '../rules/time';
 export type Repeat = 'daily' | 'weekdays' | 'weekly';
 export interface MyEvent { id: string; title: string; start: number; mins: number; note?: string;
   /** Repeats from `start` on (George, 2026-11-27). `skip` = occurrences deleted one at a time (their start times). */
-  repeat?: Repeat; skip?: number[] }
+  repeat?: Repeat; skip?: number[];
+  /** Calendar upgrade (George, 2026-12-01): its own color, all day, reminders, guests and a Google Meet link. */
+  color?: string; allDay?: boolean; alerts?: number[]; guests?: string[]; meet?: boolean; meetLink?: string }
 /** One showing of an event in a week: for a repeating one, `id` is "<series id>@<start>". */
 export interface Occurrence extends MyEvent { seriesId: string }
 export const REPEAT_LABEL: Record<Repeat, string> = { daily: 'Every day', weekdays: 'Every weekday (Mon–Fri)', weekly: 'Every week' };

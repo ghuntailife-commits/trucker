@@ -12,6 +12,7 @@ import { signedInAs } from './kvStore';
 import { addNote } from '../rules/engine';
 import { mdTime } from '../rules/time';
 import { useMyEvents } from '../app-store/useMyEvents';
+import { GOOGLE_COLOR, type CalLook } from '../calendar/colors';
 import { occurrencesBetween, type MyEvent } from '../calendar/myEvents';
 import type { WantedEvent, Move, OtherEvent } from '../calendar/google';
 
@@ -28,18 +29,22 @@ async function call(path: string, init: RequestInit = {}) {
 
 /** Every appointment and callback Dispatch wants on the calendar (from two hours ago on), plus the agent's own events
  * (George, 2026-11-27), repeats spread over the next five weeks. */
-export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] = [], tz = 'America/New_York'): WantedEvent[] {
+export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] = [], tz = 'America/New_York', look?: CalLook): WantedEvent[] {
   const out: WantedEvent[] = [];
   for (const c of contacts) {
     const k = tagKind(c.tag);
     if (c.callAt == null || c.callAt < now - 2 * 3_600_000 || (k !== 'scheduled' && k !== 'callback')) continue;
     const kind = k === 'scheduled' ? 'appt' : 'callback';
     const email = kind === 'appt' ? c.email?.trim() : undefined;   // prep notes on the event (George, 2026-11-27), never on a client's invite
-    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email) }), uid: `${c.id}:${kind}`, contactId: c.id });
+    // painted its own color on the Appointments calendar: same color in Google Calendar
+    const col = look?.events?.[(kind === 'appt' ? 'a' : 'c') + c.id];
+    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email) }), uid: `${c.id}:${kind}`, contactId: c.id, ...(col && GOOGLE_COLOR[col] ? { colorId: GOOGLE_COLOR[col] } : {}) });
   }
   for (const o of occurrencesBetween(mine, now - 2 * 3_600_000, now + 35 * 86_400_000, tz))
-    out.push({ kind: 'callback' as const, title: o.title, start: o.start, end: o.start + o.mins * 60_000, description: o.note ?? '', location: '', guests: [],
-      uid: `mine:${o.id}`, contactId: '' });
+    out.push({ kind: 'callback' as const, title: o.title, start: o.start, end: o.start + o.mins * 60_000, description: o.note ?? '', location: '', guests: o.guests ?? [],
+      uid: `mine:${o.id}`, contactId: '',
+      ...(o.allDay ? { allDay: true, day: new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(o.start) } : {}),
+      ...(o.alerts && !o.allDay ? { alerts: o.alerts } : {}), ...(o.color && GOOGLE_COLOR[o.color] ? { colorId: GOOGLE_COLOR[o.color] } : {}), ...(o.meet ? { meet: true } : {}) });
   return out;
 }
 
@@ -47,6 +52,7 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
   apply: (changed: Contact[], message: string) => void) {
   const mine = useMyEvents(agent);
   const mineRef = useRef(mine.events); mineRef.current = mine.events;
+  const lookRef = useRef(mine.look); lookRef.current = mine.look;
   const mineReady = useRef(mine.ready); mineReady.current = mine.ready;
   const readyRef = useRef(ready); readyRef.current = ready;
   const [st, setSt] = useState<CalState>({ status: LIVE ? 'checking' : 'off' });
@@ -59,9 +65,14 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
     busy.current = true;
     try {
       for (let round = 0; round < 10; round++) {
-        const j = await call('/api/calendar/sync', { method: 'POST', body: JSON.stringify({ agent, events: wantedEvents(latest.current, Date.now(), mineRef.current, tz) }) });
+        const j = await call('/api/calendar/sync', { method: 'POST', body: JSON.stringify({ agent, events: wantedEvents(latest.current, Date.now(), mineRef.current, tz, lookRef.current) }) });
         if (j.error) { setSt(s => ({ ...s, status: 'error', error: j.error })); break; }
         if (!j.connected) { setSt({ status: j.reconnect ? 'reconnect' : 'off' }); break; }
+        // Meet links Google made for the agent's own events: keep them on the event so Dispatch can show "Join"
+        for (const [uid, link] of Object.entries((j.links ?? {}) as Record<string, string>)) {
+          const id = uid.replace(/^mine:/, '').split('@')[0];
+          if (uid.startsWith('mine:') && mineRef.current.some(e => e.id === id && e.meetLink !== link)) mine.update(id, { meetLink: link });
+        }
         const moves = (j.moves ?? []) as Move[];
         if (moves.length) {
           const byId = new Map(latest.current.map(c => [c.id, c]));
@@ -98,7 +109,7 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
   }, [agent]);
 
   // a few seconds after appointments change, and every 5 minutes
-  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}`).join('|') + JSON.stringify(mine.events);
+  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}`).join('|') + JSON.stringify(mine.events) + JSON.stringify(mine.look.events ?? {});
   useEffect(() => {
     if (st.status !== 'connected') return;
     const t = setTimeout(() => void sync(), 4000);

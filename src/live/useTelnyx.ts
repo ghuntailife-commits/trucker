@@ -6,6 +6,7 @@
 import { dialProblem } from '../twilio/dialCheck';
 import { callErrorText } from '../twilio/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { applySpeaker, onSpeaker, micId } from './audioDevice';
 import { db } from './supabase';
 import type { CallEnd, TwState } from './useTwilio';
 
@@ -112,6 +113,8 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     // the contact's voice plays here
     const audio = document.createElement('audio');
     audio.autoplay = true; audio.id = 'dispatch-telnyx-audio'; document.body.appendChild(audio); audioEl.current = audio;
+    // the agent's headset, if they picked one (George, 2026-12-01)
+    applySpeaker(audio); const offSpk = onSpeaker(id => applySpeaker(audio, id));
     setSt(s => ({ ...s, status: 'loading', error: '' }));
     const start = async () => {
       try {
@@ -141,6 +144,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     return () => {
       stop = true; if (retry) clearTimeout(retry); stopRing();
       void cli.current?.disconnect().catch(() => {}); cli.current = null; call.current = null; ring.current = null;
+      offSpk();
       audio.remove();
       setSt({ status: 'off', error: '', live: null, incoming: null });
     };
@@ -156,7 +160,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     setSt(s => (s.error ? { ...s, error: '' } : s));
     try {
       // the server reads who is calling (and auto-dial's reference) from clientState, then dials from the local number
-      const tc = c.newCall({ destinationNumber: `+1${d}`, callerNumber: '', audio: true, video: false,
+      const tc = c.newCall({ destinationNumber: `+1${d}`, callerNumber: '', audio: true, video: false, ...(micId() ? { micId: micId() } : {}),
         clientState: b64(JSON.stringify(ref ? { a: agent, r: ref, x: 1 } : { a: agent })) });
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;

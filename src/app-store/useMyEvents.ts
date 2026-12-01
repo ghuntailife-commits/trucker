@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadState, saveState } from './store';
 import { addEvent, moveEvent, removeEvent, updateEvent, skipOne, type MyEvent, type Occurrence } from '../calendar/myEvents';
 import { DEFAULT_HOURS, type WorkHours } from '../calendar/grid';
+import type { CalLook } from '../calendar/colors';
+import type { Booking } from '../calendar/booking';
 
-type Box = { events: MyEvent[]; hours?: WorkHours };
+type Box = { events: MyEvent[]; hours?: WorkHours; look?: CalLook; booking?: Booking };
 // Every screen using the same agent's events sees a change at once (Appointments and the Google Calendar sync).
 const subs = new Map<string, Set<(b: Box) => void>>();
 const latestBox = new Map<string, Box>();
@@ -18,7 +20,7 @@ export function useMyEvents(agent: string) {
     let live = true; setBox(latestBox.get(key) ?? null);
     const set = subs.get(key) ?? new Set(); subs.set(key, set);
     const on = (b: Box) => { if (live) setBox(b); }; set.add(on);
-    if (!latestBox.has(key)) loadState<Box>(key).then(v => { const b = { events: v?.events ?? [], hours: v?.hours }; if (!latestBox.has(key)) latestBox.set(key, b); if (live) setBox(latestBox.get(key)!); })
+    if (!latestBox.has(key)) loadState<Box>(key).then(v => { const b = { events: v?.events ?? [], hours: v?.hours, look: v?.look, booking: v?.booking }; if (!latestBox.has(key)) latestBox.set(key, b); if (live) setBox(latestBox.get(key)!); })
       .catch(() => { if (live) setBox({ events: [] }); });
     return () => { live = false; set.delete(on); };
   }, [key]);
@@ -37,7 +39,7 @@ export function useMyEvents(agent: string) {
     return addEvent(skipOne(l, s.id, o.start), { ...one, start: o.start, ...c }, newId());
   });
   return {
-    events: box?.events ?? [], hours: box?.hours ?? DEFAULT_HOURS, hoursSet: !!box?.hours, ready: box != null,
+    events: box?.events ?? [], hours: box?.hours ?? DEFAULT_HOURS, look: box?.look ?? {}, booking: box?.booking, hoursSet: !!box?.hours, ready: box != null,
     add: (e: Omit<MyEvent, 'id'>) => ev(l => addEvent(l, e, newId())),
     move: (id: string, start: number) => ev(l => moveEvent(l, id, start)),
     update: (id: string, c: Partial<Omit<MyEvent, 'id'>>) => ev(l => updateEvent(l, id, c)),
@@ -47,5 +49,7 @@ export function useMyEvents(agent: string) {
     skipOne: (o: Occurrence) => ev(l => skipOne(l, o.seriesId, o.start)),
     unskip: (o: Occurrence) => ev(l => l.map(e => e.id === o.seriesId ? { ...e, skip: (e.skip ?? []).filter(t => t !== o.start) } : e)),
     setHours: (h: WorkHours) => change(b => ({ ...b, hours: h })),
+    setLook: (f: (l: CalLook) => CalLook) => change(b => ({ ...b, look: f(b.look ?? {}) })),
+    setBooking: (k: Booking | undefined) => change(b => ({ ...b, booking: k })),
   };
 }

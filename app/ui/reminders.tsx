@@ -8,16 +8,31 @@ import { tagKind } from '../../src/rules/tags';
 
 const SEEN = 'dispatch-reminders-seen';
 const APPT_EARLY = 10 * 60_000, CB_LATE = 2 * 3_600_000;
-export interface Reminder { key: string; kind: 'appt' | 'callback'; id: string; at: number; name: string; company: string }
+export interface Reminder { key: string; kind: 'appt' | 'callback' | 'event'; id: string; at: number; name: string; company: string; early?: number }
 
-/** Who is due a reminder right now. Pure; tested in test/reminders.test.ts. */
-export function dueReminders(contacts: Contact[], now: number): Reminder[] {
+/** The reminder that's due for something at `at` with these alerts (minutes before): the latest one that has passed,
+ *  so opening Dispatch 5 minutes before shows one card, not one for every alert (George, 2026-12-01: custom alerts). */
+export function alertDue(at: number, alerts: number[], now: number): number | null {
+  if (now > at + 15 * 60_000) return null;
+  const passed = alerts.filter(m => now >= at - m * 60_000);
+  return passed.length ? Math.min(...passed) : null;
+}
+
+/** Who is due a reminder right now. Pure; tested in test/reminders.test.ts. `apptAlerts` = minutes before (default 10). */
+export function dueReminders(contacts: Contact[], now: number, apptAlerts: number[] = [APPT_EARLY / 60_000],
+  events: { id: string; title: string; start: number; allDay?: boolean; alerts?: number[]; note?: string }[] = []): Reminder[] {
   const out: Reminder[] = [];
+  for (const e of events) {
+    if (e.allDay || !e.alerts?.length) continue;
+    const m = alertDue(e.start, e.alerts, now);
+    if (m != null) out.push({ key: `ev:${e.id}:${e.start}:${m}`, kind: 'event', id: e.id, at: e.start, name: e.title, company: e.note ?? '', early: m });
+  }
   for (const c of contacts) {
     if (c.callAt == null) continue;
     const k = tagKind(c.tag), name = `${c.first} ${c.last}`.trim();
-    if (k === 'scheduled' && c.callAt - APPT_EARLY <= now && now <= c.callAt + 15 * 60_000)
-      out.push({ key: `appt:${c.id}:${c.callAt}`, kind: 'appt', id: c.id, at: c.callAt, name, company: c.company });
+    const m = k === 'scheduled' ? alertDue(c.callAt, apptAlerts.length ? apptAlerts : [10], now) : null;
+    if (m != null)
+      out.push({ key: m === 10 ? `appt:${c.id}:${c.callAt}` : `appt:${c.id}:${c.callAt}:${m}`, kind: 'appt', id: c.id, at: c.callAt, name, company: c.company, early: m });
     if (k === 'callback' && c.callAt <= now && now - c.callAt <= CB_LATE && !(c.lastDialed != null && c.lastDialed >= c.callAt))
       out.push({ key: `cb:${c.id}:${c.callAt}`, kind: 'callback', id: c.id, at: c.callAt, name, company: c.company });
   }
@@ -30,14 +45,14 @@ const writeSeen = (s: Record<string, number>) => {
   try { localStorage.setItem(SEEN, JSON.stringify(Object.fromEntries(Object.entries(s).filter(([, t]) => t > cut)))); } catch { /* */ }
 };
 
-export function Reminders({ contacts, on, timeOf, onAppt, onDial }: {
-  contacts: Contact[]; on: boolean; timeOf: (t: number) => string;
+export function Reminders({ contacts, on, timeOf, onAppt, onDial, apptAlerts, events }: {
+  contacts: Contact[]; on: boolean; timeOf: (t: number) => string; apptAlerts?: number[]; events?: Parameters<typeof dueReminders>[3];
   onAppt: (id: string, at: number) => void; onDial: (id: string) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState<Reminder[]>([]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
-  const due = useMemo(() => (on ? dueReminders(contacts, now) : []), [contacts, now, on]);
+  const due = useMemo(() => (on ? dueReminders(contacts, now, apptAlerts, events) : []), [contacts, now, on, apptAlerts, events]);
   useEffect(() => {
     if (!due.length) return;
     const seen = readSeen();
@@ -48,17 +63,17 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial }: {
     setOpen(o => [...o, ...fresh.filter(r => !o.some(x => x.key === r.key))]);
     try {
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted')
-        for (const r of fresh) new Notification(r.kind === 'appt' ? `Appointment at ${timeOf(r.at)}` : 'Callback time', { body: `${r.name}${r.company ? ` · ${r.company}` : ''}`, tag: r.key });
+        for (const r of fresh) new Notification(r.kind === 'appt' ? `Appointment at ${timeOf(r.at)}` : r.kind === 'event' ? `${r.name} at ${timeOf(r.at)}` : 'Callback time', { body: `${r.name}${r.company ? ` · ${r.company}` : ''}`, tag: r.key });
     } catch { /* */ }
   }, [due, timeOf]);
   const close = (key: string) => setOpen(o => o.filter(x => x.key !== key));
   if (!open.length) return null;
   return <div className="reminders" role="region" aria-label="Reminders">
     {open.slice(-4).map(r => <div key={r.key} className={`reminder ${r.kind}`} role="alert">
-      <button className="rbody" onClick={() => { close(r.key); if (r.kind === 'appt') onAppt(r.id, r.at); else onDial(r.id); }}>
-        <span className="rkind">{r.kind === 'appt' ? `Appointment · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}</span>
+      <button className="rbody" onClick={() => { close(r.key); if (r.kind === 'appt') onAppt(r.id, r.at); else if (r.kind === 'event') onAppt('', r.at); else onDial(r.id); }}>
+        <span className="rkind">{r.kind === 'appt' ? `Appointment · ${timeOf(r.at)}` : r.kind === 'event' ? `My event · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}{r.early && r.early >= 60 && r.at > now ? ` · ${r.early >= 1440 ? 'tomorrow' : 'in ' + (r.early / 60) + ' hr'}` : ''}</span>
         <b>{r.name}</b>{r.company && <small>{r.company}</small>}
-        <span className="rgo">{r.kind === 'appt' ? 'Open the appointment ›' : 'Call now ›'}</span>
+        <span className="rgo">{r.kind === 'appt' ? 'Open the appointment ›' : r.kind === 'event' ? 'Open my calendar ›' : 'Call now ›'}</span>
       </button>
       <button className="rx" aria-label="Dismiss" onClick={() => close(r.key)}>×</button>
     </div>)}

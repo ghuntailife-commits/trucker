@@ -238,3 +238,9 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Production months: December 2026 starts Nov 30, so Nov 30 sales count for December everywhere (Home, Results, Team, goal pace). Other months start on the 1st unless added to src/rules/prodMonth.ts. |
 | 2026-12-01 | Incoming Telnyx call: Send to voicemail now closes the card (it came back while the call finished ringing). |
 | 2026-12-01 | Pop-up windows (Text, etc.) no longer close when you select text and let go of the mouse outside them; they close only on a click that starts outside. Profile menu now opens above reminder cards. |
+| 2026-12-01 | Calendar: Day, Week, Month and List views; Today and arrows; jump to a date; search; Show menu (Google events, callbacks, results, weekends); keys T, arrows, D/W/M/L. |
+| 2026-12-01 | Calendar colors like Google Calendar: a color for each kind of event, four ready-made schemes, a color for any single event (right-click or details), soft or solid blocks, hour height, week starts Monday or Sunday. Saved per agent. |
+| 2026-12-01 | Calendar: click and drag on open time to make an event that long; Duplicate; all-day events; reminders per event (5 min to 1 day) and for appointments; guests and a Google Meet link on your own events (sent through Google Calendar). |
+| 2026-12-01 | Team calendar (admin and team leads): your agents' appointments and callbacks on your calendar, one color per agent, each can be hidden. |
+| 2026-12-01 | Booking link: turn it on in Colors & settings and text it to contacts; they pick an open half hour and it lands on your calendar as a confirmed appointment. |
+| 2026-12-01 | My headset (profile menu): pick the speaker and microphone Dispatch calls use. Right-click menu on the calendar no longer closes by itself. |
