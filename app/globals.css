@@ -1433,6 +1433,25 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .callbar .cbwho small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .callbar .cbkeys { display: grid; grid-template-columns: repeat(3, 36px); gap: 4px; }
 .callbar .cbkeys button { height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font-weight: 600; cursor: pointer; }
+.callbar .cbmore, .callcard .cbmore { padding: 0 8px; }
+/* the call bar opened into a card in the corner (George, 2026-11-30) */
+.callcard { position: fixed; right: 20px; bottom: 20px; z-index: 90; width: 300px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #3f7d5a; border-radius: 14px; padding: 14px; box-shadow: 0 14px 40px rgba(15, 25, 50, .2); font-size: 13px; animation: ccIn .18s ease-out; }
+@keyframes ccIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .callcard { animation: none; } }
+.callcard .cchead { display: flex; align-items: center; gap: 8px; }
+.callcard .cbwho { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 15px; }
+.callcard .cbwho small { color: #1d7a45; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.callcard .ccsub, .callcard .ccnext { color: var(--muted); }
+.callcard .ccnext { border-top: 1px solid var(--line); padding-top: 8px; }
+.callcard .ccnext b { color: var(--text, inherit); }
+.callcard .ccknow { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.callcard .ccnote { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; height: 40px; width: 100%; box-sizing: border-box; }
+.callcard .ccres, .callcard .ccctl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.callcard .ccres .btn, .callcard .ccctl .btn { padding-left: 4px; padding-right: 4px; white-space: nowrap; justify-content: center; font-size: 12.5px; }
+.callcard .cbkeys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.callcard .cbkeys button { height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font-weight: 600; cursor: pointer; }
+.callcard .btn.danger { background: #b4413a; color: #fff; border-color: #b4413a; }
 .callbar .btn.danger { background: #b4413a; color: #fff; border-color: #b4413a; }
 
 /* Prettier call button (George, 2026-11-27): round phone icon, "Call Jordan" over the number, soft depth; live = pulsing */

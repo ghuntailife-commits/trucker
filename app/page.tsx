@@ -235,10 +235,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     const pull = async () => {
       const evs = await newQuoEvents(agent);
       if (stop || !evs.length) return;
+      const textsAdded = new Set<string>();   // Quo can report one sent text twice in the same pull (text plus its attachment): one note (George, 2026-11-30)
+      const flat = (t: string) => t.replace(/\s+/g, ' ');
       for (const e of evs) {
         const c = matchContact(dRef.current.contacts ?? [], e.phone);
         // a text sent from Dispatch is already in the notes: Quo's delivered copy is not added again
-        if (c && e.note && !(/^Texted \(Quo\)/.test(e.note) && c.notes.includes(e.note.slice(0, -1)))) dRef.current.noteFacts(c.id, e.note, e.facts, e.at);
+        const sentCopy = !!c && /^Texted \(Quo\)/.test(e.note) && (flat(c.notes).includes(flat(e.note.slice(0, -1))) || textsAdded.has(`${c.id}|${flat(e.note)}`));
+        if (c && /^Texted \(Quo\)/.test(e.note)) textsAdded.add(`${c.id}|${flat(e.note)}`);
+        if (c && e.note && !sentCopy) dRef.current.noteFacts(c.id, e.note, e.facts, e.at);
         if (c && /^Text from them: /.test(e.note)) setTextIn({ id: c.id, name: `${c.first} ${c.last}`.trim(), text: e.note.slice(17, -1) });   // pop-up with Reply
         if (c && /^(Quo|Dispatch) call: /.test(e.note)) { dRef.current.quoDialed(c.id, e.at, e.note.startsWith('Dispatch') ? 'Dispatch' : 'Quo'); endRef.current(c.id); }   // an outgoing call counts as a dial (George, 2026-11-27)
         else if (e.note && /^Text from/.test(e.note)) dRef.current.say(`A text from ${e.phone}, who is not in your contacts.`, 'warn');
@@ -307,6 +311,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const txCalls = useTelnyx(LIVE && !!me.twilio && viaTelnyx, onCallEnded, onMachine, me.id);
   const tw = viaTelnyx ? txCalls : twCalls;
   const [keypad, setKeypad] = useState(false);
+  // the call bar opens into a card with the contact, a note box and result buttons, on any page (George, 2026-11-30)
+  const [cardOpen, setCardOpen0] = useState(false);
+  useEffect(() => { try { setCardOpen0(localStorage.getItem('dispatch-callcard') === '1'); } catch { /* no storage */ } }, []);
+  const setCardOpen = (v: boolean) => { setCardOpen0(v); try { localStorage.setItem('dispatch-callcard', v ? '1' : '0'); } catch { /* no storage */ } };
   const callRef = useRef(call); callRef.current = call;
   const infoRef = useRef({ viewing: '', page: '' });
   const stale = useUpdateCheck(() => !!callRef.current, () => infoRef.current);   // a newer Dispatch is live: reload between calls
@@ -1079,13 +1087,51 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
         const lv = tw.live!;
-        return <div className="callbar" role="status">
-          <span className="ringdot" />
-          <span className="cbwho"><b>{c ? `${c.first} ${c.last}` : num}</b><small>{lv.machine ? 'Voicemail picked up' : lv.state === 'connecting' ? 'Connecting…' : lv.state === 'ringing' ? 'Ringing…' : call ? fmtSecs(Math.round((Date.now() - call.at) / 1000)) : 'On the call'}</small></span>
-          {keypad && <span className="cbkeys">{['1','2','3','4','5','6','7','8','9','*','0','#'].map(k => <button key={k} onClick={() => tw.digits(k)}>{k}</button>)}</span>}
+        const state = lv.machine ? 'Voicemail picked up' : lv.state === 'connecting' ? 'Connecting…' : lv.state === 'ringing' ? 'Ringing…' : call ? fmtSecs(Math.round((Date.now() - call.at) / 1000)) : 'On the call';
+        const controls = <>
           <button className={`btn sm ${lv.muted ? 'primary' : ''}`} onClick={tw.mute}>{lv.muted ? 'Unmute' : 'Mute'}</button>
           <button className="btn sm" onClick={() => setKeypad(k => !k)}>Keypad</button>
           <button className="btn sm danger" onClick={() => { if (call) endCall(call.id); else tw.hangup(); }}>Hang up</button>
+        </>;
+        const keys = keypad && <span className="cbkeys">{['1','2','3','4','5','6','7','8','9','*','0','#'].map(k => <button key={k} onClick={() => tw.digits(k)}>{k}</button>)}</span>;
+        if (!cardOpen || !c) return <div className="callbar" role="status">
+          <span className="ringdot" />
+          <span className="cbwho"><b>{c ? `${c.first} ${c.last}` : num}</b><small>{state}</small></span>
+          {keys}
+          {controls}
+          {c && <button className="btn sm cbmore" aria-label="Show more about this call" title="Show more" onClick={() => setCardOpen(true)}><Ico d="M6 15l6-6 6 6" /></button>}
+        </div>;
+        // the bigger card: who they are, the last note, a note box, results and who is next
+        const known = factsByTopic(c.profile, d.now).flatMap(g => g.items.map(f => f.fact)).slice(0, 3).join('. ');
+        const last = (notesNewestFirst(c.notes).filter(isHistoryNote)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1: ');
+        const nextC = d.queue.find(r => r.contact.id !== c.id)?.contact;
+        const openToday = (key?: 'callback' | 'appt') => { setPicked(c.id); setPage('today'); if (key) setTimeout(() => setPending(key), 0); };
+        const result = (key: DialerKey) => {
+          if (key === 'callback' || key === 'appt') { openToday(key); return; }   // these need a time: Today has the box for it
+          d.press(c.id, key, { when: '', email: '', note: noteText, backupMode: current?.id === c.id ? backupMode : false });
+          endCall(c.id); setNoteText('');
+          if (current?.id === c.id) { setPicked(null); if (auto) setCountdown(3); }
+        };
+        return <div className="callcard" role="status">
+          <div className="cchead">
+            <span className="ringdot" />
+            <span className="cbwho"><b>{c.first} {c.last}</b><small>{state}</small></span>
+            <button className="btn sm cbmore" aria-label="Shrink to the small call bar" title="Shrink" onClick={() => setCardOpen(false)}><Ico d="M6 9l6 6 6-6" /></button>
+          </div>
+          <div className="ccsub">{[c.company, [c.city, c.state].filter(Boolean).join(', '), c.zone ? `${localTime(c.zone, d.now)} their time` : ''].filter(Boolean).join(' · ')}</div>
+          {(last || known) && <div className="ccknow">{last && <div><NoteText text={last.length > 180 ? `${last.slice(0, 180)}…` : last} /></div>}{known && <div className="muted">{known}</div>}</div>}
+          <input className="ccnote" aria-label="Note for this call" placeholder="Type a note, it saves with the result" value={noteText} onChange={e => setNoteText(e.target.value)} />
+          <div className="ccres">
+            <button className="btn sm" onClick={() => result('noanswer')}>No answer</button>
+            <button className="btn sm" onClick={() => result('voicemail')}>Voicemail</button>
+            <button className="btn sm" onClick={() => result('callback')}>Callback</button>
+            <button className="btn sm primary" onClick={() => result('appt')}>Appointment</button>
+            <button className="btn sm" onClick={() => result('notint')}>Not interested</button>
+            <button className="btn sm" onClick={() => openToday()}>More</button>
+          </div>
+          {keys}
+          <div className="ccctl">{controls}</div>
+          <div className="ccnext">{nextC ? <>Next up: <b>{nextC.first} {nextC.last}</b> · </> : null}{d.stats?.dials ?? 0} dials today</div>
         </div>;
       })()}
       {incoming.ring && (() => {

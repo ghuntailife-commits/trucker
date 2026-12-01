@@ -208,3 +208,5 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-11-30 | Auto-dial (Telnyx) no longer skips call screeners: it only hangs up on a voicemail greeting that ends in a beep, so the agent stays on through Google and iPhone call screening | George |
 | 2026-11-30 | Team notes slide in from the left and slide off to the left when they go. Pressing No answer after Dispatch already logged the unanswered call no longer shows the yellow "extra click ignored" banner; Voicemail or a typed note in that moment is still added to the notes without counting another dial | George |
 | 2026-11-30 | Telnyx calls: the screen ends an unanswered call itself after 35 seconds if the server's 30 second limit never arrives | George |
+| 2026-11-30 | The call bar opens into a card in the bottom right corner on any page: who the contact is, the last note, what we know, a note box, result buttons, call controls and who is next. An arrow shrinks it back | George |
+| 2026-11-30 | A text sent from Quo no longer leaves two identical notes when Quo reports it twice at once | George |
