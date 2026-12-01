@@ -52,7 +52,8 @@ export async function POST(req: Request) {
       const res = str(p.result);
       const result = type === 'call.machine.greeting.ended' ? (res === 'beep_detected' ? 'machine' : '') : res === 'human' ? 'human' : '';
       const row = amdRow({ ref: st.r, agent: st.a ?? '', phone: st.p ?? '', leg, result });
-      if (row) await adminDb().from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+      // a beep wins over an earlier 'human' guess, so a voicemail misread at first still gets skipped (George, 2026-12-01)
+      if (row) await adminDb().from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: result !== 'machine' });
     } else if (type === 'call.recording.transcription.saved' && st?.a !== undefined) {
       const text = str(p.transcription_text);
       after(() => saveTranscript(text, st, str(p.recording_transcription_id) || leg, session || leg));

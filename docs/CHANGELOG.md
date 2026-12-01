@@ -222,3 +222,4 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | Needs Number: tick a group, then drag any ticked row onto the Find today tab to add them all (drag an unticked row to add just that one). |
 | 2026-12-01 | My business card (profile menu): upload once, add it to texts with one tap (now through Telnyx too), and tick "Attach my business card" on follow-up emails. |
 | 2026-12-01 | Today: Truckers / Hardcards switch. Today dials one or the other, never mixed; switching builds that list fresh and stops auto-dial. |
+| 2026-12-01 | Auto-dial voicemail (Telnyx): a beep now wins over an early 'person' guess, and the screen watches for it 75 seconds instead of 40, so more voicemails hang up and move on by themselves. |

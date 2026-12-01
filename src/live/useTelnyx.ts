@@ -54,15 +54,16 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const stopRing = () => { ringStop.current?.(); ringStop.current = null; if (audioEl.current) audioEl.current.muted = false;
     if (ringLimit.current) { clearTimeout(ringLimit.current); ringLimit.current = null; } };
 
-  /** Auto-dial: look for Telnyx's voicemail answer (a greeting that ends in a beep) for about 40 seconds after pick-up. */
+  /** Auto-dial: look for Telnyx's voicemail answer (a greeting that ends in a beep) for about 75 seconds after pick-up.
+   *  A first 'human' guess doesn't stop the watch: a long greeting can still end in a beep (George, 2026-12-01). */
   const listenForMachine = async (c: TxCall, ref: string) => {
-    for (let k = 0; k < 40 && call.current === c; k++) {
+    for (let k = 0; k < 75 && call.current === c; k++) {
       await new Promise(r => setTimeout(r, 1000));
       if (call.current !== c) return;
       const { data } = await db().from('quo_events').select('payload').eq('id', `call.amd:${ref}`).limit(1);
       const by = (data?.[0] as { payload?: { answeredBy?: string } } | undefined)?.payload?.answeredBy;
-      if (!by) continue;
-      if (/^(machine|fax)/.test(by) && call.current === c) {
+      if (!by || !/^(machine|fax)/.test(by)) continue;
+      if (call.current === c) {
         info.current.machine = true;
         setSt(s => (s.live ? { ...s, live: { ...s.live, machine: true } } : s));
         machineCb.current?.();
