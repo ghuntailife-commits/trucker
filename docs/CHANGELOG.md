@@ -247,3 +247,8 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 | 2026-12-01 | My headset (profile menu): pick the speaker and microphone Dispatch calls use. Right-click menu on the calendar no longer closes by itself. |
 | 2026-12-01 | Claude connector (Settings > Calling & texting): a private link that lets a Claude task text contacts from Dispatch's numbers (send_text, get_thread, list_numbers). Refuses anyone who texted STOP; an idempotency key stops double texts. |
 | 2026-12-01 | Moving a booked appointment (drag on the calendar, or Move) no longer counts as a new booking or a dial, and no longer posts "booked an appointment" to the team. It just changes the time, with a note. |
+
+## 2026-12-01 4:15 PM
+- Typed appointment and callback times are the agent's own clock again (ET); the preview still shows the contact's time, and texts still say the time on the contact's clock.
+- Bookings count once per contact: booking the same person again within 12 hours (a move, a fix) no longer adds a booking. Also cleans up moves logged before today's fix.
+- Call buttons on Appointments and Contacts call through Dispatch, like the dialer.

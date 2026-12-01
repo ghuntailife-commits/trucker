@@ -64,8 +64,8 @@ function rangeLabel(view: CalView, anchor: number, start: number, days: number[]
 }
 
 /** onQuoText: when the agent has Quo, reminders open the Quo text box instead of the computer's own texting app. */
-export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onResult, onQuoText, onText, onMail, open, onOpened, teamAgents }: { agent: string; agentName?: string; d: D; cal?: GoogleCal;
-  /** Team calendar (George, 2026-12-01): the admin and team leads see their agents' appointments too. */ teamAgents?: { id: string; name: string }[]; onDial: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void;
+export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall, onResult, onQuoText, onText, onMail, open, onOpened, teamAgents }: { agent: string; agentName?: string; d: D; cal?: GoogleCal;
+  /** Team calendar (George, 2026-12-01): the admin and team leads see their agents' appointments too. */ teamAgents?: { id: string; name: string }[]; onDial: (id: string) => void; /** Calls through Dispatch. */ onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void;
   /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting') => void;
   /** from Home: open this contact's appointment card (George, 2026-11-27) */ open?: { id: string; at: number | null } | null; onOpened?: () => void }) {
   // the day the calendar is looking at; Day/Week/Month/List all show around it (George, 2026-12-01: full calendar)
@@ -369,7 +369,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onResu
               : sel?.startsWith('t') ? (() => { const tb = teamBlocks.find(b => b.key === sel); return tb ? <div className="pad16"><div className="eyebrow">Team calendar</div><h2 className="dn">{tb.name}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(tb.at)} {TZ_ABBR}</dd>{tb.company && <><dt>Company</dt><dd>{tb.company}</dd></>}<dt>What</dt><dd>{tb.label}</dd></dl>
                 <p className="hint">To change it, use View as to open their Dispatch.</p></div> : null; })()
-              : picked && c ? <Detail agentName={agentName} it={picked} c={c} d={d} onDial={onDial} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
+              : picked && c ? <Detail agentName={agentName} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
@@ -405,7 +405,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onResu
         if (!it || !x) return [];
         const open = canMove(it);
         return [
-          ...(phone ? [['Call', () => openExternal(`tel:${phone}`)], ['Text', () => onText ? onText(x.id) : openExternal(`sms:${phone}`)]] : []),
+          ...(phone ? [['Call', () => onCall ? onCall(x.id) : openExternal(`tel:${phone}`)], ['Text', () => onText ? onText(x.id) : openExternal(`sms:${phone}`)]] : []),
           ...(it.kind === 'appt' && open && it.at >= d.now && it.label !== 'Confirmed' ? [['Mark confirmed', () => d.confirm(x.id)]] : []),
           ...(open ? [['Move…', () => onResult('reschedule', x.id)]] : []),
           ['Open in dialer', () => onDial(x.id)],
@@ -479,7 +479,7 @@ function MineDetail({ e, onEdit, onDelete, onCopy, color, kindHex, onColor }: { 
   </div>;
 }
 
-function Detail({ agentName, it, c, d, onDial, onResult, onQuoText, onText, onCancel, color, kindHex, onColor }: { agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
+function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor }: { agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
   color?: string; kindHex: string; onColor: (c: string | undefined) => void }) {
   const phone = c.phone || c.backup;
   const open = tagKind(c.tag) === 'scheduled' && it.kind === 'appt';
@@ -495,11 +495,11 @@ function Detail({ agentName, it, c, d, onDial, onResult, onQuoText, onText, onCa
       <div className="eyebrow">{it.label}{it.detail ? ' · ' + it.detail : ''}</div>
       <h2 className="dn">{c.first} {c.last}</h2>
       <p className="dsub">{[c.company, c.job].filter(Boolean).join(' — ')}</p>
-      <div className="dacts reachrow"><Reach id={c.id} phone={phone} first={c.first} onText={d.byId.has(c.id) ? onText : undefined} /></div>
+      <div className="dacts reachrow"><Reach id={c.id} phone={phone} first={c.first} onText={d.byId.has(c.id) ? onText : undefined} onCall={d.byId.has(c.id) ? onCall : undefined} /></div>
       <dl className="dl">
         <dt>When</dt><dd>{it.allDay ? fmt({ weekday: 'short', month: 'numeric', day: 'numeric' }).format(it.at) : whenFull.format(it.at) + ' ' + TZ_ABBR}
           {!it.allDay && c.zone && c.zone !== TZ_ABBR && ZONE_NAME[c.zone] ? <span className="hint"> · {localTime(c.zone, it.at)} {ZONE_NAME[c.zone]}</span> : null}</dd>
-        <dt>Phone</dt><dd>{phone ? <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a> : <span className="hint">No number</span>}</dd>
+        <dt>Phone</dt><dd>{phone ? (onCall && d.byId.has(c.id) ? <button className="linkish" onClick={() => onCall(c.id)}>{phone}</button> : <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>) : <span className="hint">No number</span>}</dd>
         <dt>Where</dt><dd>{[c.city, c.state].filter(Boolean).join(', ') || '—'}</dd>
         {c.email && <><dt>Email</dt><dd>{c.email}</dd></>}
         {!!c.quals?.length && <><dt>Notes</dt><dd>{c.quals.join(' · ')}</dd></>}

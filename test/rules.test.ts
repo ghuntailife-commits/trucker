@@ -375,10 +375,14 @@ describe('Hung up, Called into and Do not call buttons (George, 2026-11-26)', ()
 import { parseWhenFor, splitZone } from '../src/rules/parseWhen';
 describe('typed times and time zones', () => {
   const now = Date.UTC(2026, 11, 1, 15, 0);   // Tue 12/1 10:00 AM ET
-  it("reads 3pm as the contact's time and shows both clocks", () => {
-    const w = parseWhenFor('tomorrow 3pm', now, 'America/New_York', 'America/Chicago');
-    expect(w && !('error' in w) && w.date).toBe(Date.UTC(2026, 11, 2, 21, 0));   // 3 PM CT = 4 PM ET
+  it("reads 4pm as the agent's ET time and shows the contact's clock too (George: 'I always schedule for my time ET')", () => {
+    const w = parseWhenFor('tomorrow 4pm', now, 'America/New_York', 'America/Chicago');
+    expect(w && !('error' in w) && w.date).toBe(Date.UTC(2026, 11, 2, 21, 0));   // 4 PM ET = 3 PM CT
     expect(w && !('error' in w) && w.label).toMatch(/3:00 PM CT \(4:00 PM your time\)/);
+  });
+  it("the contact's clock still works when asked for", () => {
+    const w = parseWhenFor('tomorrow 3pm', now, 'America/New_York', 'America/Chicago', 'contact');
+    expect(w && !('error' in w) && w.date).toBe(Date.UTC(2026, 11, 2, 21, 0));
   });
   it('a zone word wins', () => {
     const w = parseWhenFor('tomorrow 3pm et', now, 'America/New_York', 'America/Chicago');

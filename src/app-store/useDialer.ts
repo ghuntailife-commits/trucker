@@ -8,6 +8,7 @@ import { DEFAULT_CONFIG, type Config } from '../rules/config';
 import { dialerAction, disposition, quickNote, plainNote, quoDial, confirmAppt, toggleQual, type DialerKey, type DialerOpts } from '../rules/engine';
 import { learnFreshScores } from '../rules/score';
 import { realPresentations } from '../reports/presented';
+import { realBookings } from '../reports/results';
 import { buildToday, buildAppointments, joinOrder, type TodayRow, type ApptRow } from '../rules/today';
 import { TAGS, tagKind } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
@@ -245,7 +246,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     return { calls: calls.length, avgTalk, left: today.length - done, total: today.length, done,
       dials: ev.filter(e => e.kind === 'Dial').reduce((a, e) => a + e.count, 0),
       connects: tags.filter(e => e.reach).length,
-      scheduled: tags.filter(e => e.tag.startsWith('SCHEDULED')).length,
+      scheduled: (() => { const b = realBookings(s?.log ?? []); return tags.filter(e => b.has(e)).length; })(),
       presented: presented.size, sold };
   }, [s, now, today]);
 

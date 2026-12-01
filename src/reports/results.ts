@@ -15,6 +15,20 @@ export const isDial = (e: LogEvent) => e.kind === 'Dial';
 const isTag = (e: LogEvent, ...k: TagKind[]) => e.kind === 'Tag' && k.includes(tagKind(e.tag));
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const inR = (t: number, r: Range) => t >= r.from && t < r.to;
+
+/** The "scheduled" results that are real bookings. Booking the same contact again within 12 hours (a move, a fix, a
+ *  double tap) is the same booking, not a new one (George, 2026-12-01: moving LeMarr's appointment twice counted as
+ *  3 bookings). Older screens logged a move as a new "scheduled" result, so this also cleans up those days. */
+export function realBookings(log: LogEvent[]): Set<LogEvent> {
+  const out = new Set<LogEvent>(), last = new Map<string, number>();
+  for (const e of [...log].sort((a, b) => a.at - b.at)) {
+    if (!isTag(e, 'scheduled')) continue;
+    const prev = last.get(e.contactId);
+    if (prev == null || e.at - prev >= 12 * 3_600_000) out.add(e);
+    last.set(e.contactId, e.at);
+  }
+  return out;
+}
 export const pct = (a: number, b: number) => (b > 0 ? a / b : 0);
 
 /** This month so far, last 30 days, or everything. */
@@ -35,7 +49,7 @@ export function funnel(log: LogEvent[], sales: SaleRecord[], r: Range): Funnel {
   return {
     dials: sum(ev.filter(isDial).map(e => e.count)),
     connects: ev.filter(e => e.kind === 'Tag' && e.reach).length,
-    scheduled: ev.filter(e => isTag(e, 'scheduled')).length,
+    scheduled: (() => { const real = realBookings(log); return ev.filter(e => real.has(e)).length; })(),
     presented: (() => { const real = realPresentations(log); return ev.filter(e => real.has(e)).length; })(),
     sold: sales.filter(s => inR(s.at, r)).length,
     noShows: ev.filter(e => isTag(e, 'noshow')).length,
@@ -126,7 +140,7 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
     const row: DayRow = { day: d, dials: 0, connects: 0, scheduled: 0, presented: 0, sold: 0, alp: 0, monthly: 0, callbacks: 0, noShows: 0, hungUp: 0, bad: 0, dnc: 0, imported: 0 };
     rows.push(row); idx.set(dayKey(d, tz), row);
   }
-  const real = realPresentations(log);
+  const real = realPresentations(log), books = realBookings(log);
   for (const e of log) {
     const row = idx.get(dayKey(e.at, tz)); if (!row || !inR(e.at, r)) continue;
     if (isDial(e)) row.dials += e.count;
@@ -134,7 +148,7 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
     else if (e.kind === 'Tag') {
       if (e.reach) row.connects++;
       const k = tagKind(e.tag);
-      if (k === 'scheduled') row.scheduled++;
+      if (k === 'scheduled') { if (books.has(e)) row.scheduled++; }
       else if (k === 'presented' || k === 'sold') { if (real.has(e)) row.presented++; }
       else if (k === 'callback') row.callbacks++;
       else if (k === 'noshow') row.noShows++;

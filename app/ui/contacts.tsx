@@ -52,7 +52,7 @@ const fieldsOf = (c: Contact): EditFields => ({ first: c.first, last: c.last, ph
 let idSeq = 0;
 const newId = () => `c-${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 
-export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents, onMove, onMail }: { d: D; onDial: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting') => void;
+export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting') => void;
   /** admin only: imports also check every other agent's contacts */ allAgents?: { id: string; name: string }[];
   /** admin only: move the ticked contacts to another agent (George, 2026-11-27) */ onMove?: (ids: string[]) => void }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -179,7 +179,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
         </div>
 
         <aside className="sidecol">
-          {c ? <Detail key={c.id} c={c} d={d} onDial={onDial} onText={onText} onDelete={() => setDialog('delete')} />
+          {c ? <Detail key={c.id} c={c} d={d} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />
             : (
               <section className="panel line">
                 <div className="eyebrow">Contact details</div>
@@ -207,7 +207,7 @@ export function ContactsPage({ d, onDial, onText, agentName = 'agent', allAgents
   );
 }
 
-function Detail({ c, d, onDial, onDelete, onText }: { c: Contact; d: D; onDial: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
+function Detail({ c, d, onDial, onCall, onDelete, onText }: { c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
   const [f, setF] = useState<EditFields>(fieldsOf(c));
   const [note, setNote] = useState('');
   const plan = useMemo(() => planEdit(c, f, d.contacts), [c, f, d.contacts]);
@@ -233,7 +233,7 @@ function Detail({ c, d, onDial, onDelete, onText }: { c: Contact; d: D; onDial: 
         <button className="btn" onClick={() => d.pin(c.id, true)} title="Put them at the top of Today">Call next</button>
         {!isHeld(c, Date.now()) && <><button className="btn" onClick={() => d.hold(c.id, 'pause')} title="Off Today until you resume">Pause</button>
           <button className="btn" onClick={() => d.hold(c.id, 'rest')} title="Off Today for 75 days">Rest 75 days</button></>}
-        {(c.phone || c.backup) && <Reach id={c.id} phone={c.phone || c.backup} first={c.first} onText={onText} />}
+        {(c.phone || c.backup) && <Reach id={c.id} phone={c.phone || c.backup} first={c.first} onText={onText} onCall={onCall} />}
         {c.linkedin && /^https:\/\//.test(c.linkedin) && <a className="btn" href={c.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
       </div>
       <HardcardPhotos agent={d.agent} c={c} onText={onText && (c.phone || c.backup) ? () => onText(c.id) : undefined} say={d.say} />

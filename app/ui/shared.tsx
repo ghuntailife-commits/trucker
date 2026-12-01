@@ -102,11 +102,13 @@ export function ShowCount({ value, total, onChange }: { value: number; total: nu
 
 /** Call and Text buttons for a client, anywhere their details show (George, 2026-11-26). Text uses Quo when it's on,
  *  otherwise the computer's own texting app. */
-export function Reach({ id, phone, first, onText }: { id: string; phone: string; first?: string; onText?: (id: string) => void }) {
+/** Call and Text buttons. onCall calls through Dispatch (George, 2026-12-01: "click call from the appointments tab it goes to quo"). */
+export function Reach({ id, phone, first, onText, onCall }: { id: string; phone: string; first?: string; onText?: (id: string) => void; onCall?: (id: string) => void }) {
   const num = phone.replace(/[^\d+]/g, '');
   if (!num) return <span className="hint">No number to call or text</span>;
   return <span className="reach">
-    <a className="btn rcall" href={`tel:${num}`} title={`Call ${first ?? ''} at ${phone}`}>Call</a>
+    {onCall ? <button className="btn rcall" onClick={() => onCall(id)} title={`Call ${first ?? ''} at ${phone}`}>Call</button>
+      : <a className="btn rcall" href={`tel:${num}`} title={`Call ${first ?? ''} at ${phone}`}>Call</a>}
     {onText ? <button className="btn rtext" onClick={() => onText(id)} title="Text with Quo">Text</button>
       : <a className="btn rtext" href={`sms:${num}`} title={`Text ${first ?? ''} at ${phone}`}>Text</a>}
   </span>;

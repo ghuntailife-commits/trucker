@@ -67,7 +67,7 @@ export function parseWhen(txt: string, now: number, tz: string, whole: boolean):
 // ---------- whose clock a typed time is on (George, 2026-12-01) ----------
 /** Which clock a typed appointment/callback time means when the contact is in another time zone:
  *  'contact' = their time (3pm for a Central contact = 3 PM CT, 4 PM on an Eastern calendar), 'agent' = the agent's own. */
-export const TYPED_TIME_ZONE: 'contact' | 'agent' = 'contact';
+export const TYPED_TIME_ZONE: 'contact' | 'agent' = 'agent';   // George, 2026-12-01 4 PM: "I always schedule for my time ET"; texts show the contact's own time
 const ZONE_WORDS: [RegExp, string][] = [
   [/\b(et|est|edt|eastern)\b/, 'America/New_York'], [/\b(ct|cst|cdt|central)\b/, 'America/Chicago'],
   [/\b(mt|mst|mdt|mountain)\b/, 'America/Denver'], [/\b(pt|pst|pdt|pacific)\b/, 'America/Los_Angeles'],

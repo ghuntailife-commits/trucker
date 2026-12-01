@@ -2,6 +2,7 @@
 // Pure, tested in test/recent.test.ts.
 import type { Contact, LogEvent } from '../rules/types';
 import { tagKind } from '../rules/tags';
+import { realBookings } from '../reports/results';
 
 export interface Recent { at: number; text: string; sub?: string; tone: 'blue' | 'green' | 'violet' | 'amber'; go?: 'contacts' | 'appts' | 'results'; mine?: boolean }
 const DAY = 86_400_000, GAP = 10 * 60_000;
@@ -36,8 +37,8 @@ export function recentEvents(contacts: Contact[], log: LogEvent[], sales: { at: 
   };
   // bookings: one line per day ("3 appointments booked")
   const dayKey = (t: number) => Math.floor((t - 5 * 3_600_000) / DAY);
-  const booked = new Map<number, LogEvent[]>();
-  for (const e of log) if (e.kind === 'Tag' && e.at >= since && tagKind(e.tag) === 'scheduled') { const k = dayKey(e.at); booked.set(k, [...(booked.get(k) ?? []), e]); }
+  const booked = new Map<number, LogEvent[]>(), real = realBookings(log);
+  for (const e of log) if (real.has(e) && e.at >= since) { const k = dayKey(e.at); booked.set(k, [...(booked.get(k) ?? []), e]); }
   for (const es of booked.values()) {
     const last = es.reduce((a, b) => (b.at > a.at ? b : a));
     out.push(es.length === 1 ? { at: last.at, tone: 'violet', go: 'appts', text: `You booked an appointment · ${nm(last.contactId, last)}` }
