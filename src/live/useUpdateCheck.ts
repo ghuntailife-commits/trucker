@@ -1,7 +1,7 @@
 // An open Dispatch screen left running an old build can save over newer data. Check every 2 minutes; when a new
 // build is live, show a banner. Reload by itself only when it can't get in the way (George, 2026-11-27: screens were
 // reloading too often): the build has been out 3 minutes (several quick updates = one reload), nothing is waiting to
-// save, no call is on, and the tab has been in the background a minute or nobody has touched it for 10 minutes.
+// save, no call is on, auto-dial is off, and the tab has been in the background a minute or nobody has touched it for 10 minutes.
 import { useEffect, useState } from 'react';
 import { LIVE } from './supabase';
 import { unsaved, onSaveStatus, type SaveStatus } from './kvStore';
