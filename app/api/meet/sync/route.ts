@@ -79,10 +79,11 @@ export async function POST(req: Request) {
     } while (page && events.length < 1000);
     }
     // Meet files on no event (an instant meeting with the link texted, George 2026-11-30): pair them with the appointment
-    // that starts closest, else list them so the agent picks the contact
+    // that starts closest, else list them so the agent picks the contact. "Check now" looks back a year, so transcripts in a
+    // Drive folder someone shared with the agent are found too (George, 2026-12-02: Austin's sit in another Google account)
     {
-      const fq = new URLSearchParams({ q: `mimeType = 'application/vnd.google-apps.document' and trashed = false and createdTime > '${new Date(now - 14 * DAY).toISOString().replace(/\.\d+Z$/, 'Z')}'`,
-        fields: 'files(id,name,createdTime)', pageSize: '200', orderBy: 'createdTime desc' });
+      const fq = new URLSearchParams({ q: `mimeType = 'application/vnd.google-apps.document' and trashed = false and createdTime > '${new Date(now - Math.min(365, Math.max(14, days ?? 14)) * DAY).toISOString().replace(/\.\d+Z$/, 'Z')}'`,
+        fields: 'files(id,name,createdTime)', pageSize: '1000', orderBy: 'createdTime desc' });
       // Drive's "name contains" only matches the start of a name, so the Meet files are picked out here by name
       const fr = await fetch(`https://www.googleapis.com/drive/v3/files?${fq}`, { headers: { Authorization: `Bearer ${token}` } });
       if (fr.ok) {
