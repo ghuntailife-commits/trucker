@@ -288,4 +288,7 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-02 12:15 PM
 - Every call counts as its own dial: calling someone twice and then tapping a result is two dials (it used to be one when the calls were within an hour). A result still stands for the call it was tapped on, so one call plus its result stays one dial.
-| 2026-12-02 | Coaching > Search transcripts: search the full text of call and presentation transcripts (a medication, a doctor); presentations now keep their whole transcript, older ones are fetched again from Drive without Claude | George |
+
+## 2026-12-02 1:20 PM
+- Coaching > Search transcripts: search the full text of call and presentation transcripts (a medication, a doctor). Presentations now keep their whole transcript; older ones are fetched again from Drive, no Claude cost.
+- Check now on Presentations looks back a year for transcripts not on an event, including ones shared from another Google account.
