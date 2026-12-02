@@ -18,6 +18,7 @@ import { mondayNote } from '../../src/team/coaching';
 import { loadAgentData } from '../../src/app-store/useTeam';
 import type { Seed } from '../../src/app-store/agentSeeds';
 import { PresentationsView } from './presentations';
+import { TranscriptSearch } from './transcriptSearch';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -87,6 +88,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
           </div>}
         </div>
       </section>
+      {(tab === 'calls' || tab === 'pres') && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
       {!LIVE && tab !== 'pres' && tab !== 'notes' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
       {tab === 'book' ? <PlaybookView agent={me.id} admin={admin} now={now} />

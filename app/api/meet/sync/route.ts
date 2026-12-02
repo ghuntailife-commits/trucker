@@ -9,6 +9,7 @@ import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
 import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, notAPresentation, pairLooseDocs, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
+import { MEET_TEXT_KEY } from '../../../../src/coach/search';
 
 export const maxDuration = 300;
 const DAY = 86_400_000, PER_RUN = 2;
@@ -122,6 +123,18 @@ export async function POST(req: Request) {
     // newest first, so a presentation from today isn't stuck behind a year of older recordings (George, 2026-11-27: Philip)
     const startOf = (e: CalEvent) => Date.parse(e.start?.dateTime ?? `${e.start?.date}T12:00:00Z`) || 0;
     const todo = matched.filter(f => !done.has(`meet:${f.e.id}`)).sort((a, b) => startOf(b.e) - startOf(a.e));
+    // presentations read before full transcripts were kept (George, 2026-12-02): fetch their text again, no Claude needed
+    {
+      const { data: kept } = await db.from('kv').select('part').eq('key', MEET_TEXT_KEY(agent)).limit(5000);
+      const have2 = new Set((kept ?? []).map(k => k.part as string));
+      const old = matched.filter(f => done.has(`meet:${f.e.id}`) && !have2.has(`meet:${f.e.id}`)).slice(0, 40);
+      for (const { e } of old) {
+        const doc = meetDocs(e)[0];
+        if (!doc?.fileId) continue;
+        const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(doc.fileId)}/export?mimeType=text/plain`, { headers: { Authorization: `Bearer ${token}` } });
+        if (r.ok) await saveText(db, agent, `meet:${e.id}`, (await r.text()).trim());
+      }
+    }
     if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' });
 
@@ -142,6 +155,7 @@ export async function POST(req: Request) {
       if (!r.ok) { skipped.push({ title: e.summary ?? '', why: `Google said ${r.status} opening the transcript: ${(await r.text()).slice(0, 160)}` }); continue; }
       const text = (await r.text()).trim();
       if (text.length < 200) { skipped.push({ title: e.summary ?? '', why: `The transcript is almost empty (${text.length} characters).` }); continue; }
+      await saveText(db, agent, `meet:${e.id}`, text);   // kept whole, for searching transcripts (George, 2026-12-02)
       // a long presentation's notes can run past 6,000 tokens, which cut the answer off (George, 2026-11-27: Philip)
       const msg = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 14000, output_config: { effort: 'medium' },
         system: `${PRES_PROMPT}\nAlways answer by calling the save_presentation tool exactly once.`,
@@ -166,4 +180,10 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ connected: true, saved, waiting: todo.length - saved, found: events.length, more: todo.length > PER_RUN, unmatched, skipped });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
+}
+
+/** A presentation's whole transcript, kept for searching (Coaching > Search transcripts). */
+async function saveText(db: ReturnType<typeof adminDb>, agent: string, id: string, text: string) {
+  if (!text) return;
+  await db.from('kv').upsert({ key: MEET_TEXT_KEY(agent), part: id, owner: agent, value: { t: text.slice(0, 300_000) }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
 }

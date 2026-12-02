@@ -103,3 +103,6 @@ async function post(path: string, body: unknown): Promise<Record<string, unknown
 export const learnNow = () => post('/api/coach/learn', {}) as Promise<{ error?: string; studied?: number; retagged?: number; more?: boolean; message?: string }>;
 export const askTheCoach = (agent: string, question: string, history: { q: string; a: string }[]) =>
   post('/api/coach', { agent, action: 'ask', question, history }) as Promise<{ error?: string; text?: string }>;
+/** Search the full text of call and presentation transcripts (George, 2026-12-02). agent 'all' = everyone (admin). */
+export const searchTranscripts = (agent: string, q: string, days: number) =>
+  post('/api/coach/search', { agent, q, days }) as Promise<{ error?: string; hits?: import('../coach/search').TranscriptHit[]; more?: boolean; total?: number; missing?: number }>;
