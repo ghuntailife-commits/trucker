@@ -279,7 +279,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           dRef.current.confirm(c.id);
           dRef.current.say(`${c.first} ${c.last}`.trim() + ' confirmed by text. Their appointment now shows as Confirmed.');
         }
-        if (c && /^(Quo|Dispatch) call: /.test(e.note)) { dRef.current.quoDialed(c.id, e.at, e.note.startsWith('Dispatch') ? 'Dispatch' : 'Quo'); endRef.current(c.id); }   // an outgoing call counts as a dial (George, 2026-11-27)
+        if (c && /^(Quo|Dispatch) call: /.test(e.note)) { dRef.current.quoDialed(c.id, e.at, e.note.startsWith('Dispatch') ? 'Dispatch' : 'Quo', (() => { const m = e.note.match(/: (\d+)m (\d+)s/); return m ? +m[1] * 60 + +m[2] : 0; })()); endRef.current(c.id); }   // an outgoing call counts as a dial (George, 2026-11-27)
         else if (e.note && /^Text from/.test(e.note)) dRef.current.say(`A text from ${e.phone}, who is not in your contacts.`, 'warn');
         // Twilio could not call the number at all: Bad number by itself (George, 2026-11-28)
         if (c && e.bad && tagKind(c.tag) !== 'bad') {
