@@ -301,3 +301,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 - Meet: uses the fullest Meet file on a meeting (an 11-second transcript no longer hides Gemini's notes); a meeting Claude called "not a presentation" is read again when a new file shows up.
 - Appointments: Text opens a small window with the whole text conversation (Saved texts button for templates).
 - Auto-dial (Twilio): once the agent has talked on a call, it never hangs up on its own (a call screener's ringback was taken for a voicemail beep).
+
+## 2026-12-02 4:35 PM
+- Texts (Phone tab and the Appointments window): History button shows the contact's result, dials, no-shows and every note; Send from Dispatch/Quo switch for agents with both; pictures, your card and hardcard photos always offered when picture texts are on (picking one sends from Dispatch).
