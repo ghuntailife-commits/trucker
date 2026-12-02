@@ -39,6 +39,8 @@ export interface Contact {
   swapMemo: SwapMemo | null;
   /** When a Quo call already counted today's dial for this contact (the next No answer within 15 min uses it). */
   quoDialAt?: number | null;
+  /** The call (its end time) that the last tapped result already stands for: a later call is a new dial (George, 2026-12-02). */
+  callCovered?: number | null;
   seq: number;                // original order inside its list (keeps the old row order for ties)
   /** When the current appointment was last confirmed (v2). */
   confirmedAt?: number | null;

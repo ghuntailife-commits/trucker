@@ -260,7 +260,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       const t = Date.now();
       const r = fn(c, t);
       if (r.refused) { say(r.refused, 'warn'); return prev; }
-      if (r.ignored) { if (r.message) say(r.message, 'warn'); return prev; }
+      if (r.ignored) { if (r.message) say(r.message, 'warn'); return r.contact !== c ? { ...prev, contacts: prev.contacts.map(x => (x.id === id ? r.contact : x)) } : prev; }
       say(r.message);
       const snap: Snapshot = { label, contact: c, logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length };
       // George (2026-11-28, Gracie stuck at 197): a contact that filled in after the last re-sort joins the saved order
@@ -293,7 +293,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     return facts.length ? { ...r, contact: { ...r.contact, profile: mergeFacts(r.contact.profile, facts, at) } } : r;
   }), [commit]);
   /** An outgoing Quo call counts as a dial (see quoDial). */
-  const quoDialed = useCallback((id: string, at: number, via: 'Quo' | 'Dispatch' = 'Quo') => commit(id, `${via} call`, (c, t) => quoDial(c, at, t, via)), [commit]);
+  const quoDialed = useCallback((id: string, at: number, via: 'Quo' | 'Dispatch' = 'Quo', secs = 0) => commit(id, `${via} call`, (c, t) => quoDial(c, at, t, via, secs)), [commit]);
   const confirm = useCallback((id: string) => commit(id, 'confirm', (c, t) => confirmAppt(c, t, CFG)), [commit]);
   const qual = useCallback((id: string, q: string) => commit(id, 'tag', c => toggleQual(c, q)), [commit]);
 

@@ -69,12 +69,21 @@ function rest(x: Contact, n: number, why: string, now: number, cfg: Config, reco
 
 // ---------- A call made in Quo counts as a dial (George, 2026-11-27) ----------
 export const QUO_DIAL_WINDOW = 15 * 60_000;
-/** An outgoing Quo call counts one dial, even if the agent never taps a result. Calls within 15 minutes of the last
- *  dial (a second try right away, or the agent already tapped No answer) are one dial, not two. */
-export function quoDial(c: Contact, at: number, now: number, via: 'Quo' | 'Dispatch' = 'Quo'): Result {
-  // an hour back, so a result tapped early in a long call (the event time is when the call ended) still covers it
-  if (c.lastDialed != null && c.lastDialed >= at - 4 * QUO_DIAL_WINDOW) return { contact: c, events: [], ignored: true, message: '' };
+/** An outgoing Quo or Dispatch call counts one dial, even if the agent never taps a result. Every call is its own dial:
+ *  calling someone twice and then tapping No answer is two dials (George, 2026-12-02: "if sophia dials a number twice
+ *  and then selects a disposition it only counts as one dial"). A tapped result stands for ONE call: the call it was
+ *  tapped during or right after adds nothing, and any other call still counts. secs = talk time of this call. */
+export function quoDial(c: Contact, at: number, now: number, via: 'Quo' | 'Dispatch' = 'Quo', secs = 0): Result {
+  const quiet = (x: Contact): Result => ({ contact: x, events: [], ignored: true, message: '' });
+  if (c.lastDialed != null && Math.abs(at - c.lastDialed) < 20_000) return quiet(c);   // the same call reported twice
+  const fromCall = c.quoDialAt != null;   // the last dial was counted from a call, not from a tapped result
+  if (!fromCall && c.lastDialed != null && c.callCovered == null) {
+    // the result was tapped during this call or within a few minutes before it ended (it rang, then the agent tapped)
+    const start = at - secs * 1000 - 4 * 60_000;
+    if (c.lastDialed >= start && c.lastDialed <= at + QUO_DIAL_WINDOW) { const x = clone(c); x.callCovered = at; return quiet(x); }
+  }
   const x = clone(c);
+  x.callCovered = null;
   x.dials = c.dials + 1;
   x.lastDialed = at;
   x.quoDialAt = now;
@@ -96,6 +105,7 @@ export function dial(c: Contact, now: number, cfg: Config = DEFAULT_CONFIG): Res
   x.lastDialed = now;
   x.swapMemo = null;
   x.quoDialAt = null;
+  x.callCovered = counted ? c.lastDialed : null;   // this result is that call's; a later call is a new dial
   const events: LogEvent[] = counted ? [] : [ev(x, now, 'Dial')];
   const kind = tagKind(c.tag);
   const stamp = `${md(now, tz)}: `;
@@ -200,6 +210,10 @@ export function disposition(c: Contact, tag: string, now: number, cfg: Config = 
     x.dials = n;
     events.push(ev(x, now, 'Dial'));
   }
+  // which call this result stands for: a call counted in the last 15 minutes, else the call it was tapped during
+  const fromCall = c.quoDialAt != null && now >= c.quoDialAt && now - c.quoDialAt < QUO_DIAL_WINDOW;
+  x.callCovered = fromCall ? c.lastDialed : null;
+  x.quoDialAt = null;
   x.lastDialed = now;
   if (kind !== 'scheduled') x.callAt = null;   // the appointment is over
 
