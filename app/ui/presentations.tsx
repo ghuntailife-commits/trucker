@@ -117,7 +117,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
 }
 
 /** Search the agent's contacts by name or phone and pick one (matching a Meet recording by hand). */
-function ContactPick({ contacts, hint, onPick }: { contacts: Contact[]; hint: string; onPick: (c: Contact) => void }) {
+export function ContactPick({ contacts, hint, onPick }: { contacts: Contact[]; hint: string; onPick: (c: Contact) => void }) {
   const [q, setQ] = useState('');
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), dq = q.replace(/\D/g, '');
   const hits = words.length ? contacts.filter(c => {
