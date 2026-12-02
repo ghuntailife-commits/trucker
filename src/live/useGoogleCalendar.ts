@@ -58,10 +58,13 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
   const [st, setSt] = useState<CalState>({ status: LIVE ? 'checking' : 'off' });
   const latest = useRef(contacts); latest.current = contacts;
   const busy = useRef(false);
+  const again = useRef(false);   // a change that came in while a sync was running: sync once more right after
+  const syncRef = useRef<() => Promise<void>>(async () => undefined);
 
   const sync = useCallback(async () => {
     // never before the contacts have loaded: an empty list would take every appointment off the calendar
-    if (!LIVE || busy.current || !readyRef.current || !mineReady.current) return;
+    if (!LIVE || !readyRef.current || !mineReady.current) return;
+    if (busy.current) { again.current = true; return; }   // was dropped before, so a move could wait 5 minutes (George, 2026-12-02)
     busy.current = true;
     try {
       for (let round = 0; round < 10; round++) {
@@ -84,8 +87,9 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
         if (!j.more) break;
       }
     } catch (e) { setSt(s => ({ ...s, status: 'error', error: (e as Error).message })); }
-    finally { busy.current = false; }
+    finally { busy.current = false; if (again.current) { again.current = false; setTimeout(() => void syncRef.current(), 500); } }
   }, [agent, apply, tz]);
+  syncRef.current = sync;
 
   // back from Google's permission screen: save the long-term sign-in, then sync
   useEffect(() => {
@@ -116,10 +120,16 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, ready, mine.ready, st.status === 'connected']);
+  // moves made in Google Calendar: checked every minute while Dispatch is on screen, and as soon as you come back to
+  // it (George, 2026-12-02: "if I move an appointment ... and vice versa"); every 5 minutes in the background
   useEffect(() => {
     if (st.status !== 'connected') return;
-    const t = setInterval(() => void sync(), 5 * 60_000);
-    return () => clearInterval(t);
+    let last = Date.now();
+    const tick = () => { const gap = document.hidden ? 5 * 60_000 : 60_000; if (Date.now() - last >= gap - 1000) { last = Date.now(); void sync(); } };
+    const t = setInterval(tick, 60_000);
+    const back = () => { if (!document.hidden && Date.now() - last > 10_000) { last = Date.now(); void sync(); } };
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
   }, [st.status, sync]);
 
   // Meet presentations: on the agent's own screen, a minute after connecting and every 15 minutes, read new Meet
