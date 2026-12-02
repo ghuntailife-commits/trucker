@@ -118,12 +118,13 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     const agent = owner ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
     const who = team?.agents.find(a => a.id === agent);
     const cred = agent && who?.twilio ? await within(3000, readCred(db, agent), null) : null;
-    const quo = !cred && who ? e164(quoNumbers(who.quoNumber)[0] ?? '') : '';
+    const fwd = who?.forwardTo ? e164(who.forwardTo) : '';   // the agent's cell, set in Settings (George, 2026-12-01)
+    const quo = fwd || (!cred && who ? e164(quoNumbers(who.quoNumber)[0] ?? '') : '');
     if (agent && quo) {
       await within(2000, db.from('quo_events').upsert({ id: `call.forwarded:${id}`, agent_id: agent, type: 'call.forwarded', call_id: id, phone: from,
         at: new Date().toISOString(), applied: true, payload: { source: 'twilio', carrier: 'telnyx', type: 'call.forwarded', to: quo } },
         { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
-      await noteEvent({ type: `forwarded to ${agent}'s Quo`, k: 'fw', to: quo, from });
+      await noteEvent({ type: `forwarded to ${agent}'s ${fwd ? 'cell' : 'Quo'}`, k: 'fw', to: quo, from });
       await callAction(id, 'transfer', { to: quo, from: e164(from) || undefined, timeout_secs: 30, client_state: packState({ a: agent, p: from, k: 'fw' }) });
       return;
     }
