@@ -195,9 +195,10 @@ export function HomePage(h: HomeProps) {
         </section>
       )}
 
-      {h.salesCard}
-
-      {h.board && <AlpBoard {...h.board} />}
+      <div className="hstack">
+        {h.salesCard}
+        {h.board && <AlpBoard {...h.board} />}
+      </div>
 
       <section className="hcard recent">
         <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>
@@ -310,7 +311,7 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
     <section className="hcard board alpboard">
       <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
-        <h2>ALP this week</h2><span className="muted">Standard only · {usd(total)} team</span></header>
+        <h2>ALP this week</h2><span className="alpsub">Standard only · {usd(total)} team</span></header>
       {!list.length ? <p className="hint">No Standard sales yet this week. The first one takes the top spot.</p> :
         <ol className="brest">{list.map((r, i) => <li key={r.agent} className={r.agent === me ? 'me' : ''}>
           <span className="rk">{i === 0 ? '♛' : i + 1}</span><span className="av sm">{face(r)}</span>

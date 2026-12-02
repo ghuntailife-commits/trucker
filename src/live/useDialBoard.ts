@@ -47,6 +47,6 @@ export function useDialBoard(me: { id: string; name: string }, mine: { dials: nu
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, me.id, LIVE ? 0 : mine.dials]);
+  }, [day, me.id, LIVE ? 0 : mine.dials, LIVE ? 0 : mine.std]);
   return rows;
 }
