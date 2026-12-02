@@ -299,3 +299,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-02 4:35 PM
 - Texts (Phone tab and the Appointments window): History button shows the contact's result, dials, no-shows and every note; Send from Dispatch/Quo switch for agents with both; pictures, your card and hardcard photos always offered when picture texts are on (picking one sends from Dispatch).
+
+## 2026-12-02 4:35 PM
+- Presentations: a Meet file already read for one calendar event is not read again for another event at the same time, and a presentation read twice shows once.

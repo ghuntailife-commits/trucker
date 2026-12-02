@@ -97,7 +97,14 @@ export async function POST(req: Request) {
         const docs = (((await fr.json()) as { files?: DriveDoc[] }).files ?? []).filter(d => /transcript|notes by gemini/i.test(d.name));
         const attached = new Set(events.flatMap(e => (e.attachments ?? []).map(a => a.fileId ?? '')));
         const candidates = [...new Map(allLive.map(e => [e.id, e])).values()];
-        const paired = pairLooseDocs(docs, candidates, attached, e => !!matchEvent(e, people ?? [])); loose = paired.length;
+        // a Meet file already read for one event stays with it: the closest appointment can come out differently from
+        // run to run (two Cameron Lewis events at 3 PM, George 2026-12-02), which read the same presentation twice
+        const { data: savedDocs } = await db.from('quo_events').select('id,payload').eq('agent_id', agent).eq('type', PRES_TYPE).limit(3000);
+        const docOwner = new Map<string, string>();
+        for (const r of savedDocs ?? []) { const f = /\/d\/([^/]+)/.exec(String((r.payload as { doc?: string } | null)?.doc ?? ''))?.[1]; if (f) docOwner.set(f, String(r.id).replace(/^meet:/, '')); }
+        const paired = pairLooseDocs(docs, candidates, attached, e => !!matchEvent(e, people ?? []))
+          .filter(e => !meetDocs(e).some(d => { const o = docOwner.get(d.fileId ?? ''); return o && o !== e.id; }));
+        loose = paired.length;
         for (const e of paired) events.push(e);
       }
     }

@@ -42,7 +42,10 @@ export async function loadPresentations(agent: string | null, since: number): Pr
   if (agent) q = q.eq('agent_id', agent);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Any[]).filter(r => r.ai_tags).map(r => ({ id: r.id, agentId: r.agent_id ?? '', at: Date.parse(r.at), phone: r.phone ?? '',
+  // one Meet file read twice for two calendar events (George, 2026-12-02: Cameron Lewis) shows once
+  const seenDoc = new Set<string>();
+  return ((data ?? []) as Any[]).filter(r => r.ai_tags).filter(r => { const d = r.payload?.doc; if (!d) return true; if (seenDoc.has(d)) return false; seenDoc.add(d); return true; })
+    .map(r => ({ id: r.id, agentId: r.agent_id ?? '', at: Date.parse(r.at), phone: r.phone ?? '',
     title: r.payload?.title ?? '', note: r.ai_note ?? '', tags: r.ai_tags as PresTags, doc: r.payload?.doc || undefined }));
 }
 
