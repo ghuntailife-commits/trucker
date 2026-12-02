@@ -19,8 +19,8 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', mo
 const DAY = 86_400_000;
 const tone = (o: string) => (o === 'Sold' ? 'green' : o === 'Follow-up set' ? 'amber' : o === 'No sale' ? 'red' : 'grey');
 
-export function PresentationsView({ me, who, admin, agents, contacts, now, days, cal }: {
-  me: AgentSetting; who: string; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; cal?: GoogleCal;
+export function PresentationsView({ me, who, admin, agents, contacts, now, days, cal, onFilm }: {
+  me: AgentSetting; who: string; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; cal?: GoogleCal; onFilm?: (id: string) => void;
 }) {
   const [rows, setRows] = useState<(PresRow & { agentId: string })[] | null>(null);
   const [err, setErr] = useState('');
@@ -89,6 +89,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
             </button>
             {on && <div className="przbody">
               <p>{r.note}</p>
+              {onFilm && <p><button className="btn sm primary" onClick={() => onFilm(r.id)}>Watch the game film</button></p>}
               <OneScorecard t={t} />
               {t.whyNot.length > 0 && <><div className="eyebrow">Why it didn&rsquo;t close</div><ul>{t.whyNot.map((w, i) => <li key={i}>{w}</li>)}</ul></>}
               <div className="eyebrow">The close</div>

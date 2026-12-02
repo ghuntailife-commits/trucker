@@ -1,0 +1,72 @@
+// Game film for one presentation (George, 2026-12-02). Body: { agent, id, action?: 'load' | 'redo' | 'note', i?, text? }.
+// load: the saved film, or Claude marks the moments now from the full transcript (once; kept in kv
+// dispatch-meet-film-<agent>, part = the presentation id). Also looks for the Meet recording in the agent's Drive and
+// returns a link that plays it. note: adds a manager note on moment i. An agent sees only their own; the admin anyone's.
+import { NextResponse } from 'next/server';
+import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { PRES_TYPE, docStart } from '../../../../src/meet/present';
+import { MEET_TEXT_KEY } from '../../../../src/coach/search';
+import { FILM_PROMPT, FILM_TOOL, pickRecording, readFilm, type Film } from '../../../../src/coach/film';
+import { googleToken, videoLink } from '../../../../src/coach/filmServer';
+import { aiClient } from '../../../../src/ai/spend';
+
+export const maxDuration = 120;
+const FILM_KEY = (agent: string) => `dispatch-meet-film-${agent}`;
+const HOUR = 3_600_000;
+
+export async function POST(req: Request) {
+  try {
+    const db = adminDb();
+    const me = await whoIsCalling(db, req.headers.get('authorization'));
+    if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
+    const { agent, id, action = 'load', i, text: noteText } = await req.json() as { agent: string; id: string; action?: 'load' | 'redo' | 'note'; i?: number; text?: string };
+    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    const { data: row } = await db.from('quo_events').select('id,at,payload').eq('id', id).eq('agent_id', agent).eq('type', PRES_TYPE).maybeSingle();
+    if (!row) return NextResponse.json({ error: 'That presentation is gone.' }, { status: 404 });
+    const at = Date.parse(row.at), title = String((row.payload as { title?: string } | null)?.title ?? '');
+    const { data: saved } = await db.from('kv').select('value').eq('key', FILM_KEY(agent)).eq('part', id).maybeSingle();
+    let film = (saved?.value as Film | undefined) ?? null;
+    const save = (f: Film) => db.from('kv').upsert({ key: FILM_KEY(agent), part: id, owner: agent, value: f, updated_at: new Date().toISOString() });
+
+    if (action === 'note') {
+      const t = String(noteText ?? '').trim().slice(0, 1000);
+      if (!film || !t || !Number.isInteger(i) || !film.moments[i!]) return NextResponse.json({ error: 'Pick a moment and write a note.' }, { status: 400 });
+      const by = me.agentId;   // shown by name on the page
+      film.notes = { ...(film.notes ?? {}), [i!]: [...(film.notes?.[i!] ?? []), { by, at: Date.now(), text: t }] };
+      await save(film);
+      return NextResponse.json({ film });
+    }
+
+    if (!film || action === 'redo') {
+      const { data: tRow } = await db.from('kv').select('value').eq('key', MEET_TEXT_KEY(agent)).eq('part', id).maybeSingle();
+      const text = String((tRow?.value as { t?: string } | undefined)?.t ?? '');
+      if (text.length < 500) return NextResponse.json({ error: 'The full transcript of this presentation isn’t in Dispatch yet. Click Check now on the Presentations tab, then try again.' });
+      if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
+      const msg = await aiClient('Coaching').messages.create({ model: 'claude-sonnet-5-5', max_tokens: 8000, output_config: { effort: 'medium' },
+        system: FILM_PROMPT, tools: [FILM_TOOL], tool_choice: { type: 'auto' },
+        messages: [{ role: 'user', content: `Presentation: ${title || '(no title)'}\n\n<transcript>\n${text.slice(0, 150_000)}\n</transcript>\n\nSave the moments with the save_film tool.` }] });
+      const read = readFilm((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input, text);
+      if (!read) return NextResponse.json({ error: 'Claude couldn’t mark the moments. Try again.' }, { status: 502 });
+      film = { ...read, rec: film?.rec, lookedAt: film?.lookedAt, notes: action === 'redo' ? undefined : film?.notes };
+      await save(film);
+    }
+
+    // the recording: looked for once, again each hour while none is found (Meet takes a while to save one)
+    if (film.rec === undefined || (film.rec === null && Date.now() - (film.lookedAt ?? 0) > HOUR && Date.now() - at < 30 * 24 * HOUR)) {
+      const token = await googleToken(db, agent).catch(() => null);
+      if (token) {
+        const iso = (t: number) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
+        const q = new URLSearchParams({ q: `mimeType contains 'video/' and trashed = false and createdTime > '${iso(at - 2 * HOUR)}' and createdTime < '${iso(at + 12 * HOUR)}'`,
+          fields: 'files(id,name,createdTime,mimeType)', pageSize: '50', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' });
+        const r = await fetch(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (r.ok) {
+          const files = ((await r.json()) as { files?: { id: string; name: string; createdTime?: string; mimeType?: string }[] }).files ?? [];
+          film.rec = pickRecording(files, at, title, docStart);
+          film.lookedAt = Date.now();
+          await save(film);
+        }
+      }
+    }
+    return NextResponse.json({ film, video: film.rec ? videoLink(agent, film.rec.f) : null });
+  } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
+}

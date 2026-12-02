@@ -19,6 +19,7 @@ import { loadAgentData } from '../../src/app-store/useTeam';
 import type { Seed } from '../../src/app-store/agentSeeds';
 import { PresentationsView } from './presentations';
 import { TranscriptSearch } from './transcriptSearch';
+import { GameFilm } from './gameFilm';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -33,7 +34,8 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const [weekly, setWeekly] = useState<WeeklyNote | null>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState<'' | 'week' | 'tag'>('');
   const [reload, setReload] = useState(0);
-  const [tab, setTab] = useState<'book' | 'calls' | 'pres' | 'notes'>('book');
+  const [tab, setTab] = useState<'book' | 'calls' | 'pres' | 'film' | 'notes'>('book');
+  const [filmPick, setFilmPick] = useState<string | null>(null);
   const since = now - days * DAY;
 
   useEffect(() => {
@@ -69,18 +71,19 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
     <div className="respage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{tab === 'book' ? 'The whole team · learns from every transcribed call' : tab === 'notes' ? 'Each person’s week, from their own numbers' : tab === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{tab === 'book' ? 'The whole team · learns from every transcribed call' : tab === 'notes' ? 'Each person’s week, from their own numbers' : tab === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : tab === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
           {admin && tab !== 'book' && tab !== 'notes' && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
-            {(tab === 'pres' ? agents : quoAgents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {(tab === 'pres' || tab === 'film' ? agents : quoAgents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             <option value="all">Everyone</option>
           </select>}
           <div className="seg mini" role="group" aria-label="Coaching view">
             <button className={tab === 'book' ? 'on' : ''} onClick={() => setTab('book')}>Team Playbook</button>
             <button className={tab === 'calls' ? 'on' : ''} onClick={() => setTab('calls')}>{admin ? 'Calls' : 'My calls'}</button>
             <button className={tab === 'pres' ? 'on' : ''} onClick={() => setTab('pres')}>Presentations</button>
+            <button className={tab === 'film' ? 'on' : ''} onClick={() => setTab('film')}>Game film</button>
             <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Monday notes</button>
           </div>
           {tab !== 'book' && tab !== 'notes' && <div className="seg mini" role="group" aria-label="Date range">
@@ -89,11 +92,12 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
         </div>
       </section>
       {(tab === 'calls' || tab === 'pres') && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
-      {!LIVE && tab !== 'pres' && tab !== 'notes' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
+      {!LIVE && tab !== 'pres' && tab !== 'film' && tab !== 'notes' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
       {tab === 'book' ? <PlaybookView agent={me.id} admin={admin} now={now} />
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
-        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} /> : calls === null ? <div className="empty">Loading calls…</div> : (
+        : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} />
+        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (
         <div className="rgrid">
           <div className="span4 kgrid k4">
             <Kpi label="Calls analyzed" value={s.calls} sub={`${calls.length - s.calls ? `${calls.length - s.calls} not tagged yet · ` : ''}last ${days} days`} />
