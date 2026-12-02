@@ -12,13 +12,15 @@ import { loadFilm, loadPresentations } from '../../src/live/coachClient';
 import { clockTxt, KIND_LABEL, stageSpans, type Film, type MomentKind } from '../../src/coach/film';
 import { demoFilm } from '../../src/coach/filmDemo';
 import { TZ } from './shared';
+import { ContactPick } from './presentations';
+import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const DAY = 86_400_000;
 const tone = (o: string) => (o === 'Sold' ? 'green' : o === 'Follow-up set' ? 'amber' : o === 'No sale' ? 'red' : 'grey');
 type Row = PresRow & { agentId: string };
 
-export function GameFilm({ me, who, agents, contacts, now, days, pick }: { me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; pick?: string | null }) {
+export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; pick?: string | null; cal?: GoogleCal }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string | null>(pick ?? null);
   const [film, setFilm] = useState<Film | null>(null);
@@ -28,6 +30,13 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick }: { me: A
   const [mi, setMi] = useState(0);
   const [note, setNote] = useState('');
   const vid = useRef<HTMLVideoElement>(null);
+  const [fixing, setFixing] = useState(false);   // matched to the wrong contact (George, 2026-12-02: Eva Jones showed as Jestyn Williams)
+  const reassign = (c: Contact) => {
+    setFixing(false);
+    if (!row) return;
+    void cal?.meetAssign(row.id.replace(/^meet:/, ''), { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone });
+    setRows(rs => rs?.map(r => r.id === row.id ? { ...r, phone: c.phone, title: `${c.first} ${c.last}` } : r) ?? rs);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -87,7 +96,9 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick }: { me: A
         <span className={`spill mini ${tone(t?.presOutcome ?? '')}`}>{t?.presOutcome}</span>
         <span className="przsum" />
         {row.doc && <a href={row.doc} target="_blank" rel="noreferrer">Open the transcript</a>}
+        {LIVE && cal && row.agentId === me.id && <button className="linkish" onClick={() => setFixing(f => !f)}>Wrong contact?</button>}
       </div>}
+      {fixing && row && <ContactPick contacts={contacts} hint={row.title} onPick={reassign} />}
       {err && <p className="warnline">{err}</p>}
       {busy && <p className="hint">Claude is watching the tape and marking the moments. This takes about 30 seconds the first time.</p>}
       {film && <>
