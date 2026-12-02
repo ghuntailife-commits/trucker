@@ -279,3 +279,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 9:55 PM
 - No-cost benefits and policy summary emails: a third Certificate choice, "Signing link". Paste the client's AD&D signing link; the email asks them to sign there and no certificate is attached.
+
+## 2026-12-02 10:45 AM
+- Sale forms: ALP fills itself in as monthly premium × 12 while you type the monthly (Monthly premium now comes first). Typing your own ALP keeps it.

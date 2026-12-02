@@ -1,7 +1,7 @@
 // The result forms: Sold, Presented (not sold) and Move appointment. Same fields and checks as the sheet's popups,
 // with a preview of the note that will be saved before anything is written.
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import { money, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, type SaleRecord, type NoSaleRecord, type SaleSource } from '../../src/rules/results';
 import { parseWhenFor } from '../../src/rules/parseWhen';
@@ -26,6 +26,17 @@ export function ResultForm({ kind, contact, now, onClose, onSave, initial }: {
 
 type P = { who: string; sub: string; now: number; onClose: () => void; onSave: (f: ResultSave) => void };
 
+/** ALP = monthly premium x 12, filled in as the monthly is typed (George, 2026-12-02). Typing your own ALP keeps it. */
+export const alpOf = (monthly: string): string => { const m = money(monthly); return m != null && m > 0 ? String(Math.round(m * 12 * 100) / 100) : ''; };
+function useAutoAlp(alp: string, setAlp: (v: string) => void, mo: string, setMo: (v: string) => void) {
+  const auto = useRef<string | null>(null);   // the ALP we filled in last
+  return (v: string) => {
+    setMo(v);
+    const followed = alp.trim() === '' || alp === auto.current || money(alp) === money(alpOf(mo));
+    if (followed) { const a = alpOf(v); auto.current = a; setAlp(a); }
+  };
+}
+
 function Money({ label, value, set, hint, autoFocus }: { label: string; value: string; set: (v: string) => void; hint?: string; autoFocus?: boolean }) {
   return (
     <label className="fld">
@@ -39,7 +50,8 @@ function Money({ label, value, set, hint, autoFocus }: { label: string; value: s
 const amt = (n?: number) => (n ? String(n) : '');
 function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title }: P & { email: string; init?: SaleRecord; title?: string }) {
   const [type, setType] = useState<string>(init?.alpType ?? '');
-  const [alp, setAlp] = useState(amt(init?.alp)); const [mo, setMo] = useState(amt(init?.monthly)); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
+  const [alp, setAlp] = useState(amt(init?.alp)); const [mo, setMo] = useState(amt(init?.monthly));
+  const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
   const [email, setEmail] = useState(init?.email || email0); const [note, setNote] = useState(init?.note ?? '');
   const [err, setErr] = useState('');
   const r = checkSale({ type, alp, monthly: mo, wholeLife: wl, adb, email, note });
@@ -53,8 +65,8 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title }
           {(['Trial', 'Standard'] as const).map(t => <button type="button" key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t}</button>)}
         </div>
         <div className="grid2">
-          <Money label="ALP" value={alp} set={setAlp} />
-          <Money label="Monthly premium" value={mo} set={setMo} />
+          <Money label="Monthly premium" value={mo} set={setMoA} />
+          <Money label="ALP" hint="monthly × 12" value={alp} set={setAlp} />
           <Money label="Whole life coverage" value={wl} set={setWl} />
           <Money label="ADB amount" hint="blank if none" value={adb} set={setAdb} />
         </div>
@@ -74,7 +86,8 @@ export function OutsideSaleForm({ now, onClose, onSave }: { now: number; onClose
   const [first, setFirst] = useState(''); const [last, setLast] = useState(''); const [phone, setPhone] = useState(''); const [company, setCompany] = useState('');
   const [day, setDay] = useState(today);
   const [type, setType] = useState<string>('');
-  const [alp, setAlp] = useState(''); const [mo, setMo] = useState(''); const [wl, setWl] = useState(''); const [adb, setAdb] = useState('');
+  const [alp, setAlp] = useState(''); const [mo, setMo] = useState('');
+  const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(''); const [adb, setAdb] = useState('');
   const [email, setEmail] = useState(''); const [note, setNote] = useState('');
   const [err, setErr] = useState('');
   const [y, m, d] = day.split('-').map(Number);
@@ -103,8 +116,8 @@ export function OutsideSaleForm({ now, onClose, onSave }: { now: number; onClose
           {(['Trial', 'Standard'] as const).map(t => <button type="button" key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t}</button>)}
         </div>
         <div className="grid2">
-          <Money label="ALP" value={alp} set={setAlp} />
-          <Money label="Monthly premium" value={mo} set={setMo} />
+          <Money label="Monthly premium" value={mo} set={setMoA} />
+          <Money label="ALP" hint="monthly × 12" value={alp} set={setAlp} />
           <Money label="Whole life coverage" value={wl} set={setWl} />
           <Money label="ADB amount" hint="blank if none" value={adb} set={setAdb} />
         </div>
