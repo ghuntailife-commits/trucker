@@ -97,7 +97,7 @@ import { LiveGate, useSaveStatus } from './ui/live';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { confirmsAppt } from '../src/rules/confirmText';
 import { usePhone } from '../src/live/usePhone';
-import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
+import { PhonePage, PhoneWindow, phoneBadge, useWho, type PhoneTab } from './ui/phone';
 import { VoicemailDialog } from './ui/voicemail';
 import { matchContact } from '../src/quo/quo';
 import { openExternal, writeNow } from '../src/live/kvStore';
@@ -417,7 +417,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const quoFor = (c: Contact) => setQuo({ id: c.id, apptAt: tagKind(c.tag) === 'scheduled' ? c.callAt : null, first: textFirst(c) });
   // the Phone tab (George, 2026-11-28): texts like a messenger app, missed calls, keypad
   const [phoneTab, setPhoneTab] = useState<PhoneTab>('messages');
-  const phone = usePhone(agent, !!d0.ready && pages.includes('phone'), d0.contacts ?? NONE as Contact[], page === 'phone');
+  const [textWin, setTextWin] = useState<string | null>(null);   // the text window over Appointments
+  const phone = usePhone(agent, !!d0.ready && pages.includes('phone'), d0.contacts ?? NONE as Contact[], page === 'phone' || !!textWin);
   const phoneWho = useWho(d0.contacts ?? NONE as Contact[]);
   const phoneN = useMemo(() => phoneBadge(phone.events, phone.st, phoneWho), [phone.events, phone.st, phoneWho]);
   const phoneSend = async (num: string, body: string, pic: string) => {
@@ -437,6 +438,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     else openExternal(`tel:${n}`);
   };
   const textContact = textOn ? (id: string) => { const c = d.byId.get(id); if (c) quoFor(c); } : undefined;
+  // Text on Appointments opens a small window with the whole conversation (George, 2026-12-02)
+  const textInWindow = textOn && pages.includes('phone') ? (id: string) => { if (d.byId.get(id)) setTextWin(id); } : textContact;
 
   /** Call: opens the phone app (or the web dialer) and starts the call timer. */
   const startCall = (c: Contact, useBackup = false) => {
@@ -785,7 +788,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'settings' && <SettingsPage t={t} />}
       {page === 'status' && <StatusPage t={t} />}
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
-      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textContact} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {page === 'today' && <>
       <section className="hero">
@@ -1125,6 +1128,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           .map(([l, run, tone]) => [l, () => { run(); if (picked === rowMenu.id && /Replace|Pause|Rest|Take off/.test(l)) setPicked(null); }, tone] as [string, () => void, string?])]} />}
       {removeIds && <RemoveDialog d={d} ids={removeIds} agentName={me.name} onClose={() => { if (removeIds.includes(picked ?? '')) setPicked(null); setRemoveIds(null); }} />}
       {todaySet && <TodaySettings d={d} onClose={() => setTodaySet(false)} />}
+      {textWin && d.byId.get(textWin) && (() => { const c = d.byId.get(textWin)!; return <PhoneWindow key={textWin} phone={c.phone || c.backup} me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
+        textVia={textVia} send={phoneSend} call={n => { setTextWin(null); phoneCall(n); }} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
+        openContact={id => { setTextWin(null); setPicked(id); setPage('today'); }} onClose={() => setTextWin(null)} onTemplates={() => quoFor(c)} />; })()}
       {quo && d.byId.get(quo.id) && <QuoText key={`${quo.id}-${quo.first}`} c={d.byId.get(quo.id)!} agent={me} apptAt={quo.afterBook ? d.byId.get(quo.id)!.callAt : quo.apptAt} first={quo.first} via={textVia ?? 'quo'} onVia={textBoth ? pickTextVia : undefined}
         mine={myTexts.texts} onEditTexts={() => setTextsOpen(true)} onClose={() => setQuo(null)}
         onSent={(body, _k, pic) => { d.noteFacts(quo.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${[pic ? '[a picture]' : '', body.slice(0, 300)].filter(Boolean).join(' ')}"`, [], Date.now()); }} />}

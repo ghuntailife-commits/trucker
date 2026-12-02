@@ -1,6 +1,6 @@
 // The Phone tab (George, 2026-11-28): Messages like a texting app, Missed calls (after hours too) and a Keypad.
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
 import { digits10 } from '../../src/contacts/phones';
@@ -134,7 +134,7 @@ const QUICK = ['Sounds good!', 'What time works best for you?', 'I just tried ca
 const EMOJI_T = ['👍', '😊', '🙏', '👋', '🎉', '✅', '📞', '📅', '🙌', '😂', '❤️', '🔥', '💯', '👌', '🤝', '⏰'];
 const drafts = new Map<string, string>();   // an unsent text stays with its conversation while you look at others
 
-function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
+function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boolean; extra?: ReactNode }) {
   const { c } = p;
   const [body, setBodyRaw] = useState(() => drafts.get(c.phone) ?? '');
   const setBody = (v: string) => { setBodyRaw(v); if (v) drafts.set(c.phone, v); else drafts.delete(c.phone); };
@@ -173,12 +173,13 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
   const lastMine = [...c.msgs].reverse().find(m => m.mine);
   return <>
     <header className="mthead">
-      <button className="linkish mback" onClick={p.onBack} aria-label="Back to conversations">‹</button>
+      <button className="linkish mback" onClick={p.onBack} aria-label={p.inWindow ? 'Close' : 'Back to conversations'}>{p.inWindow ? '×' : '‹'}</button>
       <span className="mav">{initials(c.who, c.phone)}</span>
       <span className="mtwho"><b>{name}</b><small>{prettyPhone(c.phone)}</small></span>
       <span className="mtbtns">
         <button className="btn sm" onClick={() => p.call(c.phone)}>Call</button>
         {c.who && <button className="btn sm" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
+        {p.extra}
       </span>
     </header>
     <div className={`mbody ${dropping ? 'dropping' : ''}`} ref={box}
@@ -222,6 +223,25 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void }) {
       {err && <p className="warnline">{err}</p>}
     </div> : <p className="hint pad">Texting isn&rsquo;t turned on for you. Ask George to turn on Dispatch texting in Settings.</p>}
   </>;
+}
+
+/** A small window with one contact's whole text conversation, over any page (George, 2026-12-02: Text on Appointments). */
+export function PhoneWindow(p: Omit<PhoneProps, 'tab' | 'setTab'> & { phone: string; onClose: () => void; onTemplates?: () => void }) {
+  const who = useWho(p.contacts);
+  const d = digits10(p.phone);
+  const c: Convo = useMemo(() => conversations(p.events, who, p.st.seen).find(x => x.phone === d)
+    ?? { phone: d, who: who(d), msgs: [], last: null as unknown as Convo['last'], unread: 0 }, [p.events, who, p.st.seen, d]);
+  // opening it marks the texts read
+  useEffect(() => {
+    if (!c.msgs.length) return;
+    const last = c.msgs[c.msgs.length - 1].at;
+    if ((p.st.seen[c.phone] ?? 0) < last) p.save(s => ({ ...s, seen: { ...s.seen, [c.phone]: last } }));
+  }, [c.phone, c.msgs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [p.onClose]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="phonewin msgs has" role="dialog" aria-label={`Texts with ${c.who?.name ?? prettyPhone(d)}`}>
+    <section className="mthread"><Thread {...p} tab="messages" setTab={() => {}} c={c} onBack={p.onClose} inWindow
+      extra={p.onTemplates && p.textVia ? <button className="btn sm" onClick={p.onTemplates} title="Your saved texts, like appointment reminders">Saved texts</button> : null} /></section>
+  </div>;
 }
 
 // ---------- Missed calls ----------

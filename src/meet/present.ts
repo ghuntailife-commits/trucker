@@ -12,8 +12,27 @@ export const PRES_TYPE = 'meet.presentation';
 export const PRES_OUTCOMES = ['Sold', 'Follow-up set', 'No sale', 'Unclear'] as const;
 export type PresOutcome = typeof PRES_OUTCOMES[number];
 
+/** The parts of the Hardcard & Catch-Up presentation, in order (George's deck, 2026-12-02). */
+export const PRES_STAGES = ['Opening', 'Grab your letter', 'Letter recap', 'About Globe Life', 'No-cost benefits', 'Catch-up program',
+  'Freedom of Choice certificate', 'Whole life vs term', 'Qualifying information', 'Benefit plans', 'Health questions', 'DocuSign'] as const;
+export type PresStage = typeof PRES_STAGES[number];
+export const PLANS = ['Gold', 'Silver', 'Bronze', 'Other', 'None'] as const;
+export interface StageScore { stage: PresStage; covered: boolean; score: number; note: string }   // score 1-5, 0 = not covered
+
 export interface PresTags {
   kind: 'presentation';
+  /** The scorecard (v2, George 2026-12-02); presentations read before it have none until read again. */
+  v?: 2;
+  stages?: StageScore[];
+  score?: number;                  // 1-10 overall
+  minutes?: number;                // how long the presentation ran
+  talkShare?: number;              // % of the talking done by the agent
+  planOffered?: typeof PLANS[number]; planChosen?: typeof PLANS[number];
+  monthly?: number;                // monthly premium quoted or sold
+  spouse?: boolean;                // spouse or partner on the presentation
+  referralsAsked?: boolean; referrals?: number;
+  signals?: string[];              // buying signals heard
+  strengths?: string[]; improve?: string[];
   presOutcome: PresOutcome;
   outcome: string;                 // for the Playbook and call sums: "Sold", "Callback set" or "Presented"
   objections: string[];
@@ -29,7 +48,8 @@ export const PRES_PROMPT = `You coach a Globe Life insurance agent. You get the 
 Read it like a sales manager and save it with the save_presentation tool, exactly once:
 - summary: 3 to 5 plain sentences for the contact's notes: who was on, what they cared about, what was offered, how it ended and the next step (day and time if set).
 - the outcome, every objection with the contact's words and the agent's answer, whether and how the agent asked for the sale, the real reasons it didn't close (not just what the contact said, also what the agent missed), the best thing the agent did and one specific thing to try next time.
-- facts about the person for next time.
+- a scorecard for each part of the agent's presentation deck, in this order: ${PRES_STAGES.join('; ')}. For each part: was it covered, a 1 to 5 score (5 = clear, confident, connected to the contact's life; 1 = rushed, confusing or skipped the point) and one short note on why. The parts: Opening (rapport, "please take notes", setting the agenda); Grab your letter / Letter recap (the benefits letter they got); About Globe Life (credibility: since 1900, most policyholders, S&P 500, sports partners); No-cost benefits (the free AD&D and member benefits); Catch-up program; Freedom of Choice certificate (funeral assignment, privacy, fast payout); Whole life vs term (100% vs 1% payout, cash value, paid-up); Qualifying information (age, family, job, income, current coverage); Benefit plans (Gold, Silver, Bronze options and price); Health questions; DocuSign (the application and signature).
+- an overall 1 to 10 score, about how long it ran, roughly what share of the talking the agent did, the plan offered and chosen, the monthly premium, whether a spouse was on, whether referrals were asked for and how many were given, buying signals, the agent's 3 biggest strengths and 3 most useful improvements.
 Plain friendly words, no jargon. Never invent anything that is not in the transcript.`;
 
 export const PRES_TOOL = {
@@ -49,9 +69,22 @@ export const PRES_TOOL = {
       went_well: { type: 'string', description: 'One short sentence: the best thing the agent did.' },
       try_next: { type: 'string', description: 'One short, specific sentence: what to try next time on a presentation like this.' },
       exchanges: { ...PLAYBOOK_FIELDS.exchanges, description: 'Each objection and how the agent answered it, in order. saved = they moved on toward buying after it. Empty if none.' },
+      stages: { type: 'array', description: 'One entry per part of the deck, in deck order.', items: { type: 'object', properties: {
+        stage: { type: 'string', enum: [...PRES_STAGES] }, covered: { type: 'boolean' }, score: { type: 'integer', minimum: 0, maximum: 5, description: '1-5; 0 when not covered' },
+        note: { type: 'string', description: 'Under 20 words: what was strong or weak here.' } }, required: ['stage', 'covered', 'score', 'note'] } },
+      score: { type: 'integer', minimum: 1, maximum: 10, description: 'Overall presentation score.' },
+      minutes: { type: 'integer', description: 'About how many minutes the presentation ran (0 if unknown).' },
+      talk_share: { type: 'integer', minimum: 0, maximum: 100, description: 'About what percent of the talking the agent did.' },
+      plan_offered: { type: 'string', enum: [...PLANS] }, plan_chosen: { type: 'string', enum: [...PLANS], description: 'None if they did not buy.' },
+      monthly: { type: 'number', description: 'Monthly premium quoted or sold in dollars, 0 if none.' },
+      spouse: { type: 'boolean', description: 'A spouse or partner was on the presentation.' },
+      referrals_asked: { type: 'boolean' }, referrals: { type: 'integer', description: 'How many referrals the contact gave.' },
+      signals: { type: 'array', items: { type: 'string' }, description: 'Up to 4 buying signals heard, short.' },
+      strengths: { type: 'array', items: { type: 'string' }, description: "The agent's 3 biggest strengths here, each under 15 words." },
+      improve: { type: 'array', items: { type: 'string' }, description: '3 specific improvements, each under 15 words, most useful first.' },
       ...FACT_FIELDS,
     },
-    required: ['is_presentation', 'summary', 'outcome', 'objections', 'why_not', 'close_asked', 'close_how', 'products', 'went_well', 'try_next', 'exchanges', 'facts'],
+    required: ['is_presentation', 'stages', 'score', 'minutes', 'talk_share', 'plan_offered', 'plan_chosen', 'monthly', 'spouse', 'referrals_asked', 'referrals', 'signals', 'strengths', 'improve', 'summary', 'outcome', 'objections', 'why_not', 'close_asked', 'close_how', 'products', 'went_well', 'try_next', 'exchanges', 'facts'],
   },
 };
 
@@ -70,7 +103,26 @@ export function readPresTool(input: unknown): { note: string; tags: PresTags; no
     outcome: presOutcome === 'Sold' ? 'Sold' : presOutcome === 'Follow-up set' ? 'Callback set' : 'Presented',
     objections: list(x.objections, 6, 60), whyNot: presOutcome === 'Sold' ? [] : list(x.why_not, 4, 140),
     closeAsked: x.close_asked === true, closeHow: s(x.close_how, 300), products: list(x.products, 8, 40),
-    wentWell: s(x.went_well, 300), tryNext: s(x.try_next, 300), exchanges: readExchanges(x.exchanges), facts: readFacts(x.facts) } };
+    wentWell: s(x.went_well, 300), tryNext: s(x.try_next, 300), exchanges: readExchanges(x.exchanges), facts: readFacts(x.facts), ...readScorecard(x) } };
+}
+
+const num = (x: unknown, lo: number, hi: number) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : undefined; };
+const plan = (x: unknown) => (PLANS as readonly string[]).includes(String(x)) ? x as typeof PLANS[number] : undefined;
+/** The scorecard part of Claude's answer (George, 2026-12-02). */
+export function readScorecard(x: Record<string, unknown>): Partial<PresTags> {
+  if (!Array.isArray(x.stages)) return {};
+  const byStage = new Map<string, StageScore>();
+  for (const r of x.stages as Record<string, unknown>[]) {
+    if (!r || !(PRES_STAGES as readonly string[]).includes(String(r.stage))) continue;
+    const covered = r.covered === true;
+    byStage.set(String(r.stage), { stage: r.stage as PresStage, covered, score: covered ? num(r.score, 1, 5) ?? 3 : 0, note: s(r.note, 160) });
+  }
+  const monthly = Number(x.monthly);
+  return { v: 2, stages: PRES_STAGES.filter(k => byStage.has(k)).map(k => byStage.get(k)!), score: num(x.score, 1, 10), minutes: num(x.minutes, 0, 300) || undefined,
+    talkShare: num(x.talk_share, 0, 100), planOffered: plan(x.plan_offered), planChosen: plan(x.plan_chosen),
+    monthly: Number.isFinite(monthly) && monthly > 0 ? Math.round(monthly * 100) / 100 : undefined, spouse: x.spouse === true,
+    referralsAsked: x.referrals_asked === true, referrals: num(x.referrals, 0, 50) ?? 0,
+    signals: list(x.signals, 4, 100), strengths: list(x.strengths, 3, 140), improve: list(x.improve, 3, 140) };
 }
 
 /** A presentation read before Dispatch asked whether it was one, whose notes say it wasn't (George, 2026-11-30). */
@@ -175,8 +227,48 @@ export function presSums(rows: PresRow[]) {
     noSale: t.filter(x => x.presOutcome === 'No sale').length, asked: t.filter(x => x.closeAsked).length,
     objections: count(t.flatMap(x => [...new Set(x.objections)])),
     whyNot: count(t.flatMap(x => x.whyNot)),
+    ...scoreSums(t),
   };
 }
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/** The scorecard numbers across presentations (George, 2026-12-02: "which slides the agent was strong"). */
+export function scoreSums(t: PresTags[]) {
+  const sc = t.filter(x => x.v === 2 && x.stages?.length);
+  const stages = PRES_STAGES.map(stage => {
+    const rows = sc.map(x => x.stages!.find(y => y.stage === stage)).filter(Boolean) as StageScore[];
+    const cov = rows.filter(r => r.covered);
+    return { stage, seen: rows.length, covered: cov.length, avg: avg(cov.map(r => r.score)), notes: cov.filter(r => r.note).map(r => r.note) };
+  });
+  const rated = stages.filter(x => x.avg != null && x.covered >= 1);
+  // ranked with a pull toward 3, so a slide scored once doesn't outrank one scored well many times
+  const fair = (x: { avg: number | null; covered: number }) => (x.avg! * x.covered + 3) / (x.covered + 1);
+  const byAvg = [...rated].sort((a, b) => fair(b) - fair(a));
+  const plans = PLANS.filter(p => p !== 'None').map(p => {
+    const rows = sc.filter(x => x.planOffered === p);
+    return { plan: p, offered: rows.length, sold: rows.filter(x => x.presOutcome === 'Sold').length, monthly: avg(rows.map(x => x.monthly ?? 0).filter(m => m > 0)) };
+  }).filter(p => p.offered);
+  // each objection: how often it was turned around, and the best answer that did it
+  const ex = t.flatMap(x => x.exchanges);
+  const objAnswers = [...new Set(ex.map(e => e.objection))].map(o => {
+    const rows = ex.filter(e => e.objection === o);
+    const saved = rows.filter(e => e.result === 'saved');
+    return { objection: o, n: rows.length, saved: saved.length, best: (saved[0] ?? null) };
+  }).sort((a, b) => b.n - a.n);
+  const sold = sc.filter(x => x.presOutcome === 'Sold');
+  return {
+    scored: sc.length, stages, strongest: byAvg.slice(0, 3), weakest: byAvg.slice(-3).reverse().filter(x => !byAvg.slice(0, 3).includes(x)),
+    skipped: stages.filter(x => x.seen && x.covered / x.seen < 0.5).map(x => x.stage),
+    avgScore: avg(sc.map(x => x.score ?? 0).filter(Boolean)), avgMinutes: avg(sc.map(x => x.minutes ?? 0).filter(Boolean)),
+    avgTalk: avg(sc.map(x => x.talkShare ?? -1).filter(n => n >= 0)),
+    referralsAsked: sc.filter(x => x.referralsAsked).length, referrals: sc.reduce((a, x) => a + (x.referrals ?? 0), 0),
+    spouse: sc.filter(x => x.spouse).length, spouseSold: sc.filter(x => x.spouse && x.presOutcome === 'Sold').length,
+    soldMonthly: sold.reduce((a, x) => a + (x.monthly ?? 0), 0),
+    askedSold: t.filter(x => x.closeAsked && x.presOutcome === 'Sold').length, notAskedSold: t.filter(x => !x.closeAsked && x.presOutcome === 'Sold').length,
+    plans, objAnswers, signals: countBy(sc.flatMap(x => x.signals ?? [])),
+  };
+}
+function countBy(xs: string[]) { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n); }
 
 /** Presentations as plain lines for Claude (the weekly note and Ask the coach). */
 export function presForClaude(rows: PresRow[]): string {
