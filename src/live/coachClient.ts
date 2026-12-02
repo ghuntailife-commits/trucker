@@ -107,5 +107,15 @@ export const learnNow = () => post('/api/coach/learn', {}) as Promise<{ error?: 
 export const askTheCoach = (agent: string, question: string, history: { q: string; a: string }[]) =>
   post('/api/coach', { agent, action: 'ask', question, history }) as Promise<{ error?: string; text?: string }>;
 /** Search the full text of call and presentation transcripts (George, 2026-12-02). agent 'all' = everyone (admin). */
+export interface AskResult {
+  error?: string; noContact?: boolean; noSources?: boolean;
+  choices?: { id: string; agentId: string; name: string; where: string; phone: string; tag: string }[];
+  contact?: { id: string; agentId: string; name: string; phone: string };
+  counts?: { pres: number; calls: number };
+  answer?: import('../coach/ask').AskAnswer;
+  sources?: { n: number; kind: 'pres' | 'call' | 'notes'; at: number; label: string; doc?: string }[];
+}
+/** Ask your calls: a plain question about a contact, answered from their transcripts (George, 2026-12-02). */
+export const askCalls = (agent: string, q: string, contactId?: string) => post('/api/coach/ask', { agent, q, contactId }) as Promise<AskResult>;
 export const searchTranscripts = (agent: string, q: string, days: number) =>
   post('/api/coach/search', { agent, q, days }) as Promise<{ error?: string; hits?: import('../coach/search').TranscriptHit[]; more?: boolean; total?: number; missing?: number }>;
