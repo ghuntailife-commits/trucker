@@ -81,7 +81,7 @@ function Teach({ items, setItems }: { items: TeachItem[]; setItems: (x: TeachIte
   </Panel>;
 }
 
-export function PlaybookView({ agent, admin, now }: { agent: string; admin: boolean; now: number }) {
+export function PlaybookView({ agent, admin, now, noAsk }: { agent: string; admin: boolean; now: number; noAsk?: boolean }) {
   const [pb, setPb] = useState<Playbook | null | undefined>(undefined);
   const [teach, setTeach] = useState<TeachItem[]>([]);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
@@ -130,7 +130,7 @@ export function PlaybookView({ agent, admin, now }: { agent: string; admin: bool
       </div>}
     </Panel>}
 
-    <Ask agent={agent} />
+    {!noAsk && <Ask agent={agent} />}
     {book && <Panel span={2} title="Openers" meta="Ended well = booked, callback, presented or sold">
       {book.openers.length ? <ul className="pbop">{[...book.openers].sort((a, b) => b.tried - a.tried).slice(0, 6).map(o =>
         <li key={o.id}><span>“{o.line}”</span><b>{pct(o.good, o.tried)}</b><small>{o.good} of {o.tried}</small></li>)}</ul>

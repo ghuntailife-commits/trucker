@@ -120,5 +120,8 @@ export const askCalls = (agent: string, q: string, contactId?: string) => post('
 /** Game film for one presentation: the moments, and a link that plays the Meet recording when there is one. */
 export const loadFilm = (agent: string, id: string, action: 'load' | 'redo' | 'note' = 'load', i?: number, text?: string) =>
   post('/api/coach/film', { agent, id, action, i, text }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null }>;
+/** Practice with a client: the client's next line, or the debrief (George, 2026-12-02). */
+export const practice = (agent: string, scenario: string, name: string, turns: { who: 'agent' | 'client'; text: string }[], debrief = false) =>
+  post('/api/coach/practice', { agent, scenario, name, turns, debrief }) as Promise<{ error?: string; reply?: string; debrief?: string }>;
 export const searchTranscripts = (agent: string, q: string, days: number) =>
   post('/api/coach/search', { agent, q, days }) as Promise<{ error?: string; hits?: import('../coach/search').TranscriptHit[]; more?: boolean; total?: number; missing?: number }>;
