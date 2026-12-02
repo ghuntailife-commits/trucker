@@ -5,6 +5,7 @@ import { dialProblem } from '../twilio/dialCheck';
 import { callErrorText } from '../twilio/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './supabase';
+import { AMD_WAIT_SECS, hangsUpOn } from '../twilio/amd';
 
 type TwCall = {
   accept: () => void; reject: () => void; disconnect: () => void; mute: (m?: boolean) => void; isMuted: () => boolean;
@@ -47,15 +48,16 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
   const level = useRef({ i: 0, o: 0 });
   const bridge = useRef<string | null>(null);   // the call to the agent's cell, while it lasts
 
-  /** Auto-dial: look for Twilio's voicemail answer for about 15 seconds after pick-up. */
+  /** Auto-dial: look for Twilio's voicemail answer after pick-up. Twilio answers once the greeting has ended, so this
+   *  waits a little longer than Twilio may listen. Only a greeting ending in a beep hangs up (not a call screener). */
   const listenForMachine = async (c: TwCall, ref: string) => {
-    for (let k = 0; k < 15 && call.current === c; k++) {
+    for (let k = 0; k < AMD_WAIT_SECS + 6 && call.current === c; k++) {
       await new Promise(r => setTimeout(r, 1000));
       if (call.current !== c) return;
       const { data } = await db().from('quo_events').select('payload').eq('id', `call.amd:${ref}`).limit(1);
       const by = (data?.[0] as { payload?: { answeredBy?: string } } | undefined)?.payload?.answeredBy;
       if (!by) continue;
-      if (/^(machine|fax)/.test(by) && call.current === c) {
+      if (hangsUpOn(by) && call.current === c) {
         info.current.machine = true;
         setSt(s => (s.live ? { ...s, live: { ...s.live, machine: true } } : s));
         machineCb.current?.();

@@ -4,6 +4,8 @@
 // counts, recordings and coaching all work the same way. Server-side pieces only use node:crypto (no Twilio package).
 // Pure, tested in test/twilio.test.ts.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { AMD_WAIT_SECS } from './amd';
+export { AMD_WAIT_SECS, hangsUpOn } from './amd';
 
 const b64url = (s: string | Buffer) => Buffer.from(s).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 
@@ -52,8 +54,10 @@ export function outboundTwiml(o: { to: string; callerId: string; base: string; a
   const q = `a=${encodeURIComponent(o.agent)}&p=${encodeURIComponent(o.contactPhone)}`;
   const rec = o.record ? ` record="record-from-answer-dual" recordingStatusCallback="${esc(`${o.base}/api/twilio/recording?${q}`)}" recordingStatusCallbackEvent="completed"` : '';
   const whisper = o.record && o.notice ? ` url="${esc(`${o.base}/api/twilio/notice`)}"` : '';
-  // auto-dial: Twilio listens in the background for a voicemail machine (the contact hears the agent right away)
-  const amd = o.amdRef ? ` machineDetection="Enable" machineDetectionTimeout="8" amdStatusCallbackMethod="POST" amdStatusCallback="${esc(`${o.base}/api/twilio/amd?${q}&r=${encodeURIComponent(o.amdRef)}`)}"` : '';
+  // auto-dial: Twilio listens in the background for a voicemail machine (the contact hears the agent right away).
+  // It waits for the greeting to end, so a voicemail (greeting then a beep) can be told from a call screener, which
+  // asks who is calling and waits with no beep (George, 2026-12-02: Austin's calls hung up on screeners)
+  const amd = o.amdRef ? ` machineDetection="DetectMessageEnd" machineDetectionTimeout="${AMD_WAIT_SECS}" amdStatusCallbackMethod="POST" amdStatusCallback="${esc(`${o.base}/api/twilio/amd?${q}&r=${encodeURIComponent(o.amdRef)}`)}"` : '';
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${esc(o.callerId)}" answerOnBridge="true" timeout="${o.amdRef ? AUTO_RING_SECS : 30}" action="${esc(`${o.base}/api/twilio/dialed?${q}`)}"${rec}>` +
     `<Number statusCallback="${esc(`${o.base}/api/twilio/status?${q}`)}" statusCallbackEvent="initiated ringing answered completed"${whisper}${amd}>${esc(o.to)}</Number></Dial></Response>`;
 }
