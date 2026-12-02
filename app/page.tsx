@@ -95,6 +95,7 @@ import { MyTextsDialog } from './ui/myTexts';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
+import { confirmsAppt } from '../src/rules/confirmText';
 import { usePhone } from '../src/live/usePhone';
 import { PhonePage, phoneBadge, useWho, type PhoneTab } from './ui/phone';
 import { VoicemailDialog } from './ui/voicemail';
@@ -273,6 +274,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         if (c && /^Texted \(Quo\)/.test(e.note)) textsAdded.add(`${c.id}|${flat(e.note)}`);
         if (c && e.note && !sentCopy) dRef.current.noteFacts(c.id, e.note, e.facts, e.at);
         if (c && /^Text from them: /.test(e.note)) setTextIn({ id: c.id, name: `${c.first} ${c.last}`.trim(), text: e.note.slice(17, -1) });   // pop-up with Reply
+        // "Yes" to the reminder: the appointment turns Confirmed on the calendar by itself (George, 2026-12-02)
+        if (c && /^Text from them: /.test(e.note) && confirmsAppt(c, e.note.slice(17, -1), Date.now())) {
+          dRef.current.confirm(c.id);
+          dRef.current.say(`${c.first} ${c.last}`.trim() + ' confirmed by text. Their appointment now shows as Confirmed.');
+        }
         if (c && /^(Quo|Dispatch) call: /.test(e.note)) { dRef.current.quoDialed(c.id, e.at, e.note.startsWith('Dispatch') ? 'Dispatch' : 'Quo'); endRef.current(c.id); }   // an outgoing call counts as a dial (George, 2026-11-27)
         else if (e.note && /^Text from/.test(e.note)) dRef.current.say(`A text from ${e.phone}, who is not in your contacts.`, 'warn');
         // Twilio could not call the number at all: Bad number by itself (George, 2026-11-28)
