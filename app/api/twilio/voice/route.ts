@@ -49,6 +49,11 @@ export async function POST(req: Request) {
   if (!agent) await within(2000, db.from('quo_events').upsert(missedRow(p.CallSid ?? '', null, from, 'no-agent'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
   // ring my cell: the cell rings with the computer, and hears who is calling. Off for now (George, 2026-11-28: calls
   // ring the app only, never a cell); RING_CELL turns it back on.
+  const fwd = twilioE164(team?.agents.find(a => a.id === agent)?.forwardTo ?? '');
+  if (agent && fwd) {   // "Forward incoming calls to" in Settings (George, 2026-12-01): Dispatch and the cell ring together
+    const name = await within(2000, contactName(db, agent, from), '');
+    return xml(inboundTwiml({ agent, base, from, cell: fwd, name }));
+  }
   const pref = agent && RING_CELL ? await within(2000, readCell(db, agent), null) : null;
   if (agent && cellReady(pref)) {
     const name = await within(2000, contactName(db, agent, from), '');

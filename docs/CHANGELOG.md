@@ -273,3 +273,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 7:25 PM
 - An agent on Twilio while the team is on Telnyx can still answer incoming calls on the team's Telnyx numbers in Dispatch (the Telnyx phone stays signed in for answering).
+
+## 2026-12-01 7:35 PM
+- Settings > Calling & texting: "Forward incoming calls to" per agent. Calls on Telnyx numbers go to that phone; calls on Twilio numbers ring Dispatch and that phone together.
