@@ -334,9 +334,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   };
   // Twilio, or Telnyx when Settings says so (George, 2026-11-28: Twilio turned voice off; Telnyx is the backup)
   const viaTelnyx = (me.carrier ?? t.team.carrier) === 'telnyx';   // an agent's own carrier wins (George, 2026-12-01)
+  // Calls out go through the agent's carrier. Incoming calls can come in on either carrier's numbers (an agent on Twilio
+  // still gets call-backs on the team's Telnyx numbers), so the Telnyx phone stays signed in for answering too
+  // (George, 2026-12-01: "trouble answering incoming calls" after switching himself to Twilio).
   const twCalls = useTwilio(LIVE && !!me.twilio && !viaTelnyx, onCallEnded, cellPref.ready, onMachine, me.id);
-  const txCalls = useTelnyx(LIVE && !!me.twilio && viaTelnyx, onCallEnded, onMachine, me.id);
-  const tw = viaTelnyx ? txCalls : twCalls;
+  const txCalls = useTelnyx(LIVE && !!me.twilio && (viaTelnyx || t.team.carrier === 'telnyx'), onCallEnded, onMachine, me.id);
+  const busyOn = (x: typeof twCalls | typeof txCalls) => !!(x.live || x.incoming);
+  const tw = busyOn(txCalls) && !busyOn(twCalls) ? txCalls : busyOn(twCalls) && !busyOn(txCalls) ? twCalls : viaTelnyx ? txCalls : twCalls;
   const [keypad, setKeypad] = useState(false);
   // the call bar opens into a card with the contact, a note box and result buttons, on any page (George, 2026-11-30)
   const [cardOpen, setCardOpen0] = useState(false);
