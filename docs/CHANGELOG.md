@@ -266,9 +266,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 5:15 PM
 - Start dialing here remembers the rows from the picked one down, so a result that re-sorts Today or drops a contact never jumps back up the list.
-## 2026-12-01 7:15 PM (branch, not live)
-- Auto-dial: a contact who picks up and hangs up on you within 15 seconds is marked Hung up by itself (under 3 seconds: No answer, a dropped call) and the next call starts. Longer calls still wait for your result.
-
 ## 2026-12-01 7:25 PM
 - An agent on Twilio while the team is on Telnyx can still answer incoming calls on the team's Telnyx numbers in Dispatch (the Telnyx phone stays signed in for answering).
 
