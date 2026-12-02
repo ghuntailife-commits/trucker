@@ -6,7 +6,7 @@ import type { DailyNote } from '../../src/home/dailyNote';
 import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
-import { rankBoard, initials, isLive, type BoardRow } from '../../src/team/board';
+import { rankBoard, rankAlp, weekKey, initials, isLive, type BoardRow } from '../../src/team/board';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
@@ -197,6 +197,8 @@ export function HomePage(h: HomeProps) {
 
       {h.salesCard}
 
+      {h.board && <AlpBoard {...h.board} />}
+
       <section className="hcard recent">
         <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>
         {h.recent.length ? <ul className="rfeed">{h.recent.slice(0, 8).map((r, i) => <li key={i} className={r.mine ? 'mine' : ''}><button onClick={() => r.go && h.go(r.go)}>
@@ -293,6 +295,29 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
         {mine > 9 && <p className="hint">You&rsquo;re #{mine + 1} with {list[mine].dials} dials. {list[9].dials - list[mine].dials + 1} more to reach the top 10.</p>}
         {mine < 0 && <p className="hint">Make your first dial to get on the board.</p>}
       </>}
+    </section>
+  );
+}
+
+/** This week's ALP leaderboard, Standard submits only (George, 2026-12-02). Weeks start Monday, Eastern. */
+function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string; now: number; photos?: Record<string, string> }) {
+  const face = (r: BoardRow) => photos[r.agent] ? <img src={photos[r.agent]} alt="" /> : initials(r.name);
+  const list = rankAlp(rows, weekKey(now, 'America/New_York')).slice(0, 10);
+  const lead = Math.max(1, list[0]?.std ?? 1);
+  const total = list.reduce((a, r) => a + (r.std ?? 0), 0);
+  const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
+  return (
+    <section className="hcard board alpboard">
+      <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
+        <h2>ALP this week</h2><span className="muted">Standard only · {usd(total)} team</span></header>
+      {!list.length ? <p className="hint">No Standard sales yet this week. The first one takes the top spot.</p> :
+        <ol className="brest">{list.map((r, i) => <li key={r.agent} className={r.agent === me ? 'me' : ''}>
+          <span className="rk">{i === 0 ? '♛' : i + 1}</span><span className="av sm">{face(r)}</span>
+          <b>{r.agent === me ? 'You' : r.name}</b>
+          <span className="bbar"><i style={{ width: `${Math.max(4, ((r.std ?? 0) / lead) * 100)}%` }} /></span>
+          <span className="n" title={`${r.stdN ?? 0} Standard sale${r.stdN === 1 ? '' : 's'}`}>{usd(r.std)}</span>
+        </li>)}</ol>}
     </section>
   );
 }
