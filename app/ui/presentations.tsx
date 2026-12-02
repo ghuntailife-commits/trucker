@@ -13,6 +13,7 @@ import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 import { connectGoogleCalendar } from '../../src/live/supabase';
 import { Panel, Kpi, Rows, pctTxt } from './charts';
 import { TZ } from './shared';
+import { ScoreSections, AgentTable, OneScorecard } from './presScore';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const DAY = 86_400_000;
@@ -64,6 +65,8 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
         <Kpi label="Follow-up set" value={s.followUp} sub={`${s.noSale} said no`} tone="c-pres" />
         <Kpi label="Asked for the sale" value={pctTxt(s.asked, s.total)} sub={`${s.asked} of ${s.total} presentations`} />
       </div>
+      {rows.length > 0 && <ScoreSections rows={rows} who={who} me={me.id} name={name} />}
+      {admin && who === 'all' && rows.length > 0 && <AgentTable rows={rows} name={name} />}
       <Panel span={2} title="Objections in presentations">
         {s.objections.length ? <Rows hue="pres" head={['Objection', 'Times', '', '']} rows={s.objections.map(o => ({ label: o.label, n: o.n, frac: o.n / maxOb, right: '' }))} />
           : <p className="hint pad16">None yet.</p>}
@@ -81,10 +84,12 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
               <span className="muted">{md.format(r.at)}</span>{who === 'all' && <span>{name(r.agentId)}</span>}
               <b>{x ? `${x.first} ${x.last}` : r.title}</b>
               <span className={`spill mini ${tone(t.presOutcome)}`}>{t.presOutcome}</span>
+              {t.score ? <span className="spill mini grey">{t.score}/10</span> : null}
               <span className="muted przsum">{r.note}</span>
             </button>
             {on && <div className="przbody">
               <p>{r.note}</p>
+              <OneScorecard t={t} />
               {t.whyNot.length > 0 && <><div className="eyebrow">Why it didn&rsquo;t close</div><ul>{t.whyNot.map((w, i) => <li key={i}>{w}</li>)}</ul></>}
               <div className="eyebrow">The close</div>
               <p><b className={t.closeAsked ? 'c-sold' : 'c-pres'}>{t.closeAsked ? 'Asked for the sale.' : 'Did not clearly ask for the sale.'}</b> {t.closeHow}</p>

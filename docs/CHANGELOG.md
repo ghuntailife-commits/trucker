@@ -295,3 +295,9 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-02 3:10 PM
 - Twilio auto-dial hangs up only on a real voicemail (greeting ending in a beep), not on call screeners that ask who is calling. Twilio now waits for the greeting to end (up to 30 s) before deciding.
+
+## 2026-12-02 4:20 PM
+- Coaching > Presentations: slide-by-slide scorecard for the Hardcard & Catch-Up deck (each part covered and scored 1-5), coaching focus, score, length, talk share, referrals, objections with the answers that worked, plans offered, buying signals, agent-by-agent table for George. Older presentations are read again for the scorecard.
+- Meet: uses the fullest Meet file on a meeting (an 11-second transcript no longer hides Gemini's notes); a meeting Claude called "not a presentation" is read again when a new file shows up.
+- Appointments: Text opens a small window with the whole text conversation (Saved texts button for templates).
+- Auto-dial (Twilio): once the agent has talked on a call, it never hangs up on its own (a call screener's ringback was taken for a voicemail beep).

@@ -2043,3 +2043,27 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .tsnip { margin: 4px 0; line-height: 1.5; }
 .tsnip mark { background: #fde68a; color: #111; border-radius: 3px; padding: 0 2px; }
 @media (max-width: 640px) { .tsearch { padding: 0 16px 12px; } }
+/* Coaching > Presentations scorecard (2026-12-02) */
+.scorebar { display: inline-block; width: calc(100% - 34px); height: 8px; border-radius: 4px; background: var(--line2); vertical-align: middle; overflow: hidden; }
+.scorebar i { display: block; height: 100%; border-radius: 4px; }
+.scorebar i.green, .pzst.green b { background: var(--s-sold); }
+.scorebar i.amber, .pzst.amber b { background: var(--s-pres); }
+.scorebar i.red, .pzst.red b { background: var(--s-noshow); }
+.scorebar i.grey, .pzst.grey b { background: var(--line); }
+.pzst b { color: #fff; }
+.pzst.grey b { color: var(--muted); }
+.tiplist.focus li { display: block; }
+.pzfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.pzfacts div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
+.pzfacts span { font-size: 12px; color: var(--muted); }
+.pzstages { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.pzst { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.pzst span { font-size: 13px; font-weight: 600; }
+.pzst b { align-self: flex-start; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.pzst small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.pzcols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .pzcols { grid-template-columns: 1fr; } }
+/* Text window over Appointments (2026-12-02) */
+.msgs.phonewin { position: fixed; right: 20px; bottom: 20px; z-index: 90; width: 400px; max-width: calc(100vw - 32px); height: 560px; max-height: calc(100vh - 40px); grid-template-columns: 1fr; box-shadow: 0 16px 48px rgba(0,0,0,.28); }
+.msgs.phonewin .mback { display: inline-flex; font-size: 22px; }
+@media (max-width: 640px) { .msgs.phonewin { right: 16px; left: 16px; width: auto; bottom: 16px; height: calc(100vh - 32px); } }

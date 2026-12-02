@@ -25,6 +25,12 @@ export async function POST(req: Request) {
     const PINS = `dispatch-meet-pins-${agent}`;
     const { data: pinRow } = await db.from('kv').select('value').eq('key', PINS).eq('part', 'all').maybeSingle();
     const pins = (pinRow?.value as Record<string, Person | 'skip'> | undefined) ?? {};
+    // Claude's own "not a presentation" calls, with the Meet files it read: a fuller file arriving later is read again
+    // (George, 2026-12-02: an 11-second transcript got the 3 PM presentation skipped before Gemini's notes came in)
+    const { data: autoRow } = await db.from('kv').select('value').eq('key', PINS).eq('part', 'auto').maybeSingle();
+    const auto = (autoRow?.value as Record<string, string[]> | undefined) ?? {};
+    const saveAuto = () => db.from('kv').upsert({ key: PINS, part: 'auto', owner: agent, value: auto, updated_at: new Date().toISOString() });
+    const autoSkipped = (e: CalEvent) => { const read = auto[e.id]; return !!read && meetDocs(e).every(d => read.includes(d.fileId ?? '')); };
     if (assign) {
       pins[assign.eventId] = assign.contact;
       await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() });
@@ -99,7 +105,7 @@ export async function POST(req: Request) {
     const uniq = new Map(events.map(e => [e.id, e])); events.length = 0; events.push(...uniq.values());
 
     // not on this Dispatch but clearly a presentation (phone or a person's name as the title): still read it, for coaching (George, 2026-11-27)
-    const found = events.filter(e => pins[e.id] !== 'skip').map(e => ({ e, who: (pins[e.id] as Person | undefined) ?? matchEvent(e, people ?? []) ?? (e.id.startsWith('doc-') ? null : guessPerson(e)) }));
+    const found = events.filter(e => pins[e.id] !== 'skip' && !autoSkipped(e)).map(e => ({ e, who: (pins[e.id] as Person | undefined) ?? matchEvent(e, people ?? []) ?? (e.id.startsWith('doc-') ? null : guessPerson(e)) }));
     const matched = found.filter(f => f.who);
     const unmatched = found.filter(f => !f.who).map(f => ({ eventId: f.e.id, title: f.e.summary ?? '(no title)', at: Date.parse(f.e.start?.dateTime ?? `${f.e.start?.date}T12:00:00Z`) }))
       .sort((a, b) => b.at - a.at).slice(0, 40);
@@ -111,14 +117,14 @@ export async function POST(req: Request) {
     const saved0 = new Set(((have ?? []) as { id: string }[]).map(h => h.id));
     for (const f of found) if (f.e.id.startsWith('doc-') && saved0.has(`meet:${f.e.id}`) && !pins[f.e.id] && !matchEvent(f.e, people ?? [])) notPres.push(`meet:${f.e.id}`);
     if (notPres.length) {
-      for (const id of notPres) pins[id.replace(/^meet:/, '')] = 'skip';
-      await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() });
+      for (const id of notPres) { const eid = id.replace(/^meet:/, ''); auto[eid] = meetDocs(events.find(x => x.id === eid) ?? { id: eid }).map(d => d.fileId ?? ''); }
+      await saveAuto();
       await db.from('quo_events').delete().in('id', notPres).eq('agent_id', agent);
       const gone = new Set(notPres);
       for (let i = matched.length - 1; i >= 0; i--) if (gone.has(`meet:${matched[i].e.id}`)) matched.splice(i, 1);
     }
     // read before but Claude's answer didn't save (George, 2026-11-27: Philip): try again, up to 3 times
-    const tries = new Map(((have ?? []) as { id: string; ai_tags: unknown; payload: { tries?: number } | null }[]).map(h => [h.id, h.ai_tags ? 99 : h.payload?.tries ?? 1]));
+    const tries = new Map(((have ?? []) as { id: string; ai_tags: unknown; payload: { tries?: number } | null }[]).map(h => [h.id, (h.ai_tags as { v?: number } | null)?.v === 2 ? 99 : h.ai_tags ? ((h.payload as { rescore?: number } | null)?.rescore ? 99 : 0) : h.payload?.tries ?? 1]));   // read before the scorecard (2026-12-02): read again
     const done = new Set([...tries].filter(([, n]) => n >= 3).map(([id]) => id));
     // newest first, so a presentation from today isn't stuck behind a year of older recordings (George, 2026-11-27: Philip)
     const startOf = (e: CalEvent) => Date.parse(e.start?.dateTime ?? `${e.start?.date}T12:00:00Z`) || 0;
@@ -142,8 +148,15 @@ export async function POST(req: Request) {
     let saved = 0;
     const skipped: { title: string; why: string }[] = [];   // shown on the Presentations page, so a stuck one says why
     for (const { e, who } of todo.slice(0, PER_RUN)) {
-      const doc = meetDocs(e)[0];
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(doc.fileId!)}/export?mimeType=text/plain`, { headers: { Authorization: `Bearer ${token}` } });
+      // read every Meet file on it and use the fullest: a transcript can stop after seconds while Gemini's notes have it all
+      let doc = meetDocs(e)[0], r: Response | null = null, text = '';
+      for (const d of meetDocs(e).slice(0, 4)) {
+        const rr = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(d.fileId!)}/export?mimeType=text/plain`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!rr.ok) { r ??= rr; continue; }
+        const t = (await rr.text()).trim();
+        if (t.length > text.length) { text = t; doc = d; }
+      }
+      if (!text && r) {
       if (r.status === 403 || r.status === 401) {
         const t = await r.text();
         // Meet's own permission doesn't always cover the transcript file (George, 2026-11-27: Philip): reconnect with Drive read access
@@ -152,8 +165,8 @@ export async function POST(req: Request) {
         skipped.push({ title: e.summary ?? '', why: `Google wouldn't open the transcript (${r.status}): ${t.slice(0, 160)}` });
         continue;
       }
-      if (!r.ok) { skipped.push({ title: e.summary ?? '', why: `Google said ${r.status} opening the transcript: ${(await r.text()).slice(0, 160)}` }); continue; }
-      const text = (await r.text()).trim();
+      skipped.push({ title: e.summary ?? '', why: `Google said ${r.status} opening the transcript: ${(await r.text()).slice(0, 160)}` }); continue;
+      }
       if (text.length < 200) { skipped.push({ title: e.summary ?? '', why: `The transcript is almost empty (${text.length} characters).` }); continue; }
       await saveText(db, agent, `meet:${e.id}`, text);   // kept whole, for searching transcripts (George, 2026-12-02)
       // a long presentation's notes can run past 6,000 tokens, which cut the answer off (George, 2026-11-27: Philip)
@@ -162,9 +175,15 @@ export async function POST(req: Request) {
         tools: [PRES_TOOL], tool_choice: { type: 'auto' },   // Opus 5.5 does not allow a forced tool choice
         messages: [{ role: 'user', content: `${/transcript/i.test(doc.title ?? '') ? 'Presentation transcript' : "Google Meet's notes on the presentation"} (${doc.title}):\n\n${text.slice(0, 150_000)}\n\nSave it with the save_presentation tool.` }] });
       const read = readPresTool((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input);
-      if (read?.notPresentation) {   // not kept, and never read again
-        pins[e.id] = 'skip';
-        await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() });
+      // a presentation read before the scorecard stays, even if this read calls it something else
+      if (tries.get(`meet:${e.id}`) === 0 && (read?.notPresentation || !read)) {
+        const { data: old } = await db.from('quo_events').select('payload').eq('id', `meet:${e.id}`).maybeSingle();
+        await db.from('quo_events').update({ payload: { ...(old?.payload as object ?? {}), rescore: 1 } }).eq('id', `meet:${e.id}`);   // not tried again
+        continue;
+      }
+      if (read?.notPresentation) {   // not kept, and not read again unless a new Meet file shows up on it
+        auto[e.id] = meetDocs(e).map(d => d.fileId ?? '');
+        await saveAuto();
         await db.from('quo_events').delete().eq('id', `meet:${e.id}`).eq('agent_id', agent);
         continue;
       }
