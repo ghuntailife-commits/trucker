@@ -20,6 +20,9 @@ import type { Seed } from '../../src/app-store/agentSeeds';
 import { PresentationsView } from './presentations';
 import { TranscriptSearch } from './transcriptSearch';
 import { GameFilm } from './gameFilm';
+import { CoachHome } from './coachHome';
+import { CoachChat } from './coachChat';
+import { LibraryView } from './coachLibrary';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -34,7 +37,13 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const [weekly, setWeekly] = useState<WeeklyNote | null>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState<'' | 'week' | 'tag'>('');
   const [reload, setReload] = useState(0);
-  const [tab, setTab] = useState<'book' | 'calls' | 'pres' | 'film' | 'notes'>('book');
+  // the overhaul (George, 2026-12-02): My Coach, Game film, Coach chat, Library, and the old tables under Numbers
+  type Main = 'home' | 'film' | 'chat' | 'library' | 'numbers';
+  const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return (['home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
+  const setMain = (m: Main) => { setMainRaw(m); try { localStorage.setItem('dispatch-coach-tab', m); } catch { /* */ } };
+  const [sub, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
+  const tab: 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
+  const setTab = (t: 'film') => setMain(t);
   const [filmPick, setFilmPick] = useState<string | null>(null);
   const since = now - days * DAY;
 
@@ -71,30 +80,36 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
     <div className="respage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{tab === 'book' ? 'The whole team · learns from every transcribed call' : tab === 'notes' ? 'Each person’s week, from their own numbers' : tab === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : tab === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{main === 'home' ? 'Your coach has watched your calls and presentations' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
-          {admin && tab !== 'book' && tab !== 'notes' && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
-            {(tab === 'pres' || tab === 'film' ? agents : quoAgents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-            <option value="all">Everyone</option>
+          {admin && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
+            {(main === 'numbers' && sub === 'calls' ? quoAgents : agents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {main !== 'home' && <option value="all">Everyone</option>}
           </select>}
-          <div className="seg mini" role="group" aria-label="Coaching view">
-            <button className={tab === 'book' ? 'on' : ''} onClick={() => setTab('book')}>Team Playbook</button>
-            <button className={tab === 'calls' ? 'on' : ''} onClick={() => setTab('calls')}>{admin ? 'Calls' : 'My calls'}</button>
-            <button className={tab === 'pres' ? 'on' : ''} onClick={() => setTab('pres')}>Presentations</button>
-            <button className={tab === 'film' ? 'on' : ''} onClick={() => setTab('film')}>Game film</button>
-            <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Monday notes</button>
+          <div className="seg coachtabs" role="tablist" aria-label="Coaching">
+            {([['home', 'My Coach'], ['film', 'Game film'], ['chat', 'Coach chat'], ['library', 'Library'], ['numbers', 'Numbers']] as [Main, string][]).map(([k, l]) =>
+              <button key={k} role="tab" aria-selected={main === k} className={main === k ? 'on' : ''} onClick={() => setMain(k)}>{l}</button>)}
           </div>
-          {tab !== 'book' && tab !== 'notes' && <div className="seg mini" role="group" aria-label="Date range">
-            {([[7, 'Last 7 days'], [30, 'Last 30 days'], [365, 'Last year']] as [7 | 30 | 365, string][]).map(([k, l]) => <button key={k} className={days === k ? 'on' : ''} onClick={() => setDays(k)}>{l}</button>)}
-          </div>}
         </div>
       </section>
-      {(tab === 'calls' || tab === 'pres') && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
-      {!LIVE && tab !== 'pres' && tab !== 'film' && tab !== 'notes' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
+      {main === 'numbers' && <div className="coachsub">
+        <div className="seg mini" role="group" aria-label="Which numbers">
+          <button className={sub === 'pres' ? 'on' : ''} onClick={() => setSub('pres')}>Presentations</button>
+          <button className={sub === 'calls' ? 'on' : ''} onClick={() => setSub('calls')}>{admin ? 'Calls' : 'My calls'}</button>
+          <button className={sub === 'notes' ? 'on' : ''} onClick={() => setSub('notes')}>Monday notes</button>
+        </div>
+        {sub !== 'notes' && <div className="seg mini" role="group" aria-label="Date range">
+          {([[7, 'Last 7 days'], [30, 'Last 30 days'], [365, 'Last year']] as [7 | 30 | 365, string][]).map(([k, l]) => <button key={k} className={days === k ? 'on' : ''} onClick={() => setDays(k)}>{l}</button>)}
+        </div>}
+      </div>}
+      {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
+      {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
-      {tab === 'book' ? <PlaybookView agent={me.id} admin={admin} now={now} />
+      {tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
+        : tab === 'chat' ? <CoachChat me={me} who={who} />
+        : tab === 'book' ? <LibraryView agent={me.id} admin={admin} now={now} />
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
         : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} />
         : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (

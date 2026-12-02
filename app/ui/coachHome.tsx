@@ -1,0 +1,124 @@
+'use client';
+// Coaching > My Coach (George, 2026-12-02 overhaul): the page an agent opens every day. Ask anything about a contact or
+// call; the brief for the next appointment; one thing to work on this week (from their presentations); this week's
+// numbers; the latest presentation as game film; the team's best answers; progress over time; the coach's weekly note.
+import { useEffect, useMemo, useState } from 'react';
+import type { Contact } from '../../src/rules/types';
+import type { AgentSetting } from '../../src/team/agents';
+import { scoreSums, type PresRow } from '../../src/meet/present';
+import { demoPresentations } from '../../src/meet/presDemo';
+import { demoPlaybook, DEMO_WEEKLY } from '../../src/quo/coachDemo';
+import { rebuttalsFor, type Playbook } from '../../src/quo/playbook';
+import { tagKind } from '../../src/rules/tags';
+import { LIVE } from '../../src/live/supabase';
+import { loadPlaybook, loadPresentations, loadWeekly, type WeeklyNote } from '../../src/live/coachClient';
+import { useAiBrief } from '../../src/live/useAiBrief';
+import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
+import { TranscriptSearch } from './transcriptSearch';
+import { TZ } from './shared';
+
+const DAY = 86_400_000, WEEK = 7 * DAY;
+const tm = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' });
+const hourET = (t: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }).format(t)) % 24;
+type Row = PresRow & { agentId: string };
+
+export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
+  me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; onFilm: (id: string) => void; onTab: (t: 'chat' | 'library' | 'numbers') => void;
+}) {
+  const agentId = who === 'all' ? me.id : who;
+  const agent = agents.find(a => a.id === agentId) ?? me;
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [pb, setPb] = useState<Playbook | null>(null);
+  const [weekly, setWeekly] = useState<WeeklyNote | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!LIVE) { setRows(demoPresentations(agentId, now)); setPb(demoPlaybook(now)); setWeekly({ at: now, text: DEMO_WEEKLY, calls: 12 }); return; }
+    setRows(null);
+    loadPresentations(agentId, now - 8 * WEEK).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
+    loadPlaybook().then(p => { if (alive) setPb(p); });
+    loadWeekly(agentId).then(w => { if (alive) setWeekly(w); });
+    return () => { alive = false; };
+  }, [agentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const week = (rows ?? []).filter(r => r.at >= now - WEEK);
+  const month = (rows ?? []).filter(r => r.at >= now - 30 * DAY);
+  const sm = useMemo(() => scoreSums(month.map(r => r.tags!).filter(Boolean)), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const focus = sm.weakest[0];
+  const focusHits = focus ? week.filter(r => (r.tags?.stages?.find(s => s.stage === focus.stage)?.score ?? 0) >= 4).length : 0;
+  const sold = week.filter(r => r.tags?.presOutcome === 'Sold').length;
+  const talk = week.map(r => r.tags?.talkShare).filter((n): n is number => n != null);
+  const latest = rows?.[0];
+  // the next appointment (only for the agent's own contacts, which this screen has)
+  const next = agentId === me.id ? contacts.filter(c => c.callAt != null && c.callAt > now - 30 * 60_000 && tagKind(c.tag) === 'scheduled').sort((a, b) => a.callAt! - b.callAt!)[0] : undefined;
+  // progress: average score per week, last 8 weeks
+  const weeks = useMemo(() => Array.from({ length: 8 }, (_, i) => {
+    const to = now - (7 - i) * WEEK, from = to - WEEK;
+    const s = (rows ?? []).filter(r => r.at >= from && r.at < to && r.tags?.score).map(r => r.tags!.score!);
+    return { label: md.format(to - DAY).replace(/^\w+, /, ''), avg: s.length ? s.reduce((a, b) => a + b, 0) / s.length : null, n: s.length };
+  }), [rows, now]);
+  const best = (pb?.objections ?? []).slice(0, 3).map(o => ({ label: o.label, r: pb ? rebuttalsFor(pb, o.label).find(x => x.tried ? x.saved > 0 : true) : undefined })).filter(x => x.r);
+  const h = hourET(now), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+
+  return <div className="ch">
+    <div className="chhello"><h2>{hello}, {agent.name.split(' ')[0]}</h2>
+      <span className="muted">{rows ? `Your coach has read ${rows.length} presentation${rows.length === 1 ? '' : 's'} from the last 8 weeks` : 'Loading…'}</span></div>
+    <TranscriptSearch me={me} who={agentId} agents={agents} contacts={contacts} />
+    <div className="chgrid3">
+      <NextUp c={next} agent={agent.name} now={now} />
+      <section className="chcard">
+        <div className="cheye c-blue">Your one thing this week</div>
+        {focus ? <>
+          <h3>{focus.stage}</h3>
+          <p className="muted">Your weakest part lately ({focus.avg!.toFixed(1)} of 5). {focus.notes[0] ? `Claude noticed: ${focus.notes[0]}.` : ''}</p>
+          <div className="chbar"><i style={{ width: `${Math.min(100, (focusHits / 3) * 100)}%` }} /></div>
+          <div className="chrow"><span className="muted">{focusHits} of 3 strong this week</span>
+            {latest && <button className="linkish" onClick={() => onFilm(latest.id)}>See it on game film</button>}</div>
+        </> : <p className="muted">After a few presentations with Meet transcripts, your coach picks one thing for you to work on each week.</p>}
+      </section>
+      <section className="chcard">
+        <div className="cheye c-green">This week</div>
+        <div className="chstats">
+          <div><b>{week.length}</b><span>presentations</span></div>
+          <div><b className="c-sold">{sold}</b><span>sold</span></div>
+          <div><b>{talk.length ? `${Math.round(100 - talk.reduce((a, b) => a + b, 0) / talk.length)}%` : '—'}</b><span>client talking</span></div>
+          <div><b>{week.reduce((a, r) => a + (r.tags?.referrals ?? 0), 0)}</b><span>referrals</span></div>
+        </div>
+      </section>
+    </div>
+    {latest && <section className="chcard">
+      <div className="chrow"><h3>Latest presentation: {latest.title.replace(/^Presentation:\s*/i, '') || 'Presentation'} · {md.format(latest.at)}{latest.tags?.minutes ? ` · ${latest.tags.minutes} min` : ''} · {latest.tags?.presOutcome}</h3>
+        <button className="btn sm primary" onClick={() => onFilm(latest.id)}>Watch the game film</button></div>
+      {latest.tags?.stages && <div className="chstages">{latest.tags.stages.map(s => <span key={s.stage} className={`chst ${!s.covered ? 'skip' : s.score >= 4 ? 'good' : s.score >= 3 ? 'ok' : 'low'}`} title={`${s.stage}: ${s.covered ? `${s.score} of 5. ${s.note}` : 'skipped'}`}>{s.stage}</span>)}</div>}
+      {(latest.tags?.wentWell || latest.tags?.tryNext) && <p className="muted">{latest.tags?.wentWell && <><b className="c-sold">Went well:</b> {latest.tags.wentWell} </>}{latest.tags?.tryNext && <><b className="c-pres">Try next:</b> {latest.tags.tryNext}</>}</p>}
+    </section>}
+    <div className="chgrid2">
+      <section className="chcard">
+        <div className="chrow"><h3>Best answers for what the team hears most</h3><button className="linkish" onClick={() => onTab('library')}>Open the library</button></div>
+        {best.length ? best.map(b => <div key={b.label} className="chans"><b>{b.label}</b><span>&ldquo;{b.r!.line}&rdquo;</span>
+          <small className="muted">{b.r!.tried ? `Saved ${b.r!.saved} of ${b.r!.tried} calls` : b.r!.from === 'george' ? 'From George' : 'Idea'}</small></div>)
+          : <p className="muted">The Team Playbook fills this in as calls come in.</p>}
+      </section>
+      <section className="chcard">
+        <h3>Your presentation score, week by week</h3>
+        <div className="chweeks">{weeks.map((w, i) => <div key={i} className="chwk" title={w.avg != null ? `Week ending ${w.label}: ${w.avg.toFixed(1)}/10 over ${w.n}` : `Week ending ${w.label}: none`}>
+          <span className="chwkn">{w.avg != null ? w.avg.toFixed(1) : ''}</span><i style={{ height: `${w.avg != null ? Math.max(6, w.avg * 10) : 2}%` }} className={w.avg == null ? 'none' : ''} /><small>{w.label}</small></div>)}</div>
+      </section>
+    </div>
+    {weekly && <section className="chcard"><div className="chrow"><h3>Your coach&rsquo;s note this week</h3><button className="linkish" onClick={() => onTab('chat')}>Ask the coach about it</button></div><p className="coachnote">{weekly.text}</p></section>}
+    <button className="linkish chall" onClick={() => onTab('numbers')}>See all the numbers (calls, presentations, slide by slide, Monday notes)</button>
+  </div>;
+}
+
+function NextUp({ c, agent, now }: { c?: Contact; agent: string; now: number }) {
+  const ai = useAiBrief(c, c ? 'appt' : null, agent, now, TZ);
+  if (!c) return <section className="chcard"><div className="cheye c-amber">Next up</div><p className="muted">No appointments coming up. Book one from Today and its brief shows here.</p></section>;
+  const last = lastCallNotes(c.notes), known = factsByTopic(c.profile, now);
+  return <section className="chcard">
+    <div className="cheye c-amber">Next up · {tm.format(c.callAt!)}</div>
+    <h3>{c.first} {c.last}{c.city || c.state ? <span className="muted">, {[c.city, c.state].filter(Boolean).join(' ')}</span> : null}</h3>
+    {ai.b ? <><p>{ai.b.who}</p><p><b>Open with:</b> {ai.b.openWith}</p></> : ai.busy ? <p className="muted">Claude is writing the brief…</p> : null}
+    {!ai.b && last && <p className="muted"><b>Last call:</b> {last.text}</p>}
+    {known.length > 0 && <p className="muted">{known.slice(0, 3).map(g => `${g.topic}: ${g.items.map(f => f.fact).join(', ')}`).join(' · ')}</p>}
+  </section>;
+}
