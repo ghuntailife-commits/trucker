@@ -2129,3 +2129,12 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .filmkpis{display:flex;gap:28px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 20px}
 .filmkpis div{display:flex;flex-direction:column}.filmkpis b{font-size:20px}.filmkpis span{font-size:12px;color:var(--muted)}
 .filmkpis .btn{margin-left:auto}
+/* Live sales + weekly ALP board share one column (2026-12-02) */
+.hstack{display:flex;flex-direction:column;gap:inherit;min-width:0}
+.hstack>.hcard{flex:0 0 auto}
+.alpboard header h2{white-space:nowrap}
+.alpboard .alpsub{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.hstack{grid-column:span 4;gap:16px}
+@media (max-width:1200px){.hstack{grid-column:span 6}}
+@media (max-width:760px){.hstack{grid-column:span 12;gap:12px}}
+.alpboard header svg{flex-shrink:0}
