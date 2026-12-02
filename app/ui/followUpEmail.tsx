@@ -107,6 +107,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const [group, setGroup] = useState('');
   const [saleCert, setSaleCert] = useState<SaleCert>('blank');
   const [noCert, setNoCert] = useState<NoSaleCert>('blank');
+  const [signLink, setSignLink] = useState('');   // AD&D signing link, when the certificate is signed online
   const [file, setFile] = useState<File | null>(null);
   // sale
   const [opening, setOpening] = useState('You made a great decision for your financial future.');
@@ -148,8 +149,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const cert = sale ? saleCert : noCert;
   const email: FollowUp = sale
     ? { kind: 'sale', first, to, cc, when: when === 'this evening' ? 'today' : when, opening, coverage: coverage.map(tidyCoverage), monthly: num(monthly), draftDay: tidyDay(draftDay), startMonth: tidyMonth(startMonth), trial,
-      add: hasAdd ? { amount: num(amount), group, cert: saleCert } : null, childKit, willKit }
-    : { kind: 'nosale', first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, childKit };
+      add: hasAdd ? { amount: num(amount), group, cert: saleCert, ...(saleCert === 'link' ? { signLink: signLink.trim() } : {}) } : null, childKit, willKit }
+    : { kind: 'nosale', first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, ...(noCert === 'link' ? { signLink: signLink.trim() } : {}), childKit };
   const problems = emailProblems(email, { hasUpload: !!file });
   // a test goes to the agent, so it doesn't need the client's address (Bradley, 2026-11-28)
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
@@ -169,7 +170,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
-      onSent(`Emailed: "${j.subject}" to ${to.trim()}${cert === 'attach' || cert === 'blank' ? (sale && !hasAdd ? '' : ' with the AD&D certificate') : ''}`, to.trim());
+      onSent(`Emailed: "${j.subject}" to ${to.trim()}${cert === 'attach' || cert === 'blank' ? (sale && !hasAdd ? '' : ' with the AD&D certificate') : cert === 'link' && !(sale && !hasAdd) ? ' with the AD&D signing link' : ''}`, to.trim());
       onClose();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
@@ -219,7 +220,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
           {num(amount) > 0 && <p className="hint">Pays {`$${num(amount).toLocaleString('en-US')}`} in full, half ({`$${(num(amount) / 2).toLocaleString('en-US')}`}) for one hand, foot or eye.</p>}
           <label className="fld"><span>Certificate</span></label>
           <div className="seg">
-            {(sale ? [['blank', 'Standard blank'], ['attach', 'Their certificate'], ['later', 'Not ready yet']] : [['blank', 'Standard blank'], ['attach', 'Their certificate']])
+            {(sale ? [['blank', 'Standard blank'], ['attach', 'Their certificate'], ['link', 'Signing link'], ['later', 'Not ready yet']] : [['blank', 'Standard blank'], ['attach', 'Their certificate'], ['link', 'Signing link']])
               .map(([k, l]) => <button type="button" key={k} className={cert === k ? 'on' : ''} onClick={() => (sale ? setSaleCert(k as SaleCert) : setNoCert(k as NoSaleCert))}>{l}</button>)}
           </div>
           {needsCertFile && <label className="fld"><span>Their certificate (PDF)</span>
@@ -230,6 +231,9 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
             ? <p className="hint">Goes out with your side filled in and signed (My AD&amp;D).</p>
             : <p className="hint">Set up <button type="button" className="linkish" onClick={() => setAddOpen(true)}>My AD&amp;D</button> and the certificate goes out with your name, agency and signature filled in.</p>)}
           {cert === 'attach' && <p className="hint">Check the name on the certificate matches {first || 'the client'}.</p>}
+          {cert === 'link' && <label className="fld"><span>AD&amp;D signing link</span>
+            <input type="url" value={signLink} onChange={e => setSignLink(e.target.value)} placeholder="https://agents.ariaslife.com/client-sign/…" /></label>}
+          {cert === 'link' && <p className="hint">No certificate is attached. The email asks {first || 'the client'} to sign it at this link.</p>}
         </div>}
 
         <label className="chk"><input type="checkbox" checked={childKit} onChange={e => setChildKit(e.target.checked)} /> Child Safe Kit (they have kids)</label>

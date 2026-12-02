@@ -11,13 +11,17 @@ export const GEORGE_SIGNATURE: Omit<Signature, 'photo'> = { name: 'George Hunt',
 export const blankSignature = (name: string, email = ''): Signature => ({ name, title: 'Benefits Representative', phone: '', email, npn: '', site: 'ailife.com', photo: '' });
 
 export type MetWhen = 'today' | 'this evening' | 'last night' | 'yesterday';
-export type SaleCert = 'attach' | 'blank' | 'later';
-export type NoSaleCert = 'attach' | 'blank' | 'digital';
+export type SaleCert = 'attach' | 'blank' | 'later' | 'link';
+export type NoSaleCert = 'attach' | 'blank' | 'digital' | 'link';
+/** 'link': no certificate attached, the client signs it online at the agent's signing link (George, 2026-12-01). */
+export const okSignLink = (u: string | undefined) => /^https:\/\/[^\s"'<>]+$/.test(String(u ?? '').trim());
+const signLinkHtml = (u: string) => `<br><a href="${esc(u.trim())}" style="color:#00558C;font-weight:bold">Sign your AD&amp;D certificate here</a>`;
+const SIGN_P = 'Please use the link below to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it.';
 
 export interface SaleEmail { kind: 'sale'; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
-  add: null | { amount: number; group: string; cert: SaleCert }; childKit: boolean; willKit: boolean }
-export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; childKit: boolean }
+  add: null | { amount: number; group: string; cert: SaleCert; signLink?: string }; childKit: boolean; willKit: boolean }
+export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; signLink?: string; childKit: boolean }
 /** One coverage option in the meeting email: whole life plus, optionally, accidental death (ADB) or term on top. */
 export interface Tier { name: string; whole: number; extra: number; extraKind: 'adb' | 'term'; monthly: number }
 /** "Meeting Overview & Key Points" (George, 2026-11-29): after a presentation, what was covered and, usually, the
@@ -99,7 +103,9 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const end = signatureHtml(sig);
   if (e.kind === 'nosale') {
     const group = e.group.trim() ? esc(e.group.trim()) : 'your union';
-    const certP = e.cert === 'digital'
+    const certP = e.cert === 'link'
+      ? `${SIGN_P} Last year our company paid out over $4 million in these no-cost accidental policies.${signLinkHtml(e.signLink ?? '')}`
+      : e.cert === 'digital'
       ? 'You should have received a separate email to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.'
       : 'Your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.';
     const html = wrap([hi,
@@ -139,7 +145,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const grp = add?.group.trim();
   const addBlock = add && add.cert !== 'later' ? [
     BOX('#319B42', 'Your AD&amp;D Benefit &ndash; Activated', addLines(add.amount)),
-    P(e.trial
+    add.cert === 'link' ? P(`This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}${e.trial ? ', and it is active now regardless of your application' : ''}. ${SIGN_P}${signLinkHtml(add.signLink ?? '')}`) : P(e.trial
       ? `This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}, and it is active now regardless of your application. Your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it.`
       : `This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}, and your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it.`),
   ] : [];
@@ -232,12 +238,14 @@ export function emailProblems(e: FollowUp, opts: { hasUpload: boolean }): string
   } else if (e.kind === 'nosale') {
     if (!(e.amount > 0)) out.push('the AD&D amount');
     if (e.cert === 'attach' && !opts.hasUpload) out.push('the certificate PDF');
+    if (e.cert === 'link' && !okSignLink(e.signLink)) out.push('the AD&D signing link (starting with https://)');
   } else {
     if (!e.coverage.some(c => c.trim())) out.push('at least one coverage line');
     if (!(e.monthly > 0)) out.push('the monthly total');
     if (!e.draftDay.trim()) out.push('the draft day');
     if (e.add && !(e.add.amount > 0)) out.push('the AD&D amount');
     if (e.add?.cert === 'attach' && !opts.hasUpload) out.push('the certificate PDF');
+    if (e.add?.cert === 'link' && !okSignLink(e.add.signLink)) out.push('the AD&D signing link (starting with https://)');
   }
   return out;
 }

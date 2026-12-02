@@ -271,3 +271,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 7:35 PM
 - Settings > Calling & texting: "Forward incoming calls to" per agent. Calls on Telnyx numbers go to that phone; calls on Twilio numbers ring Dispatch and that phone together.
+
+## 2026-12-01 9:55 PM
+- No-cost benefits and policy summary emails: a third Certificate choice, "Signing link". Paste the client's AD&D signing link; the email asks them to sign there and no certificate is attached.
