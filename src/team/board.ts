@@ -1,6 +1,30 @@
 // The live "Top dialers today" board on Home (George, 2026-11-28). Each agent's screen posts its own numbers for
 // the day; everyone reads the whole team's. Pure parts, tested in test/board.test.ts.
-export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number }
+import { dayKey, parts } from '../rules/time';
+import type { SaleRecord } from '../rules/results';
+
+export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number;
+  /** This week's Standard ALP (George, 2026-12-02: "ALP weekly leaderboard, Standard submit only"): wk = the week's Monday as yyyymmdd. */
+  wk?: number; std?: number; stdN?: number }
+
+/** The Monday (Eastern) that starts the week `ms` is in, as yyyymmdd. */
+export function weekKey(ms: number, tz: string): number {
+  const p = parts(ms, tz);
+  const noon = ms + (12 - p.h) * 3_600_000 - p.mi * 60_000;   // midday, so a clock change can't move the day
+  return dayKey(noon - ((p.wd + 6) % 7) * 86_400_000, tz);
+}
+
+/** This week's Standard sales: ALP and count. Trial sales don't count. */
+export function weekStandard(sales: SaleRecord[], now: number, tz: string): { std: number; stdN: number } {
+  const wk = weekKey(now, tz);
+  const mine = sales.filter(s => s.alpType === 'Standard' && weekKey(s.at, tz) === wk);
+  return { std: Math.round(mine.reduce((a, s) => a + (s.alp || 0), 0) * 100) / 100, stdN: mine.length };
+}
+
+/** This week's ALP board: Standard ALP, highest first. */
+export function rankAlp(rows: BoardRow[], wk: number): BoardRow[] {
+  return rows.filter(r => r && r.wk === wk && (r.std ?? 0) > 0).sort((a, b) => (b.std ?? 0) - (a.std ?? 0) || (b.stdN ?? 0) - (a.stdN ?? 0));
+}
 
 /** Today's rows, most dials first (then reached, then booked); yesterday's numbers drop off at midnight Eastern. */
 export function rankBoard(rows: BoardRow[], day: number): BoardRow[] {
