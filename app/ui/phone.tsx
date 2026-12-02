@@ -7,6 +7,9 @@ import { digits10 } from '../../src/contacts/phones';
 import { conversations, missedCalls, recentCalls, prettyPhone, type Convo, type PhoneEvent, type Who } from '../../src/phone/inbox';
 import type { PhoneSeen } from '../../src/live/usePhone';
 import { TextCost, PicturePick, useCard, textPicture } from './quo';
+import { loadHcPhotos } from '../../src/live/hcPhotos';
+import { notesNewestFirst } from '../../src/rules/notes';
+import { NoteText } from './shared';
 
 export type PhoneTab = 'messages' | 'missed' | 'keypad';
 
@@ -19,6 +22,8 @@ export interface PhoneProps {
   call: (phone: string) => void; canCall: boolean; inCall: boolean; tone: (k: string) => void;
   openContact: (id: string) => void;
   tab: PhoneTab; setTab: (t: PhoneTab) => void;
+  /** agents with both Dispatch and Quo texting pick which number sends (George, 2026-12-02) */
+  onVia?: (v: 'dispatch' | 'quo') => void;
 }
 
 /** Who a number belongs to, from the agent's contacts. */
@@ -143,8 +148,16 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
   const [err, setErr] = useState('');
   const [tray, setTray] = useState<'' | 'emoji' | 'quick'>('');
   const [dropping, setDropping] = useState(false);
-  const mms = p.textVia === 'dispatch' && !!p.me.twilioMms;
+  // pictures go from the Dispatch number: shown whenever the agent can send them, and picking one switches to Dispatch
+  // (George, 2026-12-02: "no attach image or business card or send hardcard option on the text tab")
+  const canPics = !!p.me.twilioText && !!p.me.twilioMms && (p.textVia === 'dispatch' || !!p.onVia);
+  const mms = canPics;
   const card = useCard(p.me.id, mms);
+  const contact = c.who ? p.contacts.find(x => x.id === c.who!.id) : undefined;
+  const [hcPics, setHcPics] = useState<string[]>([]);
+  useEffect(() => { setHcPics([]); if (!mms || !contact) return; let live = true; loadHcPhotos(p.me.id, contact.id).then(x => { if (live) setHcPics(x); }).catch(() => {}); return () => { live = false; }; }, [mms, p.me.id, contact?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickPic = (v: string) => { setPic(v); if (v && p.textVia !== 'dispatch') p.onVia?.('dispatch'); };
+  const [hist, setHist] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [c.phone, c.msgs.length]);
@@ -166,7 +179,7 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
   const takeFile = async (f: File | null | undefined) => {
     if (!f || !f.type.startsWith('image/')) return false;
     if (!mms) { setErr('Picture texts are off. George can turn them on in Settings.'); return true; }
-    try { setPic(await textPicture(f)); } catch (e) { setErr((e as Error).message); }
+    try { pickPic(await textPicture(f)); } catch (e) { setErr((e as Error).message); }
     return true;
   };
   const name = c.who?.name ?? prettyPhone(c.phone);
@@ -178,10 +191,12 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
       <span className="mtwho"><b>{name}</b><small>{prettyPhone(c.phone)}</small></span>
       <span className="mtbtns">
         <button className="btn sm" onClick={() => p.call(c.phone)}>Call</button>
+        {contact && <button className={`btn sm ${hist ? 'on' : ''}`} onClick={() => setHist(!hist)} title="Calls, no-shows and notes for this contact">History</button>}
         {c.who && <button className="btn sm" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
         {p.extra}
       </span>
     </header>
+    {hist && contact && <ContactHistory c={contact} onClose={() => setHist(false)} />}
     <div className={`mbody ${dropping ? 'dropping' : ''}`} ref={box}
       onDragOver={e => { if (p.textVia && [...e.dataTransfer.items].some(i => i.type.startsWith('image/'))) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={() => setDropping(false)}
@@ -205,7 +220,11 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
       {dropping && <div className="mdrop">Drop the picture to add it to your text</div>}
     </div>
     {p.textVia ? <div className="mcompose">
-      {mms && <PicturePick pic={pic} card={card.img} onPick={setPic} onSaveCard={card.save} />}
+      {p.onVia && p.me.twilioText && <div className="qrow mvia"><span>Send from</span><div className="seg mini" role="group" aria-label="Send from">
+        <button className={p.textVia === 'dispatch' ? 'on' : ''} onClick={() => p.onVia!('dispatch')}>Dispatch</button>
+        <button className={p.textVia === 'quo' ? 'on' : ''} onClick={() => { p.onVia!('quo'); setPic(''); }}>Quo</button></div>
+        {p.textVia === 'quo' && mms && <small className="muted">Pictures send from Dispatch</small>}</div>}
+      {mms && <PicturePick pic={pic} card={card.img} onPick={pickPic} onSaveCard={card.save} extra={hcPics} />}
       {tray === 'emoji' && <div className="mtray" aria-label="Emoji">{EMOJI_T.map(e => <button key={e} onClick={() => insert(e)} aria-label={`Add ${e}`}>{e}</button>)}</div>}
       {tray === 'quick' && <div className="mtray quick" aria-label="Quick replies">{QUICK.map(t => <button key={t} onClick={() => { setBody(t); setTray(''); ta.current?.focus(); }}>{t}</button>)}</div>}
       <div className="mcrow">
@@ -223,6 +242,20 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
       {err && <p className="warnline">{err}</p>}
     </div> : <p className="hint pad">Texting isn&rsquo;t turned on for you. Ask George to turn on Dispatch texting in Settings.</p>}
   </>;
+}
+
+/** The contact's record at a glance, over the texts: where they stand, then every note newest first (calls, no-shows, texts). */
+function ContactHistory({ c, onClose }: { c: Contact; onClose: () => void }) {
+  const notes = notesNewestFirst(c.notes);
+  const fmtAt = (t: number | null) => (t ? new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t) : '');
+  const facts: [string, string][] = ([['Result', c.tag || 'None yet'], ['Dials', String(c.dials)], ['Last dialed', fmtAt(c.lastDialed)], ['Next', c.callAt ? fmtAt(c.callAt) : ''],
+    ['No-shows', c.noShowTries ? String(c.noShowTries) : ''], ['Company', c.company], ['Job', c.job], ['Where', [c.city, c.state].filter(Boolean).join(', ')]] as [string, string][]).filter(([, v]) => v);
+  return <div className="mhist">
+    <div className="mhhead"><b>{c.first} {c.last}</b><button className="linkish" onClick={onClose}>Hide history</button></div>
+    <div className="mhfacts">{facts.map(([k, v]) => <span key={k}><small>{k}</small>{v}</span>)}</div>
+    {notes.length ? notes.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/); return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })
+      : <p className="hint">No notes yet.</p>}
+  </div>;
 }
 
 /** A small window with one contact's whole text conversation, over any page (George, 2026-12-02: Text on Appointments). */
