@@ -45,6 +45,9 @@ export async function squarePhoto(f: File, px = 128): Promise<string> {
   return c.toDataURL('image/jpeg', 0.85);
 }
 
+/** Where agents make a client's AD&D signing link (George, 2026-12-01). */
+const ADD_SIGNING_PAGE = 'https://agents.ariaslife.com/utilities?section=add-signing';
+
 export function SignatureDialog({ agent, name, email, onClose, onSaved }: { agent: string; name: string; email?: string; onClose: () => void; onSaved?: (s: Signature) => void }) {
   const [s, setS] = useState<Signature | null>(null);
   useEffect(() => { void loadSignature(agent, name, email).then(setS); }, [agent, name, email]);
@@ -233,7 +236,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
           {cert === 'attach' && <p className="hint">Check the name on the certificate matches {first || 'the client'}.</p>}
           {cert === 'link' && <label className="fld"><span>AD&amp;D signing link</span>
             <input type="url" value={signLink} onChange={e => setSignLink(e.target.value)} placeholder="https://agents.ariaslife.com/client-sign/…" /></label>}
-          {cert === 'link' && <p className="hint">No certificate is attached. The email asks {first || 'the client'} to sign it at this link.</p>}
+          {cert === 'link' && <p className="hint">No certificate is attached. The email asks {first || 'the client'} to sign it at this link.{' '}
+            <a href={ADD_SIGNING_PAGE} target="_blank" rel="noreferrer">Make a signing link</a> (Arias agent site, opens in a new tab).</p>}
         </div>}
 
         <label className="chk"><input type="checkbox" checked={childKit} onChange={e => setChildKit(e.target.checked)} /> Child Safe Kit (they have kids)</label>
