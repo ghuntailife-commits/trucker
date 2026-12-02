@@ -24,7 +24,7 @@ describe('auto-dial voicemail check', () => {
     expect(hangsUpOn('fax')).toBe(true);
     expect(hangsUpOn('machine_start')).toBe(true);        // Telnyx's machine answer
     expect(hangsUpOn('machine_end_silence')).toBe(false); // screener waiting for the caller to speak
-    expect(hangsUpOn('machine_end_other')).toBe(false);
+    expect(hangsUpOn('machine_end_other')).toBe(true);    // greeting ended, beep not heard: still a voicemail
     expect(hangsUpOn('human')).toBe(false);
     expect(hangsUpOn('unknown')).toBe(false);
   });

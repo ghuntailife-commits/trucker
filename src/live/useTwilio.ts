@@ -5,7 +5,7 @@ import { dialProblem } from '../twilio/dialCheck';
 import { callErrorText } from '../twilio/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './supabase';
-import { AMD_WAIT_SECS, AGENT_SPOKE, SPEAKING, hangsUpOn } from '../twilio/amd';
+import { AMD_WAIT_SECS, AGENT_SPOKE_SECS, SPEAKING, SPEECH_SLICE_MS, hangsUpOn, spokeSecs } from '../twilio/amd';
 
 type TwCall = {
   accept: () => void; reject: () => void; disconnect: () => void; mute: (m?: boolean) => void; isMuted: () => boolean;
@@ -47,7 +47,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
   const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
   /** how long the agent has been talking on this call (volume samples above a speaking level): once the agent talks,
    *  auto-dial never hangs up on its own (George, 2026-12-02: a call screener's ringback was taken for a voicemail beep) */
-  const spoke = useRef(0);
+  const spoke = useRef(new Set<number>());   // the quarter seconds the agent was talking
   const answeredAt = useRef(0);   // when the contact picked up, for the talk time auto-dial reads
   /** how loud each side is right now (0 to 1), for the sound bars: i = the agent's mic, o = the contact */
   const level = useRef({ i: 0, o: 0 });
@@ -62,7 +62,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
       const { data } = await db().from('quo_events').select('payload').eq('id', `call.amd:${ref}`).limit(1);
       const by = (data?.[0] as { payload?: { answeredBy?: string } } | undefined)?.payload?.answeredBy;
       if (!by) continue;
-      if (spoke.current >= AGENT_SPOKE) return;   // the agent is talking to someone (a screener, then the person)
+      if (spokeSecs(spoke.current) >= AGENT_SPOKE_SECS) return;   // the agent is talking to someone (a screener, then the person)
       if (hangsUpOn(by) && call.current === c) {
         info.current.machine = true;
         setSt(s => (s.live ? { ...s, live: { ...s.live, machine: true } } : s));
@@ -74,7 +74,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
 
   const watch = useCallback((c: TwCall, phone: string, incoming: boolean, ref = '') => {
     call.current = c;
-    info.current = { answered: incoming, byMe: false, machine: false, ref }; spoke.current = 0; answeredAt.current = incoming ? Date.now() : 0;
+    info.current = { answered: incoming, byMe: false, machine: false, ref }; spoke.current = new Set(); answeredAt.current = incoming ? Date.now() : 0;
     setSt(s => ({ ...s, live: { phone, state: incoming ? 'open' : 'connecting', muted: false, incoming }, incoming: null }));
     c.on('ringing', () => setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'ringing' } } : s)));
     c.on('accept', () => {
@@ -82,7 +82,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
       if (ref) void listenForMachine(c, ref);
     });
-    c.on('volume', (i, o) => { level.current = { i: Number(i) || 0, o: Number(o) || 0 }; if (info.current.answered && level.current.i > SPEAKING) spoke.current++; });
+    c.on('volume', (i, o) => { level.current = { i: Number(i) || 0, o: Number(o) || 0 }; if (info.current.answered && level.current.i > SPEAKING) spoke.current.add(Math.floor(Date.now() / SPEECH_SLICE_MS)); });
     c.on('mute', (m) => setSt(s => (s.live ? { ...s, live: { ...s.live, muted: !!m } } : s)));
     const done = () => { if (call.current !== c) return; call.current = null; level.current = { i: 0, o: 0 }; setSt(s => ({ ...s, live: null }));
       const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, talk: n.answered && answeredAt.current ? (Date.now() - answeredAt.current) / 1000 : 0 }); };
