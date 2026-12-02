@@ -29,7 +29,8 @@ async function getToken(): Promise<string> {
 }
 
 /** How a call ended, for auto-dial: did anyone pick up, did the agent hang up, and was it a voicemail machine. */
-export interface CallEnd { answered: boolean; byMe: boolean; machine: boolean; auto: boolean }
+/** talk: seconds from the answer to the hang-up (0 if never answered). */
+export interface CallEnd { answered: boolean; byMe: boolean; machine: boolean; auto: boolean; talk?: number }
 
 /** onEnded: the call hung up (either side), so the screen can stop the timer and log it. */
 /** onMachine: an auto-dial call reached a voicemail machine (Twilio's background check, a few seconds in). */
@@ -43,6 +44,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
   /** this call: was it answered, did the agent hang up, auto-dial's reference for the voicemail check */
   const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
+  const answeredAt = useRef(0);   // when the contact picked up, for the talk time auto-dial reads
   /** how loud each side is right now (0 to 1), for the sound bars: i = the agent's mic, o = the contact */
   const level = useRef({ i: 0, o: 0 });
   const bridge = useRef<string | null>(null);   // the call to the agent's cell, while it lasts
@@ -66,18 +68,18 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
 
   const watch = useCallback((c: TwCall, phone: string, incoming: boolean, ref = '') => {
     call.current = c;
-    info.current = { answered: incoming, byMe: false, machine: false, ref };
+    info.current = { answered: incoming, byMe: false, machine: false, ref }; answeredAt.current = incoming ? Date.now() : 0;
     setSt(s => ({ ...s, live: { phone, state: incoming ? 'open' : 'connecting', muted: false, incoming }, incoming: null }));
     c.on('ringing', () => setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'ringing' } } : s)));
     c.on('accept', () => {
-      info.current.answered = true;
+      info.current.answered = true; answeredAt.current = Date.now();
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
       if (ref) void listenForMachine(c, ref);
     });
     c.on('volume', (i, o) => { level.current = { i: Number(i) || 0, o: Number(o) || 0 }; });
     c.on('mute', (m) => setSt(s => (s.live ? { ...s, live: { ...s.live, muted: !!m } } : s)));
     const done = () => { if (call.current !== c) return; call.current = null; level.current = { i: 0, o: 0 }; setSt(s => ({ ...s, live: null }));
-      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref }); };
+      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, talk: n.answered && answeredAt.current ? (Date.now() - answeredAt.current) / 1000 : 0 }); };
     c.on('disconnect', done); c.on('cancel', done); c.on('reject', done);
     c.on('error', (e) => { setSt(s => ({ ...s, error: callErrorText(e, 'Call failed') })); done(); });
   }, []);

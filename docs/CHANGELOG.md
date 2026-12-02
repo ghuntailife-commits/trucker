@@ -267,3 +267,6 @@ Changes from the v27 Google Sheet, and why. "George" = approved by George; "Brie
 
 ## 2026-12-01 6:15 PM
 - Faster auto-dial: an unanswered auto-dial call rings 20 seconds (was 30), the next contact comes 1 second after a result (was 3), and right away after No answer, voicemail or an unanswered call.
+
+## 2026-12-01 7:15 PM (branch, not live)
+- Auto-dial: a contact who picks up and hangs up on you within 15 seconds is marked Hung up by itself (under 3 seconds: No answer, a dropped call) and the next call starts. Longer calls still wait for your result.

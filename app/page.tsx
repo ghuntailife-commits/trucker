@@ -103,6 +103,8 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
+/** Auto-dial: a contact who hangs up on you within this many seconds is marked Hung up by itself (George, 2026-12-01). */
+const AUTO_HANGUP_SECS = 15;
 
 const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only' } as const;
@@ -323,10 +325,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // auto-dial logs the calls nobody picks up, and voicemail machines, by itself; it only asks when a person answers (George, 2026-11-28)
   const autoRef = useRef(false);
   const autoLog = useRef<(id: string, machine: boolean) => void>(() => {});
+  const autoHung = useRef<(id: string, talk: number) => void>(() => {});
   const onCallEnded = (end?: CallEnd) => {
     const c = callNow.current; if (!c) return;
     endRef.current(c.id); callNow.current = null;
     if (end?.auto && autoRef.current && !end.byMe && (!end.answered || end.machine)) autoLog.current(c.id, end.machine);
+    // they picked up and hung up on you fast: Hung up (under 3 s: a drop, No answer), and on to the next one.
+    // A longer call still waits for your result (George, 2026-12-01)
+    else if (end?.auto && autoRef.current && !end.byMe && end.answered && (end.talk ?? 99) < AUTO_HANGUP_SECS) autoHung.current(c.id, end.talk ?? 0);
   };
   const onMachine = () => {
     const c = callNow.current;
@@ -449,6 +455,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     endCall(id); callNow.current = null;
     setPicked(null);
     if (autoRef.current) setCountdown(0);   // no answer / voicemail: straight to the next contact (George, 2026-12-01)
+  };
+  autoHung.current = (id, talk) => {
+    const s = Math.round(talk);
+    if (talk < 3) d.press(id, 'noanswer', { note: `Picked up and the call dropped after ${s} s (auto-dial)`, backupMode });
+    else d.press(id, 'hungup', { note: `Hung up after ${s} s (auto-dial)`, backupMode });
+    setPicked(null);
+    if (autoRef.current) setCountdown(1);
   };
   onCallRef.current = !!call;
 

@@ -46,6 +46,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const ended = useRef(onEnded); ended.current = onEnded;
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
   const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
+  const answeredAt = useRef(0);   // when the contact picked up, for the talk time auto-dial reads
   const level = useRef({ i: 0, o: 0 });
   // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
   const ringStop = useRef<(() => void) | null>(null);
@@ -96,12 +97,12 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       stopRing();
       call.current = null; muted.current = false;
       setSt(s => ({ ...s, live: null }));
-      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref });
+      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, talk: n.answered && answeredAt.current ? (Date.now() - answeredAt.current) / 1000 : 0 });
       return;
     }
     if (c.state === 'active') {
       stopRing();
-      if (!info.current.answered) { info.current.answered = true; if (info.current.ref) void listenForMachine(c, info.current.ref); }
+      if (!info.current.answered) { info.current.answered = true; answeredAt.current = Date.now(); if (info.current.ref) void listenForMachine(c, info.current.ref); }
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
     } else if (c.state === 'ringing' || c.state === 'early') {
       setSt(s => (s.live && s.live.state !== 'open' ? { ...s, live: { ...s.live, state: 'ringing' } } : s));
@@ -167,7 +168,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
       ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, ref ? AUTO_RING_LIMIT_MS : RING_LIMIT_MS);
-      info.current = { answered: false, byMe: false, machine: false, ref };
+      info.current = { answered: false, byMe: false, machine: false, ref }; answeredAt.current = 0;
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
     } catch (e) { setSt(s => ({ ...s, error: callErrorText(e) })); return false; }
@@ -188,7 +189,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const answer = useCallback(() => {
     const c = ring.current; if (!c) return;
     ring.current = null; call.current = c; muted.current = false;
-    info.current = { answered: true, byMe: false, machine: false, ref: '' };
+    info.current = { answered: true, byMe: false, machine: false, ref: '' }; answeredAt.current = Date.now();
     setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
     void c.answer().catch(e => setSt(s => ({ ...s, error: callErrorText(e, 'Could not answer') })));
   }, []);
