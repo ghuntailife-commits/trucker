@@ -21,7 +21,8 @@ import { ResultsPage } from './ui/results';
 import { REAL_SEED } from '../src/app-store/realSeed';
 import { ResultForm, type ResultKind, type ResultInitial } from './ui/forms';
 import type { AmendTarget } from '../src/rules/amend';
-import { saleAlp } from '../src/rules/results';
+import { saleAlp, pAt } from '../src/rules/results';
+import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard } from '../src/team/board';
 import { AllSearch } from './ui/allSearch';
 import { realPresentations } from '../src/reports/presented';
@@ -560,8 +561,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     ...d.appts.filter(a => tagKind(a.contact.tag) === 'calledInto').map(a => a.contact.id)]).size, [todayLog, d.appts]);
   const salesToday = d.sales.filter(x => sameDay(x.at, d.now, TZ));
   const alp = salesToday.reduce((a, x) => a + saleAlp(x), 0);
-  const monthAlp = useMemo(() => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit' }).format(d.now);
-    return d.sales.filter(x => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit' }).format(x.at) === p).reduce((a, x) => a + saleAlp(x), 0); }, [d.sales, d.now]);
+  // this production month (src/rules/prodMonth.ts), counting sales moved to another month there (George, 2026-12-03)
+  const monthAlp = useMemo(() => { const pm = prodMonth(d.now, TZ);
+    return d.sales.filter(x => pAt(x) >= pm.start && pAt(x) < pm.next).reduce((a, x) => a + saleAlp(x), 0); }, [d.sales, d.now]);
   // the agent's own no-show rate over the last 30 days, for the no-show brief
   const noShowRate = useMemo(() => { const from = d.now - 30 * 86_400_000;
     const real = realPresentations(d.log);

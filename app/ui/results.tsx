@@ -9,7 +9,7 @@ import { reachByDial } from '../../src/rules/stats';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
 import { TZ, saveText, Reach, useBackdropClose } from './shared';
 import { ChangeResult, contactFor, type OnResult } from './appointments';
-import { SOURCE_LABEL, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
+import { SOURCE_LABEL, pAt, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
 import { OutsideSaleForm } from './forms';
 import { Panel, Kpi, Legend, Columns, Rows, Donut, Split, Delta, fmt$, fmtK, pctTxt } from './charts';
 
@@ -158,7 +158,7 @@ export function useTips() {
 // ---------- Overview ----------
 function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
   const fu = R.funnel(d.log, d.sales, r);
-  const alp = d.sales.filter(s => s.at >= r.from && s.at < r.to).reduce((a, s) => a + s.alp, 0);
+  const alp = d.sales.filter(s => pAt(s) >= r.from && pAt(s) < r.to).reduce((a, s) => a + s.alp, 0);
   const tips = useMemo(() => R.insights(d.log, d.sales, d.now, TZ, d.goal), [d.log, d.sales, d.now, d.goal]);
   const days = R.daily(d.log, d.sales, r.label === 'All time' ? { ...r, from: Math.max(r.from, addDays(d.now, -59, TZ)) } : r, TZ);
   const big = days.reduce((m, x) => (x.dials > m.dials ? x : m), days[0]);
@@ -276,7 +276,7 @@ function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R
         <table className="rt">
           <thead><tr>{th('at', 'Date', '', -1)}{th('name', 'Client')}{th('phone', 'Phone')}{th('co', 'Union / company')}{th('alp', 'ALP', 'r')}{th('monthly', 'Monthly', 'r')}{th('type', 'Type')}{th('wl', 'Whole life', 'r')}{th('adb', 'ADB', 'r')}{th('email', 'Email')}{th('note', 'Notes')}</tr></thead>
           <tbody>{(showAll ? list : list.slice(0, 12)).map((x, i) => (
-            <tr key={i} className="pick" onClick={() => one(x)}><td className="c-dials">{mdShort.format(x.at)}</td><td><b>{x.who.first} {x.who.last}</b>{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}</td><td className="muted num">{x.who.phone}</td><td>{x.who.company}</td>
+            <tr key={i} className="pick" onClick={() => one(x)}><td className="c-dials">{mdShort.format(x.at)}</td><td><b>{x.who.first} {x.who.last}</b>{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}</td><td className="muted num">{x.who.phone}</td><td>{x.who.company}</td>
               <td className={`r num ${x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}`}><b>{fmt$(x.alp)}</b></td><td className="r num muted">${x.monthly.toFixed(2)}</td>
               <td className={x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}>{x.alpType}</td><td className="r num">{x.wholeLife ? fmt$(x.wholeLife) : ''}</td><td className="r num">{x.adb ? fmt$(x.adb) : ''}</td>
               <td className="muted">{x.email}</td><td className="muted">{x.note}{x.calledInto ? (x.note ? ' · ' : '') + 'Called into' : ''}</td></tr>
@@ -359,14 +359,14 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
   const wkStart = addDays(startOfDay(d.now, TZ), -((parts(d.now, TZ).wd + 6) % 7), TZ);
   const week = Array.from({ length: 7 }, (_, i) => {
     const a = addDays(wkStart, i, TZ), b = addDays(a, 1, TZ);
-    const sold = d.sales.filter(s => s.at >= a && s.at < b).length;
+    const sold = d.sales.filter(s => pAt(s) >= a && pAt(s) < b).length;
     const pres = d.log.filter(e => e.at >= a && e.at < b && e.kind === 'Tag' && /^(PRESENTED|SOLD)/.test(e.tag)).length;
     return { a, sold, no: Math.max(pres - sold, 0), future: a > d.now };
   });
   const wk = week.reduce((m, x) => ({ sold: m.sold + x.sold, no: m.no + x.no }), { sold: 0, no: 0 });
-  const wkAlp = d.sales.filter(s => s.at >= wkStart).reduce((a, s) => a + s.alp, 0);
+  const wkAlp = d.sales.filter(s => pAt(s) >= wkStart).reduce((a, s) => a + s.alp, 0);
   const steps: [string, number, string][] = [['Dials', fu.dials, 'dials'], ['Connects', fu.connects, 'connects'], ['Scheduled', fu.scheduled, 'sched'], ['Presented', fu.presented, 'pres'], ['Sold', fu.sold, 'sold']];
-  const alp = d.sales.filter(s => s.at >= r.from && s.at < r.to).reduce((a, s) => a + s.alp, 0);
+  const alp = d.sales.filter(s => pAt(s) >= r.from && pAt(s) < r.to).reduce((a, s) => a + s.alp, 0);
   const inR = (x: { at: number }) => x.at >= r.from && x.at < r.to;
   const [objSel, setObjSel] = useState<number | null>(null);
   const oneNs = (n: NoSaleRecord) => { const w = who(n.contactId); pick(`${w.first} ${w.last}`, null, y => y === n, `No sale · ${mdShort.format(n.at)}`); };

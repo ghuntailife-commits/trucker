@@ -5,7 +5,7 @@ import type { LogEvent } from '../rules/types';
 import { tagKind, type TagKind } from '../rules/tags';
 import { addDays, dayKey, parts, startOfDay, zoned, DAY_MS } from '../rules/time';
 import type { SaleRecord, NoSaleRecord } from '../rules/results';
-import { OBJECTIONS } from '../rules/results';
+import { OBJECTIONS, pAt } from '../rules/results';
 import { prodMonth } from '../rules/prodMonth';
 
 export interface Who { first: string; last: string; phone: string; company: string; list: string }
@@ -51,7 +51,7 @@ export function funnel(log: LogEvent[], sales: SaleRecord[], r: Range): Funnel {
     connects: ev.filter(e => e.kind === 'Tag' && e.reach).length,
     scheduled: (() => { const real = realBookings(log); return ev.filter(e => real.has(e)).length; })(),
     presented: (() => { const real = realPresentations(log); return ev.filter(e => real.has(e)).length; })(),
-    sold: sales.filter(s => inR(s.at, r)).length,
+    sold: sales.filter(s => inR(pAt(s), r)).length,
     noShows: ev.filter(e => isTag(e, 'noshow')).length,
     calledInto: ev.filter(e => isTag(e, 'calledInto')).length,
   };
@@ -157,7 +157,7 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
       else if (k === 'dnc') row.dnc++;
     }
   }
-  for (const s of sales) { const row = idx.get(dayKey(s.at, tz)); if (row && inR(s.at, r)) { row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
+  for (const s of sales) { const row = idx.get(dayKey(s.at, tz)); if (row && inR(pAt(s), r)) { row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
   return rows;
 }
 
@@ -165,26 +165,26 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
 export function lastSeven(log: LogEvent[], sales: SaleRecord[], now: number, tz: string) {
   const end = addDays(startOfDay(now, tz), 1, tz);
   const a: Range = { from: addDays(end, -7, tz), to: end, label: '' }, b: Range = { from: addDays(end, -14, tz), to: a.from, label: '' };
-  const f = (r: Range) => ({ ...funnel(log, sales, r), alp: sum(sales.filter(s => inR(s.at, r)).map(s => s.alp)) });
+  const f = (r: Range) => ({ ...funnel(log, sales, r), alp: sum(sales.filter(s => inR(pAt(s), r)).map(s => s.alp)) });
   return { now: f(a), before: f(b), from: a.from, to: end - 1 };
 }
 
 // ---------- sales ----------
 export interface SaleView extends SaleRecord { who: Who }
 export function salesIn(sales: SaleRecord[], r: Range, who: (id: string) => Who): SaleView[] {
-  return sales.filter(s => inR(s.at, r)).map(s => ({ ...s, who: who(s.contactId) })).sort((x, y) => y.at - x.at);
+  return sales.filter(s => inR(pAt(s), r)).map(s => ({ ...s, who: who(s.contactId) })).sort((x, y) => y.at - x.at);
 }
 
 export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, tz: string, goal: number) {
   const month = rangeFor('month', now, tz);
-  const ms = sales.filter(s => inR(s.at, month));
+  const ms = sales.filter(s => inR(pAt(s), month));
   const alp = sum(ms.map(s => s.alp));
   const pm = prodMonth(now, tz);
   const daysIn = Math.round((pm.next - pm.start) / DAY_MS);
   const dayNo = pm.day, left = daysIn - dayNo + 1;
   const trial = ms.filter(s => s.alpType === 'Trial'), std = ms.filter(s => s.alpType === 'Standard');
   const f = funnel(log, sales, month);
-  const todays = ms.filter(s => dayKey(s.at, tz) === dayKey(now, tz));
+  const todays = ms.filter(s => dayKey(pAt(s), tz) === dayKey(now, tz));
   return {
     month, alp, goal, toGo: Math.max(goal - alp, 0), perDayNeeded: left > 0 ? Math.max(goal - alp, 0) / left : 0,
     pace: dayNo > 0 ? alp / dayNo * daysIn : 0, aheadOfPace: alp - goal * dayNo / daysIn, daysIn, dayNo,
@@ -204,7 +204,7 @@ export function cumulative(sales: SaleRecord[], now: number, tz: string, goal: n
   let run = 0;
   for (let d = 1; d <= daysIn; d++) {
     const from = addDays(pm.start, d - 1, tz), to = addDays(from, 1, tz);
-    const ds = sales.filter(s => s.at >= from && s.at < to && s.at >= m.from);
+    const ds = sales.filter(s => pAt(s) >= from && pAt(s) < to && pAt(s) >= m.from);
     const std = sum(ds.filter(s => s.alpType === 'Standard').map(s => s.alp)), trial = sum(ds.filter(s => s.alpType === 'Trial').map(s => s.alp));
     run += std + trial;
     out.push({ day: d, date: parts(from, tz).d, total: d <= pm.day ? run : null, std, trial, goalPace: goal * d / daysIn });
@@ -233,7 +233,7 @@ export function presentedByWeek(log: LogEvent[], sales: SaleRecord[], r: Range, 
   const real = realPresentations(log);
   while (w < r.to) {
     const to = addDays(w, 7, tz), wr: Range = { from: Math.max(w, r.from), to: Math.min(to, r.to), label: '' };
-    out.push({ from: wr.from, to: wr.to, presented: log.filter(e => inR(e.at, wr) && real.has(e)).length, sold: sales.filter(s => inR(s.at, wr)).length });
+    out.push({ from: wr.from, to: wr.to, presented: log.filter(e => inR(e.at, wr) && real.has(e)).length, sold: sales.filter(s => inR(pAt(s), wr)).length });
     w = to;
   }
   return out;
@@ -266,7 +266,7 @@ export function insights(log: LogEvent[], sales: SaleRecord[], now: number, tz: 
   }
   const f = funnel(log, sales, month);
   const answered = f.presented + f.noShows;
-  if (f.noShows) out.push(`${f.noShows} booked appointments did not show this month (${Math.round(100 * pct(f.noShows, answered))}%). Each one that shows is worth about $${Math.round(pct(sum(sales.filter(s => inR(s.at, month)).map(s => s.alp)), f.presented)).toLocaleString('en-US')} in ALP, so confirm them.`);
+  if (f.noShows) out.push(`${f.noShows} booked appointments did not show this month (${Math.round(100 * pct(f.noShows, answered))}%). Each one that shows is worth about $${Math.round(pct(sum(sales.filter(s => inR(pAt(s), month)).map(s => s.alp)), f.presented)).toLocaleString('en-US')} in ALP, so confirm them.`);
   const s = salesSummary(sales, log, now, tz, goal);
   if (s.toGo > 0 && s.avg > 0) {
     const need = Math.ceil(s.toGo / s.avg), perSale = pct(f.dials, f.sold);

@@ -1,11 +1,12 @@
 // The result forms: Sold, Presented (not sold) and Move appointment. Same fields and checks as the sheet's popups,
 // with a preview of the note that will be saved before anything is written.
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import { money, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, type SaleRecord, type NoSaleRecord, type SaleSource } from '../../src/rules/results';
 import { parseWhenFor } from '../../src/rules/parseWhen';
 import { DAY_MS, zoned, contactTz } from '../../src/rules/time';
+import { monthChoices, prodMonth } from '../../src/rules/prodMonth';
 import { Dialog, TZ } from './shared';
 
 export type ResultKind = 'sold' | 'presented' | 'reschedule';
@@ -54,8 +55,20 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title }
   const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
   const [email, setEmail] = useState(init?.email || email0); const [note, setNote] = useState(init?.note ?? '');
   const [err, setErr] = useState('');
+  // which production month it counts for (George, 2026-12-03: some sales take a while to go through)
+  // a Trial that was just approved (switched to Standard here) counts the day it was approved (George, 2026-12-03)
+  const approved = init?.alpType === 'Trial' && type === 'Standard';
+  const nowPm = prodMonth(now, TZ), nowKey = `${nowPm.y}-${String(nowPm.m).padStart(2, '0')}`;
+  const kept = init?.prodAt && init.prodMonth ? [{ key: 'kept', label: `As saved: counts on ${new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }).format(init.prodAt)}`, natural: false, prodAt: init.prodAt, month: init.prodMonth }] : [];
+  const months = [...kept, ...(approved ? [{ key: 'approved', label: `Approved today: ${nowPm.label} ${nowPm.y}`, natural: false, prodAt: now, month: nowKey }] : []),
+    ...monthChoices(init?.at ?? now, TZ).map(m => ({ ...m, month: m.key }))];
+  const [month, setMonthRaw] = useState(kept.length ? 'kept' : months.find(m => m.natural)!.key);
+  const [touched, setTouched] = useState(false);
+  const setMonth = (k: string) => { setTouched(true); setMonthRaw(k); };
+  useEffect(() => { if (approved && !touched) setMonthRaw('approved'); if (!approved && month === 'approved') setMonthRaw(months.find(m => m.natural)!.key); }, [approved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = months.find(m => m.key === month) ?? months.find(m => m.natural)!;
   const r = checkSale({ type, alp, monthly: mo, wholeLife: wl, adb, email, note });
-  const save = () => { if ('error' in r) return setErr(r.error); onSave({ sale: r.ok }); };
+  const save = () => { if ('error' in r) return setErr(r.error); onSave({ sale: { ...r.ok, ...(pick.natural ? {} : { prodMonth: pick.month, prodAt: pick.prodAt }) } }); };
   return (
     <Dialog title={title ?? `Sale: ${who}`} onClose={onClose}>
       <form className="rform" onSubmit={e => { e.preventDefault(); save(); }}>
@@ -71,8 +84,10 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title }
           <Money label="ADB amount" hint="blank if none" value={adb} set={setAdb} />
         </div>
         <label className="fld"><span>Email <em>optional</em></span><input inputMode="email" autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} /></label>
+        <label className="fld"><span>Counts for <em>production month</em></span>
+          <select value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={m.key} value={m.key}>{m.label}{m.natural ? ' (month it was sold)' : ''}</option>)}</select></label>
         <label className="fld"><span>Notes <em>optional</em></span><textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
-        <div className="preview">{'ok' in r ? <>Will save: <b>{saleNote(r.ok, now, TZ)}</b></> : <span className={err ? 'err' : ''}>{err || 'Fill in the ALP type and amounts.'}</span>}</div>
+        <div className="preview">{'ok' in r ? <>Will save: <b>{saleNote(r.ok, now, TZ)}</b>{!pick.natural && <> · counts for <b>{pick.key === 'approved' ? `today (${nowPm.label})` : pick.label.split(' ')[0]}</b> production</>}</> : <span className={err ? 'err' : ''}>{err || 'Fill in the ALP type and amounts.'}</span>}</div>
         <div className="bar"><button type="button" className="btn" onClick={onClose}>Skip for now</button><button className="btn go">Save sale</button></div>
       </form>
     </Dialog>

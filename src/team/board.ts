@@ -2,6 +2,7 @@
 // the day; everyone reads the whole team's. Pure parts, tested in test/board.test.ts.
 import { dayKey, parts } from '../rules/time';
 import type { SaleRecord } from '../rules/results';
+import { pAt } from '../rules/results';
 
 export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number;
   /** This week's Standard ALP (George, 2026-12-02: "ALP weekly leaderboard, Standard submit only"): wk = the week's Monday as yyyymmdd. */
@@ -17,7 +18,7 @@ export function weekKey(ms: number, tz: string): number {
 /** This week's Standard sales: ALP and count. Trial sales don't count. */
 export function weekStandard(sales: SaleRecord[], now: number, tz: string): { std: number; stdN: number } {
   const wk = weekKey(now, tz);
-  const mine = sales.filter(s => s.alpType === 'Standard' && weekKey(s.at, tz) === wk);
+  const mine = sales.filter(s => s.alpType === 'Standard' && weekKey(pAt(s), tz) === wk);
   return { std: Math.round(mine.reduce((a, s) => a + (s.alp || 0), 0) * 100) / 100, stdN: mine.length };
 }
 

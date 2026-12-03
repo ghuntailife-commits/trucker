@@ -3,6 +3,7 @@
 // Every agent gets one (George, 2026-11-26). It is built here from the numbers; it goes out at go-live.
 import type { LogEvent } from '../rules/types';
 import type { SaleRecord, NoSaleRecord } from '../rules/results';
+import { pAt } from '../rules/results';
 import { addDays, startOfDay, parts, md } from '../rules/time';
 import { funnel, pct, reachByDialNo, heatmap, objections, salesSummary, type Range, type Funnel } from '../reports/results';
 
@@ -39,8 +40,8 @@ function trend(a: number, b: number): CoachLine['trend'] { return a > b * 1.05 ?
 export function mondayNote({ name, log, sales, noSales, now, tz, goal }: CoachInput): CoachNote {
   const week = lastWeek(now, tz), prev: Range = { from: addDays(week.from, -7, tz), to: week.from, label: '' };
   const f = funnel(log, sales, week), b = funnel(log, sales, prev);
-  const alp = sum(sales.filter(s => s.at >= week.from && s.at < week.to).map(s => s.alp));
-  const alpB = sum(sales.filter(s => s.at >= prev.from && s.at < prev.to).map(s => s.alp));
+  const alp = sum(sales.filter(s => pAt(s) >= week.from && pAt(s) < week.to).map(s => s.alp));
+  const alpB = sum(sales.filter(s => pAt(s) >= prev.from && pAt(s) < prev.to).map(s => s.alp));
   const shows = (x: Funnel) => x.presented - x.calledInto;   // booked presentations that happened
   const lines: CoachLine[] = [
     { label: 'Dials', now: f.dials.toLocaleString('en-US'), before: b.dials.toLocaleString('en-US'), trend: trend(f.dials, b.dials) },
@@ -90,7 +91,7 @@ export function mondayNote({ name, log, sales, noSales, now, tz, goal }: CoachIn
   const ob = objections(noSales, { from: addDays(week.to, -28, tz), to: week.to, label: '' });
   const topOb = [...ob.rows].sort((x, y) => y.count - x.count)[0];
   // what one presentation is worth, from the last 6 weeks (one week is too few to go on)
-  const f6 = funnel(log, sales, six), perShow = pct(sum(sales.filter(x => x.at >= six.from && x.at < six.to).map(x => x.alp)), f6.presented);
+  const f6 = funnel(log, sales, six), perShow = pct(sum(sales.filter(x => pAt(x) >= six.from && pAt(x) < six.to).map(x => x.alp)), f6.presented);
   let focus: CoachNote['focus'];
   if (quiet) {
     focus = { key: 'volume', title: 'Get a full week of dials in', why: `Only ${f.dials} dials went in last week, so there is not much to learn from yet.`,

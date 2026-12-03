@@ -2203,3 +2203,4 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .bklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px;margin:10px 0 6px}
 .bkitem{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13.5px}
 .bkitem .muted{font-size:12px}
+.rform .fld select{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);padding:0 10px;font:inherit}
