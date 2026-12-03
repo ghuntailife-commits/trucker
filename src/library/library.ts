@@ -254,7 +254,7 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
  *  their id ("c-<time in base 36>-..."), so the Date uploaded column and its sort work for them too (George, 2026-11-30). */
 export function uploadedAt(c: { id: string; addedAt?: number }, now = Date.now()): number | null {
   if (c.addedAt) return c.addedAt;
-  const m = /^c-([0-9a-z]{8,9})-/.exec(c.id);
+  const m = /^(?:c-|lib-r)([0-9a-z]{8,9})-/.exec(c.id);   // lib-r = sent back by an agent
   const t = m ? parseInt(m[1], 36) : NaN;
   return t > Date.UTC(2026, 10, 1) && t <= now + 60_000 ? t : null;
 }
