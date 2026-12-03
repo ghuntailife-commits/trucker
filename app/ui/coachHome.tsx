@@ -16,6 +16,7 @@ import { useAiBrief } from '../../src/live/useAiBrief';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { TranscriptSearch } from './transcriptSearch';
 import { TZ } from './shared';
+import { PaceWeek } from './pace';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 const tm = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -86,6 +87,7 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
         </div>
       </section>
     </div>
+    <PaceWeek who={agentId} now={now} meId={me.id} />
     {latest && <section className="chcard">
       <div className="chrow"><h3>Latest presentation: {latest.title.replace(/^Presentation:\s*/i, '') || 'Presentation'} · {md.format(latest.at)}{latest.tags?.minutes ? ` · ${latest.tags.minutes} min` : ''} · {latest.tags?.presOutcome}</h3>
         <button className="btn sm primary" onClick={() => onFilm(latest.id)}>Watch the game film</button></div>

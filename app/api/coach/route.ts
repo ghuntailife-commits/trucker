@@ -11,6 +11,8 @@ import { WEEKLY_PROMPT, weekForClaude, coachSums, type CallTags, type CoachCall 
 import { transcriptText } from '../../../src/quo/events';
 import { tagTranscript } from '../../../src/quo/tagCall';
 import { ASK_PROMPT, rebuttalsFor, type Playbook } from '../../../src/quo/playbook';
+import { BENCHMARKS_TEXT } from '../../../src/coach/benchmarks';
+import { avgPace, type Pace } from '../../../src/coach/pace';
 import { PRES_TYPE, presForClaude, type PresRow, type PresTags } from '../../../src/meet/present';
 import { aiClient } from '../../../src/ai/spend';
 
@@ -55,12 +57,16 @@ export async function POST(req: Request) {
         `Tips: ${pb.tips.join(' / ')}`, `Trends: ${pb.trends.join(' / ')}`].join('\n') : '(The Playbook has not been built yet.)';
       const mineText = `This agent's last 30 days: ${sm.calls} calls analyzed, ${sm.talked} real conversations, ${sm.good} ended well. Objections: ${sm.objections.map(o => `${o.label} ${o.count} (saved ${o.savedAnyway})`).join(', ') || 'none'}.`;
       const pres = await presLines(db, agent, Date.now() - 30 * 86_400_000);
+      // talking speed (George, 2026-12-03), from the pace kept for the Numbers tab
+      const { data: paceRows } = await db.from('kv').select('value').eq('key', `dispatch-meet-pace-${agent}`).order('updated_at', { ascending: false }).limit(20);
+      const pa = avgPace((paceRows ?? []).map(r => r.value as Pace));
+      const paceText = pa.wpm ? `\n\n# This agent's talking speed (recent presentations)\nAbout ${pa.wpm} words a minute over ${pa.n} presentations, about ${pa.questions} questions each.` : '';
       const teachText = teach.map(t => `## ${t.title}\n${t.text.slice(0, 8000)}`).join('\n\n') || '(none)';
       const msgs: { role: 'user' | 'assistant'; content: string }[] = [];
       for (const h of (history ?? []).slice(-6)) { msgs.push({ role: 'user', content: String(h.q).slice(0, 2000) }, { role: 'assistant', content: String(h.a).slice(0, 4000) }); }
       msgs.push({ role: 'user', content: q });
       const r = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2000, output_config: { effort: 'medium' },
-        system: `${ASK_PROMPT}\n\n# Team Playbook\n${book}\n\n# George's teachings\n${teachText}\n\n# ${mineText}${pres ? `\n\n# This agent's ${pres}` : ''}`, messages: msgs });
+        system: `${ASK_PROMPT}\n\n# ${BENCHMARKS_TEXT}${paceText}\n\n# Team Playbook\n${book}\n\n# George's teachings\n${teachText}\n\n# ${mineText}${pres ? `\n\n# This agent's ${pres}` : ''}`, messages: msgs });
       const text = r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
       return NextResponse.json({ ok: true, text });
     }
