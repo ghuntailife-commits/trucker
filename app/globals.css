@@ -2204,3 +2204,4 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .bkitem{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13.5px}
 .bkitem .muted{font-size:12px}
 .rform .fld select{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);padding:0 10px;font:inherit}
+.qt.needs td.strong{max-width:none;min-width:150px;white-space:normal;overflow:visible;line-height:1.35}
