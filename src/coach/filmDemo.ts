@@ -1,5 +1,6 @@
 // Made-up game film for the demo's first presentation (Sam Testwell). No real people.
 import type { Film } from './film';
+import type { Pace } from './pace';
 
 export function demoFilm(id: string): Film | null {
   if (id !== 'demo-p1') return null;
@@ -13,3 +14,17 @@ export function demoFilm(id: string): Film | null {
     { at: 35 * 60 + 40, stage: 'DocuSign', kind: 'close', title: 'You asked for the decision', who: 'Agent', quote: 'Which of these two options feels right for your family?', tip: 'Good choice-between-two close. They chose to wait, so you booked Friday 6 PM before hanging up.' },
   ] };
 }
+
+/** Made-up talking speed for the demo presentations (George, 2026-12-03). */
+type DemoPace = Pace & { stages?: { stage: string; wpm: number; minutes: number }[] };
+const dp = (agentWpm: number, clientWpm: number, questions: number, longestRun: number, stages: [string, number, number][], mins = 38): DemoPace => ({
+  v: 1, agentWpm, clientWpm, overallWpm: Math.round(agentWpm * 0.82), agentMinutes: Math.round(mins * 0.6), questions, clientQuestions: Math.round(questions / 2),
+  longestRun, longestRunSec: Math.round(longestRun / (agentWpm / 60)), speaker: 'You',
+  segs: Array.from({ length: Math.round(mins / 3) }, (_, i) => ({ from: i * 180, to: i * 180 + 180, wpm: agentWpm + ((i * 37) % 30) - 15, who: i % 4 === 2 ? 'client' as const : 'agent' as const })),
+  stages: stages.map(([stage, wpm, minutes]) => ({ stage, wpm, minutes })),
+});
+export const DEMO_PACE: Record<string, DemoPace> = {
+  'demo-p1': dp(176, 148, 12, 640, [['Opening', 158, 3], ['No-cost benefits', 168, 6], ['Whole life vs term', 192, 4], ['Benefit plans', 181, 7], ['Health questions', 162, 3]]),
+  'demo-p2': dp(154, 141, 16, 410, [['Opening', 148, 3], ['No-cost benefits', 151, 5], ['Whole life vs term', 149, 5], ['Benefit plans', 160, 8], ['DocuSign', 155, 4]], 41),
+  'demo-p3': dp(188, 152, 5, 980, [['Opening', 175, 3], ['No-cost benefits', 194, 6]], 14),
+};

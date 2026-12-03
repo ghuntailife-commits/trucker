@@ -14,6 +14,7 @@ import { connectGoogleCalendar } from '../../src/live/supabase';
 import { Panel, Kpi, Rows, pctTxt } from './charts';
 import { TZ } from './shared';
 import { ScoreSections, AgentTable, OneScorecard } from './presScore';
+import { PacePanel } from './pace';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const DAY = 86_400_000;
@@ -65,6 +66,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
         <Kpi label="Follow-up set" value={s.followUp} sub={`${s.noSale} said no`} tone="c-pres" />
         <Kpi label="Asked for the sale" value={pctTxt(s.asked, s.total)} sub={`${s.asked} of ${s.total} presentations`} />
       </div>
+      {rows.length > 0 && <PacePanel who={who} days={days} now={now} meId={me.id} name={name} />}
       {rows.length > 0 && <ScoreSections rows={rows} who={who} me={me.id} name={name} />}
       {admin && who === 'all' && rows.length > 0 && <AgentTable rows={rows} name={name} />}
       <Panel span={2} title="Objections in presentations">

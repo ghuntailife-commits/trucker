@@ -6,9 +6,11 @@ import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { PRES_TYPE, docStart } from '../../../../src/meet/present';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
-import { FILM_PROMPT, FILM_TOOL, pickRecording, readFilm, type Film } from '../../../../src/coach/film';
+import { FILM_PROMPT, FILM_TOOL, pickRecording, readFilm, stageSpans, type Film } from '../../../../src/coach/film';
 import { googleToken, videoLink } from '../../../../src/coach/filmServer';
 import { aiClient } from '../../../../src/ai/spend';
+import { BENCHMARKS_TEXT } from '../../../../src/coach/benchmarks';
+import { paceByStage, paceOf, spanSecs } from '../../../../src/coach/pace';
 
 export const maxDuration = 120;
 const FILM_KEY = (agent: string) => `dispatch-meet-film-${agent}`;
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
       if (text.length < 500) return NextResponse.json({ error: 'The full transcript of this presentation isn’t in Dispatch yet. Click Check now on the Presentations tab, then try again.' });
       if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
       const msg = await aiClient('Coaching').messages.create({ model: 'claude-sonnet-5-5', max_tokens: 8000, output_config: { effort: 'medium' },
-        system: FILM_PROMPT, tools: [FILM_TOOL], tool_choice: { type: 'auto' },
+        system: `${FILM_PROMPT}\n\n# ${BENCHMARKS_TEXT}`, tools: [FILM_TOOL], tool_choice: { type: 'auto' },
         messages: [{ role: 'user', content: `Presentation: ${title || '(no title)'}\n\n<transcript>\n${text.slice(0, 150_000)}\n</transcript>\n\nSave the moments with the save_film tool.` }] });
       const read = readFilm((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input, text);
       if (!read) return NextResponse.json({ error: 'Claude couldn’t mark the moments. Try again.' }, { status: 502 });
@@ -67,6 +69,11 @@ export async function POST(req: Request) {
         }
       }
     }
-    return NextResponse.json({ film, video: film.rec ? videoLink(agent, film.rec.f) : null });
+    // talking speed (George, 2026-12-03): from the transcript, with the pace in each part of the deck
+    const { data: tx } = await db.from('kv').select('value').eq('key', MEET_TEXT_KEY(agent)).eq('part', id).maybeSingle();
+    const { data: person } = await db.from('people').select('name').eq('agent_id', agent).maybeSingle();
+    const p = paceOf(String((tx?.value as { t?: string } | undefined)?.t ?? ''), person?.name ?? agent);
+    const pace = p ? { ...p, stages: paceByStage(p, spanSecs(stageSpans(film), film.seconds)) } : null;
+    return NextResponse.json({ film, pace, video: film.rec ? videoLink(agent, film.rec.f) : null });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }

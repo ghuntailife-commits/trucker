@@ -10,7 +10,9 @@ import { matchContact } from '../../src/quo/quo';
 import { LIVE } from '../../src/live/supabase';
 import { loadFilm, loadPresentations } from '../../src/live/coachClient';
 import { clockTxt, KIND_LABEL, stageSpans, type Film, type MomentKind } from '../../src/coach/film';
-import { demoFilm } from '../../src/coach/filmDemo';
+import { demoFilm, DEMO_PACE } from '../../src/coach/filmDemo';
+import { PaceView } from './pace';
+import type { PaceRow } from '../../src/live/coachClient';
 import { TZ } from './shared';
 import { ContactPick } from './presentations';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
@@ -25,6 +27,7 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
   const [sel, setSel] = useState<string | null>(pick ?? null);
   const [film, setFilm] = useState<Film | null>(null);
   const [video, setVideo] = useState<string | null>(null);
+  const [pace, setPace] = useState<PaceRow['pace'] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [mi, setMi] = useState(0);
@@ -53,12 +56,12 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
   const open = async (action: 'load' | 'redo' = 'load') => {
     if (!row) return;
     setErr(''); setMi(0);
-    if (!LIVE) { setFilm(demoFilm(row.id)); setVideo(null); if (!demoFilm(row.id)) setErr('Demo: game film is shown on the first presentation (Sam Testwell).'); return; }
-    setBusy(true); if (action === 'load') { setFilm(null); setVideo(null); }
+    if (!LIVE) { setFilm(demoFilm(row.id)); setVideo(null); setPace(DEMO_PACE[row.id] ?? null); if (!demoFilm(row.id)) setErr('Demo: game film is shown on the first presentation (Sam Testwell).'); return; }
+    setBusy(true); if (action === 'load') { setFilm(null); setVideo(null); setPace(null); }
     const r = await loadFilm(row.agentId, row.id, action);
     setBusy(false);
     if (r.error) return setErr(r.error);
-    setFilm(r.film ?? null); setVideo(r.video ?? null);
+    setFilm(r.film ?? null); setVideo(r.video ?? null); setPace(r.pace ?? null);
   };
   useEffect(() => { void open(); }, [row?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,6 +150,7 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
           {LIVE && <button className="btn sm" disabled={busy} onClick={() => void open('redo')}>Mark the moments again</button>}
         </section>}
       </>}
+      {pace && <PaceView pace={pace} />}
     </main>
   </div>;
 }

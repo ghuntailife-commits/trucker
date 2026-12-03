@@ -119,7 +119,10 @@ export interface AskResult {
 export const askCalls = (agent: string, q: string, contactId?: string) => post('/api/coach/ask', { agent, q, contactId }) as Promise<AskResult>;
 /** Game film for one presentation: the moments, and a link that plays the Meet recording when there is one. */
 export const loadFilm = (agent: string, id: string, action: 'load' | 'redo' | 'note' = 'load', i?: number, text?: string) =>
-  post('/api/coach/film', { agent, id, action, i, text }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null }>;
+  post('/api/coach/film', { agent, id, action, i, text }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null; pace?: PaceRow['pace'] | null }>;
+/** Talking speed per presentation (George, 2026-12-03). agent 'all' = everyone (admin). */
+export interface PaceRow { id: string; agentId: string; at: number; pace: import('../coach/pace').Pace & { stages?: { stage: string; wpm: number; minutes: number }[] } }
+export const loadPace = (agent: string, days: number) => post('/api/coach/pace', { agent, days }) as Promise<{ error?: string; rows?: PaceRow[]; missing?: number }>;
 /** Practice with a client: the client's next line, or the debrief (George, 2026-12-02). */
 export const practice = (agent: string, scenario: string, name: string, turns: { who: 'agent' | 'client'; text: string }[], debrief = false) =>
   post('/api/coach/practice', { agent, scenario, name, turns, debrief }) as Promise<{ error?: string; reply?: string; debrief?: string }>;
