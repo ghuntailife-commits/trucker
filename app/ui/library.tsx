@@ -17,6 +17,7 @@ import { mdTime } from '../../src/rules/time';
 import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
+import type { LibraryContact } from '../../src/library/library';
 
 type Show = 'open' | 'given' | 'all';
 let seq = 0;
@@ -42,6 +43,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [limit, setLimit] = useState(400);
   const [importing, setImporting] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState<LibraryContact | null>(null);
+  const [deleting, setDeleting] = useState<LibraryContact[] | null>(null);
 
   const counts = useMemo(() => stateCounts(lib.lib), [lib.lib]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
@@ -192,6 +195,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                 <button className="btn" disabled={!pickable.length} onClick={pickFirst}>Pick</button></span>
               <button className="btn" disabled={!!reading} onClick={() => setImporting(true)}>{reading ? 'Reading…' : 'Import contacts'}</button>
               <button className="btn" onClick={() => setMoving(true)} title="Open an agent's contacts and move some to another agent">Move between agents</button>
+              {picked.size > 0 && <button className="btn danger" onClick={() => setDeleting(lib.lib.filter(c => picked.has(c.id)))}>Delete {picked.size}</button>}
               <button className="btn primary" disabled={!agent || !picked.size} onClick={() => review()}>Review {picked.size || ''}{agent ? ` for ${agent.name}` : ''}</button>
             </div>
           </div>
@@ -209,7 +213,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                   return <tr key={c.id} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
-                    <td className="strong">{c.first} {c.last}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                    <td className="strong"><button className="linkish libname" title="Edit or delete" onClick={() => setEditing(c)}>{c.first} {c.last}</button>{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
                     <td>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
                     <td>{c.city}</td>
@@ -259,6 +263,16 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </div>
         <p className="hint">Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}
+      {editing && <EditLibContact c={editing} onClose={() => setEditing(null)} onSave={p => { lib.editContact(editing.id, p); setEditing(null); say(`Saved ${p.first ?? editing.first} ${p.last ?? editing.last}.`); }}
+        onDelete={() => { setDeleting([editing]); setEditing(null); }} />}
+      {deleting && <Dialog title={deleting.length === 1 ? `Delete ${deleting[0].first} ${deleting[0].last}?` : `Delete ${deleting.length} contacts?`} onClose={() => setDeleting(null)}>
+        <p>{deleting.length === 1 ? 'This contact comes' : `These ${deleting.length.toLocaleString('en-US')} contacts come`} out of the contact library for good. This can&rsquo;t be undone.</p>
+        {deleting.some(c => c.givenTo) && <p className="hint">Anyone already given to an agent stays on that agent&rsquo;s list. Only the library copy is deleted.</p>}
+        {deleting.length > 1 && <div className="plan">{deleting.slice(0, 100).map(c => <div key={c.id} className="no"><span>✕</span><b>{c.first} {c.last}</b><em>{c.state} · {c.company || '—'}</em></div>)}
+          {deleting.length > 100 && <div className="no"><span /><b /><em>…and {(deleting.length - 100).toLocaleString('en-US')} more</em></div>}</div>}
+        <div className="bar"><button className="btn" onClick={() => setDeleting(null)}>Cancel</button>
+          <button className="btn danger" onClick={() => { const ids = deleting.map(c => c.id); lib.removeContacts(ids); setPicked(x => { const s = new Set(x); ids.forEach(i => s.delete(i)); return s; }); setDeleting(null); say(`Deleted ${ids.length} contact${ids.length === 1 ? '' : 's'} from the library.`); }}>Delete {deleting.length === 1 ? 'contact' : deleting.length.toLocaleString('en-US')}</button></div>
+      </Dialog>}
       {moving && <MoveContacts t={t} lib={lib} now={now} say={say} onClose={() => setMoving(false)} />}
       {plan && agent && (
         <Dialog title={`Send to ${agent.name}?`} onClose={() => setPlan(null)} wide>
@@ -292,3 +306,28 @@ export function LicensesDialog({ states, onSave, onClose }: { states: string[]; 
   );
 }
 const STATE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(STATES).filter(([k]) => k !== 'DC').map(([k, v]) => [k, v[0]]));
+
+/** Edit one library contact (George, 2026-12-03). */
+function EditLibContact({ c, onClose, onSave, onDelete }: { c: LibraryContact; onClose: () => void; onSave: (p: Partial<LibraryContact>) => void; onDelete: () => void }) {
+  const [f, setF] = useState({ first: c.first, last: c.last, company: c.company, job: c.job, state: c.state, city: c.city, phone: c.phone, backup: c.backup, linkedin: c.linkedin, notes: c.notes });
+  const st = parseState(f.state);
+  const changed = (Object.keys(f) as (keyof typeof f)[]).filter(k => (f[k] ?? '') !== (c[k] ?? ''));
+  const bad = !f.first.trim() && !f.last.trim() ? 'Give them a name.' : !st ? 'Pick a real state (like FL or Florida).' : '';
+  const fld = (k: keyof typeof f, label: string, wide = false) => <label className={`libfld${wide ? ' wide' : ''}`}><span>{label}</span>
+    <input className="input" value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} /></label>;
+  return <Dialog title={`Edit ${c.first} ${c.last}`} onClose={onClose}>
+    <div className="libform">
+      {fld('first', 'First name')}{fld('last', 'Last name')}
+      {fld('company', 'Company')}{fld('job', 'Role')}
+      {fld('city', 'City')}{fld('state', 'State')}
+      {fld('phone', 'Phone')}{fld('backup', 'Backup phone')}
+      {fld('linkedin', 'LinkedIn', true)}
+      <label className="libfld wide"><span>Notes</span><textarea className="input" rows={3} value={f.notes ?? ''} onChange={e => setF(x => ({ ...x, notes: e.target.value }))} /></label>
+    </div>
+    {c.givenTo && <p className="hint">Given to {c.givenTo}. Changes here only change the library copy, not {c.givenTo}&rsquo;s list.</p>}
+    {bad && <p className="warnline">{bad}</p>}
+    <div className="bar"><button className="btn danger" onClick={onDelete}>Delete…</button><span style={{ flex: 1 }} />
+      <button className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn primary" disabled={!!bad || !changed.length} onClick={() => onSave({ ...f, first: f.first.trim(), last: f.last.trim(), state: st!.abbr })}>Save</button></div>
+  </Dialog>;
+}
