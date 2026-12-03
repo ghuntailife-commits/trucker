@@ -157,7 +157,7 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
       else if (k === 'dnc') row.dnc++;
     }
   }
-  for (const s of sales) { const row = idx.get(dayKey(s.at, tz)); if (row && inR(pAt(s), r)) { row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
+  for (const s of sales) { const row = idx.get(dayKey(pAt(s), tz)); if (row && inR(pAt(s), r)) { row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
   return rows;
 }
 
