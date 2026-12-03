@@ -2,6 +2,7 @@
 // Pure, tested in test/teamDaily.test.ts.
 import type { LogEvent } from '../rules/types';
 import type { SaleRecord } from '../rules/results';
+import { pAt } from '../rules/results';
 import { funnel } from '../reports/results';
 
 export interface DayStats { dials: number; connects: number; booked: number; presented: number; sold: number; noShows: number; alp: number;
@@ -11,7 +12,7 @@ export function dayStats(log: LogEvent[], sales: SaleRecord[], from: number, to:
   const f = funnel(log, sales, { from, to, label: '' });
   const dialTimes = log.filter(e => e.kind === 'Dial' && e.at >= from && e.at < to).map(e => e.at);
   return { dials: f.dials, connects: f.connects, booked: f.scheduled, presented: f.presented, sold: f.sold, noShows: f.noShows,
-    alp: sales.filter(s => s.at >= from && s.at < to).reduce((t, s) => t + s.alp, 0),
+    alp: sales.filter(s => pAt(s) >= from && pAt(s) < to).reduce((t, s) => t + s.alp, 0),
     first: dialTimes.length ? Math.min(...dialTimes) : null, last: dialTimes.length ? Math.max(...dialTimes) : null };
 }
 

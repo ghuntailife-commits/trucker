@@ -1,6 +1,7 @@
 // Team: the leaderboard, each agent's numbers, the daily health check and the Monday coaching notes.
 // George (admin) sees everyone and can open any agent's screen; the boss sees results and totals only.
 'use client';
+import { pAt } from '../../src/rules/results';
 import { useSort } from './sort';
 import { useEffect, useMemo, useState } from 'react';
 import type { Team } from '../../src/app-store/useTeam';
@@ -55,7 +56,7 @@ export interface BoardRow { a: AgentSetting; alp: number; sold: number; presente
   dials: number; connects: number; monthAlp: number }
 export function boardRow(a: AgentSetting, s: Seed, r: R.Range, now: number): BoardRow {
   const fu = R.funnel(s.log, s.sales, r), m = R.rangeFor('month', now, TZ);
-  const sum = (from: number, to: number) => s.sales.filter(x => x.at >= from && x.at < to).reduce((t, x) => t + x.alp, 0);
+  const sum = (from: number, to: number) => s.sales.filter(x => pAt(x) >= from && pAt(x) < to).reduce((t, x) => t + x.alp, 0);
   return { a, alp: sum(r.from, r.to), sold: fu.sold, presented: fu.presented, scheduled: fu.scheduled, noShows: fu.noShows,
     calledInto: fu.calledInto, dials: fu.dials, connects: fu.connects, monthAlp: sum(m.from, m.to) };
 }
@@ -104,7 +105,7 @@ export function TeamPage({ t, now, live, onViewAs, onDial }: {
   const mon = addDays(startOfDay(now, TZ), -wdIdx(now), TZ);
   const weeks = Array.from({ length: 4 }, (_, i) => addDays(mon, -7 * (3 - i), TZ));
   const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(now, TZ), i - 13, TZ));
-  const alpIn = (s: Seed, a: number, b: number) => s.sales.filter(x => x.at >= a && x.at < b).reduce((t2, x) => t2 + x.alp, 0);
+  const alpIn = (s: Seed, a: number, b: number) => s.sales.filter(x => pAt(x) >= a && pAt(x) < b).reduce((t2, x) => t2 + x.alp, 0);
   const dialsIn = (s: Seed, a: number, b: number) => s.log.filter(e => e.kind === 'Dial' && e.at >= a && e.at < b).reduce((t2, e) => t2 + e.count, 0);
   const series = seriesFor(board.map(b => b.a), t.team.agents);
   const hueOf = (id: AgentId) => series.find(x => x.ids.has(id))?.hue ?? 'muted';

@@ -27,3 +27,16 @@ export function prodMonth(now: number, tz: string, starts = PROD_STARTS): { y: n
   const label = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 15));
   return { y, m, start, next, prevStart, label, day: Math.floor((now - start) / 86_400_000) + 1 };
 }
+
+/** The months a sale can count for (George, 2026-12-03): the month it was sold in, one before and two after. Picking
+ *  another month gives the moment it counts at: noon on that month's first day (later) or last day (earlier). */
+export function monthChoices(soldAt: number, tz: string, starts = PROD_STARTS): { key: string; label: string; natural: boolean; prodAt?: number }[] {
+  const pm = prodMonth(soldAt, tz, starts);
+  return [-1, 0, 1, 2].map(k => {
+    const [y, m] = norm(pm.y, pm.m + k);
+    const label = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 15));
+    if (k === 0) return { key: key(y, m), label, natural: true };
+    const at = k > 0 ? prodStart(y, m, tz, starts) + 12 * 3_600_000 : prodStart(y, m + 1, tz, starts) - 12 * 3_600_000;
+    return { key: key(y, m), label, natural: false, prodAt: at };
+  });
+}

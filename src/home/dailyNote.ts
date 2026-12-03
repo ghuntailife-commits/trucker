@@ -1,7 +1,7 @@
 // The daily note on the Home screen (George, 2026-11-26): where production stands for the month, what it takes to
 // hit the goal, what today looks like and who to call first. Rules-based; at go-live Claude can rewrite it in a
 // warmer voice from the same numbers.
-import { saleAlp, type SaleRecord } from '../rules/results';
+import { saleAlp, pAt, type SaleRecord } from '../rules/results';
 import { addDays, parts, sameDay, startOfDay, zoned } from '../rules/time';
 import { dayTheme, type DayTheme } from './dayTheme';
 import { prodMonth } from '../rules/prodMonth';
@@ -44,26 +44,26 @@ export function dailyNote(x: NoteInput): DailyNote {
   const pm = prodMonth(now, tz);   // the production month: December 2026 starts Nov 30 (src/rules/prodMonth.ts)
   const monthStart = pm.start, nextMonth = pm.next, prevStart = pm.prevStart;
   const daysLeft = Math.round((nextMonth - startOfDay(now, tz)) / 86_400_000);   // including today
-  const inMonth = x.sales.filter(s => s.at >= monthStart && s.at < nextMonth);
+  const inMonth = x.sales.filter(s => pAt(s) >= monthStart && pAt(s) < nextMonth);
   const alp = sum(inMonth), trial = sum(inMonth.filter(s => s.alpType === 'Trial')), std = alp - trial;
   const toGo = Math.max(0, x.goal - alp), perDay = daysLeft ? toGo / daysLeft : toGo;
   const pct = x.goal ? Math.round((alp / x.goal) * 100) : 0;
   const label = pm.label;
   const prevLabel = prodMonth(prevStart, tz).label;
   // last month by the same day of the month (end of that day)
-  const prevMonthSales = x.sales.filter(s => s.at >= prevStart && s.at < monthStart);
+  const prevMonthSales = x.sales.filter(s => pAt(s) >= prevStart && pAt(s) < monthStart);
   const prevCut = Math.min(monthStart, addDays(prevStart, pm.day, tz));
-  const lastMonth = prevMonthSales.length ? sum(prevMonthSales.filter(s => s.at < prevCut)) : null;
+  const lastMonth = prevMonthSales.length ? sum(prevMonthSales.filter(s => pAt(s) < prevCut)) : null;
   // average sale over the last 90 days
   const recent = x.sales.filter(s => s.at > now - 90 * 86_400_000 && s.at <= now);
   const avgSale = recent.length ? sum(recent) / recent.length : 0;
   const salesToGo = avgSale && toGo ? Math.ceil(toGo / avgSale) : 0;
   // this week so far (Monday on) against the same days last week
   const monday = addDays(startOfDay(now, tz), -((p.wd + 6) % 7), tz);
-  const wk = x.sales.filter(s => s.at >= monday && s.at <= now);
+  const wk = x.sales.filter(s => pAt(s) >= monday && pAt(s) <= now);
   const prev = x.sales.filter(s => s.at >= addDays(monday, -7, tz) && s.at <= now - 7 * 86_400_000);
   const week = { alp: sum(wk), sales: wk.length, prevAlp: sum(prev) };
-  const todayAlp = sum(x.sales.filter(s => sameDay(s.at, now, tz)));
+  const todayAlp = sum(x.sales.filter(s => sameDay(pAt(s), now, tz)));
 
   const hello = `Good ${p.h < 12 ? 'morning' : p.h < 17 ? 'afternoon' : 'evening'}, ${x.name}.`;
   const lines: string[] = [];

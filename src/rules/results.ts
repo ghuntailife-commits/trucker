@@ -21,7 +21,13 @@ export interface SaleRecord {
   who?: { first: string; last: string; phone: string; company: string; list: string };
   /** Set for sales entered by hand from Results: company leads, referrals and the like. */
   source?: SaleSource;
+  /** Counts for a different production month than the day it was sold (George, 2026-12-03: sales that take a while
+   *  to go through). prodMonth = 'YYYY-MM'; prodAt = the moment it counts at, inside that month. */
+  prodMonth?: string; prodAt?: number;
 }
+
+/** When a sale counts for production: its chosen month, else the day it was sold. */
+export const pAt = (s: { at: number; prodAt?: number }): number => s.prodAt ?? s.at;
 
 /** A sale from outside the agent's lists, ready to save. The client's name goes in `who`; there is no contact behind it. */
 export function outsideSale(f: { source: SaleSource; first: string; last: string; phone: string; company: string; at: number; id: string },
