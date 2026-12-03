@@ -6,7 +6,7 @@ import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10 } from '../src/contacts/phones';
-import { mdTime, md, sameDay, dayKey, contactTz } from '../src/rules/time';
+import { mdTime, md, sameDay, dayKey, contactTz, startOfDay } from '../src/rules/time';
 import { parseWhenFor } from '../src/rules/parseWhen';
 import { callContext } from '../src/brief/callContext';
 import { reachByDial } from '../src/rules/stats';
@@ -639,16 +639,16 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const showQ = d.appts.filter(a => a.status.includes('show')).length;
   const coach = useMemo(() => d.ready ? mondayNote({ name: me.name, log: d.log, sales: d.sales, noSales: d.noSales, now: d.now, tz: TZ, goal: me.goal }) : null,
     [d.ready, d.log, d.sales, d.noSales, d.now, me.name, me.goal]);
-  const { monthDays, daysInMonth } = useMemo(() => {
-    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
-    const ym = f({ year: 'numeric', month: '2-digit' }).format(d.now), today = Number(f({ day: 'numeric' }).format(d.now));
-    const [mm, yy] = ym.split('/').map(Number), dim = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  // the production month (Dec 2026 starts Nov 30), with sales counted where they were set to count (George, 2026-12-03)
+  const { monthDays, daysInMonth, monthStart } = useMemo(() => {
+    const pm = prodMonth(d.now, TZ), DAY = 86_400_000;
+    const dim = Math.round((pm.next - pm.start) / DAY), today = Math.min(dim, pm.day);
+    const idx = (t: number) => Math.round((startOfDay(t, TZ) - pm.start) / DAY);
     const byDay = Array.from({ length: today }, () => ({ std: 0, trial: 0, n: 0 }));
-    for (const x of d.sales) if (f({ year: 'numeric', month: '2-digit' }).format(x.at) === ym) {
-      const b = byDay[Number(f({ day: 'numeric' }).format(x.at)) - 1]; b.n++; if (x.alpType === 'Trial') b.trial += saleAlp(x); else b.std += saleAlp(x);
-    }
+    for (const x of d.sales) { const t = pAt(x); if (t < pm.start || t >= pm.next) continue;
+      const b = byDay[idx(t)]; if (!b) continue; b.n++; if (x.alpType === 'Trial') b.trial += saleAlp(x); else b.std += saleAlp(x); }
     let rs = 0, rt = 0;
-    return { monthDays: byDay.map(b => ({ std: (rs += b.std), trial: (rt += b.trial), daySales: b.n, dayAlp: b.std + b.trial })), daysInMonth: dim };
+    return { monthDays: byDay.map(b => ({ std: (rs += b.std), trial: (rt += b.trial), daySales: b.n, dayAlp: b.std + b.trial })), daysInMonth: dim, monthStart: pm.start };
   }, [d.sales, d.now]);
   const wins = useMemo(() => [...d.sales].sort((a, b) => b.at - a.at).slice(0, 4).map(x => { const c = d.byId.get(x.contactId);
     return { id: x.contactId, name: c ? `${c.first} ${c.last}` : x.who ? `${x.who.first} ${x.who.last}` : 'Sale', alp: saleAlp(x), at: x.at }; }), [d.sales, d.byId]);
@@ -790,7 +790,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </div>}
 
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
-        health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth}
+        health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}

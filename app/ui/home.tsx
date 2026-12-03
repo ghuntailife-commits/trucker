@@ -7,6 +7,7 @@ import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
 import { rankBoard, rankAlp, weekKey, initials, isLive, type BoardRow } from '../../src/team/board';
+import { TZ } from './shared';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
@@ -28,6 +29,8 @@ export interface HomeProps {
   ago: (ms: number) => string;
   /** Running standard and trial ALP at the end of each day this month so far. */
   monthDays: MonthDay[];
+  /** When the production month started (day 1 of the chart), so each day shows its real date. */
+  monthStart?: number;
   /** When nothing is left today: the next day's appointments and its label. */
   nextAppts: HomeAppt[]; nextLabel: string;
   daysInMonth: number;
@@ -51,7 +54,9 @@ function niceStep(max: number) {
 }
 
 /** Month to date: standard and trial ALP stacked, against an even pace to the goal. Hover or drag for each day. */
-function PaceChart({ days, goal, daysInMonth, label }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string }) {
+function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string; start?: number }) {
+  const dayName = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : `${label} ${n}`;
+  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
   const [hover, setHover] = useState<number | null>(null);
   // drawn at the real width on screen, so text is always true size (11px) and never scales up
   const box = useRef<HTMLDivElement>(null);
@@ -103,7 +108,7 @@ function PaceChart({ days, goal, daysInMonth, label }: { days: MonthDay[]; goal:
           {last.trial > 0 && <polyline points={allTop.join(' ')} className="topline trial" />}
           <circle cx={x(days.length)} cy={y(last.std + last.trial)} r={4.5} className={`alpdot ${last.trial > 0 ? "ontrial" : ""}`} />
         </>}
-        {xt.map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" className="tick">{d}</text>)}
+        {xt.map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" className="tick">{dayNum(d)}</text>)}
         {hover != null && <g className="cross"><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} />
           {hd && <circle cx={x(hover)} cy={y(hd.std + hd.trial)} r={4.5} className="alpdot" />}
           <circle cx={x(hover)} cy={y(paceAt(hover))} r={3.5} className="pacedot" /></g>}
@@ -112,7 +117,7 @@ function PaceChart({ days, goal, daysInMonth, label }: { days: MonthDay[]; goal:
       </svg>
       {hover != null && (
         <div className={`ptip ${tipLeft > 60 ? 'left' : ''}`} style={{ left: tipLeft + '%' }}>
-          <b>{label} {hover}</b>
+          <b>{dayName(hover)}</b>
           {hd ? <>
             <span>{hd.daySales ? `${hd.daySales} ${hd.daySales === 1 ? 'sale' : 'sales'} that day, ${money(hd.dayAlp)}` : 'No sales that day'}</span>
             <span className="row"><i className="sw std" />Standard<em>{money(hd.std)}</em></span>
@@ -150,7 +155,7 @@ export function HomePage(h: HomeProps) {
         </div>
         <div className="glegend"><span><i className="sw std" />Standard {money(m.std)}</span><span><i className="sw trial" />Trial {money(m.trial)}</span>
           <span className="gpct">{m.pct}% of {money(m.goal)}</span></div>
-        <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} />
+        <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} start={h.monthStart} />
         <div className="ntiles" style={{ gridTemplateColumns: `repeat(${note.tiles.length === 4 ? 2 : 3}, minmax(0, 1fr))` }}>
           {note.tiles.map(t => <button key={t.key} type="button" className={`ntile ${t.tone ?? ''}`} title={`Open ${TILE_PAGE[t.key]?.[1] ?? 'Results'}`}
             onClick={() => h.go(TILE_PAGE[t.key]?.[0] ?? 'results')}><span>{t.label}<i aria-hidden>›</i></span><b>{t.big}</b><small>{t.sub}</small></button>)}
