@@ -1,3 +1,16 @@
 {
-  "crons": [{ "path": "/api/coach/learn", "schedule": "0 11 * * *" }, { "path": "/api/cron/cleanup", "schedule": "0 8 * * *" }]
+  "crons": [
+    {
+      "path": "/api/coach/learn",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/backup",
+      "schedule": "0 7 * * *"
+    }
+  ]
 }
