@@ -53,7 +53,8 @@ export function funnel(log: LogEvent[], sales: SaleRecord[], r: Range): Funnel {
     presented: (() => { const real = realPresentations(log); return ev.filter(e => real.has(e)).length; })(),
     sold: sales.filter(s => inR(pAt(s), r)).length,
     noShows: ev.filter(e => isTag(e, 'noshow')).length,
-    calledInto: ev.filter(e => isTag(e, 'calledInto')).length,
+    // a Called into that turned into a no-show (George, 2026-12-04) isn't a presentation that happened
+    calledInto: ev.filter(e => isTag(e, 'calledInto') && !log.some(n => n.contactId === e.contactId && n.at > e.at && isTag(n, 'noshow'))).length,
   };
 }
 

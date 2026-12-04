@@ -385,7 +385,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall
                   <span className="aacts show">
                     <button onClick={() => onResult('sold', x.id)}>Sold</button>
                     <button onClick={() => onResult('presented', x.id)}>Presented</button>
-                    {!ci && <button onClick={() => d.outcome(x.id, 'noshow')}>No-show</button>}
+                    <button onClick={() => d.outcome(x.id, 'noshow')}>No-show</button>
                     {!ci && <button onClick={() => onResult('reschedule', x.id)}>{x.callAt == null ? 'Set time' : 'Move'}</button>}
                   </span>
                 </div>

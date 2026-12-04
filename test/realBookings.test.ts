@@ -16,3 +16,14 @@ describe('bookings count once per contact', () => {
     expect(realBookings([tag('a', 0), tag('a', 48 * H)]).size).toBe(2);
   });
 });
+
+describe('called into that no-showed', () => {
+  const t = (contactId: string, at: number, tg: string) => ({ ...(tag(contactId, at) as object), tag: tg }) as unknown as LogEvent;
+  it('is not counted as called into once marked a no-show', () => {
+    const CI = 'CALLED INTO PRESENTATION - COLD CALL THAT WAS PRESENTED TO IMMEDIATELY';
+    const log = [t('a', 0, CI), t('b', 60_000, CI), t('a', 30 * 60_000, 'NO SHOWED A SCHEDULED PRESENTATION, MAKE PINK IF YOU ARE IN CONTACT')];
+    const f = funnel(log, [], { from: -1, to: H, label: '' });
+    expect(f.calledInto).toBe(1);
+    expect(f.noShows).toBe(1);
+  });
+});

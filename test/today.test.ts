@@ -128,7 +128,7 @@ describe('Appointments list', () => {
     const rows = buildAppointments([tomorrow, later, today, past, ci], ctx, V27);
     expect(names(rows)).toEqual(['CalledIn', 'Past', 'Today', 'Tomorrow']);
     expect(rows.map(r => r.status)).toEqual([
-      'How did it go? Mark Presented or Sold', 'Did they show?', 'Confirm today', 'Confirm for tomorrow']);
+      'How did it go? Mark Sold, Presented or No-show', 'Did they show?', 'Confirm today', 'Confirm for tomorrow']);
   });
 });
 
