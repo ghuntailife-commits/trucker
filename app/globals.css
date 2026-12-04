@@ -2241,3 +2241,20 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .bkday:hover{color:var(--red);border-color:var(--red)}
 .bkx{border:0;background:none;color:var(--muted);font-size:10px;padding:0 3px;margin-left:2px;cursor:pointer;opacity:0}
 .bkfact:hover .bkx,.bkx:focus{opacity:1}.bkx:hover{color:var(--red)}
+/* Contact library > Agents' lists (2026-12-03) */
+.libview{margin-top:10px}
+.lmpanel{display:flex;flex-direction:column;gap:12px;padding:16px}
+.lmtop{display:flex;gap:32px;flex-wrap:wrap}.lmtop div{display:flex;flex-direction:column}.lmtop b{font-size:24px}.lmtop span{font-size:12px;color:var(--muted)}
+.lmkey{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.lmkey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.lmbarcell{min-width:150px;width:20%}
+.lmbar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;background:var(--panel2)}
+.lmbar i{display:block;min-width:3px}
+.lm-fresh{background:var(--green)}.lm-work{background:var(--blue)}.lm-worn{background:var(--amber)}.lm-cb{background:var(--violet)}
+.lm-rest{background:var(--faint,#9aa3b2)}.lm-nonum{background:var(--red)}.lm-ni{background:var(--muted)}.lm-won{background:var(--teal)}
+.lmrow{cursor:pointer}.lmrow:hover td{background:var(--panel2)}.lmrow.on td{background:var(--panel2)}
+.lmtable .spill.mini{margin:0 4px 2px 0;white-space:nowrap}
+.lmdet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:8px 4px 12px}
+.lmhist{display:flex;align-items:flex-end;gap:6px;height:140px;margin-top:8px}
+.lmh{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted)}
+.lmh i{display:block;width:100%;border-radius:4px 4px 0 0}
+@media (max-width:800px){.lmdet{grid-template-columns:1fr}}
