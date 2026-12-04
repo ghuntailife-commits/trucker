@@ -2258,3 +2258,4 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .lmh{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted)}
 .lmh i{display:block;width:100%;border-radius:4px 4px 0 0}
 @media (max-width:800px){.lmdet{grid-template-columns:1fr}}
+.benchseg{margin:0 16px 8px;flex-wrap:wrap}
