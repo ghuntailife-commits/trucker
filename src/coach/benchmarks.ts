@@ -10,7 +10,11 @@ export interface Benchmark {
   try: string;         // what to do on the next presentation
   measured?: string;   // where Dispatch shows it for you
   sources: { name: string; url: string }[];
+  group?: BenchGroup;  // default 'call'
 }
+export type BenchGroup = 'call' | 'dial' | 'after';
+export const BENCH_GROUPS: [BenchGroup, string][] = [['call', 'On the presentation'], ['dial', 'Dialing and follow-up'], ['after', 'After the sale']];
+export const groupOf = (b: Benchmark): BenchGroup => b.group ?? 'call';
 
 const GONG_TALK = { name: 'Gong: talk-to-listen ratio (326,000 calls)', url: 'https://www.gong.io/blog/talk-to-listen-conversion-ratio' };
 const GONG_TIPS = { name: 'Gong: sales call tips (about 2 million calls)', url: 'https://www.gong.io/blog/sales-call-tips' };
@@ -19,6 +23,12 @@ const GONG_RAPPORT = { name: 'Gong: rapport and speaking speed (20,858 calls)', 
 const GONG_25K = { name: 'Gong: 25,537 sales calls', url: 'https://www.gong.io/blog/taking-the-guesswork-out-of-sales-call-effectiveness' };
 const SALESLION = { name: 'Sales Insights Lab, via SalesLion: top performers speak slower', url: 'https://saleslion.io/sales-statistics/71-words-per-minute-the-surprising-speech-speed-of-top-performers-who-speak-6-slower-than-their-peers' };
 const UMICH = { name: 'University of Michigan: how we talk sways listeners (1,380 calls)', url: 'https://news.umich.edu/persuasive-speech-the-way-we-um-talk-sways-our-listeners' };
+const GONG_WORDS = { name: 'Gong Labs: words and phrases that win (500,000+ calls)', url: 'https://www.gong.io/blog/want-to-be-a-top-performer-these-words-and-phrases-are-proven-to-win-deals' };
+const GONG_PRICE = { name: 'Gong Labs: when to talk price (11,331 deals)', url: 'https://www.gong.io/blog/data-reveals-the-best-time-to-talk-price-and-budget' };
+const MIT = { name: 'MIT / InsideSales: lead response study (15,000+ leads, 100,000+ calls)', url: 'https://www.mortech.com/hs-fs/hub/25649/file-13535879-pdf/docs/mit_study.pdf' };
+const VELOCIFY = { name: 'Velocify: contact strategy study (about 3.5 million leads)', url: 'https://natlawreview.com/article/study-reveals-best-contact-strategies-optimal-lead-conversion' };
+const VELOCIFY_TIME = { name: 'Velocify: time of day matters less than follow-up', url: 'https://prnewswire.com/news-releases/velocify-research-shows-time-of-day-has-minimal-impact-on-sales-effectiveness-consider-quick-and-strategic-follow-up-instead-300275320.html' };
+const REFERRAL_TTU = { name: 'Texas Tech, Advisor Impact and Schwab: why clients do and don\'t refer', url: 'https://www.wealthmanagement.com/client-relations/clients-aren-t-pulling-trigger-on-referrals-survey-says' };
 const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://knowledge.wharton.upenn.edu/article/how-speaking-slower-influences-consumer-behavior/' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -56,7 +66,37 @@ export const BENCHMARKS: Benchmark[] = [
     try: 'Never hang up without a time on the calendar. Say plainly what protects them if they change their mind, using only what the policy really offers.', sources: [GONG_TIPS, GONG_ELEM] },
   { id: 'timing', topic: 'Booking the meeting', number: '4 PM beats 8 AM by 30%',
     what: 'Meetings set for late afternoon were about 30% more likely to be attended than early morning ones, and 30-minute meetings more than 60-minute ones.',
-    try: 'Offer a late-afternoon or early-evening slot, and call it "about 30 minutes".', sources: [GONG_TIPS] },
+    try: 'Offer a late-afternoon or early-evening slot, and call it "about 30 minutes".', sources: [GONG_TIPS], group: 'dial' },
+  // ---------------- Added 2026-12-04
+  { id: 'you', topic: 'Talk about them', number: '"You" 29% more often',
+    what: 'Top sellers say "you", "your" and "your family" about 29% more than average reps. The call stays about the client\'s life, not about the company or the product.',
+    try: 'Swap "our plan does" for "this means your wife would". Use their names and their kids\' names when you explain a benefit.', sources: [GONG_WORDS] },
+  { id: 'proof', topic: 'People like them', number: 'Stories of others 42% more',
+    what: 'Top sellers bring up other customers like this one about 42% more often. A short true story about a family in the same spot lands better than a list of features.',
+    try: 'Keep two or three real (unnamed) stories ready: a trucker\'s family a policy helped, someone who waited too long. Tell one when it fits, in a sentence or two.', sources: [GONG_WORDS] },
+  { id: 'because', topic: 'Explain the why', number: '"Which means" 31% more',
+    what: 'Top sellers use explaining words, such as "for example", "which means", "imagine" and "because", about 31% more. Words about the problem and the fix also show up about 36% more.',
+    try: 'After each point, add "which means…" and finish it in their words: "which means the house is paid off if something happens to you."', sources: [GONG_WORDS] },
+  { id: 'price', topic: 'When to give the price', number: 'About three-quarters in',
+    what: 'Deals where price came up on the first call were won 42% of the time, against 5% when it never came up. The best reps bring it up late in the call, about three-quarters of the way through, once the value is clear.',
+    try: 'Never end without showing the numbers, but give them after whole life vs term and their needs are on the table, not at the start.',
+    sources: [GONG_PRICE] },
+  { id: 'speed', topic: 'Call back fast', number: '5 minutes, not 30',
+    what: 'Calling a new inquiry within 5 minutes instead of 30 made reaching them about 100 times more likely and qualifying them about 21 times more likely. Calling within the first minute made a sale about four times more likely in another study.',
+    try: 'When someone texts back, calls in or fills out a form, call them right then. A missed call or a "yes" by text is the hottest contact on your list.',
+    sources: [MIT, VELOCIFY], group: 'dial' },
+  { id: 'attempts', topic: 'How many times to dial', number: '93% reached by call 6',
+    what: '93% of the people who ended up buying were reached by the sixth call. Half of all contacts are only ever called once. Past about seven calls the odds drop sharply (45% less likely to buy).',
+    try: 'Give every contact at least six real tries, spread over different days and times, before you let them rest. Don\'t give up after one or two.',
+    measured: 'Contact library > Agents\' lists shows how many times each list has been dialed and how much is worn (8+ dials).', sources: [VELOCIFY], group: 'dial' },
+  { id: 'when', topic: 'When to dial', number: 'Wed–Thu, 4–6 PM best',
+    what: 'In one study, Wednesday and Thursday were the best days and 4–6 PM the best time to reach people (about twice as good as late morning). A later study found the time of day mattered far less than calling fast and following up several times.',
+    try: 'Save your best list for late afternoon and early evening, but never skip a dial session waiting for the right hour. More tries beat perfect timing.',
+    sources: [MIT, VELOCIFY_TIME], group: 'dial' },
+  { id: 'referrals', topic: 'Referrals', number: '83% willing, 29% do',
+    what: 'Most happy clients say they would refer you (83–91%), but only about 29% ever do. Almost nobody refers just because they were asked for names (2%). People refer to return a favor, or when a friend mentions a problem the agent solved.',
+    try: 'Do something extra first (the no-cost benefits, a quick review), then say who you help: "If anyone at work ever worries about leaving bills behind, I\'m the one to call." Make it easy with a text they can forward.',
+    sources: [REFERRAL_TTU], group: 'after' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */

@@ -7,14 +7,17 @@ import { PRES_STAGES } from '../../src/meet/present';
 import { STAGE_GUIDE } from '../../src/coach/library';
 import { PlaybookView } from './playbook';
 import { Panel } from './charts';
-import { BENCHMARKS } from '../../src/coach/benchmarks';
+import { BENCHMARKS, BENCH_GROUPS, groupOf, type BenchGroup } from '../../src/coach/benchmarks';
 
 export function LibraryView({ agent, admin, now }: { agent: string; admin: boolean; now: number }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [grp, setGrp] = useState<BenchGroup | 'all'>('all');
   return <>
     <div className="rgrid">
       <Panel span={4} title="What top sellers do" meta="From studies of millions of recorded sales calls. The coach uses these too.">
-        <div className="bench">{BENCHMARKS.map(b => <article key={b.id} className="benchc">
+        <div className="seg mini benchseg">{([['all', 'All'], ...BENCH_GROUPS] as [BenchGroup | 'all', string][]).map(([k, l]) =>
+          <button key={k} className={grp === k ? 'on' : ''} onClick={() => setGrp(k)}>{l} <span className="muted">{k === 'all' ? BENCHMARKS.length : BENCHMARKS.filter(b => groupOf(b) === k).length}</span></button>)}</div>
+        <div className="bench">{BENCHMARKS.filter(b => grp === 'all' || groupOf(b) === grp).map(b => <article key={b.id} className="benchc">
           <span className="muted benchtopic">{b.topic}</span>
           <b className="benchnum">{b.number}</b>
           <p>{b.what}</p>
