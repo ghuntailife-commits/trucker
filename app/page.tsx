@@ -203,7 +203,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     setTimeout(() => location.reload(), 300);
   };
   const calApply = useCallback((changed: Contact[], msg: string) => d0.batch('Moved in Google Calendar', { changed }, msg), [d0.batch]);
+  const dRef0 = useRef(d0); dRef0.current = d0;
   const cal = useGoogleCalendar(agent, d0.contacts ?? [], TZ, !!d0.ready, calApply);
+  // matching a presentation to another contact also moves what it taught us about them (George, 2026-12-03)
+  const calCoach = useMemo(() => ({ ...cal, meetAssign: (eventId: string, contact: { id: string; n: string; p: string } | 'skip', from?: { phone: string; at: number }) => {
+    if (contact !== 'skip' && from) { const old = matchContact(dRef0.current.contacts ?? [], from.phone); if (old && old.id !== contact.id) dRef0.current.moveFacts(old.id, contact.id, from.at); }
+    return cal.meetAssign(eventId, contact);
+  } }), [cal]);
   // admin "View as" (George, 2026-11-26): any agent's Dispatch, from the top bar
   const selfId = (t.person?.agent_id ?? 'george') as AgentId;
   const canViewAs = !LIVE || t.person?.role === 'admin';
@@ -814,7 +820,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
       {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
-      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={cal} />}
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
@@ -1013,8 +1019,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   </>}
                   {lastCall && <p className="blast"><b>Last call · {lastCall.day}.</b> {lastCall.text}</p>}
                   {known.length > 0 && <div className="bknown">
-                    <span className="eyebrow">What we know</span>
-                    <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map(f => f.fact).join(' · ')}{g.topic === 'That day' ? <small> ({md(g.items[0].at, TZ)})</small> : null}</dd></Fragment>)}</dl>
+                    <div className="bkhead"><span className="eyebrow">What we know</span>
+                      {/* facts about someone else (a presentation matched to the wrong contact): take a day's facts off at once (George, 2026-12-03) */}
+                      {[...new Set(known.flatMap(g => g.items.map(f => md(f.at, TZ))))].map(day => <button key={day} className="bkday" title={`Not about ${current.first}? Remove everything learned on ${day}`}
+                        onClick={() => { for (const g of known) for (const f of g.items) if (md(f.at, TZ) === day) d.dropFact(current.id, g.topic, f.fact); d.say(`Removed what was learned on ${day} from ${current.first} ${current.last}.`); }}>From {day} ✕</button>)}</div>
+                    <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map((f, i) => <span key={i} className="bkfact">{i > 0 ? ' · ' : ''}{f.fact}<button className="bkx" aria-label={`Remove: ${f.fact}`} title="Not right or not about them: remove" onClick={() => d.dropFact(current.id, g.topic, f.fact)}>✕</button></span>)}{g.topic === 'That day' ? <small> ({md(g.items[0].at, TZ)})</small> : null}</dd></Fragment>)}</dl>
                   </div>}
                 </div>
               )}

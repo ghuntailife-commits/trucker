@@ -38,7 +38,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
     loadPresentations(who === 'all' ? null : who, since).then(r => { if (alive) setRows(r); }).catch(e => { if (alive) { setErr(e.message); setRows([]); } });
     return () => { alive = false; };
   }, [who, days, cal?.meet.saved, cal?.meet.at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const assign = (eventId: string, c: Contact | 'skip') => { setFixing(null); void cal?.meetAssign(eventId, c === 'skip' ? 'skip' : { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone }); };
+  const assign = (eventId: string, c: Contact | 'skip', from?: { phone: string; at: number }) => { setFixing(null); void cal?.meetAssign(eventId, c === 'skip' ? 'skip' : { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone }, from); };
   const unmatched = who === me.id ? cal?.meet.unmatched ?? [] : [];
 
   const s = useMemo(() => presSums(rows ?? []), [rows]);
@@ -105,7 +105,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
               {t.tryNext && <p><b className="c-pres">Try next:</b> {t.tryNext}</p>}
               <p>{r.doc && <><a href={r.doc} target="_blank" rel="noreferrer">Open the transcript</a> · </>}
                 {LIVE && cal && r.agentId === me.id && <button className="linkish" onClick={() => setFixing(fixing === r.id ? null : r.id)}>Wrong contact?</button>}</p>
-              {fixing === r.id && <ContactPick contacts={contacts} hint={r.title} onPick={c => assign(r.id.replace(/^meet:/, ''), c)} />}
+              {fixing === r.id && <ContactPick contacts={contacts} hint={r.title} onPick={c => assign(r.id.replace(/^meet:/, ''), c, { phone: r.phone, at: r.at })} />}
             </div>}
           </article>); })}</div>
         {LIVE && cal && cal.status === 'connected' && <p className="hint pad16">{cal.meet.status === 'busy' ? `Reading Meet transcripts, newest first… ${cal.meet.saved ?? 0} done so far${cal.meet.waiting ? `, ${cal.meet.waiting} to go` : ''}.` : `Checks the calendar for Meet transcripts every 15 minutes.${cal.meet.found != null ? ` Last check found ${cal.meet.found} recorded meeting${cal.meet.found === 1 ? '' : 's'}${cal.meet.at ? ` at ${new Date(cal.meet.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}.` : ''}`}{' '}

@@ -2235,3 +2235,9 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .benchsrc{display:flex;flex-direction:column;gap:2px;font-size:12px}
 .pgkey{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);vertical-align:0}
 @media (min-width:900px){.chstats.c4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* What we know: remove facts that aren't about this person (2026-12-03) */
+.bkhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bkday{font-size:11px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:10px;padding:0 7px;cursor:pointer}
+.bkday:hover{color:var(--red);border-color:var(--red)}
+.bkx{border:0;background:none;color:var(--muted);font-size:10px;padding:0 3px;margin-left:2px;cursor:pointer;opacity:0}
+.bkfact:hover .bkx,.bkx:focus{opacity:1}.bkx:hover{color:var(--red)}

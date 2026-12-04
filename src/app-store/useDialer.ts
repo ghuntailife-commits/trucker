@@ -295,6 +295,23 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     if (!list.length) return;
     setS(prev => prev && { ...prev, contacts: prev.contacts.map(c => list.filter(l => l.id === c.id).reduce((x, l) => ({ ...x, profile: mergeFacts(x.profile, l.facts, l.at) }), c)) });
   }, []);
+  /** A presentation matched to the wrong contact (George, 2026-12-03: Eva Jones's facts on Jestyn Williams): what it
+   *  taught us moves to the right contact. Facts learned within 2 hours of the presentation's start come along. */
+  const moveFacts = useCallback((fromId: string, toId: string, at: number) => {
+    if (fromId === toId) return;
+    setS(prev => {
+      if (!prev) return prev;
+      const from = prev.contacts.find(c => c.id === fromId);
+      const moving = (from?.profile ?? []).filter(f => f.at != null && f.at >= at - 10 * 60_000 && f.at <= at + 2 * 3_600_000);
+      if (!from || !moving.length) return prev;
+      return { ...prev, contacts: prev.contacts.map(c => c.id === fromId ? { ...c, profile: (c.profile ?? []).filter(f => !moving.includes(f)) }
+        : c.id === toId ? { ...c, profile: mergeFacts(c.profile, moving.map(f => ({ topic: f.topic, fact: f.fact })), at) } : c) };
+    });
+  }, []);
+  /** Takes one fact off a contact's "What we know" (it was about someone else, or wrong). */
+  const dropFact = useCallback((id: string, topic: string, fact: string) => {
+    setS(prev => prev && { ...prev, contacts: prev.contacts.map(c => c.id === id ? { ...c, profile: (c.profile ?? []).filter(f => !(f.topic === topic && f.fact === fact)) } : c) });
+  }, []);
   /** A call's AI notes plus what it taught us about the person (the call brief's "What we know"). */
   const noteFacts = useCallback((id: string, text: string, facts: { topic: Topic; fact: string }[], at: number) => commit(id, 'note', (c, t) => {
     const r = plainNote(c, text, t, CFG);   // a client's text like "tomorrow 2pm" must not become a callback
@@ -495,6 +512,6 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     }).slice(0, 25);
   }, [s?.contacts]);
 
-  return { ready: !!s, now, today, appts, queue, stats, toast, byId, recent, noteFacts, learnFacts, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  return { ready: !!s, now, today, appts, queue, stats, toast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
