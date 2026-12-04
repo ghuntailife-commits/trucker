@@ -128,3 +128,18 @@ export const practice = (agent: string, scenario: string, name: string, turns: {
   post('/api/coach/practice', { agent, scenario, name, turns, debrief }) as Promise<{ error?: string; reply?: string; debrief?: string }>;
 export const searchTranscripts = (agent: string, q: string, days: number) =>
   post('/api/coach/search', { agent, q, days }) as Promise<{ error?: string; hits?: import('../coach/search').TranscriptHit[]; more?: boolean; total?: number; missing?: number }>;
+
+// ---------- the growing knowledge base (George, 2026-12-04; src/coach/knowledge.ts) ----------
+export async function loadKnowledge(): Promise<import('../coach/knowledge').Knowledge | null> {
+  const { data } = await db().from('kv').select('value').eq('key', 'dispatch-team-knowledge').eq('part', 'all').maybeSingle();
+  return (data?.value as import('../coach/knowledge').Knowledge) ?? null;
+}
+/** George hides or brings back a card. Re-reads first so a weekly run that just finished isn't undone. */
+export async function hideKnowledge(id: string, hide: boolean) {
+  const { emptyKnowledge, setHidden } = await import('../coach/knowledge');
+  const k = { ...emptyKnowledge(), ...(await loadKnowledge()) };
+  const next = setHidden(k, id, hide);
+  await saveState('dispatch-team-knowledge', next);
+  return next;
+}
+export const learnKnowledgeNow = () => post('/api/coach/knowledge', {}) as Promise<{ error?: string; presentations?: number; cards?: number; message?: string }>;

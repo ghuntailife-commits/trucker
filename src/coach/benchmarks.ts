@@ -11,9 +11,10 @@ export interface Benchmark {
   measured?: string;   // where Dispatch shows it for you
   sources: { name: string; url: string }[];
   group?: BenchGroup;  // default 'call'
+  added?: string;      // YYYY-MM-DD, shows a New badge for a week
 }
-export type BenchGroup = 'call' | 'dial' | 'after';
-export const BENCH_GROUPS: [BenchGroup, string][] = [['call', 'On the presentation'], ['dial', 'Dialing and follow-up'], ['after', 'After the sale']];
+export type BenchGroup = 'team' | 'call' | 'dial' | 'after';
+export const BENCH_GROUPS: [BenchGroup, string][] = [['team', 'From our team'], ['call', 'On the presentation'], ['dial', 'Dialing and follow-up'], ['after', 'After the sale']];
 export const groupOf = (b: Benchmark): BenchGroup => b.group ?? 'call';
 
 const GONG_TALK = { name: 'Gong: talk-to-listen ratio (326,000 calls)', url: 'https://www.gong.io/blog/talk-to-listen-conversion-ratio' };
@@ -70,33 +71,33 @@ export const BENCHMARKS: Benchmark[] = [
   // ---------------- Added 2026-12-04
   { id: 'you', topic: 'Talk about them', number: '"You" 29% more often',
     what: 'Top sellers say "you", "your" and "your family" about 29% more than average reps. The call stays about the client\'s life, not about the company or the product.',
-    try: 'Swap "our plan does" for "this means your wife would". Use their names and their kids\' names when you explain a benefit.', sources: [GONG_WORDS] },
+    try: 'Swap "our plan does" for "this means your wife would". Use their names and their kids\' names when you explain a benefit.', sources: [GONG_WORDS], added: '2026-12-04' },
   { id: 'proof', topic: 'People like them', number: 'Stories of others 42% more',
     what: 'Top sellers bring up other customers like this one about 42% more often. A short true story about a family in the same spot lands better than a list of features.',
-    try: 'Keep two or three real (unnamed) stories ready: a trucker\'s family a policy helped, someone who waited too long. Tell one when it fits, in a sentence or two.', sources: [GONG_WORDS] },
+    try: 'Keep two or three real (unnamed) stories ready: a trucker\'s family a policy helped, someone who waited too long. Tell one when it fits, in a sentence or two.', sources: [GONG_WORDS], added: '2026-12-04' },
   { id: 'because', topic: 'Explain the why', number: '"Which means" 31% more',
     what: 'Top sellers use explaining words, such as "for example", "which means", "imagine" and "because", about 31% more. Words about the problem and the fix also show up about 36% more.',
-    try: 'After each point, add "which means…" and finish it in their words: "which means the house is paid off if something happens to you."', sources: [GONG_WORDS] },
+    try: 'After each point, add "which means…" and finish it in their words: "which means the house is paid off if something happens to you."', sources: [GONG_WORDS], added: '2026-12-04' },
   { id: 'price', topic: 'When to give the price', number: 'About three-quarters in',
     what: 'Deals where price came up on the first call were won 42% of the time, against 5% when it never came up. The best reps bring it up late in the call, about three-quarters of the way through, once the value is clear.',
     try: 'Never end without showing the numbers, but give them after whole life vs term and their needs are on the table, not at the start.',
-    sources: [GONG_PRICE] },
+    sources: [GONG_PRICE], added: '2026-12-04' },
   { id: 'speed', topic: 'Call back fast', number: '5 minutes, not 30',
     what: 'Calling a new inquiry within 5 minutes instead of 30 made reaching them about 100 times more likely and qualifying them about 21 times more likely. Calling within the first minute made a sale about four times more likely in another study.',
     try: 'When someone texts back, calls in or fills out a form, call them right then. A missed call or a "yes" by text is the hottest contact on your list.',
-    sources: [MIT, VELOCIFY], group: 'dial' },
+    sources: [MIT, VELOCIFY], group: 'dial', added: '2026-12-04' },
   { id: 'attempts', topic: 'How many times to dial', number: '93% reached by call 6',
     what: '93% of the people who ended up buying were reached by the sixth call. Half of all contacts are only ever called once. Past about seven calls the odds drop sharply (45% less likely to buy).',
     try: 'Give every contact at least six real tries, spread over different days and times, before you let them rest. Don\'t give up after one or two.',
-    measured: 'Contact library > Agents\' lists shows how many times each list has been dialed and how much is worn (8+ dials).', sources: [VELOCIFY], group: 'dial' },
+    measured: 'Contact library > Agents\' lists shows how many times each list has been dialed and how much is worn (8+ dials).', sources: [VELOCIFY], group: 'dial', added: '2026-12-04' },
   { id: 'when', topic: 'When to dial', number: 'Wed–Thu, 4–6 PM best',
     what: 'In one study, Wednesday and Thursday were the best days and 4–6 PM the best time to reach people (about twice as good as late morning). A later study found the time of day mattered far less than calling fast and following up several times.',
     try: 'Save your best list for late afternoon and early evening, but never skip a dial session waiting for the right hour. More tries beat perfect timing.',
-    sources: [MIT, VELOCIFY_TIME], group: 'dial' },
+    sources: [MIT, VELOCIFY_TIME], group: 'dial', added: '2026-12-04' },
   { id: 'referrals', topic: 'Referrals', number: '83% willing, 29% do',
     what: 'Most happy clients say they would refer you (83–91%), but only about 29% ever do. Almost nobody refers just because they were asked for names (2%). People refer to return a favor, or when a friend mentions a problem the agent solved.',
     try: 'Do something extra first (the no-cost benefits, a quick review), then say who you help: "If anyone at work ever worries about leaving bills behind, I\'m the one to call." Make it easy with a text they can forward.',
-    sources: [REFERRAL_TTU], group: 'after' },
+    sources: [REFERRAL_TTU], group: 'after', added: '2026-12-04' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */

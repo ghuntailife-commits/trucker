@@ -11,7 +11,7 @@ import { WEEKLY_PROMPT, weekForClaude, coachSums, type CallTags, type CoachCall 
 import { transcriptText } from '../../../src/quo/events';
 import { tagTranscript } from '../../../src/quo/tagCall';
 import { ASK_PROMPT, rebuttalsFor, type Playbook } from '../../../src/quo/playbook';
-import { BENCHMARKS_TEXT } from '../../../src/coach/benchmarks';
+import { knowledgeBlock } from '../../../src/coach/knowledgeServer';
 import { avgPace, type Pace } from '../../../src/coach/pace';
 import { PRES_TYPE, presForClaude, type PresRow, type PresTags } from '../../../src/meet/present';
 import { aiClient } from '../../../src/ai/spend';
@@ -46,6 +46,7 @@ export async function POST(req: Request) {
         db.from('quo_events').select('id,agent_id,call_id,at,phone,ai_note,ai_tags').eq('agent_id', agent).eq('type', 'call.transcript.completed')
           .gte('at', new Date(Date.now() - 30 * 86_400_000).toISOString()),
       ]);
+      const BENCHMARKS_TEXT = await knowledgeBlock(db);
       const pb = pbRow?.value as Playbook | undefined;
       const teach = ((tRow?.value as { items?: { title: string; text: string }[] } | undefined)?.items ?? []);
       const calls: CoachCall[] = (mine ?? []).map(e => ({ id: e.id, agentId: e.agent_id, callId: e.call_id, at: Date.parse(e.at), phone: '', note: e.ai_note ?? '', tags: (e.ai_tags as CallTags | null) ?? null }));

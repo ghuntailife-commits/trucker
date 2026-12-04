@@ -2259,3 +2259,11 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .lmh i{display:block;width:100%;border-radius:4px 4px 0 0}
 @media (max-width:800px){.lmdet{grid-template-columns:1fr}}
 .benchseg{margin:0 16px 8px;flex-wrap:wrap}
+.benchbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 16px 8px}
+.benchbar .benchseg{margin:0}
+.benchlearn{display:flex;align-items:center;gap:8px;font-size:12px}
+.benchmsg{margin:0 16px 8px}
+.benchtopic{display:flex;align-items:center;gap:6px}
+.benchnew{text-transform:none;letter-spacing:0}
+.benchx{margin-left:auto;font-size:11.5px;text-transform:none;letter-spacing:0}
+.benchc.team{border-color:color-mix(in srgb,var(--accent, #3b82f6) 45%,var(--line))}

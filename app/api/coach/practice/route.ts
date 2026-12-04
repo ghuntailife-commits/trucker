@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { DEBRIEF_PROMPT, SCENARIOS, clientPrompt } from '../../../../src/coach/practice';
-import { BENCHMARKS_TEXT } from '../../../../src/coach/benchmarks';
+import { knowledgeBlock } from '../../../../src/coach/knowledgeServer';
 import { rebuttalsFor, type Playbook } from '../../../../src/quo/playbook';
 import { aiClient } from '../../../../src/ai/spend';
 
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       const teach = ((tRow?.value as { items?: { title: string; text: string }[] } | undefined)?.items ?? []).map(i => `## ${i.title}\n${i.text.slice(0, 4000)}`).join('\n\n').slice(0, 20_000);
       const best = pb ? pb.objections.slice(0, 8).map(o => `${o.label}: ${rebuttalsFor(pb, o.label).slice(0, 2).map(r => `"${r.line}"`).join(' / ')}`).join('\n') : '';
       const r = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 1200, output_config: { effort: 'low' },
-        system: `${DEBRIEF_PROMPT}\n\n# ${BENCHMARKS_TEXT}\n\n# George's teachings\n${teach || '(none)'}\n\n# Team best answers\n${best || '(none yet)'}`,
+        system: `${DEBRIEF_PROMPT}\n\n# ${await knowledgeBlock(db)}\n\n# George's teachings\n${teach || '(none)'}\n\n# Team best answers\n${best || '(none yet)'}`,
         messages: [{ role: 'user', content: `Scenario: ${s.label}\n\n${t.map(x => `${x.who === 'agent' ? 'Agent' : who}: ${x.text}`).join('\n')}` }] });
       return NextResponse.json({ debrief: r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim() });
     }
