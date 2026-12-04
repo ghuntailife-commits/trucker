@@ -202,7 +202,7 @@ export function buildAppointments(contacts: Contact[], ctx: TodayContext, cfg: C
   return sorted.slice(0, 40).map(c => {
     const called = c.lastDialed != null && c.lastDialed > 0 && c.lastDialed >= snap;
     let status: string;
-    if (tagKind(c.tag) === 'calledInto') status = 'How did it go? Mark Presented or Sold';
+    if (tagKind(c.tag) === 'calledInto') status = 'How did it go? Mark Sold, Presented or No-show';
     else {
       const pre = called ? 'CALLED - ' : '';
       if (c.callAt != null) {
