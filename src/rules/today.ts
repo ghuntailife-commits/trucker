@@ -21,6 +21,8 @@ export interface TodayContext {
   freshScore?: (c: Contact) => number;
   /** v2: follow-ups set on a "Presented, not sold" form: contact ID → start of the follow-up day. */
   followUps?: Map<string, number>;
+  /** George (2026-12-03): contacts that bought (a sale on record, ever) or were presented today never show on Today. */
+  closed?: Set<string>;
 }
 
 export interface TodayRow {
@@ -29,6 +31,8 @@ export interface TodayRow {
   done: boolean;
   nextAction: number | null;
   category: 1 | 2 | 3;   // 1 priority, 2 retry, 3 fresh
+  /** What the row was before it was dialed ("Fresh", "New number"…), so a filter tab keeps it once done. */
+  was?: string;
   /** Outside calling hours in the contact's own time zone right now: still on the list, at the bottom. */
   quiet?: 'early' | 'late';
 }
@@ -72,6 +76,10 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
   const picked: W[] = [];
   contacts.forEach((c, idx) => {
     if (c.holdUntil != null && c.holdUntil > now) return;   // paused or resting by the agent
+    // George (2026-12-03): sold, presented today and no-showed today stay off Today, re-sort or not
+    const k0 = tagKind(c.tag);
+    if (k0 === 'sold' || ctx.closed?.has(c.id)) return;
+    if (k0 === 'noshow' && new RegExp(`(^|[^0-9])${md(now, tz)}: No-showed`).test(c.notes)) return;
     const untagged = tagKind(c.tag) === 'none';
     const lstd = c.lastDialed ?? 0;
     const auto = isAutoPm(c, untagged);
@@ -156,6 +164,13 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
 
   return c.map(w => {
     const done = w.done;
+    const was = done && w.untagged && w.c.dials === 1 && w.c.newNumberMark == null ? 'Fresh'   // its first dial was this pass
+      : w.c.status === 'Backup' && w.untagged ? 'New Number-backup'
+      : w.newn ? 'New number'
+      : w.fuDay != null ? 'Follow-up'
+      : w.dpm ? 'PM retry'
+      : w.ctg === 3 ? 'Fresh'
+      : whyLabel(w.c, now, cfg);
     const why = done ? 'DONE TODAY - ' + tagShort(w.c.tag)
       : w.c.status === 'Backup' && w.untagged ? 'New Number-backup'
       : w.newn ? 'New number'
@@ -163,7 +178,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
       : w.dpm ? 'PM retry'
       : w.ctg === 3 ? 'Fresh'
       : whyLabel(w.c, now, cfg);
-    return { contact: w.c, why, done, nextAction: w.na, category: w.ctg, ...(w.quiet ? { quiet: w.quiet } : {}) };
+    return { contact: w.c, why, was, done, nextAction: w.na, category: w.ctg, ...(w.quiet ? { quiet: w.quiet } : {}) };
   });
 }
 
