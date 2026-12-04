@@ -586,13 +586,19 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return b && b.connects ? `${hourLabel(b.h)}–${hourLabel(b.h + 1)}` : '';
   }, [hours]);
 
+  // a row keeps the tab it was under once it's dialed (George, 2026-12-03: dialing from Fresh made each one vanish)
+  const seenGroup = useRef(new Map<string, Filter>());
+  const groupOfRow = useCallback((r: { contact: { id: string }; why: string; was?: string; done: boolean }): Filter => {
+    if (!r.done) { const g = groupOf(r.why); seenGroup.current.set(r.contact.id, g); return g; }
+    return seenGroup.current.get(r.contact.id) ?? groupOf(r.was ?? r.why);
+  }, []);
   const counts = useMemo(() => {
     const m: Record<Filter, number> = { All: 0, Callback: 0, FollowUp: 0, NoShow: 0, NewNumber: 0, Retry: 0, Fresh: 0 };
-    for (const r of d.today) { m.All++; m[groupOf(r.why)]++; }
+    for (const r of d.today) { m.All++; m[groupOfRow(r)]++; }
     return m;
-  }, [d.today]);
+  }, [d.today, groupOfRow]);
   const soldIds = useMemo(() => new Set(salesToday.map(x => x.contactId)), [salesToday]);
-  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'All' || groupOf(r.why) === filter), [d.today, filter]);
+  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'All' || groupOfRow(r) === filter), [d.today, filter, groupOfRow]);
   const { sorted: rows, th: qth } = useSort(rows0, {
     n: r => r.n, why: r => r.why, name: r => `${r.contact.last} ${r.contact.first}`, phone: r => r.contact.phone || r.contact.backup,
     loc: r => `${r.contact.state} ${r.contact.city}`, company: r => r.contact.company, dials: r => r.contact.dials, last: r => r.contact.lastDialed,

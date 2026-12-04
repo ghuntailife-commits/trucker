@@ -93,10 +93,18 @@ function fresh(now: number, agent: AgentId, tz: string): Saved {
     skips: [], undo: [], lastBackupTry: {}, goal: r.goal };
 }
 
+/** Contacts that bought (any sale on record) or were presented today: never on Today (George, 2026-12-03). */
+function closedIds(s: Saved, now: number, tz: string): Set<string> {
+  const out = new Set<string>();
+  for (const x of s.sales ?? []) if (x.contactId) out.add(x.contactId);
+  for (const x of s.noSales ?? []) if (x.contactId && sameDay(x.at, now, tz)) out.add(x.contactId);
+  return out;
+}
+
 function resort(s: Saved, now: number, CFG0: Config): Saved {
   const CFG = withPrefs(CFG0, s.prefs);
   const sc = learnFreshScores(s.contacts, CFG.freshScoreMinResults);
-  const base = { now, snap: now, savedOrder: [], savedAppts: [], dialTimes: dialTimes(s.log), freshScore: sc.ready ? sc.score : undefined, followUps: followUps(s.noSales, CFG.tz) };
+  const base = { now, snap: now, savedOrder: [], savedAppts: [], dialTimes: dialTimes(s.log), freshScore: sc.ready ? sc.score : undefined, followUps: followUps(s.noSales, CFG.tz), closed: closedIds(s, now, CFG.tz) };
   const today = buildToday(feeds(s), base, CFG);
   const appts = buildAppointments(s.contacts, base, CFG);
   return { ...s, pass: sameDay(s.snap, now, CFG.tz) ? (s.pass ?? 1) + 1 : 1, snap: now, savedOrder: today.map(r => r.contact.id), savedAppts: appts.map(r => r.contact.id), skips: [] };
@@ -208,7 +216,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
 
   const byId = useMemo(() => new Map((s?.contacts ?? []).map(c => [c.id, c])), [s?.contacts]);
   const scorer = useMemo(() => learnFreshScores(s?.contacts ?? [], CFG.freshScoreMinResults), [s?.contacts]);
-  const ctx = useMemo(() => s && { now, snap: s.snap, savedOrder: s.savedOrder, savedAppts: s.savedAppts, dialTimes: dialTimes(s.log), followUps: followUps(s.noSales, CFG.tz),
+  const ctx = useMemo(() => s && { now, snap: s.snap, savedOrder: s.savedOrder, savedAppts: s.savedAppts, dialTimes: dialTimes(s.log), followUps: followUps(s.noSales, CFG.tz), closed: closedIds(s, now, CFG.tz),
     freshScore: scorer.ready ? scorer.score : undefined }, [s, now, scorer]);
   // Today: the rules' list (without the ones skipped or replaced today, so the next contact fills in), with the
   // contacts the agent added by hand on top in their order (George, 2026-11-26)
