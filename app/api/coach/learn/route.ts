@@ -10,6 +10,8 @@ import { tagTranscript } from '../../../../src/quo/tagCall';
 import type { CallTags } from '../../../../src/quo/coach';
 import { LEARN_PROMPT, LEARN_TOOL, applyLearn, emptyPlaybook, learnInput, type Playbook, type StudyCall } from '../../../../src/quo/playbook';
 import { aiClient } from '../../../../src/ai/spend';
+import { learnKnowledge, loadKnowledge } from '../../../../src/coach/knowledgeServer';
+import { LEARN_EVERY } from '../../../../src/coach/knowledge';
 
 export const maxDuration = 300;
 const BATCH = 120, RETAG = 16;
@@ -89,7 +91,13 @@ export async function GET(req: Request) {
     if (Date.now() - ((data?.value as Playbook | undefined)?.updatedAt ?? 0) < 20 * 3_600_000) return NextResponse.json({ ok: true, skipped: 'ran recently' });
     let r = await learn();
     if (r.more && !r.error) r = await learn();   // catch up a little each morning
-    return NextResponse.json(r);
+    // once a week: the "From our team" knowledge cards (George, 2026-12-04)
+    let knowledge: unknown = 'not due';
+    try {
+      const db = adminDb();
+      if (process.env.ANTHROPIC_API_KEY && Date.now() - (await loadKnowledge(db)).updatedAt > LEARN_EVERY) knowledge = await learnKnowledge(db, aiClient('Team Playbook'));
+    } catch (e) { knowledge = { error: (e as Error).message }; }
+    return NextResponse.json({ ...r, knowledge });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 
