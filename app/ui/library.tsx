@@ -18,6 +18,7 @@ import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
+import { LeadOverview } from './leadOverview';
 
 type Show = 'open' | 'given' | 'all';
 let seq = 0;
@@ -30,6 +31,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   // contacts agents sent back from their lists show up as soon as the library opens
   useEffect(() => { void lib.pullReturns().then(n => { if (n) say(`${n} contact${n === 1 ? '' : 's'} came back from agents with their notes.`); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [show, setShow] = useState<Show>('open');
+  const [view, setView] = useState<'library' | 'agents'>('library');   // Agents' lists (George, 2026-12-03)
   const [q, setQ] = useState('');
   const [to, setTo] = useState<AgentId | ''>('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -145,6 +147,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
           <div className="eyebrow">Admin · was the Lead Library sheet</div>
           <h1>Contact library</h1>
           <div className="passbar"><span>Pick contacts, pick the agent, review, send. Agents only get states they are licensed in.</span></div>
+          <div className="seg coachtabs libview" role="tablist" aria-label="Library view">
+            {([['library', 'Library'], ['agents', 'Agents’ lists']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
+          </div>
         </div>
         <div className="strip s4">
           {([['In the library', lib.lib.length, ''], ['Not given out', open, 'green'], ['Given out', lib.lib.length - open, 'blue'], ['Picked', picked.size, picked.size ? 'amber' : '']] as [string, number, string][])
@@ -152,7 +157,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </div>
       </section>
 
-      <main className="work single libwork">
+      {view === 'agents' && <main className="work single"><LeadOverview agents={agents} contactsOf={lib.contactsOf} now={now} onSend={id => { setView('library'); setShow('open'); setState('all'); choose(id); setFirstN(200); }} /></main>}
+      {view === 'library' && <main className="work single libwork">
         <section className="panel libside">
           <h3>Agents <button className="linkish" onClick={onLicenses}>My states</button></h3>
           <p className="hint dragtip">Drag contacts onto an agent to send them. Tick several first to drag them all.</p>
@@ -235,7 +241,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               {h.undoneAt ? <em>Undone {mdTime(h.undoneAt, TZ)}</em> : <button className="btn sm" onClick={() => undo(h.id)}>Undo</button>}</div>)}
           </div>}
         </section>
-      </main>
+      </main>}
 
       {reading && <div className="toast ok">{reading}</div>}
       {adding && (
