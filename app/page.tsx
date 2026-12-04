@@ -167,6 +167,7 @@ const UNDO_LABEL: Record<string, string> = { noanswer: 'No answer', voicemail: '
   bad: 'Bad number', appt: 'Appointment', hungup: 'Hung up', calledinto: 'Called into', dnc: 'Do not call', note: 'note', sold: 'Sold', presented: 'Presented', noshow: 'No-show', reschedule: 'Move', confirm: 'Confirmed', tag: 'Qualifier' };
 type Filter = 'All' | 'Callback' | 'FollowUp' | 'NoShow' | 'NewNumber' | 'Retry' | 'Fresh';
 const FILTERS: [Filter, string][] = [['All', 'All'], ['Callback', 'Callbacks'], ['FollowUp', 'Follow-ups'], ['NoShow', 'No-shows'], ['NewNumber', 'New numbers'], ['Retry', 'Retry'], ['Fresh', 'Fresh']];
+type TodayRowLike = { contact: Contact; why: string; done: boolean };
 const baseWhy = (why: string) => why.replace(/^DONE TODAY - /, '');
 const groupOf = (why: string): Filter => {
   const k = chipClass(baseWhy(why));
@@ -382,29 +383,55 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
   // "Start dialing here" (George, 2026-12-01): after each result the next contact comes from below this row, not the top.
   // A callback whose time has come still jumps in first. At the bottom it carries on from the top.
+  // a row keeps the tab it was under once it's dialed (George, 2026-12-03: dialing from Fresh made each one vanish)
+  const seenGroup = useRef(new Map<string, Filter>());
+  const groupOfRow = useCallback((r: { contact: { id: string }; why: string; was?: string; done: boolean }): Filter => {
+    if (!r.done) { const g = groupOf(r.why); seenGroup.current.set(r.contact.id, g); return g; }
+    return seenGroup.current.get(r.contact.id) ?? groupOf(r.was ?? r.why);
+  }, []);
+  const counts = useMemo(() => {
+    const m: Record<Filter, number> = { All: 0, Callback: 0, FollowUp: 0, NoShow: 0, NewNumber: 0, Retry: 0, Fresh: 0 };
+    for (const r of d.today) { m.All++; m[groupOfRow(r)]++; }
+    return m;
+  }, [d.today, groupOfRow]);
+  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'All' || groupOfRow(r) === filter), [d.today, filter, groupOfRow]);
+  const { sorted: rows, th: qth, sort: sortState } = useSort(rows0, {
+    n: r => r.n, why: r => r.why, name: r => `${r.contact.last} ${r.contact.first}`, phone: r => r.contact.phone || r.contact.backup,
+    loc: r => `${r.contact.state} ${r.contact.city}`, company: r => r.contact.company, dials: r => r.contact.dials, last: r => r.contact.lastDialed,
+    next: r => r.contact.callAt, note: r => notesNewestFirst(r.contact.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
   // The rows from the picked one down are remembered when it's picked, so a result that re-sorts the list or drops a
   // contact off Today never sends it back up (George, 2026-12-01: "started from row 48 ... jumped up to row 40").
   const [anchorIds, setAnchorIds] = useState<string[] | null>(null);
+  const [anchorAt, setAnchorAt] = useState(0);
   const anchor = anchorIds?.[0] ?? null;
   const setAnchor = (id: string | null) => {
     if (!id) { setAnchorIds(null); return; }
-    const at = d.today.findIndex(r => r.contact.id === id);
-    setAnchorIds(at < 0 ? null : d.today.slice(at).map(r => r.contact.id));
+    // George (2026-12-03): from that row straight down the list as it shows on screen (his sort and tab), not the rules' order
+    const at = rows.findIndex(r => r.contact.id === id);
+    setAnchorIds(at < 0 ? null : rows.slice(at).map(r => r.contact.id)); setAnchorAt(Date.now());
   };
-  const fromAnchor = useMemo(() => {
-    if (!anchorIds) return undefined;
-    const dueCb = d.queue.find(r => tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now);
-    if (dueCb) return dueCb.contact;
-    const open = new Map(d.today.filter(r => !r.done).map(r => [r.contact.id, r.contact]));
-    for (const id of anchorIds) { const c = open.get(id); if (c) return c; }
-    return undefined;   // reached the bottom: carry on from the top
-  }, [anchorIds, d.today, d.queue, d.now]);
-  const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? fromAnchor ?? d.queue[0]?.contact;
+  // The order the dialer goes in: from the picked row down when there is one; otherwise top to bottom as the list
+  // shows on screen when the agent sorted it by a column or picked a tab, else the rules' order. A timed callback
+  // that comes due still goes first.
+  const line = useMemo(() => {
+    const open = new Map(d.today.filter(r => !r.done).map(r => [r.contact.id, r]));
+    const view = sortState || filter !== 'All' ? rows.filter(r => !r.done) : d.queue;
+    let out = view as TodayRowLike[];
+    if (anchorIds) { const down = anchorIds.map(id => open.get(id)).filter((r): r is NonNullable<typeof r> => !!r); if (down.length) out = down; }
+    // a callback already due when the agent picked a row waits its turn; one that comes due after still cuts in
+    const dueCb = d.queue.find(r => tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now && (!anchorIds || r.contact.callAt > anchorAt));
+    return dueCb ? [dueCb, ...out.filter(r => r.contact.id !== dueCb.contact.id)] : out;
+  }, [anchorIds, anchorAt, d.today, d.queue, d.now, rows, sortState, filter]);
+  const fromAnchor = anchorIds ? line[0]?.contact : undefined;
+  // clicking a row that's still to call starts dialing there and goes on down the list; a done row just opens (George, 2026-12-03)
+  const pickRow = (id: string, done: boolean) => { if (done) { setPicked(id); return; } setAnchor(id); setPicked(null); };
+  const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? line[0]?.contact;
+  const currentRef = useRef(current); currentRef.current = current;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
   const why = currentRow?.why ?? (current ? tagShort(current.tag) : '');
   // George 2026-11-26: a follow-up after a presentation only has three outcomes
   const isFollowUp = !!current && /^Follow-up/.test(why);
-  const position = current ? d.queue.findIndex(r => r.contact.id === current.id) : -1;
+  const position = current ? line.findIndex(r => r.contact.id === current.id) : -1;
 
   // reset the action area when the contact changes, and keep its row in view inside the table
   useEffect(() => {
@@ -506,7 +533,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   useEffect(() => {
     if (countdown != null && countdown <= 0) {
       setCountdown(null);
-      const next = d.queue[0]?.contact;
+      const next = currentRef.current;   // the next one in the dialing order (picked row down, or the sorted list)
       if (auto && next) startCall(next);
     }
   }, [countdown]);
@@ -599,23 +626,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return b && b.connects ? `${hourLabel(b.h)}–${hourLabel(b.h + 1)}` : '';
   }, [hours]);
 
-  // a row keeps the tab it was under once it's dialed (George, 2026-12-03: dialing from Fresh made each one vanish)
-  const seenGroup = useRef(new Map<string, Filter>());
-  const groupOfRow = useCallback((r: { contact: { id: string }; why: string; was?: string; done: boolean }): Filter => {
-    if (!r.done) { const g = groupOf(r.why); seenGroup.current.set(r.contact.id, g); return g; }
-    return seenGroup.current.get(r.contact.id) ?? groupOf(r.was ?? r.why);
-  }, []);
-  const counts = useMemo(() => {
-    const m: Record<Filter, number> = { All: 0, Callback: 0, FollowUp: 0, NoShow: 0, NewNumber: 0, Retry: 0, Fresh: 0 };
-    for (const r of d.today) { m.All++; m[groupOfRow(r)]++; }
-    return m;
-  }, [d.today, groupOfRow]);
   const soldIds = useMemo(() => new Set(salesToday.map(x => x.contactId)), [salesToday]);
-  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'All' || groupOfRow(r) === filter), [d.today, filter, groupOfRow]);
-  const { sorted: rows, th: qth } = useSort(rows0, {
-    n: r => r.n, why: r => r.why, name: r => `${r.contact.last} ${r.contact.first}`, phone: r => r.contact.phone || r.contact.backup,
-    loc: r => `${r.contact.state} ${r.contact.city}`, company: r => r.contact.company, dials: r => r.contact.dials, last: r => r.contact.lastDialed,
-    next: r => r.contact.callAt, note: r => notesNewestFirst(r.contact.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
 
   const exportCsv = () => {
     const esc = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -677,7 +688,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // ...and Claude writes it in its own words (George, 2026-11-27). The rules draft shows until it comes back.
   const talkedBefore = (c?: Contact) => !!c && (!!lastCallNotes(c.notes) || !!c.profile?.length);
   const aiKind = bk ?? (talkedBefore(current) ? 'retry' : null);
-  const nextRow = position >= 0 ? d.queue[position + 1] : d.queue[1];
+  const nextRow = position >= 0 ? line[position + 1] : line[1];
   const nextKind = nextRow ? briefKind(nextRow.why) ?? (talkedBefore(nextRow.contact) ? 'retry' : null) : null;
   const ai = useAiBrief(current, aiKind, me.name, d.now, TZ, brief, nextRow && nextKind ? { c: nextRow.contact, kind: nextKind } : null);
   const shown = ai.b ?? brief;
@@ -854,7 +865,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                       setAnchor(null); d.setDeck(k);
                     }}>{l}</button>)}
                 </div>}
-                {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {d.today.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
+                {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {rows.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
                 <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
@@ -872,7 +883,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     const label = r.done ? `Done · ${baseWhy(r.why)}` : r.why;
                     return (
                       <tr key={c.id} data-row={c.id} className={`${r.done ? 'done' : ''} ${isCur ? 'cur' : ''} ${sold ? 'sold' : ''} ${r.quiet ? 'quiet' : ''}`}
-                          onClick={() => setPicked(c.id)} tabIndex={0} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setPicked(c.id); } }}
+                          onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); pickRow(c.id, r.done); } }}
                           onContextMenu={e => { e.preventDefault(); setRowMenu({ id: c.id, x: e.clientX, y: e.clientY }); }}>
                         <td className="num muted">{r.n}</td>
                         <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>{r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
@@ -974,7 +985,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               </div>
             ) : (<>
               <div className="lhead">
-                <div className="eyebrow">On the line{position >= 0 ? ` · ${position + 1} of ${d.queue.length}` : ''}</div>
+                <div className="eyebrow">On the line{position >= 0 ? ` · ${position + 1} of ${line.length}` : ''}</div>
                 {why && <span className={`pill ${chipClass(why) || 'Retry'}`}>{baseWhy(why)}</span>}
               </div>
               <h2 className="serif name">{current.first} {current.last}</h2>
@@ -1103,13 +1114,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
           <section className="panel next">
             <div className="eyebrow">Up next</div>
-            {d.queue.filter(r => r.contact.id !== current?.id).slice(0, 4).map(r => (
+            {line.filter(r => r.contact.id !== current?.id).slice(0, 4).map(r => (
               <button className="nl" key={r.contact.id} onClick={() => setPicked(r.contact.id)}>
                 <span>{r.contact.first} {r.contact.last}</span>
                 <span className={`tx ${chipClass(r.why) || 'Retry'}`}>{r.why}</span>
               </button>
             ))}
-            {d.queue.length <= 1 && <p className="hint">Nobody else is due right now.</p>}
+            {line.length <= 1 && <p className="hint">Nobody else is due right now.</p>}
             {!LIVE && <button className="linkish reset" onClick={d.resetDemo}>Reset demo data</button>}
           </section>
         </aside>
@@ -1209,7 +1220,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         // the bigger card: who they are, the last note, a note box, results and who is next
         const known = factsByTopic(c.profile, d.now).flatMap(g => g.items.map(f => f.fact)).slice(0, 3).join('. ');
         const last = (notesNewestFirst(c.notes).filter(isHistoryNote)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1: ');
-        const nextC = d.queue.find(r => r.contact.id !== c.id)?.contact;
+        const nextC = line.find(r => r.contact.id !== c.id)?.contact;
         const openToday = (key?: 'callback' | 'appt') => { setPicked(c.id); setPage('today'); if (key) setTimeout(() => setPending(key), 0); };
         const result = (key: DialerKey) => {
           if (key === 'callback' || key === 'appt') { openToday(key); return; }   // these need a time: Today has the box for it
