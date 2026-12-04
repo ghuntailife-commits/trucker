@@ -37,7 +37,7 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
   const reassign = (c: Contact) => {
     setFixing(false);
     if (!row) return;
-    void cal?.meetAssign(row.id.replace(/^meet:/, ''), { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone });
+    void cal?.meetAssign(row.id.replace(/^meet:/, ''), { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone }, { phone: row.phone, at: row.at });
     setRows(rs => rs?.map(r => r.id === row.id ? { ...r, phone: c.phone, title: `${c.first} ${c.last}` } : r) ?? rs);
   };
 
