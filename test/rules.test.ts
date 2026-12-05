@@ -4,7 +4,9 @@ import { dial, disposition, setPhone, quickNote, dialerAction, backupTry, knownB
 import { TAGS } from '../src/rules/tags';
 import { nextAction, whyLabel } from '../src/rules/schedule';
 import { parseWhen } from '../src/rules/parseWhen';
-import { DEFAULT_CONFIG as CFG } from '../src/rules/config';
+import { DEFAULT_CONFIG } from '../src/rules/config';
+// the old main/backup swap rule (restAtDials off); the 8-dial rest is in test/restAt.test.ts
+const CFG = { ...DEFAULT_CONFIG, restAtDials: null };
 import { DAY_MS, startOfDay, zoned } from '../src/rules/time';
 import { contact, et, MIN, TZ } from './helpers';
 
@@ -46,13 +48,13 @@ describe('Callback tries', () => {
     let x = dial(cb(et(3, 9)), et(3, 10)).contact;
     expect(x.callbackTries).toBe(1);
     expect(x.notes).toBe('11/3: Callback try 1 of 3, no answer');
-    x = dial(x, et(4, 10)).contact;
+    x = dial(x, et(4, 10), CFG).contact;
     expect(x.callbackTries).toBe(2);
     expect(x.tag).toBe(TAGS.callback);
   });
   it('after the 3rd miss clears the tag and Call At, back to normal retries', () => {
     let x = cb(et(3, 9));
-    for (let d = 3; d <= 5; d++) x = dial(x, et(d, 10)).contact;
+    for (let d = 3; d <= 5; d++) x = dial(x, et(d, 10), CFG).contact;
     expect(x.tag).toBe('');
     expect(x.callAt).toBeNull();
     expect(x.callbackTries).toBe(0);
@@ -70,13 +72,13 @@ describe('No-show tries', () => {
   const ns = () => contact({ tag: TAGS.noshow, dials: 3, lastDialed: et(1, 9), status: 'Good' });
   it('counts 3 tries and keeps the tag', () => {
     let x = ns();
-    for (let d = 2; d <= 4; d++) x = dial(x, et(d, 10)).contact;
+    for (let d = 2; d <= 4; d++) x = dial(x, et(d, 10), CFG).contact;
     expect(x.noShowTries).toBe(3);
     expect(x.tag).toBe(TAGS.noshow);
   });
   it('after the 4th try goes back to normal retries', () => {
     let x = ns();
-    for (let d = 2; d <= 5; d++) x = dial(x, et(d, 10)).contact;
+    for (let d = 2; d <= 5; d++) x = dial(x, et(d, 10), CFG).contact;
     expect(x.tag).toBe('');
     expect(x.callAt).toBeNull();
     expect(x.notes.endsWith('11/5: No-show try 4 of 4, no answer - back to normal retries')).toBe(true);
@@ -90,7 +92,7 @@ describe('No-show tries', () => {
   });
   it('a new tag restarts the no-show count', () => {
     let x = ns();
-    x = dial(x, et(2, 10)).contact;
+    x = dial(x, et(2, 10), CFG).contact;
     expect(x.noShowTries).toBe(1);
     x = disposition(x, TAGS.noshow, et(3, 10)).contact;
     expect(x.noShowTries).toBe(0);
@@ -104,7 +106,7 @@ describe('Main and backup numbers', () => {
     const main = c.phone;
     const x6 = dialTimes(c, 6);
     expect(x6.phone).toBe(main);
-    const r = dial(x6, et(20, 10));
+    const r = dial(x6, et(20, 10), CFG);
     expect(r.contact.phone).toBe('(214) 555-0999');
     expect(r.contact.backup).toBe(main);
     expect(r.contact.status).toBe('Backup');
@@ -118,7 +120,7 @@ describe('Main and backup numbers', () => {
     let x = dialTimes(c, 7);          // swap at dial 7 (day 8)
     x = dialTimes(x, 6, 10);          // dials 8..13
     expect(x.status).toBe('Backup');
-    const r = dial(x, et(20, 10));    // dial 14
+    const r = dial(x, et(20, 10), CFG);    // dial 14
     expect(r.contact.phone).toBe(main);
     expect(r.contact.status).toBe('');
     expect(r.contact.newNumberMark).toBe(14.5);
@@ -127,7 +129,7 @@ describe('Main and backup numbers', () => {
   });
   it('the rest ends when the contact is dialed again', () => {
     const x = withBackup({ dials: 14, newNumberMark: 14.5, callAt: et(27, 10), lastDialed: et(20, 10) });
-    const r = dial(x, et(27, 11));
+    const r = dial(x, et(27, 11), CFG);
     expect(r.contact.callAt).toBeNull();
     expect(r.contact.dials).toBe(15);
   });
@@ -138,7 +140,7 @@ describe('Main and backup numbers', () => {
   });
   it('a tagged contact never swaps on dials', () => {
     const x = withBackup({ tag: TAGS.notInterested, dials: 6, lastDialed: et(1, 9) });
-    expect(dial(x, et(5, 10)).contact.phone).toBe(x.phone);
+    expect(dial(x, et(5, 10), CFG).contact.phone).toBe(x.phone);
   });
   it('does not swap to a backup already known to be bad', () => {
     const x = withBackup({ notes: 'Bad number: (214) 555-0999' });
@@ -148,7 +150,7 @@ describe('Main and backup numbers', () => {
     const c = withBackup();
     const main = c.phone;
     const x6 = dialTimes(c, 6);
-    const swapped = dial(x6, et(20, 10)).contact;
+    const swapped = dial(x6, et(20, 10), CFG).contact;
     const r = disposition(swapped, TAGS.notInterested, et(20, 10, 3));
     expect(r.contact.phone).toBe(main);
     expect(r.contact.backup).toBe('(214) 555-0999');
@@ -156,7 +158,7 @@ describe('Main and backup numbers', () => {
     expect(r.contact.dials).toBe(7);  // already dialed today: no extra dial
   });
   it('a disposition 20+ minutes after the swap keeps the swap', () => {
-    const swapped = dial(dialTimes(withBackup(), 6), et(20, 10)).contact;
+    const swapped = dial(dialTimes(withBackup(), 6), et(20, 10), CFG).contact;
     const r = disposition(swapped, TAGS.notInterested, et(20, 10, 25));
     expect(r.contact.phone).toBe('(214) 555-0999');
   });
@@ -346,7 +348,7 @@ describe('Undo', () => {
   it('restoring the snapshot gives back the exact contact', () => {
     const c = contact({ backup: '(214) 555-0555', dials: 6, lastDialed: et(1, 9) });
     const snapshot = structuredClone(c);
-    const r = dial(c, et(5, 10));
+    const r = dial(c, et(5, 10), CFG);
     expect(r.contact).not.toEqual(c);
     expect(c).toEqual(snapshot);   // the rules never change the original copy
   });

@@ -155,7 +155,7 @@ export function ruleChanges(r: RuleSettings, base: RuleSettings = defaultRules()
   return out;
 }
 export const RULE_LABEL: Record<RuleKey, string> = {
-  retryDays: 'Days between tries (by dials so far)', restDays: 'Rest after both numbers are tried', backupDials: 'Dials before the backup number',
+  retryDays: 'Days between tries (by dials so far)', restDays: 'Days a contact rests after 8 dials with nobody reached', backupDials: 'Dials before the backup number (old rule, off: the backup is dialed after the 8-dial rest)',
   callbackTries: 'Callback tries before it goes back to the list', noShowTries: 'No-show tries', listSize: "Today's list size",
   freshShareByBlock: 'Fresh contacts by time of day', pmStartHour: 'Afternoon starts at', autoPmRetry: 'Morning no-answers come back after the afternoon starts',
   confirmMorningOf: 'Second confirm on the morning of', apptSoonHours: 'Warn when an appointment is booked further out than',

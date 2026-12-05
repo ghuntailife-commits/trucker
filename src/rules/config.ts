@@ -11,6 +11,9 @@ export interface Config {
   callOrder: Partial<Record<TagKind, number>>;
   /** Rest after the backup number also had its dials (was Rules G11, which doubled as the "8 or more" spacing). */
   restDays: number;
+  /** George 2026-12-04: rest the contact (restDays) once it reaches this many dials with nobody reached, moving to the
+   *  backup number for the next round if there is one. Replaces the old 'backupDials on each number' swap. null = old rule. */
+  restAtDials?: number | null;
   backupDials: number;        // dials on one number, nobody reached, before switching (7)
   callbackTries: number;      // 3
   noShowTries: number;        // 4
@@ -86,4 +89,5 @@ export const DEFAULT_CONFIG: Config = {
   freshScoreMinResults: 200,
   confirmMorningOf: true,
   callHours: [8, 21],   // George 2026-11-26: every state can be called until 9 PM its own time
+  restAtDials: 8,       // George 2026-12-04: "make the number rest after 8 dials, then worn out after 14"
 };

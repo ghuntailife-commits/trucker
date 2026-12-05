@@ -7,7 +7,7 @@ import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { DAY_MS } from '../rules/time';
 
-export const REST_RULES = { worn: true, days: 75, wornDials: 8 };
+export const REST_RULES = { worn: true, days: 75, wornDials: 14 };   // George 2026-12-04: worn out after 14 dials
 /** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
 export const SETTLE_MS = 10 * 60_000;
 
@@ -28,7 +28,7 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
 export function restUntil(c: Contact, why: RestWhy, now: number, rules = REST_RULES): number {
   return why === 'rested' && c.holdUntil != null ? c.holdUntil : now + rules.days * DAY_MS;
 }
-export const REST_REASON: Record<RestWhy, string> = { rested: 'Rested by the agent', worn: 'Worn out: 8+ dials, nobody reached' };
+export const REST_REASON: Record<RestWhy, string> = { rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached' };
 
 /** The contacts to send back now, with their rest date. */
 export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { c: Contact; why: RestWhy; until: number }[] {

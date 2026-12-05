@@ -5,7 +5,7 @@ import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 
 const DAY = 86_400_000;
-export const WORN_DIALS = 8;   // untagged and dialed this many times: nobody has answered
+export const WORN_DIALS = 14;  // untagged and dialed this many times: nobody has answered
 
 export type Flag = 'needs' | 'numbers' | 'worn' | 'idle';
 export const FLAG_LABEL: Record<Flag, string> = { needs: 'Needs contacts', numbers: 'Needs numbers', worn: 'Mostly worn', idle: 'Not dialing' };
@@ -15,7 +15,7 @@ export interface Mix {
   total: number;
   fresh: number;        // never dialed, has a number
   working: number;      // dialed 1 to 7 times, nobody reached yet (no result)
-  worn: number;         // dialed 8+ times, nobody reached
+  worn: number;         // dialed WORN_DIALS+ times, nobody reached
   resting: number;      // paused by the agent or both numbers tried (back later)
   noNumber: number;     // no phone and no backup, still open
   callbacks: number;    // callbacks, follow-ups, no-shows, booked: live conversations
@@ -25,7 +25,7 @@ export interface Mix {
   dialedWeek: number;   // contacts dialed in the last 7 days
   newPerDay: number;    // fresh contacts started per day, last 7 days
   daysLeft: number | null;   // fresh / newPerDay
-  byDials: number[];    // index 0..8 = dials (8 = 8 or more), untagged with a number only
+  byDials: number[];    // index 0..WORN_DIALS = dials (the last = that many or more), untagged with a number only
   states: { state: string; fresh: number; working: number; worn: number; noNumber: number }[];
   flags: Flag[];
 }
@@ -34,7 +34,7 @@ const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
 
 export function leadMix(contacts: Contact[], now: number): Mix {
   const m: Mix = { total: 0, fresh: 0, working: 0, worn: 0, resting: 0, noNumber: 0, callbacks: 0, notInterested: 0, dead: 0, won: 0,
-    dialedWeek: 0, newPerDay: 0, daysLeft: null, byDials: Array(9).fill(0), states: [], flags: [] };
+    dialedWeek: 0, newPerDay: 0, daysLeft: null, byDials: Array(WORN_DIALS + 1).fill(0), states: [], flags: [] };
   const st = new Map<string, Mix['states'][number]>();
   let started = 0;
   for (const c of contacts) {
@@ -50,7 +50,7 @@ export function leadMix(contacts: Contact[], now: number): Mix {
     if (k === 'callback' || k === 'noshow' || k === 'scheduled') { m.callbacks++; continue; }
     if (!hasNumber(c)) { m.noNumber++; s.noNumber++; continue; }
     if (c.holdUntil != null && c.holdUntil > now) { m.resting++; continue; }
-    m.byDials[Math.min(c.dials, 8)]++;
+    m.byDials[Math.min(c.dials, WORN_DIALS)]++;
     if (c.dials === 0) { m.fresh++; s.fresh++; }
     else if (c.dials < WORN_DIALS) { m.working++; s.working++; }
     else { m.worn++; s.worn++; }

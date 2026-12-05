@@ -72,8 +72,8 @@ function Detail({ mix, name }: { mix: Mix; name: string }) {
   return <div className="lmdet">
     <div>
       <div className="eyebrow">How many times {name.split(' ')[0]}&rsquo;s open contacts have been dialed</div>
-      <div className="lmhist">{mix.byDials.map((v, i) => <div key={i} className="lmh" title={`${i === 8 ? '8+' : i} dial${i === 1 ? '' : 's'}: ${n(v)}`}>
-        <span>{v ? n(v) : ''}</span><i className={i === 0 ? 'lm-fresh' : i >= WORN_DIALS ? 'lm-worn' : 'lm-work'} style={{ height: `${Math.max(v ? 4 : 0, (v / max) * 100)}%` }} /><small>{i === 8 ? '8+' : i}</small></div>)}</div>
+      <div className="lmhist">{mix.byDials.map((v, i) => <div key={i} className="lmh" title={`${i === WORN_DIALS ? `${WORN_DIALS}+` : i} dial${i === 1 ? '' : 's'}: ${n(v)}`}>
+        <span>{v ? n(v) : ''}</span><i className={i === 0 ? 'lm-fresh' : i >= WORN_DIALS ? 'lm-worn' : 'lm-work'} style={{ height: `${Math.max(v ? 4 : 0, (v / max) * 100)}%` }} /><small>{i === WORN_DIALS ? `${WORN_DIALS}+` : i}</small></div>)}</div>
     </div>
     <div>
       <div className="eyebrow">By state</div>
