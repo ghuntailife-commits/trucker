@@ -1,0 +1,39 @@
+// Resting contacts go back to the contact library (George, 2026-12-04: "when leads go to resting on an agents list,
+// move them back to the contact library in a resting tab"). On the agent's own screen, a contact the agent rested
+// (Rest 75 days) or one that is worn out (8+ dials, nobody ever reached) leaves their list with its notes and history
+// and lands on the library's Resting tab until its date; then it is open again to hand to someone new.
+// Pure; tested in test/resting.test.ts.
+import type { Contact } from '../rules/types';
+import { tagKind } from '../rules/tags';
+import { DAY_MS } from '../rules/time';
+
+export const REST_RULES = { worn: true, days: 75, wornDials: 8 };
+/** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
+export const SETTLE_MS = 10 * 60_000;
+
+export type RestWhy = 'rested' | 'worn';
+const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
+
+/** Why this contact should go back to rest in the library now, or null. */
+export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | null {
+  if (c.list === 'Hardcards') return null;                        // George's referral cards stay with the agent
+  if (c.lastDialed != null && now - c.lastDialed < SETTLE_MS) return null;
+  if (c.holdKind === 'rest' && c.holdUntil != null && c.holdUntil > now) return 'rested';
+  if (c.holdKind === 'pause' && c.holdUntil != null && c.holdUntil > now) return null;
+  if (rules.worn && tagKind(c.tag) === 'none' && hasNumber(c) && c.dials >= rules.wornDials) return 'worn';
+  return null;
+}
+
+/** Until when it rests in the library: the agent's own rest date, or the rule's days from now. */
+export function restUntil(c: Contact, why: RestWhy, now: number, rules = REST_RULES): number {
+  return why === 'rested' && c.holdUntil != null ? c.holdUntil : now + rules.days * DAY_MS;
+}
+export const REST_REASON: Record<RestWhy, string> = { rested: 'Rested by the agent', worn: 'Worn out: 8+ dials, nobody reached' };
+
+/** The contacts to send back now, with their rest date. */
+export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { c: Contact; why: RestWhy; until: number }[] {
+  return contacts.flatMap(c => { const why = restWhy(c, now, rules); return why ? [{ c, why, until: restUntil(c, why, now, rules) }] : []; });
+}
+
+/** A library contact still resting. */
+export const isResting = (c: { restUntil?: number | null; givenTo?: string }, now: number) => !c.givenTo && c.restUntil != null && c.restUntil > now;

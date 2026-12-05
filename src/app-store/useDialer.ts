@@ -26,6 +26,7 @@ import { withZone } from '../contacts/zones';
 import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/hold';
 import { startOfDay } from '../rules/time';
 import { returnToLibrary } from './libraryReturns';
+import { REST_REASON, toRest } from '../library/resting';
 
 export type Sale = SaleRecord;
 export type NoSale = NoSaleRecord;
@@ -411,7 +412,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   /** Pause (until resumed) or rest for 75 days: off Today and out of the automatic list. */
   const hold = useCallback((id: string, kind: 'pause' | 'rest') => {
     commit(id, kind === 'pause' ? 'Pause' : 'Rest', (c, t) => ({ contact: holdContact(c, kind, t, CFG.tz), events: [],
-      message: kind === 'pause' ? `${c.first} ${c.last} paused. Resume any time from Contacts.` : `${c.first} ${c.last} resting for 75 days. Resume any time from Contacts.` }));
+      message: kind === 'pause' ? `${c.first} ${c.last} paused. Resume any time from Contacts.` : `${c.first} ${c.last} resting for 75 days. In about 10 minutes they go back to the contact library to rest (Undo before then keeps them).` }));
     setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p));
   }, [commit]);
   const resume = useCallback((id: string) => {
@@ -488,6 +489,29 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     await returnToLibrary(agent, agentName, noted, reason, t);
     batch('Back to library', { removed: cs.map(c => c.id) }, cs.length === 1 ? `${cs[0].first} ${cs[0].last} went back to the contact library with their notes.` : `${cs.length} contacts went back to the contact library with their notes.`);
   }, [byId, agent, batch]);
+  /** Resting contacts go back to the library's Resting tab (George, 2026-12-04; src/library/resting.ts). Own screen only. */
+  const sweeping = useRef(false);
+  const restSweep = useCallback(async (agentName: string) => {
+    const me = signedInAs();
+    if ((me && me !== agent) || sweeping.current || !s) return 0;
+    const t = Date.now();
+    const out = toRest(s.contacts, t);
+    if (!out.length) return 0;
+    sweeping.current = true;
+    try {
+      const day = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(ms);
+      for (const why of ['rested', 'worn'] as const) {
+        const grp = out.filter(o => o.why === why);
+        if (!grp.length) continue;
+        const until = new Map(grp.map(o => [o.c.id, o.until]));
+        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, `${day(t)}: Back to the contact library to rest until ${day(o.until)} (${REST_REASON[why].toLowerCase()})`) }));
+        await returnToLibrary(agent, agentName, noted, REST_REASON[why], t, c => until.get(c.id));
+      }
+      batch('Resting to library', { removed: out.map(o => o.c.id) }, out.length === 1 ? `${out[0].c.first} ${out[0].c.last} went back to the contact library to rest.`
+        : `${out.length} resting contacts went back to the contact library.`);
+      return out.length;
+    } finally { sweeping.current = false; }
+  }, [s, agent, batch, CFG.tz]);
   const say2 = say;
   const resetDemo = useCallback(() => { const t = Date.now(); setS(resort(fresh(t, agent, CFG.tz), t, CFG)); say('Demo data reset.'); }, [say]);
 
@@ -513,5 +537,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s?.contacts]);
 
   return { ready: !!s, now, today, appts, queue, stats, toast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

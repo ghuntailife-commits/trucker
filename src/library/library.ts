@@ -6,6 +6,7 @@ import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
 import { zoned } from '../rules/time';
 import { digits10, norm } from '../contacts/phones';
+import { isResting } from './resting';
 
 export interface LibraryContact {
   id: string;
@@ -20,6 +21,8 @@ export interface LibraryContact {
   addedAt?: number;
   /** Set when an agent sent it back from their list: where they got to with it. */
   history?: { dials: number; tag: string; lastDialed: number | null; returnedBy: string; returnedAt: number; reason: string };
+  /** Resting in the library until this time (src/library/resting.ts); can't be handed out before then. */
+  restUntil?: number | null;
 }
 
 /** One send, so it can be undone. */
@@ -60,12 +63,12 @@ export function licensed(states: string[], abbr: string): boolean {
 }
 
 export interface StateCount { state: string; name: string; total: number; open: number }
-export function stateCounts(lib: LibraryContact[]): StateCount[] {
+export function stateCounts(lib: LibraryContact[], now = Date.now()): StateCount[] {
   const m = new Map<string, StateCount>();
   for (const c of lib) {
     const k = c.state || '?';
     const e = m.get(k) ?? { state: k, name: parseState(k)?.name ?? 'Unknown state', total: 0, open: 0 };
-    e.total++; if (!c.givenTo) e.open++;
+    e.total++; if (!c.givenTo && !isResting(c, now)) e.open++;
     m.set(k, e);
   }
   return [...m.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
@@ -123,6 +126,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
   for (const c of picked) {
     const name = `${c.first} ${c.last}`.trim();
     if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
+    else if (isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
     else if (!licensed(to.states, c.state)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - ${to.name} is not licensed in ${parseState(c.state)?.name ?? c.state}` });
     else { out.push({ libId: c.id, name, state: c.state, ok: true, result: '' }); send.push(c); }
   }
@@ -229,7 +233,7 @@ export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[]
 /** Contacts an agent sent back from their own list (useDialer.removeToLibrary). The library takes them back as not
  *  given out, with the agent's notes (all the call history lines) and a summary of where they got to. A contact the
  *  library already has (it was handed out from here, or same phone or name and company) is updated, not doubled. */
-export function mergeReturns(state: LibraryState, items: { contact: Contact; byName: string; at: number; reason: string }[], nextId: (i: number) => string): { state: LibraryState; added: number; updated: number } {
+export function mergeReturns(state: LibraryState, items: { contact: Contact; byName: string; at: number; reason: string; restUntil?: number }[], nextId: (i: number) => string): { state: LibraryState; added: number; updated: number } {
   const contacts = state.contacts.map(c => ({ ...c }));
   const handed = new Map<string, string>();
   for (const h of state.handouts) for (const it of h.items) handed.set(it.contactId, it.libId);
@@ -240,10 +244,11 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
     const history = { dials: c.dials, tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
-    if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history }); updated++; }
+    const rest = r.restUntil ? { restUntil: r.restUntil } : { restUntil: null };
+    if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest }); updated++; }
     else {
       contacts.push({ id: nextId(i), first: c.first, last: c.last, phone: c.phone, job: c.job, company: c.company, city: c.city, state: c.state,
-        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, addedAt: r.at, history });
+        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, addedAt: r.at, history, ...rest });
       added++;
     }
   });

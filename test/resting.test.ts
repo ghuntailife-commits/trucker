@@ -1,0 +1,50 @@
+// Resting contacts go back to the library (George, 2026-12-04). Made-up contacts only.
+import { describe, expect, it } from 'vitest';
+import { contact, et } from './helpers';
+import { isResting, restWhy, toRest, SETTLE_MS } from '../src/library/resting';
+import { mergeReturns, planHandout, stateCounts, type LibraryContact } from '../src/library/library';
+import { TAGS } from '../src/rules/tags';
+import { DAY_MS } from '../src/rules/time';
+
+const NOW = et(4, 20);
+const lib = (over: Partial<LibraryContact>): LibraryContact => ({ id: 'L' + Math.random().toString(36).slice(2, 8), first: 'Avery', last: 'Test', phone: '(214) 555-0150',
+  job: 'Driver', company: 'Acme Freight', city: 'Dallas', state: 'TX', linkedin: '', backup: '', notes: '', givenTo: '', givenAt: null, ...over });
+
+describe('which contacts go back to rest', () => {
+  it('worn out (8+ dials, nobody reached) and the agent’s own rest', () => {
+    expect(restWhy(contact({ dials: 8, lastDialed: NOW - DAY_MS }), NOW)).toBe('worn');
+    expect(restWhy(contact({ dials: 7, lastDialed: NOW - DAY_MS }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 3, holdKind: 'rest', holdUntil: NOW + 75 * DAY_MS }), NOW)).toBe('rested');
+  });
+  it('leaves callbacks, sales, paused, Hardcards, no-number and just-dialed contacts alone', () => {
+    expect(restWhy(contact({ dials: 9, tag: TAGS.callback }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, tag: TAGS.sold }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, holdKind: 'pause', holdUntil: 8.64e15 }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, list: 'Hardcards' }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, phone: '', backup: '' }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, lastDialed: NOW - SETTLE_MS + 60_000 }), NOW)).toBeNull();
+  });
+  it('rests until the agent’s date, or 75 days for worn ones', () => {
+    const r = toRest([contact({ id: 'a', dials: 8 }), contact({ id: 'b', holdKind: 'rest', holdUntil: NOW + 10 * DAY_MS })], NOW);
+    expect(r.map(x => [x.c.id, x.why, (x.until - NOW) / DAY_MS])).toEqual([['a', 'worn', 75], ['b', 'rested', 10]]);
+  });
+});
+
+describe('the library Resting tab', () => {
+  it('a returned contact rests, isn’t counted open and can’t be sent until its date', () => {
+    const c = contact({ first: 'Casey', last: 'Rest', phone: '(214) 555-0190', state: 'TX', dials: 9 });
+    const st = mergeReturns({ v: 1, contacts: [], handouts: [] }, [{ contact: c, byName: 'Sam', at: NOW, reason: 'Worn out', restUntil: NOW + 75 * DAY_MS }], i => 'r' + i).state;
+    const l = st.contacts[0];
+    expect(isResting(l, NOW)).toBe(true);
+    expect(l.history).toMatchObject({ dials: 9, returnedBy: 'Sam' });
+    expect(stateCounts(st.contacts, NOW)[0].open).toBe(0);
+    expect(planHandout([l.id], st.contacts, { id: 'sam', name: 'Sam', states: ['Texas'] }, [], { now: NOW, nextId: i => 'n' + i })[0].result).toMatch(/resting until/);
+    expect(isResting(l, NOW + 76 * DAY_MS)).toBe(false);
+    expect(stateCounts(st.contacts, NOW + 76 * DAY_MS)[0].open).toBe(1);
+  });
+  it('an agent’s plain removal is open right away', () => {
+    const st = mergeReturns({ v: 1, contacts: [lib({ id: 'x', phone: '(214) 555-0191', givenTo: 'Sam', restUntil: NOW + DAY_MS })], handouts: [] },
+      [{ contact: contact({ phone: '(214) 555-0191' }), byName: 'Sam', at: NOW, reason: 'Wrong state' }], i => 'r' + i).state;
+    expect(isResting(st.contacts[0], NOW)).toBe(false);
+  });
+});

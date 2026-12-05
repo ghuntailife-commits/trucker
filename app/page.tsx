@@ -183,6 +183,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const d = { ...d0, goal: me.goal, setGoal: (g: number) => { t.setAgent(agent, { goal: g }); d0.say(`Monthly goal set to $${g.toLocaleString('en-US')}.`); } };
   const ns = useNumberSheet(agent, d0.contacts ?? [], d0.now, TZ, d0.batch, d0.say, !!d0.ready);
   const lib = useLibrary(agent, { contacts: d0.contacts ?? [], batch: d0.batch }, TZ, !LIVE || t.person?.role === 'admin', t.team.agents.map(a => a.id));
+  // resting contacts go back to the library's Resting tab: when Dispatch opens and every 10 minutes (George, 2026-12-04)
+  const sweepRef = useRef(d0.restSweep); sweepRef.current = d0.restSweep;
+  useEffect(() => {
+    if (!d0.ready) return;
+    const go = () => { if (!document.hidden) void sweepRef.current(me.name).catch(() => {}); };
+    const first = setTimeout(go, 5_000), id = setInterval(go, 10 * 60_000);
+    return () => { clearTimeout(first); clearInterval(id); };
+  }, [d0.ready, agent]); // eslint-disable-line react-hooks/exhaustive-deps
   const [licOpen, setLicOpen] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
   const [moveIds, setMoveIds] = useState<string[] | null>(null);

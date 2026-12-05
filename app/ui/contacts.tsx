@@ -241,7 +241,7 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
         <button className="callbtn sm" disabled={!c.phone} onClick={() => onDial(c.id)}>Open in dialer</button>
         <button className="btn" onClick={() => d.pin(c.id, true)} title="Put them at the top of Today">Call next</button>
         {!isHeld(c, Date.now()) && <><button className="btn" onClick={() => d.hold(c.id, 'pause')} title="Off Today until you resume">Pause</button>
-          <button className="btn" onClick={() => d.hold(c.id, 'rest')} title="Off Today for 75 days">Rest 75 days</button></>}
+          <button className="btn" onClick={() => d.hold(c.id, 'rest')} title="Off your list: goes back to the contact library to rest for 75 days">Rest 75 days</button></>}
         {(c.phone || c.backup) && <Reach id={c.id} phone={c.phone || c.backup} first={c.first} onText={onText} onCall={onCall} />}
         {c.linkedin && /^https:\/\//.test(c.linkedin) && <a className="btn" href={c.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
       </div>
