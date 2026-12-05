@@ -13,7 +13,8 @@ import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
 import { readLeadLibrary } from '../../src/live/sheets';
 import { parseState, STATES } from '../../src/contacts/states';
-import { mdTime } from '../../src/rules/time';
+import { mdTime, zoned } from '../../src/rules/time';
+import { toDateInput } from '../../src/contacts/edit';
 import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
@@ -46,6 +47,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [importing, setImporting] = useState(false);
   const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState<LibraryContact | null>(null);
+  const [editFocus, setEditFocus] = useState<string | undefined>();
+  const edit = (c: LibraryContact, field?: string) => { setEditFocus(field); setEditing(c); };
   const [deleting, setDeleting] = useState<LibraryContact[] | null>(null);
 
   const counts = useMemo(() => stateCounts(lib.lib), [lib.lib]);
@@ -219,14 +222,14 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                   return <tr key={c.id} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
-                    <td className="strong"><button className="linkish libname" title="Edit or delete" onClick={() => setEditing(c)}>{c.first} {c.last}</button>{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
-                    <td className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>
-                    <td>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
-                    <td className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
-                    <td>{c.city}</td>
-                    <td className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
-                    <td>{c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
-                    <td className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
+                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                    <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>
+                    <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
+                    <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
+                    <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>
+                    <td onDoubleClick={() => edit(c, 'phone')} className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
+                    <td onDoubleClick={() => edit(c, 'givenTo')}>{c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
+                    <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
                   </tr>;
                 })}
                 {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts match.</td></tr>}
@@ -269,7 +272,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </div>
         <p className="hint">Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}
-      {editing && <EditLibContact c={editing} onClose={() => setEditing(null)} onSave={p => { lib.editContact(editing.id, p); setEditing(null); say(`Saved ${p.first ?? editing.first} ${p.last ?? editing.last}.`); }}
+      {editing && <EditLibContact c={editing} focus={editFocus} onClose={() => setEditing(null)} onSave={p => { lib.editContact(editing.id, p); setEditing(null); say(`Saved ${p.first ?? editing.first} ${p.last ?? editing.last}.`); }}
         onDelete={() => { setDeleting([editing]); setEditing(null); }} />}
       {deleting && <Dialog title={deleting.length === 1 ? `Delete ${deleting[0].first} ${deleting[0].last}?` : `Delete ${deleting.length} contacts?`} onClose={() => setDeleting(null)}>
         <p>{deleting.length === 1 ? 'This contact comes' : `These ${deleting.length.toLocaleString('en-US')} contacts come`} out of the contact library for good. This can&rsquo;t be undone.</p>
@@ -314,13 +317,25 @@ export function LicensesDialog({ states, onSave, onClose }: { states: string[]; 
 const STATE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(STATES).filter(([k]) => k !== 'DC').map(([k, v]) => [k, v[0]]));
 
 /** Edit one library contact (George, 2026-12-03). */
-function EditLibContact({ c, onClose, onSave, onDelete }: { c: LibraryContact; onClose: () => void; onSave: (p: Partial<LibraryContact>) => void; onDelete: () => void }) {
-  const [f, setF] = useState({ first: c.first, last: c.last, company: c.company, job: c.job, state: c.state, city: c.city, phone: c.phone, backup: c.backup, linkedin: c.linkedin, notes: c.notes });
+function EditLibContact({ c, onClose, onSave, onDelete, focus }: { c: LibraryContact; onClose: () => void; onSave: (p: Partial<LibraryContact>) => void; onDelete: () => void; focus?: string }) {
+  // every column, George 2026-12-04 (dates are noon Eastern so they read the same everywhere)
+  const day = (ms: number | null | undefined) => toDateInput(ms, TZ);
+  const start = { first: c.first, last: c.last, company: c.company, job: c.job, state: c.state, city: c.city, phone: c.phone, backup: c.backup, linkedin: c.linkedin, notes: c.notes,
+    givenTo: c.givenTo, givenAt: day(c.givenAt), addedAt: day(uploadedAt(c)) };
+  const [f, setF] = useState(start);
   const st = parseState(f.state);
-  const changed = (Object.keys(f) as (keyof typeof f)[]).filter(k => (f[k] ?? '') !== (c[k] ?? ''));
-  const bad = !f.first.trim() && !f.last.trim() ? 'Give them a name.' : !st ? 'Pick a real state (like FL or Florida).' : '';
-  const fld = (k: keyof typeof f, label: string, wide = false) => <label className={`libfld${wide ? ' wide' : ''}`}><span>{label}</span>
-    <input className="input" value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} /></label>;
+  const changed = (Object.keys(f) as (keyof typeof f)[]).filter(k => (f[k] ?? '') !== (start[k] ?? ''));
+  const bad = !f.first.trim() && !f.last.trim() ? 'Give them a name.' : !st ? 'Pick a real state (like FL or Florida).' : f.givenAt && !f.givenTo.trim() ? 'Say who it was given to, or clear the date given.' : '';
+  const fld = (k: keyof typeof f, label: string, wide = false, type = 'text') => <label className={`libfld${wide ? ' wide' : ''}`}><span>{label}</span>
+    <input className="input" type={type} autoFocus={focus === k} value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} /></label>;
+  const noon = (s: string) => { const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? zoned(+m[1], +m[2], +m[3], 12, 0, TZ) : null; };
+  const out = (): Partial<LibraryContact> => {
+    const { givenAt, addedAt, ...rest } = f;
+    const p: Partial<LibraryContact> = { ...rest, first: f.first.trim(), last: f.last.trim(), state: st!.abbr, givenTo: f.givenTo.trim() };
+    if (givenAt !== start.givenAt || f.givenTo.trim() !== c.givenTo) p.givenAt = f.givenTo.trim() ? (noon(givenAt) ?? (c.givenAt ?? Date.now())) : null;
+    if (addedAt !== start.addedAt) p.addedAt = noon(addedAt) ?? undefined;
+    return p;
+  };
   return <Dialog title={`Edit ${c.first} ${c.last}`} onClose={onClose}>
     <div className="libform">
       {fld('first', 'First name')}{fld('last', 'Last name')}
@@ -328,12 +343,14 @@ function EditLibContact({ c, onClose, onSave, onDelete }: { c: LibraryContact; o
       {fld('city', 'City')}{fld('state', 'State')}
       {fld('phone', 'Phone')}{fld('backup', 'Backup phone')}
       {fld('linkedin', 'LinkedIn', true)}
-      <label className="libfld wide"><span>Notes</span><textarea className="input" rows={3} value={f.notes ?? ''} onChange={e => setF(x => ({ ...x, notes: e.target.value }))} /></label>
+      {fld('givenTo', 'Given to')}{fld('givenAt', 'Date given', false, 'date')}
+      {fld('addedAt', 'Date uploaded', false, 'date')}
+      <label className="libfld wide"><span>Notes</span><textarea className="input" rows={3} autoFocus={focus === 'notes'} value={f.notes ?? ''} onChange={e => setF(x => ({ ...x, notes: e.target.value }))} /></label>
     </div>
-    {c.givenTo && <p className="hint">Given to {c.givenTo}. Changes here only change the library copy, not {c.givenTo}&rsquo;s list.</p>}
+    {c.givenTo && <p className="hint">Given to {c.givenTo}. Changes here only change the library copy, not {c.givenTo}&rsquo;s list. Clearing &ldquo;Given to&rdquo; puts it back in the library as open.</p>}
     {bad && <p className="warnline">{bad}</p>}
     <div className="bar"><button className="btn danger" onClick={onDelete}>Delete…</button><span style={{ flex: 1 }} />
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={!!bad || !changed.length} onClick={() => onSave({ ...f, first: f.first.trim(), last: f.last.trim(), state: st!.abbr })}>Save</button></div>
+      <button className="btn primary" disabled={!!bad || !changed.length} onClick={() => onSave(out())}>Save</button></div>
   </Dialog>;
 }

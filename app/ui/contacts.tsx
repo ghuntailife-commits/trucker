@@ -1,7 +1,7 @@
 'use client';
 // Contacts: every contact on every list, with search, filters, details, edits, add, import and delete.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
@@ -13,7 +13,7 @@ import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, type ImportLine, type Other
 import { loadAllContacts } from '../../src/live/allContacts';
 import { useRangePick } from './rangePick';
 import { needsGroup } from '../../src/contacts/needs';
-import { EDIT_LABELS, planEdit, type EditFields } from '../../src/contacts/edit';
+import { EDIT_LABELS, STATUS_PICK, editFieldsOf, planEdit, type EditFields } from '../../src/contacts/edit';
 import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach } from './shared';
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
 import { isHeld, holdLabel } from '../../src/rules/hold';
@@ -47,8 +47,10 @@ const pillFor = (c: Contact) => {
   return [tagShort(c.tag), k === 'callback' ? 'Callback' : k === 'noshow' || k === 'bad' || k === 'dnc' ? 'NoShow' : k === 'sold' ? 'Sold'
     : k === 'scheduled' || k === 'calledInto' ? 'Confirm' : 'Done'];
 };
-const fieldsOf = (c: Contact): EditFields => ({ first: c.first, last: c.last, phone: c.phone, backup: c.backup, job: c.job,
-  company: c.company, city: c.city, state: c.state, linkedin: c.linkedin });
+const fieldsOf = (c: Contact) => editFieldsOf(c, TZ);
+/** Which form field a table column edits, for double-click (George, 2026-12-04). */
+const COL_FIELD: Record<string, keyof EditFields> = { name: 'first', phone: 'phone', backup: 'backup', list: 'list', loc: 'city', company: 'company',
+  status: 'status', dials: 'dials', last: 'dials', next: 'next', added: 'added', note: 'notes' };
 let idSeq = 0;
 const newId = () => `c-${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 
@@ -61,6 +63,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [sel, setSel] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ field: keyof EditFields; n: number } | null>(null);
+  const editCell = (id: string, col: string) => { setSel(id); setFocus(f => ({ field: COL_FIELD[col] ?? 'first', n: (f?.n ?? 0) + 1 })); };
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos'>(null);
 
@@ -152,18 +156,18 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                           onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
                           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
                         {onMove && <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>}
-                        <td className="strong">{x.first} {x.last}</td>
-                        <td className="tnum">{x.phone || '—'}</td>
-                        <td className="tnum muted">{x.backup || '—'}</td>
-                        <td>{x.list}</td>
-                        <td>{x.city}{x.city ? ', ' : ''}{x.state} · {x.zone}</td>
-                        <td>{x.company}{x.job ? ` — ${x.job}` : ''}</td>
-                        <td><span className={`pill ${cls}`}>{label}</span></td>
-                        <td className="num">{x.dials}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'backup')} className="tnum muted">{x.backup || '—'}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'list')}>{x.list}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'loc')}>{x.city}{x.city ? ', ' : ''}{x.state} · {x.zone}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'company')}>{x.company}{x.job ? ` — ${x.job}` : ''}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'status')}><span className={`pill ${cls}`}>{label}</span></td>
+                        <td onDoubleClick={() => editCell(x.id, 'dials')} className="num">{x.dials}</td>
                         <td className="num muted">{x.lastDialed ? md(x.lastDialed, TZ) : '—'}</td>
-                        <td className="num muted">{x.callAt ? md(x.callAt, TZ) : '—'}</td>
-                        <td className="num muted" title={x.addedAt ? `Arrived on this Dispatch ${new Date(x.addedAt).toLocaleString('en-US', { timeZone: TZ })}` : 'From before Dispatch kept arrival dates (11/27)'}>{x.addedAt ? md(x.addedAt, TZ) : '—'}</td>
-                        <td className="note muted">{(notesNewestFirst(x.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ')}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'next')} className="num muted">{x.callAt ? md(x.callAt, TZ) : '—'}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'added')} className="num muted" title={x.addedAt ? `Arrived on this Dispatch ${new Date(x.addedAt).toLocaleString('en-US', { timeZone: TZ })}` : 'From before Dispatch kept arrival dates (11/27)'}>{x.addedAt ? md(x.addedAt, TZ) : '—'}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'note')} className="note muted">{(notesNewestFirst(x.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ')}</td>
                       </tr>
                     );
                   })}
@@ -179,7 +183,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
         </div>
 
         <aside className="sidecol">
-          {c ? <Detail key={c.id} c={c} d={d} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />
+          {c ? <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />
             : (
               <section className="panel line">
                 <div className="eyebrow">Contact details</div>
@@ -207,16 +211,21 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   );
 }
 
-function Detail({ c, d, onDial, onCall, onDelete, onText }: { c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
-  const [f, setF] = useState<EditFields>(fieldsOf(c));
+function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: Contact; d: D; focus?: { field: keyof EditFields; n: number } | null; lists: string[]; onDial: (id: string) => void; onCall?: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
+  const start = useMemo(() => fieldsOf(c), [c]);
+  const [f, setF] = useState(start);
   const [note, setNote] = useState('');
-  const plan = useMemo(() => planEdit(c, f, d.contacts), [c, f, d.contacts]);
-  const dirty = (Object.keys(f) as (keyof EditFields)[]).some(k => f[k] !== c[k]);
+  const plan = useMemo(() => planEdit(c, f, d.contacts, TZ, d.now), [c, f, d.contacts, d.now]);
+  const dirty = (Object.keys(f) as (keyof EditFields)[]).some(k => f[k] !== start[k]);
+  const formRef = useRef<HTMLDivElement>(null);
+  // double-clicking a column in the table jumps to its field here
+  useEffect(() => { if (!focus) return; const el = formRef.current?.querySelector<HTMLElement>(`[data-f="${focus.field}"]`);
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }); } }, [focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = notesNewestFirst(c.notes);
   const events = d.log.filter(e => e.contactId === c.id).slice(-8).reverse();
   const input = (k: keyof EditFields, half = false) => (
     <label className={half ? 'half' : ''}><span>{EDIT_LABELS[k]}</span>
-      <input value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+      <input data-f={k} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
   );
   const save = () => { if (!plan.error && plan.changes.length) d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); };
   return (
@@ -238,11 +247,23 @@ function Detail({ c, d, onDial, onCall, onDelete, onText }: { c: Contact; d: D; 
       </div>
       <HardcardPhotos agent={d.agent} c={c} onText={onText && (c.phone || c.backup) ? () => onText(c.id) : undefined} say={d.say} />
 
-      <div className="form">
+      <div className="form" ref={formRef}>
         {input('first', true)}{input('last', true)}{input('phone', true)}{input('backup', true)}
         {f.backup.trim() && <button className="linkish" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => setF({ ...f, phone: f.backup, backup: f.phone })}
           title="Swaps the two numbers; review below, then Save">Make the backup the main number</button>}
-        {input('job', true)}{input('company', true)}{input('city', true)}{input('state', true)}{input('linkedin')}
+        {input('job', true)}{input('company', true)}{input('city', true)}{input('state', true)}
+        <label className="half"><span>{EDIT_LABELS.list}</span><input data-f="list" list="ct-lists" value={f.list} onChange={e => setF({ ...f, list: e.target.value })} />
+          <datalist id="ct-lists">{lists.map(l => <option key={l} value={l} />)}</datalist></label>
+        {input('email', true)}
+        <label className="half"><span>{EDIT_LABELS.status}</span><select data-f="status" value={f.status} onChange={e => setF({ ...f, status: e.target.value })}>
+          {f.status === 'other' && <option value="other">{c.tag}</option>}
+          {STATUS_PICK.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label className="half"><span>{EDIT_LABELS.dials}</span><input data-f="dials" type="number" min={0} max={999} value={f.dials} onChange={e => setF({ ...f, dials: e.target.value })} /></label>
+        <label className="half"><span>{EDIT_LABELS.next}</span><input data-f="next" type="datetime-local" value={f.next} onChange={e => setF({ ...f, next: e.target.value })} /></label>
+        <label className="half"><span>{EDIT_LABELS.added}</span><input data-f="added" type="date" value={f.added} onChange={e => setF({ ...f, added: e.target.value })} /></label>
+        {input('linkedin')}
+        <label><span>{EDIT_LABELS.notes} <small className="muted">one per line, oldest first</small></span>
+          <textarea data-f="notes" rows={Math.min(8, Math.max(3, f.notes.split('\n').length + 1))} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
       </div>
       {dirty && (
         <div className={`preview ${plan.error ? 'err' : ''}`}>
@@ -251,7 +272,7 @@ function Detail({ c, d, onDial, onCall, onDelete, onText }: { c: Contact; d: D; 
             <ul>{plan.changes.map(x => <li key={x.field}>{EDIT_LABELS[x.field]}: <s>{x.from || 'blank'}</s> → {x.to || 'blank'}</li>)}</ul>
           </>}
           <div className="bar">
-            <button className="btn" onClick={() => setF(fieldsOf(c))}>Cancel</button>
+            <button className="btn" onClick={() => setF(start)}>Cancel</button>
             <button className="btn primary" disabled={!!plan.error || !plan.changes.length} onClick={save}>Save {plan.changes.length || ''} change{plan.changes.length === 1 ? '' : 's'}</button>
           </div>
         </div>

@@ -136,3 +136,29 @@ describe('edit', () => {
     expect(planEdit(a, { ...fields(a), state: 'Atlantis' }, [a, b]).error).toMatch(/not a US state/);
   });
 });
+
+import { editFieldsOf } from '../src/contacts/edit';
+describe('edit every column (George, 2026-12-04)', () => {
+  const TZ = 'America/New_York', NOW = Date.UTC(2026, 11, 4, 20);
+  it('round-trips the form with no changes', () => {
+    const a = contact({ dials: 3, notes: 'one | two', callAt: Date.UTC(2026, 11, 5, 19, 30), addedAt: Date.UTC(2026, 10, 30, 17) });
+    expect(planEdit(a, editFieldsOf(a, TZ), [a], TZ, NOW).changes).toEqual([]);
+  });
+  it('edits list, email, dials, next, date assigned and notes', () => {
+    const a = contact({ dials: 3, notes: 'one | two' });
+    const p = planEdit(a, { ...editFieldsOf(a, TZ), list: 'Hardcards', email: 'a@b.com', dials: '5', next: '2026-12-07T14:30', added: '2026-12-01', notes: 'one\ntwo\nthree' }, [a], TZ, NOW);
+    expect(p.error).toBe('');
+    expect(p.contact).toMatchObject({ list: 'Hardcards', email: 'a@b.com', dials: 5, notes: 'one | two | three' });
+    expect(new Date(p.contact.callAt!).toISOString()).toBe('2026-12-07T19:30:00.000Z');
+    expect(p.changes.map(c => c.field)).toEqual(['list', 'email', 'dials', 'next', 'added', 'notes']);
+  });
+  it('changes the status with a note, and needs a time for a callback', () => {
+    const a = contact({ tag: 'SOLD ;)', noShowTries: 2 });
+    expect(planEdit(a, { ...editFieldsOf(a, TZ), status: 'callback' }, [a], TZ, NOW).error).toMatch(/needs a next call time/);
+    const p = planEdit(a, { ...editFieldsOf(a, TZ), status: 'none' }, [a], TZ, NOW);
+    expect(p.contact).toMatchObject({ tag: '', noShowTries: 0 });
+    expect(p.contact.notes).toMatch(/12\/4: Status changed by hand: Sold to No result$/);
+    expect(planEdit(a, { ...editFieldsOf(a, TZ), dials: '-1' }, [a], TZ, NOW).error).toMatch(/whole number/);
+    expect(planEdit(a, { ...editFieldsOf(a, TZ), email: 'nope' }, [a], TZ, NOW).error).toMatch(/email/);
+  });
+});

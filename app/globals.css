@@ -2267,3 +2267,9 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .benchnew{text-transform:none;letter-spacing:0}
 .benchx{margin-left:auto;font-size:11.5px;text-transform:none;letter-spacing:0}
 .benchc.team{border-color:color-mix(in srgb,var(--accent, #3b82f6) 45%,var(--line))}
+.form select, .form textarea { padding: 8px 10px; }
+.form label span small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* resizable columns (app/ui/colResize.tsx) */
+thead th.colhot { box-shadow: inset -3px 0 0 var(--link); cursor: col-resize; }
+html.colresizing, html.colresizing * { cursor: col-resize !important; user-select: none; }
+table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis; }

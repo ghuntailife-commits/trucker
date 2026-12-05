@@ -1,4 +1,5 @@
 'use client';
+import { ColumnResizer } from './ui/colResize';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
@@ -1131,6 +1132,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </footer>
       </div></div>
 
+      <ColumnResizer />
       {profOpen && <ProfileDialog official={me.name} profile={prof.mine} onSave={prof.save} onClose={() => setProfOpen(false)} />}
       {vmOpen && <VoicemailDialog agent={agent} name={me.name} onClose={() => setVmOpen(false)} onSaved={m => d0.say(m)} />}
       {/* stays until answered: a quick double click on Called into used to close it by landing on the dimmed background (George, 2026-11-30) */}
