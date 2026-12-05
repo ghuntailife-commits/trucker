@@ -479,6 +479,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
     const n = digits10(num);
     if (tw.ready) void tw.start(n, '');
+    else if (LIVE && me.twilio) d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : ''}. Reload the page and allow the microphone, then call again.`, 'warn');
     else openExternal(`tel:${n}`);
   };
   const textContact = textOn ? (id: string) => { const c = d.byId.get(id); if (c) quoFor(c); } : undefined;
@@ -492,6 +493,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);
     if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim(), autoRef.current).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
+    // Dispatch calling is on but not connected: say why instead of quietly opening the phone app (George, 2026-12-04, Nolan)
+    else if (LIVE && me.twilio) { setCall(null); d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : tw.status === 'loading' ? ' yet, still starting' : ''}. Reload the page and allow the microphone, then call again.`, 'warn'); }
     else phoneApp();
   };
   /** Call from Appointments or Contacts: through Dispatch like the dialer (Quo/phone app only when Dispatch calling is off). */
