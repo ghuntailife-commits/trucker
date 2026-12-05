@@ -58,8 +58,17 @@ describe('untouched contacts (George, 2026-12-04)', () => {
   it('stays when dialed lately, 8 dials or fewer, or something is open', () => {
     expect(restWhy(contact({ dials: 9, lastDialed: NOW - 5 * DAY_MS }), NOW)).toBeNull();
     expect(restWhy(contact({ dials: 8, lastDialed: old }), NOW)).toBeNull();
-    for (const tag of [TAGS.sold, TAGS.callback, TAGS.scheduled, TAGS.noshow, TAGS.presented, TAGS.calledInto, TAGS.dnc, TAGS.bad])
+    for (const tag of [TAGS.sold, TAGS.callback, TAGS.scheduled, TAGS.presented, TAGS.calledInto, TAGS.dnc, TAGS.bad])
       expect(restWhy(contact({ dials: 12, lastDialed: old, tag }), NOW)).toBeNull();
     expect(restWhy(contact({ dials: 9, lastDialed: old, addedAt: NOW - DAY_MS }), NOW)).toBeNull();
+  });
+});
+
+describe('no-shows (George, 2026-12-04)', () => {
+  it('go back after 5 tries, or 14 days without contact; follow-ups and sales stay', () => {
+    expect(restWhy(contact({ tag: TAGS.noshow, noShowTries: 5, lastDialed: NOW - DAY_MS }), NOW)).toBe('noshow');
+    expect(restWhy(contact({ tag: TAGS.noshow, noShowTries: 2, lastDialed: NOW - 15 * DAY_MS, callAt: NOW - 16 * DAY_MS }), NOW)).toBe('noshow');
+    expect(restWhy(contact({ tag: TAGS.noshow, noShowTries: 2, lastDialed: NOW - 3 * DAY_MS }), NOW)).toBeNull();
+    expect(restWhy(contact({ tag: TAGS.presented, dials: 20, lastDialed: NOW - 60 * DAY_MS }), NOW)).toBeNull();
   });
 });
