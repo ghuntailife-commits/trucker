@@ -48,3 +48,18 @@ describe('the library Resting tab', () => {
     expect(isResting(st.contacts[0], NOW)).toBe(false);
   });
 });
+
+describe('untouched contacts (George, 2026-12-04)', () => {
+  const old = NOW - 15 * DAY_MS;
+  it('over 8 dials, not dialed in 14 days, nothing open: goes to rest', () => {
+    expect(restWhy(contact({ dials: 9, lastDialed: old }), NOW)).toBe('idle');
+    expect(restWhy(contact({ dials: 10, lastDialed: old, tag: TAGS.notInterested }), NOW)).toBe('idle');
+  });
+  it('stays when dialed lately, 8 dials or fewer, or something is open', () => {
+    expect(restWhy(contact({ dials: 9, lastDialed: NOW - 5 * DAY_MS }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 8, lastDialed: old }), NOW)).toBeNull();
+    for (const tag of [TAGS.sold, TAGS.callback, TAGS.scheduled, TAGS.noshow, TAGS.presented, TAGS.calledInto, TAGS.dnc, TAGS.bad])
+      expect(restWhy(contact({ dials: 12, lastDialed: old, tag }), NOW)).toBeNull();
+    expect(restWhy(contact({ dials: 9, lastDialed: old, addedAt: NOW - DAY_MS }), NOW)).toBeNull();
+  });
+});
