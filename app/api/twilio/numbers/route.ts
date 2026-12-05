@@ -1,5 +1,6 @@
 // "Get local numbers" in Settings (George, 2026-11-27), admin only.
 //  GET                       the team's Twilio numbers with today's calls on each (spam watch)
+//  GET ?alerts=1              Twilio's latest error alerts
 //  GET ?stats=1              the Numbers report: 30 days of dials, connects, voicemails, talk time and texts per number
 //  POST {action:'search', targets:[{key, areaCode, state}]}  one available number per target (voice + texts + pictures)
 //  POST {action:'buy', numbers:[{phone, label}]}             buys them, points Voice at Dispatch, adds them to the
@@ -29,6 +30,12 @@ export async function GET(req: Request) {
   const a = await admin(req); if ('error' in a) return a.error;
   try {
     if (new URL(req.url).searchParams.get('stats')) return NextResponse.json(await statsReport(a.db));
+    // Twilio's own error log (Monitor > Alerts), to see why a call failed (George, 2026-12-05: forwarded calls said "application error")
+    if (new URL(req.url).searchParams.get('alerts')) {
+      type Al = { alerts?: { error_code: string; alert_text: string; date_created: string; request_url?: string; resource_sid?: string }[] };
+      const j = await twilioApi<Al>('https://monitor.twilio.com/v1/Alerts?PageSize=40');
+      return NextResponse.json({ alerts: (j.alerts ?? []).map(x => ({ at: x.date_created, code: x.error_code, url: x.request_url ?? '', text: decodeURIComponent((x.alert_text ?? '').replace(/\+/g, ' ')).slice(0, 400) })) });
+    }
     // Twilio may be unreachable (George's account was locked 2026-11-29): Telnyx numbers still show (2026-11-30)
     const [owned, used, team, tx] = await Promise.all([twilioApi<Owned>('/IncomingPhoneNumbers.json?PageSize=500').catch(() => null), dialsToday(a.db), teamSettings(a.db), readSetup(a.db).catch(() => null)]);
     const inTeam = new Set(teamTwilioNumbers(team).map(n => n.replace(/\D/g, '').slice(-10)));

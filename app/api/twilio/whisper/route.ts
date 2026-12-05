@@ -1,8 +1,12 @@
 // What the agent hears on their cell before an incoming Dispatch call connects ("Dispatch call from Sam Sample").
+// It only reads back the name already in its own link, so it answers even when Twilio's signature doesn't match the
+// link exactly (George, 2026-12-05: answering forwarded calls on his cell said "application error").
 import { readTwilio, xml } from '../../../../src/twilio/server';
 import { whisperTwiml } from '../../../../src/twilio/cell';
 export async function POST(req: Request) {
-  const tw = await readTwilio(req);
-  if (!tw) return new Response('not from Twilio', { status: 403 });
-  return xml(whisperTwiml(tw.q.get('n') ?? ''));
+  const name = new URL(req.url).searchParams.get('n') ?? '';
+  const tw = await readTwilio(req).catch(() => null);
+  if (!tw) console.error('twilio whisper: unsigned or signature mismatch, answering anyway');
+  return xml(whisperTwiml(name));
 }
+export const GET = POST;
