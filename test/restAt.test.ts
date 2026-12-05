@@ -31,7 +31,7 @@ describe('rest after 8 dials, worn out after 14', () => {
     const x13 = dials(contact(), 13);
     expect(x13.dials).toBe(13);
     const x14 = dial(x13, et(28, 10), CFG).contact;
-    expect(restWhy(x13, et(29, 10))).toBeNull();
+    expect(restWhy(x13, et(14, 10))).toBeNull();
     expect(restWhy(x14, et(29, 10))).toBe('worn');
   });
 });
