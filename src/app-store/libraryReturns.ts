@@ -4,10 +4,10 @@
 import type { Contact } from '../rules/types';
 import { loadState, saveState } from './store';
 
-export interface Returned { contact: Contact; by: string; byName: string; at: number; reason: string }
+export interface Returned { contact: Contact; by: string; byName: string; at: number; reason: string; restUntil?: number }
 export const returnKey = (agent: string) => `dispatch-libreturn-${agent}`;
 
-export async function returnToLibrary(agent: string, agentName: string, contacts: Contact[], reason: string, now: number) {
+export async function returnToLibrary(agent: string, agentName: string, contacts: Contact[], reason: string, now: number, restUntil?: (c: Contact) => number | undefined) {
   const box = (await loadState<{ items: Returned[] }>(returnKey(agent)))?.items ?? [];
-  await saveState(returnKey(agent), { items: [...box, ...contacts.map(contact => ({ contact, by: agent, byName: agentName, at: now, reason }))] });
+  await saveState(returnKey(agent), { items: [...box, ...contacts.map(contact => ({ contact, by: agent, byName: agentName, at: now, reason, ...(restUntil?.(contact) ? { restUntil: restUntil(contact) } : {}) }))] });
 }

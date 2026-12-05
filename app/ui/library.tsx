@@ -19,9 +19,10 @@ import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
+import { isResting } from '../../src/library/resting';
 import { LeadOverview } from './leadOverview';
 
-type Show = 'open' | 'given' | 'all';
+type Show = 'open' | 'resting' | 'given' | 'all';
 let seq = 0;
 const newId = () => `c-${Date.now().toString(36)}-l${(seq++).toString(36)}`;
 const md = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' }).format(ms);
@@ -51,17 +52,18 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const edit = (c: LibraryContact, field?: string) => { setEditFocus(field); setEditing(c); };
   const [deleting, setDeleting] = useState<LibraryContact[] | null>(null);
 
-  const counts = useMemo(() => stateCounts(lib.lib), [lib.lib]);
+  const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
-  const open = lib.lib.filter(c => !c.givenTo).length;
+  const open = lib.lib.filter(c => !c.givenTo && !isResting(c, now)).length;
+  const restingN = lib.lib.filter(c => isResting(c, now)).length;
   const rows = useMemo(() => {
     const n = q.toLowerCase().trim();
-    return lib.lib.filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo : !!c.givenTo))
+    return lib.lib.filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo))
       && (!n || `${c.first} ${c.last} ${c.company} ${c.city} ${c.givenTo}`.toLowerCase().includes(n)));
-  }, [lib.lib, state, show, q]);
+  }, [lib.lib, state, show, q, now]);
   const { sorted: sortedRows, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
     phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
-  const canPick = (c: typeof rows[number]) => !c.givenTo && (!agent || licensed(agent.states, c.state));
+  const canPick = (c: typeof rows[number]) => !c.givenTo && !isResting(c, now) && (!agent || licensed(agent.states, c.state));
   const pickable = sortedRows.filter(canPick);
   const shownRows = sortedRows.slice(0, limit);
   const pick = useRangePick(setPicked, shownRows.map(c => c.id), id => { const c = shownRows.find(x => x.id === id); return !!c && canPick(c); });
@@ -186,8 +188,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         <section className="panel queue">
           <div className="toolbar libbar">
             <div className="tabs" role="tablist">
-              {([['open', 'Not given out'], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
-                <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{l}</button>)}
+              {([['open', 'Not given out'], ['resting', `Resting${restingN ? ` ${restingN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
+                <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}
+                  title={k === 'resting' ? 'Contacts agents rested or wore out (8+ dials, nobody reached). They rest here until their date, then are open to hand out again.' : undefined}>{l}</button>)}
             </div>
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
               <option value="all">All states</option>
@@ -228,7 +231,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
                     <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>
                     <td onDoubleClick={() => edit(c, 'phone')} className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
-                    <td onDoubleClick={() => edit(c, 'givenTo')}>{c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
+                    <td onDoubleClick={() => edit(c, 'givenTo')}>{isResting(c, now) ? <span className="librest"><span className="spill mini amber" title={c.history ? `${c.history.reason || 'Rested'} · from ${c.history.returnedBy} · ${c.history.dials} dials` : 'Resting'}>Resting until {md(c.restUntil!)}</span>
+                      <button className="linkish" onClick={() => { lib.editContact(c.id, { restUntil: null }); say(`${c.first} ${c.last} is ready to hand out again.`); }}>Ready now</button></span> : c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
                     <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
                   </tr>;
                 })}
