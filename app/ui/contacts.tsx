@@ -18,6 +18,7 @@ import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach } from './s
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
 import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
+import { ageOf } from '../../src/contacts/age';
 
 type D = ReturnType<typeof useDialer>;
 type Group = 'all' | 'working' | 'callback' | 'appt' | 'notint' | 'bad' | 'needs' | 'dnc' | 'sold' | 'held';
@@ -81,8 +82,11 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
       || (dg.length >= 4 && (c.phone + c.backup).replace(/\D/g, '').includes(dg))));
     return out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
   }, [d.contacts, list, group, q]);
+  // Age column only when some shown contact has a birthday or age in their notes (Hardcards) (George, 2026-12-05)
+  const ages = useMemo(() => new Map(filtered.map(c => [c.id, ageOf(c.notes, d.now, TZ)])), [filtered, d.now]);
+  const showAge = useMemo(() => [...ages.values()].some(Boolean), [ages]);
   const { sorted: rows, th } = useSort<Contact>(filtered, {
-    name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`,
+    name: c => `${c.last} ${c.first}`, age: c => ages.get(c.id)?.years ?? null, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`,
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
   useEffect(() => setShown(PAGE), [group, list, q]);
@@ -92,8 +96,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
 
   const c = sel ? d.byId.get(sel) : undefined;
   const exportCsv = () => saveText('contacts.csv', toCsv([
-    ['List', 'First', 'Last', 'Phone', 'Backup', 'Job', 'Company', 'City', 'State', 'Zone', 'Tag', 'Dials', 'Last dialed', 'Call at', 'Status', 'LinkedIn', 'Qualifiers', 'Notes'],
-    ...rows.map(c => [c.list, c.first, c.last, c.phone, c.backup, c.job, c.company, c.city, c.state, c.zone, c.tag, c.dials,
+    ['List', 'First', 'Last', 'Age', 'Phone', 'Backup', 'Job', 'Company', 'City', 'State', 'Zone', 'Tag', 'Dials', 'Last dialed', 'Call at', 'Status', 'LinkedIn', 'Qualifiers', 'Notes'],
+    ...rows.map(c => [c.list, c.first, c.last, ages.get(c.id)?.years ?? '', c.phone, c.backup, c.job, c.company, c.city, c.state, c.zone, c.tag, c.dials,
       c.lastDialed ? mdTime(c.lastDialed, TZ) : '', c.callAt ? mdTime(c.callAt, TZ) : '', c.status, c.linkedin, (c.quals ?? []).join('; '), c.notes]),
   ]));
 
@@ -145,7 +149,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <thead><tr>
                   {onMove && <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
                     onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>}
-                  {th('name', 'Contact')}{th('phone', 'Phone')}{th('backup', 'Backup')}{th('list', 'List')}{th('loc', 'Location · Zone')}{th('company', 'Company — Role')}
+                  {th('name', 'Contact')}{showAge && th('age', 'Age', 'num')}{th('phone', 'Phone')}{th('backup', 'Backup')}{th('list', 'List')}{th('loc', 'Location · Zone')}{th('company', 'Company — Role')}
                   {th('status', 'Status')}{th('dials', 'Dials', 'num')}{th('last', 'Last', 'num')}{th('next', 'Next', 'num')}{th('added', 'Date assigned', 'num')}{th('note', 'Notes (newest)')}
                 </tr></thead>
                 <tbody>
@@ -157,6 +161,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
                         {onMove && <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>}
                         <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}</td>
+                        {showAge && (() => { const a = ages.get(x.id); return <td className="num" title={a?.dob ? `Born ${a.dob}` : a ? 'Age from the card (no birthday on file)' : 'No birthday on file'}>{a ? `${a.years}${a.exact ? '' : '*'}` : '—'}</td>; })()}
                         <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>
                         <td onDoubleClick={() => editCell(x.id, 'backup')} className="tnum muted">{x.backup || '—'}</td>
                         <td onDoubleClick={() => editCell(x.id, 'list')}>{x.list}</td>
@@ -171,7 +176,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                       </tr>
                     );
                   })}
-                  {!rows.length && <tr><td colSpan={12} className="emptyrow">No contacts match.</td></tr>}
+                  {!rows.length && <tr><td colSpan={13} className="emptyrow">No contacts match.</td></tr>}
                 </tbody>
               </table>
             </div>
