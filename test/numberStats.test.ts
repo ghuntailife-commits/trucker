@@ -31,4 +31,14 @@ describe('numberStats', () => {
     expect(rows.find(r => r.phone === '2125550199')!.warn).toMatch(/spam/);
     expect(rows.find(r => r.phone === '6155550100')!.warn).toBeNull();
   });
+  it('Telnyx: matches the result to the dial by the contact number (different call ids)', () => {
+    const ev: Ev[] = [
+      { id: 'd1', type: 'call.dialed', call_id: 'LEG-A', phone: '+15550002222', at: iso(1), agent_id: 'george', payload: { from: '+19045550100' } },
+      { id: 'd2', type: 'call.dialed', call_id: 'LEG-B', phone: '+15550003333', at: iso(1), agent_id: 'george', payload: { from: '+19045550100' } },
+      { id: 'c1', type: 'call.completed', call_id: 'SESSION-1', phone: '+15550002222', at: iso(0.9), agent_id: 'george', payload: { carrier: 'telnyx', data: { object: { id: 'K9', direction: 'outgoing', status: 'answered', duration: 75 } } } },
+      { id: 'c2', type: 'call.completed', call_id: 'SESSION-2', phone: '+15550004444', at: iso(0.9), agent_id: 'george', payload: { carrier: 'telnyx', data: { object: { id: 'K8', direction: 'incoming', status: 'answered', duration: 75 } } } },
+    ];
+    const r = numberStats([], ev, NOW, 'America/New_York', 100).find(x => x.phone === '9045550100')!;
+    expect(r).toMatchObject({ d30: 2, connects30: 1, avgTalk: 75 });
+  });
 });

@@ -37,6 +37,9 @@ export function numberStats(owned: string[], events: Ev[], now: number, tz: stri
   for (const p of owned) row(digits(p));
 
   const callFrom = new Map<string, string>();      // browser call id -> our number
+  // Telnyx stores the dial under the agent's call and the result under the call session, so those are matched by the
+  // contact's number instead: the latest dial to them before it ended (George, 2026-12-05: every Telnyx number showed 0%)
+  const dialsTo = new Map<string, { t: number; d: string; id: string }[]>();
   const machine = new Set<string>();               // call legs a machine answered
   for (const e of events) {
     if (e.type === 'call.dialed') {
@@ -44,6 +47,7 @@ export function numberStats(owned: string[], events: Ev[], now: number, tz: stri
       const t = Date.parse(e.at); if (t < ago(30 * 86_400_000)) continue;
       const r = row(d);
       if (e.call_id) { callFrom.set(e.call_id, d); r.calls.set(e.call_id, t); }
+      const to = digits(e.phone); if (to) { const l = dialsTo.get(to) ?? []; l.push({ t, d, id: e.call_id ?? e.id }); dialsTo.set(to, l); }
       if (dayKey(t, tz) === today) r.today++;
       if (t >= ago(7 * 86_400_000)) r.d7++;
       r.d30++;
@@ -54,10 +58,26 @@ export function numberStats(owned: string[], events: Ev[], now: number, tz: stri
       if (by.startsWith('machine') || by === 'fax') { if (e.call_id) machine.add(e.call_id); }
     }
   }
+  const used = new Set<string>();
+  const fromDial = (e: Ev): { d: string; t: number } | null => {
+    if (e.call_id && callFrom.has(e.call_id)) { used.add(e.call_id); const d = callFrom.get(e.call_id)!; return { d, t: rows.get(d)?.calls.get(e.call_id) ?? Date.parse(e.at) }; }
+    const o = obj(e);
+    if (o.direction === 'incoming') return null;
+    const end = Date.parse(e.at), l = dialsTo.get(digits(e.phone)) ?? [];
+    for (let i = l.length - 1; i >= 0; i--) {
+      const x = l[i];
+      if (x.t > end) continue;
+      if (end - x.t > 90 * 60_000) break;
+      if (used.has(x.id)) continue;
+      used.add(x.id); return { d: x.d, t: x.t };
+    }
+    return null;
+  };
   for (const e of events) {
-    if (e.type === 'call.completed' && e.call_id && callFrom.has(e.call_id)) {
-      const o = obj(e); const r = row(callFrom.get(e.call_id)!);
-      const t = r.calls.get(e.call_id) ?? Date.parse(e.at);
+    const hit = e.type === 'call.completed' ? fromDial(e) : null;
+    if (hit) {
+      const o = obj(e); const r = row(hit.d);
+      const t = hit.t;
       if (machine.has(String(o.id ?? ''))) { r.voicemails30++; continue; }
       const secs = Number(o.duration ?? 0) || 0;
       if (o.status === 'answered' && secs >= CONNECT_SECS) {
