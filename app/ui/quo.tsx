@@ -16,9 +16,9 @@ const zoneAbbr = (iana: string) => iana === 'America/Phoenix' ? 'MT' : Object.en
 
 const fmt = (e: string | null) => (e ? `(${e.slice(2, 5)}) ${e.slice(5, 8)}-${e.slice(8)}` : '');
 
-export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts, onClose, onSent, via = 'quo', onVia }: {
+export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts, onClose, onSent, via = 'quo', onVia, backup }: {
   /** onSent gets picture = true when a picture went with it */
-  via?: 'quo' | 'dispatch'; onVia?: (v: 'quo' | 'dispatch') => void; c: Contact; agent: AgentSetting; apptAt?: number | null; first?: TextKey | 'reply'; mine?: MyTexts; onEditTexts?: () => void; onClose: () => void; onSent: (body: string, kind: TextKey, picture?: boolean) => void;
+  via?: 'quo' | 'dispatch'; onVia?: (v: 'quo' | 'dispatch') => void; c: Contact; backup?: boolean; agent: AgentSetting; apptAt?: number | null; first?: TextKey | 'reply'; mine?: MyTexts; onEditTexts?: () => void; onClose: () => void; onSent: (body: string, kind: TextKey, picture?: boolean) => void;
 }) {
   // times in the contact's own time zone: 2 PM on an Eastern calendar reads "1:00 PM CT" to a Central contact (George, 2026-11-28)
   const zt = contactTz(c) || TZ, za = zoneAbbr(zt) || TZ_ABBR;
@@ -34,7 +34,10 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
   const [body, setBody] = useState(() => (replying ? '' : textFor(start, c, fill, mine)));
   const chat = useRef<HTMLDivElement>(null);
   useEffect(() => { if (chat.current) chat.current.scrollTop = chat.current.scrollHeight; }, [thread.length]);
-  const to = c.phone || c.backup;
+  // main or backup number (George, 2026-12-04); starts on the one being dialed
+  const both = !!(c.phone?.trim() && c.backup?.trim() && c.phone.replace(/\D/g, '') !== c.backup.replace(/\D/g, ''));
+  const [toBackup, setToBackup] = useState(!!backup && both);
+  const to = toBackup && c.backup ? c.backup : c.phone || c.backup;
   const dsp = via === 'dispatch';
   const from = dsp ? '+10000000000' : quoNumbers(agent.quoNumber)[0] || '+10000000000';   // Dispatch picks its local number on the server     // the demo has no Quo number yet
   const [sending, setSending] = useState(false);
@@ -52,7 +55,10 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
   return (
     <Dialog title={dsp ? `Text ${c.first}` : `Text ${c.first} with Quo`} onClose={onClose}>
       <div className="quotext">
-        <div className="qrow"><span>To</span><b>{c.first} {c.last} · {fmt(e164(to)) || to || 'no number'}</b></div>
+        <div className="qrow"><span>To</span><b>{c.first} {c.last}{both ? '' : ` · ${fmt(e164(to)) || to || 'no number'}`}</b></div>
+        {both && <div className="qrow"><span>Number</span><div className="seg mini" role="group" aria-label="Which number">
+          <button className={toBackup ? '' : 'on'} onClick={() => setToBackup(false)}>Main {fmt(e164(c.phone)) || c.phone}</button>
+          <button className={toBackup ? 'on' : ''} onClick={() => setToBackup(true)}>Backup {fmt(e164(c.backup)) || c.backup}</button></div></div>}
         {onVia && <div className="qrow"><span>Send from</span><div className="seg mini" role="group" aria-label="Send from">
           <button className={dsp ? 'on' : ''} onClick={() => onVia('dispatch')}>Dispatch</button>
           <button className={dsp ? '' : 'on'} onClick={() => onVia('quo')}>Quo</button></div></div>}
