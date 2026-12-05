@@ -415,6 +415,23 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       message: kind === 'pause' ? `${c.first} ${c.last} paused. Resume any time from Contacts.` : `${c.first} ${c.last} resting for 75 days. In about 10 minutes they go back to the contact library to rest (Undo before then keeps them).` }));
     setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p));
   }, [commit]);
+  /** Pause or rest many at once: ticked or dragged onto "Paused · resting" on Contacts (George, 2026-12-05). One Undo. */
+  const holdMany = useCallback((ids: string[], kind: 'pause' | 'rest') => {
+    const want = new Set(ids);
+    setS(prev => {
+      if (!prev) return prev;
+      const t = Date.now();
+      const before = prev.contacts.filter(c => want.has(c.id));
+      if (!before.length) return prev;
+      const changed = new Map(before.map(c => [c.id, holdContact(c, kind, t, CFG.tz)]));
+      const snap: Snapshot = { label: `${kind === 'pause' ? 'pause' : 'rest'} ${before.length}`, before, logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length };
+      return { ...prev, contacts: prev.contacts.map(c => changed.get(c.id) ?? c), pins: (prev.pins ?? []).filter(x => !want.has(x.id)), undo: [...prev.undo.slice(-19), snap] };
+    });
+    const k = ids.length;
+    say(kind === 'pause' ? `${k} contact${k === 1 ? '' : 's'} paused. Resume any time from Contacts.`
+      : `${k} contact${k === 1 ? '' : 's'} resting for 75 days. In about 10 minutes they go back to the contact library to rest (Undo before then keeps them).`);
+    setNow(Date.now());
+  }, [say]);
   const resume = useCallback((id: string) => {
     commit(id, 'Resume', (c, t) => ({ contact: resumeContact(c, t, CFG.tz), events: [], message: `${c.first} ${c.last} is back on the calling list.` }));
   }, [commit]);
@@ -537,5 +554,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s?.contacts]);
 
   return { ready: !!s, now, today, appts, queue, stats, toast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
