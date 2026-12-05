@@ -383,7 +383,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const hcCount = useMemo(() => d.contacts.filter(c => c.list === 'Hardcards' && (c.phone || c.backup)).length, [d.contacts]);
   autoRef.current = auto;
   const [countdown, setCountdown] = useState<number | null>(null);
-  const [filter, setFilter] = useState<Filter>('All');
+  const [filter, setFilter0] = useState<Filter>('All');
+  // Today keeps its tab, sort and Start-here row after a refresh or a trip to another page (George, 2026-12-05)
+  const viewKey = `dispatch-today-view:${agent}`;
+  const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
   const [page, setPage0] = useState<Page>('home');
   infoRef.current = { viewing: agent, page };
   const setPage = (p: Page) => { setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
@@ -413,12 +416,22 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const { sorted: rows, th: qth, sort: sortState } = useSort(rows0, {
     n: r => r.n, why: r => r.why, name: r => `${r.contact.last} ${r.contact.first}`, phone: r => r.contact.phone || r.contact.backup,
     loc: r => `${r.contact.state} ${r.contact.city}`, company: r => r.contact.company, dials: r => r.contact.dials, last: r => r.contact.lastDialed,
-    next: r => r.contact.callAt, note: r => notesNewestFirst(r.contact.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
+    next: r => r.contact.callAt, note: r => notesNewestFirst(r.contact.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' }, null, `${viewKey}:sort`);
   // The rows from the picked one down are remembered when it's picked, so a result that re-sorts the list or drops a
   // contact off Today never sends it back up (George, 2026-12-01: "started from row 48 ... jumped up to row 40").
   const [anchorIds, setAnchorIds] = useState<string[] | null>(null);
   const [anchorAt, setAnchorAt] = useState(0);
   const anchor = anchorIds?.[0] ?? null;
+  useEffect(() => {
+    try {
+      const f = localStorage.getItem(`${viewKey}:filter`) as Filter | null;
+      setFilter0(f && f in { All: 1, Callback: 1, FollowUp: 1, NoShow: 1, NewNumber: 1, Retry: 1, Fresh: 1 } ? f : 'All');
+      const a = JSON.parse(localStorage.getItem(`${viewKey}:anchor`) ?? 'null') as { ids: string[]; at: number } | null;
+      // a Start-here row holds for the rest of the day
+      if (a && Array.isArray(a.ids) && sameDay(a.at, Date.now(), TZ)) { setAnchorIds(a.ids); setAnchorAt(a.at); } else { setAnchorIds(null); }
+    } catch { /* no storage */ }
+  }, [viewKey]);
+  useEffect(() => { try { if (anchorIds) localStorage.setItem(`${viewKey}:anchor`, JSON.stringify({ ids: anchorIds, at: anchorAt })); else localStorage.removeItem(`${viewKey}:anchor`); } catch { /* no storage */ } }, [viewKey, anchorIds, anchorAt]);
   const setAnchor = (id: string | null) => {
     if (!id) { setAnchorIds(null); return; }
     // George (2026-12-03): from that row straight down the list as it shows on screen (his sort and tab), not the rules' order
