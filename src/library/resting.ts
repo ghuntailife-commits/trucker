@@ -8,11 +8,11 @@ import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { DAY_MS } from '../rules/time';
 
-export const REST_RULES = { worn: true, days: 75, wornDials: 14, idleDials: 9, idleDays: 14 };   // George 2026-12-04: worn out after 14 dials
+export const REST_RULES = { worn: true, days: 75, wornDials: 14, idleDials: 9, idleDays: 14, noShowTries: 5 };   // George 2026-12-04: worn out after 14 dials
 /** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
 export const SETTLE_MS = 10 * 60_000;
 
-export type RestWhy = 'rested' | 'worn' | 'idle';
+export type RestWhy = 'rested' | 'worn' | 'idle' | 'noshow';
 const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
 
 /** Why this contact should go back to rest in the library now, or null. */
@@ -27,6 +27,12 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
   const touched = Math.max(c.lastDialed ?? 0, c.addedAt ?? 0);
   if ((k === 'none' || k === 'notInterested') && c.lastDialed != null && c.dials >= rules.idleDials && now - touched >= rules.idleDays * DAY_MS
     && !(c.callAt != null && c.callAt > now)) return 'idle';
+  // George 2026-12-04: a no-show after 5 tries, or not contacted in 14 days (since the missed appointment or the last
+  // try). Presented, sold and follow-ups always stay with the agent.
+  if (k === 'noshow') {
+    const last = Math.max(c.lastDialed ?? 0, c.callAt ?? 0, c.addedAt ?? 0);
+    if (c.noShowTries >= rules.noShowTries || (last > 0 && now - last >= rules.idleDays * DAY_MS)) return 'noshow';
+  }
   return null;
 }
 
@@ -34,7 +40,7 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
 export function restUntil(c: Contact, why: RestWhy, now: number, rules = REST_RULES): number {
   return why === 'rested' && c.holdUntil != null ? c.holdUntil : now + rules.days * DAY_MS;
 }
-export const REST_REASON: Record<RestWhy, string> = { rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
+export const REST_REASON: Record<RestWhy, string> = { noshow: 'No-show: 5 tries or 14 days without contact', rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
 
 /** The contacts to send back now, with their rest date. */
 export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { c: Contact; why: RestWhy; until: number }[] {

@@ -11,7 +11,7 @@ import { parts, md, DAY_MS, startOfDay, zoned } from '../rules/time';
 export type BriefKind = 'callback' | 'followUp' | 'noshow';
 export interface Brief { kind: BriefKind; who: string; stands: string; openWith: string; watch: string[] }
 export interface BriefInput {
-  c: Contact; kind: BriefKind; agent: string; now: number; tz: string; cfg: Pick<Config, 'callbackTries' | 'noShowTries'>;
+  c: Contact; kind: BriefKind; agent: string; now: number; tz: string; cfg: Pick<Config, 'callbackTries' | 'noShowTries'> & { noShowLibraryTries?: number | null };
   /** The contact's latest no-sale form, if any. */
   noSale?: NoSaleRecord;
   /** The agent's no-show rate (0-1), for the no-show brief. */
@@ -98,7 +98,7 @@ export function buildBrief({ c, kind, agent, now, tz, cfg, noSale, noShowRate }:
     const missed = askedTimes(c, new RegExp('(?:Scheduled|appt) ' + TIME_RE.replace('(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\w* ', '(Mon|Tue|Wed|Thu|Fri|Sat|Sun)?\\w* ?')));
     const lastNo = hist(c).find(l => /No-showed/i.test(l));
     const tries = c.noShowTries ?? 0;
-    stands = `${lastNo ? lastNo.replace(/^(\d{1,2}\/\d{1,2}): No-showed/, 'Missed the appointment on $1') : 'Missed the appointment'}. No-show try ${tries + 1} of ${cfg.noShowTries}.`;
+    stands = `${lastNo ? lastNo.replace(/^(\d{1,2}\/\d{1,2}): No-showed/, 'Missed the appointment on $1') : 'Missed the appointment'}. No-show try ${tries + 1} of ${cfg.noShowLibraryTries || cfg.noShowTries}.`;
     const wasDay = missed[0] && !offHours(missed[0]);
     openWith = `"${c.first}, ${agent} here. Looks like ${wasDay ? 'that time' : 'the other day'} got away from us. ${wasDay ? 'Is evening better with your schedule?' : 'When is a better time this week?'}"`;
     if (wasDay) watch.push(`They booked ${missed[0].h < 12 ? 'a morning' : 'a midday'} slot, likely during a shift. Offer after 6 PM.`);

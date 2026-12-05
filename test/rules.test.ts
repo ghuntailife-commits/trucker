@@ -6,7 +6,7 @@ import { nextAction, whyLabel } from '../src/rules/schedule';
 import { parseWhen } from '../src/rules/parseWhen';
 import { DEFAULT_CONFIG } from '../src/rules/config';
 // the old main/backup swap rule (restAtDials off); the 8-dial rest is in test/restAt.test.ts
-const CFG = { ...DEFAULT_CONFIG, restAtDials: null };
+const CFG = { ...DEFAULT_CONFIG, restAtDials: null, noShowLibraryTries: null };
 import { DAY_MS, startOfDay, zoned } from '../src/rules/time';
 import { contact, et, MIN, TZ } from './helpers';
 

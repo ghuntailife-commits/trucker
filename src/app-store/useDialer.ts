@@ -500,7 +500,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     sweeping.current = true;
     try {
       const day = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(ms);
-      for (const why of ['rested', 'worn', 'idle'] as const) {
+      for (const why of ['rested', 'worn', 'idle', 'noshow'] as const) {
         const grp = out.filter(o => o.why === why);
         if (!grp.length) continue;
         const until = new Map(grp.map(o => [o.c.id, o.until]));

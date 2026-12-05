@@ -127,7 +127,10 @@ export function dial(c: Contact, now: number, cfg: Config = DEFAULT_CONFIG): Res
   // No-show: 4 tries after the most recent no-show, then back to normal retries.
   if (kind === 'noshow') {
     const k = c.noShowTries + 1;
-    if (k >= cfg.noShowTries) {
+    if (cfg.noShowLibraryTries) {
+      x.noShowTries = k;
+      x.notes = addNote(x.notes, `${stamp}No-show try ${k} of ${cfg.noShowLibraryTries}, no answer${k >= cfg.noShowLibraryTries ? ' - back to the contact library to rest' : ''}`);
+    } else if (k >= cfg.noShowTries) {
       x.tag = ''; x.callAt = null; x.noShowTries = 0;
       x.notes = addNote(x.notes, `${stamp}No-show try ${k} of ${cfg.noShowTries}, no answer - back to normal retries`);
     } else {
