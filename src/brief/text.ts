@@ -1,7 +1,7 @@
 // The contact written out for Claude (the AI call brief) and the prep notes that go on a booked appointment's
 // calendar event (George, 2026-11-27). Browser-safe, no keys.
 import type { Contact } from '../rules/types';
-import { notesNewestFirst } from '../rules/notes';
+import { notesNewestFirst, splitByNumber } from '../rules/notes';
 import { tagShort } from '../rules/tags';
 import { factsByTopic, lastCallNotes } from './profile';
 
@@ -17,7 +17,12 @@ export function contactForClaude(c: Contact, now: number, tz: string): string {
     `Dials so far: ${c.dials}`,
     c.quals?.length ? `Agent's quick tags: ${c.quals.join(', ')}` : '',
     known.length ? `What the calls taught us (newest first):\n${known.map(g => `- ${g.topic}: ${g.items.map(f => f.fact).join('; ')}`).join('\n')}` : '',
-    `Notes, newest first:\n${notesNewestFirst(c.notes).slice(0, 30).map(l => `- ${l}`).join('\n') || '- none'}`,
+    ...(() => {
+      // the old number's notes (wrong number, bad number) don't apply to the number being called now (George, 2026-12-05)
+      const s = splitByNumber(c.notes, c.phone || c.backup);
+      return [`Notes, newest first:\n${s.now.slice(0, 30).map(l => `- ${l}`).join('\n') || '- none'}`,
+        s.old.length ? `Older notes from a previous number${s.oldNumber ? ` (${s.oldNumber})` : ''}. The main number has changed since, so "wrong number", "bad number" or "hung up" here were about that old number, not this one:\n${s.old.slice(0, 12).map(l => `- ${l}`).join('\n')}` : ''];
+    })(),
   ].filter(Boolean).join('\n');
 }
 

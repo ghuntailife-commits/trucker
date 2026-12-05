@@ -290,9 +290,11 @@ export function backupTry(c: Contact, key: 'noanswer' | 'voicemail' | 'bad', now
 }
 
 /** Somebody answered on the backup: it becomes the main number (with new-number priority). */
-export function promoteBackup(c: Contact): Contact {
+export function promoteBackup(c: Contact, now?: number, tz = 'America/New_York'): Contact {
   const x = clone(c);
   [x.phone, x.backup] = [c.backup, c.phone];
+  // marks where the number changed, so the old number's notes show apart (George, 2026-12-05)
+  if (now != null && c.backup.trim()) x.notes = addNote(x.notes, `${md(now, tz)}: Backup ${c.backup.trim()} is now the main number (was ${c.phone.trim()})`);
   x.status = '';
   x.newNumberMark = c.dials;
   return x;
@@ -413,7 +415,7 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
     if (r.ignored) { if (key === 'noanswer' && !note) return { ...r, message: '' }; r = { contact: c, events: [], message: `${who}: noted (the dial was already counted).` }; }
     if (key === 'voicemail') parts.push('Left voicemail');
   } else {
-    const start = opts.backupMode ? promoteBackup(c) : c;
+    const start = opts.backupMode ? promoteBackup(c, now, cfg.tz) : c;
     r = disposition(start, DIALER_TAG[key]!, now, cfg, { when: when?.date ?? null });
     if (key === 'callback') parts.push('Callback ' + when!.label);
     if (key === 'appt') parts.push('Scheduled ' + when!.label);

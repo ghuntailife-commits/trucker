@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
-import { notesNewestFirst, isHistoryNote } from '../src/rules/notes';
+import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10 } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay } from '../src/rules/time';
@@ -713,7 +713,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   if (!d.ready) return <div className="empty">Loading…</div>;
   const s = d.stats;
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
-  const lines = current ? notesNewestFirst(current.notes) : [];
+  // notes from before the main number changed sit apart, closed (George, 2026-12-05: a promoted backup showed the old number's "wrong number" notes)
+  const byNum = current ? splitByNumber(current.notes, current.phone || current.backup) : { now: [], old: [], oldNumber: '' };
+  const lines = byNum.now;
   const history = lines.filter(isHistoryNote), research = lines.filter(l => !isHistoryNote(l));
   const dialNum = current ? (backupMode && current.backup ? current.backup : current.phone || current.backup) : '';
   const otherNum = current ? (backupMode ? current.phone : current.backup) : '';
@@ -1061,7 +1063,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     title="Ends this call and dials the other number"><Ico d={IC.phone} size={14} /> Call {backupMode ? 'main' : 'backup'} {otherNum}</button>
                   <button className="linkish" onClick={() => setBackupMode(!backupMode)} title="Switch number without calling (B)">switch</button>
                   {/* George 2026-11-30: make the backup the main number by hand (U undoes it) */}
-                  <button className="linkish" disabled={!!call} onClick={() => { d.batch('Backup made main', { changed: [promoteBackup(current)] }, `${current.first} ${current.last}: ${current.backup} is now the main number (U to undo).`); setBackupMode(false); }}
+                  <button className="linkish" disabled={!!call} onClick={() => { d.batch('Backup made main', { changed: [promoteBackup(current, Date.now(), TZ)] }, `${current.first} ${current.last}: ${current.backup} is now the main number (U to undo).`); setBackupMode(false); }}
                     title="Swap the numbers: the backup becomes the main number">make {backupMode ? 'this' : 'backup'} main</button>
                 </span> : <span />}
                 <span>{textOn && dialNum && <button className="linkish quobtn" onClick={() => quoFor(current)}>{textBtn}</button>}
@@ -1127,7 +1129,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 {history.length ? history.slice(0, 6).map((l, i) => {
                   const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/);
                   return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>;
-                }) : <p className="hint">No calls logged yet.</p>}
+                }) : <p className="hint">{byNum.old.length ? 'No calls on this number yet.' : 'No calls logged yet.'}</p>}
+                {byNum.old.length > 0 && <details className="oldnum" key={current.id}>
+                  <summary>Earlier notes on the old number{byNum.oldNumber ? ` ${byNum.oldNumber}` : ''} ({byNum.old.length})</summary>
+                  {byNum.old.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/);
+                    return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })}
+                </details>}
                 {research.length > 0 && <p className="research">Research · {research.join(' ')}</p>}
               </div>
             </>)}
