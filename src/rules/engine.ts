@@ -146,7 +146,14 @@ export function dial(c: Contact, now: number, cfg: Config = DEFAULT_CONFIG): Res
   if (kind === 'none') {
     if (c.callAt != null) x.callAt = null;  // a rest is over once the contact is dialed again
     const main = c.phone.trim(), bk = c.backup.trim(), st = c.status;
-    if (main && bk && st !== 'Good') {
+    if (cfg.restAtDials) {
+      // George 2026-12-04: rest after 8 dials (to the backup number for the next round), worn out after 14 (library)
+      if (c.dials < cfg.restAtDials && n >= cfg.restAtDials) {
+        rest(x, n, `${n} dials, no one reached`, now, cfg, true);
+        if (x.phone !== c.phone) events.push(ev(x, now, 'Swap', { phone: x.phone }));
+        message += ` ${n} dials with nobody reached: resting ${cfg.restDays} days${x.phone !== c.phone ? ', then the backup number' : ''}.`;
+      }
+    } else if (main && bk && st !== 'Good') {
       const w = c.newNumberMark == null || isNaN(c.newNumberMark) ? 0 : Math.floor(c.newNumberMark);
       if (n - w >= cfg.backupDials) {
         if (st === 'Backup') {

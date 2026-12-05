@@ -7,13 +7,13 @@ describe('agents lead mix', () => {
   const day = 86_400_000;
   it('sorts a list into fresh, working, worn, resting, no number and closed', () => {
     const cs = [
-      contact(), contact(), contact({ dials: 1, lastDialed: now - day }), contact({ dials: 9, lastDialed: now - 2 * day }),
+      contact(), contact(), contact({ dials: 1, lastDialed: now - day }), contact({ dials: 15, lastDialed: now - 2 * day }),
       contact({ phone: '', backup: '' }), contact({ dials: 3, holdUntil: now + 5 * day }), contact({ tag: 'SOLD ;)' }),
       contact({ tag: 'HUNG UP/ NOT INTERESTED' }), contact({ tag: 'BAD NUMBER' }), contact({ tag: 'ASKED FOR A CALLBACK' }),
     ];
     const m = leadMix(cs, now);
     expect([m.total, m.fresh, m.working, m.worn, m.noNumber, m.resting, m.won, m.notInterested, m.dead, m.callbacks]).toEqual([10, 2, 1, 1, 1, 1, 1, 1, 1, 1]);
-    expect(m.byDials[0]).toBe(2); expect(m.byDials[8]).toBe(1);
+    expect(m.byDials[0]).toBe(2); expect(m.byDials[14]).toBe(1);
     expect(m.newPerDay).toBe(0.1);
     expect(m.daysLeft).toBe(20);
   });
