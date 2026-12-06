@@ -2278,3 +2278,9 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .oldnum { margin-top: 6px; opacity: .7; }
 .oldnum summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 0; }
 .oldnum[open] { opacity: .85; }
+/* Contacts: Truckers / Hardcards / All (George, 2026-12-05) */
+.queue > .toolbar > .seg.deck { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.queue > .toolbar > .seg.deck button { border: 0; background: transparent; padding: 6px 14px; font: inherit; color: var(--ink); cursor: pointer; }
+.queue > .toolbar > .seg.deck button + button { border-left: 1px solid var(--line); }
+.queue > .toolbar > .seg.deck button.on { background: var(--ink); color: var(--panel); }
+.queue > .toolbar > .seg.deck button.on .muted { color: inherit; opacity: .75; }
