@@ -42,6 +42,8 @@ export interface PresTags {
   wentWell: string; tryNext: string;
   exchanges: Exchange[];
   facts: { topic: Topic; fact: string }[];
+  /** The client's name as said on the call (George, 2026-12-05: match presentations by name, not by the time slot). */
+  clientName?: string;
 }
 
 export const PRES_PROMPT = `You coach a Globe Life insurance agent. You get the transcript (or Google Meet's notes) of one video presentation the agent gave a union or transport worker (UPS, USPS, rail, trucking): the agent explains the no-cost union benefits, then presents life, accident and health coverage and asks for the sale.
@@ -59,6 +61,7 @@ export const PRES_TOOL = {
     type: 'object' as const,
     properties: {
       is_presentation: { type: 'boolean', description: 'false when this was not a real presentation to a contact: the agent alone or only teammates on, a meeting that ended in seconds, office talk, a test, or no coverage talked about. Then the rest can be short.' },
+      client_name: { type: 'string', description: "The client's full name as said or shown in the meeting (first and last when heard; first only if that is all). Not the agent's name. Empty if never said." },
       summary: { type: 'string', description: '3 to 5 short plain sentences for the contact notes.' },
       outcome: { type: 'string', enum: [...PRES_OUTCOMES], description: 'Sold = they bought; Follow-up set = a time was set to decide or talk again; No sale = they said no; Unclear = cannot tell.' },
       objections: { type: 'array', items: { type: 'string' }, description: `Objections raised, using these labels when they fit: ${OBJECTIONS.join('; ')}; Uninsurable (health); Wants to shop around; Price too high. Empty if none.` },
@@ -103,7 +106,8 @@ export function readPresTool(input: unknown): { note: string; tags: PresTags; no
     outcome: presOutcome === 'Sold' ? 'Sold' : presOutcome === 'Follow-up set' ? 'Callback set' : 'Presented',
     objections: list(x.objections, 6, 60), whyNot: presOutcome === 'Sold' ? [] : list(x.why_not, 4, 140),
     closeAsked: x.close_asked === true, closeHow: s(x.close_how, 300), products: list(x.products, 8, 40),
-    wentWell: s(x.went_well, 300), tryNext: s(x.try_next, 300), exchanges: readExchanges(x.exchanges), facts: readFacts(x.facts), ...readScorecard(x) } };
+    wentWell: s(x.went_well, 300), tryNext: s(x.try_next, 300), exchanges: readExchanges(x.exchanges), facts: readFacts(x.facts), ...readScorecard(x),
+    ...(s(x.client_name, 60) ? { clientName: s(x.client_name, 60) } : {}) } };
 }
 
 const num = (x: unknown, lo: number, hi: number) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : undefined; };
@@ -275,4 +279,38 @@ export function presForClaude(rows: PresRow[]): string {
   const lines = rows.filter(r => r.tags).slice(-20).map(r => { const t = r.tags!;
     return `- ${t.presOutcome}; asked for the sale: ${t.closeAsked ? 'yes' : 'no'} (${t.closeHow}); objections: ${t.objections.join(', ') || 'none'}; why not: ${t.whyNot.join('; ') || '-'}; went well: ${t.wentWell}; try next: ${t.tryNext}`; });
   return lines.length ? `Video presentations (${lines.length}):\n${lines.join('\n')}` : '';
+}
+
+// ---------- matching a presentation to its contact by the name said on it (George, 2026-12-05) ----------
+// Pairing a Meet file with the appointment closest in time put presentations on the wrong contact when the time
+// slots didn't line up (Mass Ndao on Nelson Shendow's appointment, James Yates on Ashanti Muhammad's).
+
+const W = (t: string) => t.toLowerCase().replace(/[^a-z' -]+/g, ' ').replace(/'/g, '').trim().split(/[\s-]+/).filter(Boolean);
+/** The client's name from Claude's notes: "George presented to Mass Ndao, …", "Jimmy Fields, a former …". */
+export function nameFromNote(note: string): string {
+  const n = String(note ?? '');
+  const NAME = "([A-Z][A-Za-z'’-]+(?: [A-Z][A-Za-z'’-]+){0,2})";
+  const m = n.match(new RegExp(`\\b(?:presented to|met with|met|followed up with|spoke with|talked with|walked)\\s+${NAME}`));
+  if (m) return m[1];
+  const st = n.match(new RegExp(`^${NAME}(?:,| is | joined| was )`));
+  return st ? st[1] : '';
+}
+const close = (a: string, b: string) => {
+  if (a === b) return true;
+  if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) return true;   // Cam / Cameron
+  if (Math.abs(a.length - b.length) > 1 || a.length < 4) return false;
+  let i = 0, j = 0, miss = 0;                                                                 // one letter off (Earnest / Ernest)
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++miss > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return miss + (a.length - i) + (b.length - j) <= 1;
+};
+/** The one contact whose name fits the name said on the call; null when none or more than one fit. */
+export function personByName(name: string, people: Person[]): Person | null {
+  const w = W(name);
+  if (w.length < 2) return null;                    // a first name alone is too weak across thousands of contacts
+  const first = w[0], last = w[w.length - 1];
+  const exact = people.filter(p => { const x = W(p.n); return x.length >= 2 && x[0] === first && x[x.length - 1] === last; });
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const near = people.filter(p => { const x = W(p.n); return x.length >= 2 && close(x[x.length - 1], last) && close(x[0], first); });
+  return near.length === 1 ? near[0] : null;
 }

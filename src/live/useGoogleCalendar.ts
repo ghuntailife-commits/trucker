@@ -49,7 +49,10 @@ export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] =
 }
 
 export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string, ready: boolean,
-  apply: (changed: Contact[], message: string) => void) {
+  apply: (changed: Contact[], message: string) => void,
+  /** Presentations the sync moved to the contact named on the call: what they taught us moves too (George, 2026-12-05). */
+  onMeetMoved?: (moved: { eventId: string; contact: { id: string; n: string; p: string }; from: { phone: string; at: number } }[]) => void) {
+  const movedRef = useRef(onMeetMoved); movedRef.current = onMeetMoved;
   const mine = useMyEvents(agent);
   const mineRef = useRef(mine.events); mineRef.current = mine.events;
   const lookRef = useRef(mine.look); lookRef.current = mine.look;
@@ -151,6 +154,7 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
         if (j.error) { setMeet({ status: 'error', error: j.error }); return; }
         if (j.reconnect) { setMeet({ status: 'reconnect' }); return; }
         total += j.saved ?? 0;
+        if (j.moved?.length) movedRef.current?.(j.moved);
         setMeet({ status: j.more ? 'busy' : 'idle', saved: total, at: Date.now(), found: j.found, waiting: j.waiting, done: j.done, skipped: j.skipped ?? [], unmatched: j.unmatched ?? [] });
         if (!j.more) { if (back) try { localStorage.setItem(flag, String(Date.now())); } catch { /* */ } break; }
       }

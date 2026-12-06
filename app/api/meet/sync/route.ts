@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, notAPresentation, pairLooseDocs, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
+import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
 
@@ -148,7 +148,22 @@ export async function POST(req: Request) {
         if (r.ok) await saveText(db, agent, `meet:${e.id}`, (await r.text()).trim());
       }
     }
-    if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length });
+    // presentations already read: put each on the contact whose name was said on it, when the time slot picked another
+    // (George, 2026-12-05: "go from the name said in the transcripts"). The agent's own picks (Wrong contact?) stay.
+    const moved: { eventId: string; contact: Person; from: { phone: string; at: number } }[] = [];
+    if (people?.length) {
+      const { data: mine } = await db.from('quo_events').select('id,phone,at,ai_note,ai_tags,payload').eq('agent_id', agent).eq('type', PRES_TYPE)
+        .gte('at', new Date(now - 180 * DAY).toISOString()).limit(2000);
+      for (const r of (mine ?? []) as { id: string; phone: string | null; at: string; ai_note: string | null; ai_tags: { clientName?: string } | null; payload: Record<string, unknown> | null }[]) {
+        const eventId = r.id.replace(/^meet:/, '');
+        if (pins[eventId]) continue;
+        const hit = personByName(r.ai_tags?.clientName || nameFromNote(r.ai_note ?? ''), people);
+        if (!hit || hit.id === r.payload?.contactId) continue;
+        await db.from('quo_events').update({ phone: hit.p, applied: false, payload: { ...(r.payload ?? {}), contactId: hit.id, matchedBy: 'name', slotContact: r.payload?.contactId ?? null } }).eq('id', r.id);
+        moved.push({ eventId, contact: hit, from: { phone: r.phone ?? '', at: Date.parse(r.at) } });
+      }
+    }
+    if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length, moved });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' });
 
     const client = aiClient('Meet summaries');
@@ -195,16 +210,19 @@ export async function POST(req: Request) {
         continue;
       }
       const got = read;
+      // the name said on the call beats the time slot (unless the agent picked the contact)
+      const named = got && !pins[e.id] ? personByName(got.tags.clientName || nameFromNote(got.note), people ?? []) : null;
+      const who0 = who; const who2 = named ?? who0;
       if (!got) { console.error('meet sync: Claude gave no presentation for', e.id, msg.stop_reason); skipped.push({ title: e.summary ?? '', why: `Claude's notes didn't come back (${msg.stop_reason}). It tries again next check.` }); }
       const tried = (tries.get(`meet:${e.id}`) ?? 0) + (got ? 0 : 1);
       const at = Date.parse(e.start?.dateTime ?? `${e.start?.date}T12:00:00Z`);
-      const { error } = await db.from('quo_events').upsert({ id: `meet:${e.id}`, agent_id: agent, type: PRES_TYPE, call_id: null, phone: who!.p,
-        at: new Date(Number.isFinite(at) ? at : now).toISOString(), applied: !got || !who!.id, ai_note: got?.note ?? '', ai_tags: got?.tags ?? null,
-        payload: { source: 'Google Meet', title: e.summary ?? '', eventId: e.id, contactId: who!.id, doc: doc.fileUrl ?? (doc.fileId ? `https://docs.google.com/document/d/${doc.fileId}/edit` : ''), docTitle: doc.title ?? '', ...(got ? {} : { tries: tried }) } });
+      const { error } = await db.from('quo_events').upsert({ id: `meet:${e.id}`, agent_id: agent, type: PRES_TYPE, call_id: null, phone: who2!.p,
+        at: new Date(Number.isFinite(at) ? at : now).toISOString(), applied: !got || !who2!.id, ai_note: got?.note ?? '', ai_tags: got?.tags ?? null,
+        payload: { source: 'Google Meet', title: e.summary ?? '', eventId: e.id, contactId: who2!.id, ...(named && named.id !== who0?.id ? { matchedBy: 'name', slotContact: who0?.id ?? null } : {}), doc: doc.fileUrl ?? (doc.fileId ? `https://docs.google.com/document/d/${doc.fileId}/edit` : ''), docTitle: doc.title ?? '', ...(got ? {} : { tries: tried }) } });
       if (error) return NextResponse.json({ error: error.message, saved });
       if (got) saved++;   // a transcript Claude could not read is still marked done, so it isn't paid for again every run
     }
-    return NextResponse.json({ connected: true, saved, waiting: todo.length - saved, found: events.length, more: todo.length > PER_RUN, unmatched, skipped });
+    return NextResponse.json({ connected: true, saved, waiting: todo.length - saved, found: events.length, more: todo.length > PER_RUN, unmatched, skipped, moved });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 
