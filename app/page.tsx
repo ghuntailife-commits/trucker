@@ -211,7 +211,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   };
   const calApply = useCallback((changed: Contact[], msg: string) => d0.batch('Moved in Google Calendar', { changed }, msg), [d0.batch]);
   const dRef0 = useRef(d0); dRef0.current = d0;
-  const cal = useGoogleCalendar(agent, d0.contacts ?? [], TZ, !!d0.ready, calApply);
+  const cal = useGoogleCalendar(agent, d0.contacts ?? [], TZ, !!d0.ready, calApply, moved => {
+    for (const m of moved) { const old = matchContact(dRef0.current.contacts ?? [], m.from.phone); if (old && old.id !== m.contact.id) dRef0.current.moveFacts(old.id, m.contact.id, m.from.at); }
+  });
   // matching a presentation to another contact also moves what it taught us about them (George, 2026-12-03)
   const calCoach = useMemo(() => ({ ...cal, meetAssign: (eventId: string, contact: { id: string; n: string; p: string } | 'skip', from?: { phone: string; at: number }) => {
     if (contact !== 'skip' && from) { const old = matchContact(dRef0.current.contacts ?? [], from.phone); if (old && old.id !== contact.id) dRef0.current.moveFacts(old.id, contact.id, from.at); }
