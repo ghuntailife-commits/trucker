@@ -26,6 +26,11 @@ const SALESLION = { name: 'Sales Insights Lab, via SalesLion: top performers spe
 const UMICH = { name: 'University of Michigan: how we talk sways listeners (1,380 calls)', url: 'https://news.umich.edu/persuasive-speech-the-way-we-um-talk-sways-our-listeners' };
 const GONG_WORDS = { name: 'Gong Labs: words and phrases that win (500,000+ calls)', url: 'https://www.gong.io/blog/want-to-be-a-top-performer-these-words-and-phrases-are-proven-to-win-deals' };
 const GONG_PRICE = { name: 'Gong Labs: when to talk price (11,331 deals)', url: 'https://www.gong.io/blog/data-reveals-the-best-time-to-talk-price-and-budget' };
+const LH_COST = { name: 'Life Happens / LIMRA: 2025 Insurance Barometer (young adults and cost)', url: 'https://lifehappens.org/press/adults-age-30-and-younger-overestimate-life-insurance-cost-by-10-12-times/' };
+const LIMRA_TIP = { name: 'LIMRA MarketFacts: Trust, Influence and Price (2025)', url: 'https://www.limra.com/en/trending-topics/publications/marketfacts/2025/the-tip-in-tipping-point-trust-influence-and-price' };
+const LIMRA_FACTS = { name: 'LIMRA: 2026 Facts About Life Insurance (Insurance Barometer)', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance.pdf' };
+const SPIN = { name: 'Neil Rackham, SPIN Selling (35,000+ calls studied), summarized by Saylor Academy', url: 'https://saylordotorg.github.io/text_the-power-of-selling/s13-04-how-to-use-spin-selling-in-you.html' };
+const VOSS = { name: 'Chris Voss on tactical empathy and mirroring (World Economic Forum)', url: 'https://www.weforum.org/stories/2022/01/tactical-empathy-key-workplace-negotiations-voss/' };
 const MIT = { name: 'MIT / InsideSales: lead response study (15,000+ leads, 100,000+ calls)', url: 'https://www.mortech.com/hs-fs/hub/25649/file-13535879-pdf/docs/mit_study.pdf' };
 const VELOCIFY = { name: 'Velocify: contact strategy study (about 3.5 million leads)', url: 'https://natlawreview.com/article/study-reveals-best-contact-strategies-optimal-lead-conversion' };
 const VELOCIFY_TIME = { name: 'Velocify: time of day matters less than follow-up', url: 'https://prnewswire.com/news-releases/velocify-research-shows-time-of-day-has-minimal-impact-on-sales-effectiveness-consider-quick-and-strategic-follow-up-instead-300275320.html' };
@@ -98,6 +103,27 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'Most happy clients say they would refer you (83–91%), but only about 29% ever do. Almost nobody refers just because they were asked for names (2%). People refer to return a favor, or when a friend mentions a problem the agent solved.',
     try: 'Do something extra first (the no-cost benefits, a quick review), then say who you help: "If anyone at work ever worries about leaving bills behind, I\'m the one to call." Make it easy with a text they can forward.',
     sources: [REFERRAL_TTU], group: 'after', added: '2026-12-04' },
+  // ---------------- Added 2026-12-05
+  { id: 'costguess', topic: 'They guess the price high', number: 'Young adults guess 10–12x',
+    what: 'In the 2025 Insurance Barometer, healthy adults 30 and under guessed a basic term policy costs about 10 to 12 times what it really does. Most people overestimate, and about half say their guess was a gut feeling.',
+    try: 'Before you show plans, ask "What would you guess something like this costs a month?" Then show the real number. The gap does the selling.',
+    sources: [LH_COST, LIMRA_TIP], group: 'call', added: '2026-12-05' },
+  { id: 'gap', topic: 'Most know they need it', number: '38% need more (92 million)',
+    what: 'About half of adults own any life insurance, and 38% (around 92 million people) say they need some or more. The need is there already; the job is helping them act on it.',
+    try: '"Most folks I talk to at work already know they\'re short. Did you ever look at what the job coverage pays if you leave or retire?"',
+    sources: [LIMRA_FACTS], group: 'call', added: '2026-12-05' },
+  { id: 'later', topic: 'Never got around to it', number: '23% just never got to it',
+    what: 'Next to cost and other bills, a big reason people go without is simply putting it off: about 23% of those without coverage say they haven\'t gotten around to buying it. Nearly a quarter don\'t know how much or what kind they need.',
+    try: 'Make today the easy day: "You\'ve been meaning to get this done. We can finish it in ten minutes while I\'ve got you." Tell them exactly how much and which plan.',
+    sources: [LIMRA_FACTS], group: 'call', added: '2026-12-05' },
+  { id: 'spin', topic: 'Ask what it would mean', number: '35,000 calls: implication Qs',
+    what: 'Neil Rackham\'s team studied over 35,000 sales calls. Successful calls leaned on implication questions (what happens if this problem stays) and need-payoff questions (what would fixing it mean), which make the client feel the need in their own words.',
+    try: 'After they say the work policy is small, ask "If something happened tomorrow, what would your wife have to cover first?" then "What would it mean for her if the house were paid off?"',
+    sources: [SPIN], group: 'call', added: '2026-12-05' },
+  { id: 'mirror', topic: 'Repeat their last words', number: 'Mirror 1–3 words',
+    what: 'Former FBI negotiator Chris Voss teaches mirroring: repeat the last one to three words the person said, as a soft question. They explain more, and they feel heard without you arguing.',
+    try: 'Client: "I need to talk to my wife." You: "Talk to your wife?" Then stay quiet and let them tell you what she would worry about.',
+    sources: [VOSS], group: 'call', added: '2026-12-05' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
