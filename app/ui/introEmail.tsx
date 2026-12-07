@@ -1,0 +1,123 @@
+'use client';
+// "About <name>'s Union Benefits Meeting" (George, 2026-12-07): an introduction sent before the meeting to the member
+// and anyone helping them decide (a spouse, a financial advisor). Who we are, what the meeting covers, the key points
+// in George's wording, and the meeting letter if the agent attaches it. Previewed, tested, then sent from their Gmail.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
+import { buildFollowUp, emailProblems, type IntroEmail, type Signature } from '../../src/email/followUp';
+import type { Contact } from '../../src/rules/types';
+import { Dialog } from './shared';
+import { SignatureDialog, loadSignature } from './followUpEmail';
+import { signoffFor } from './meetingEmail';
+
+const TZ = 'America/New_York';
+/** "on Thursday at 6pm" from the booked time, or '' when nothing is booked. */
+export function meetingWhen(callAt: number | null | undefined, now: number, tz = TZ): string {
+  if (!callAt || callAt < now) return '';
+  const time = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(callAt).replace(':00', '').replace(' ', '').toLowerCase();
+  const day = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(t);
+  if (day(callAt) === day(now)) return `today at ${time}`;
+  if (day(callAt) === day(now + 86_400_000)) return `tomorrow at ${time}`;
+  return `on ${new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', ...(callAt - now >= 6 * 86_400_000 ? { month: 'long', day: 'numeric' } : {}) }).format(callAt)} at ${time}`;
+}
+const LETTER_KEY = (agent: string) => `dispatch-intro-letter:${agent}`;
+const pdfToB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = bad; r.readAsDataURL(f); });
+
+export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClose, onSent }: {
+  agent: string; agentName: string; agentEmail?: string; contact: Contact; onClose: () => void; onSent: (note: string, email: string) => void;
+}) {
+  const now = useMemo(() => Date.now(), []);
+  const [sig, setSig] = useState<Signature | null>(null);
+  const [sigOpen, setSigOpen] = useState(false);
+  useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
+  const [first, setFirst] = useState(contact.first);
+  const [to, setTo] = useState(contact.email ?? '');
+  const [cc, setCc] = useState('');
+  const [others, setOthers] = useState(true);
+  const [group, setGroup] = useState('');
+  const [when, setWhen] = useState(meetingWhen(contact.callAt, now));
+  const [advisor, setAdvisor] = useState(true);
+  const [foc, setFoc] = useState(true);
+  const [termWhole, setTermWhole] = useState(true);
+  const [signoff, setSignoff] = useState(signoffFor(now));
+  // the meeting letter is the same for every member, so this browser keeps the last one (George, 2026-12-07)
+  const [letter, setLetter] = useState<{ name: string; b64: string } | null>(null);
+  const [useLetter, setUseLetter] = useState(false);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(LETTER_KEY(agent)) ?? 'null'); if (v?.b64) { setLetter(v); setUseLetter(true); } } catch { /* none */ } }, [agent]);
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    const b64 = await pdfToB64(f);
+    const v = { name: f.name, b64 };
+    setLetter(v); setUseLetter(true);
+    try { localStorage.setItem(LETTER_KEY(agent), JSON.stringify(v)); } catch { /* too big to keep: used for this email only */ }
+  };
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [reconnect, setReconnect] = useState(false);
+  const [sent, setSent] = useState('');
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  const email: IntroEmail = { kind: 'intro', first, to, cc, others, group, when, advisor, foc, termWhole, letter: useLetter, signoff };
+  const problems = emailProblems(email, { hasUpload: !!letter });
+  const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
+  const built = useMemo(() => (sig ? buildFollowUp(email, sig, now) : null), [JSON.stringify(email), sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preview = built ? built.html.replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, sig?.photo ?? '') : '';
+  useEffect(() => { const d = frame.current?.contentDocument; if (d) { d.open(); d.write(`<!doctype html><body style="margin:16px;background:#fff">${preview}</body>`); d.close(); } }, [preview]);
+
+  const send = async (test: boolean) => {
+    if (!sig || (test ? testProblems : problems).length) return;
+    setErr(''); setReconnect(false); setSent(''); setBusy(test ? 'Sending a test to you…' : 'Sending…');
+    try {
+      const { data } = await db().auth.getSession();
+      const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, signature: sig, certificate: useLetter && letter ? letter.b64 : undefined, test }) });
+      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
+      if (!r.ok) { setErr((j.error ?? `Could not send (${r.status})`).replace('The certificate has to be a PDF.', 'The meeting letter has to be a PDF.')); setReconnect(!!j.reconnect); return; }
+      if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
+      onSent(`Emailed: "${j.subject}" to ${[to.trim(), cc.trim()].filter(Boolean).join(', ')}`, to.trim());
+      onClose();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
+  };
+
+  return <Dialog title={`Meeting introduction email: ${contact.first} ${contact.last}`} onClose={busy ? () => {} : onClose} wide="x">
+    <div className="fuemail">
+      <div className="fuform rform">
+        <div className="grid2">
+          <label className="fld"><span>First name</span><input value={first} onChange={e => setFirst(e.target.value)} /></label>
+          <label className="fld"><span>Union <em>optional</em></span><input value={group} onChange={e => setGroup(e.target.value)} placeholder="their union" /></label>
+        </div>
+        <label className="fld"><span>To</span><input type="email" inputMode="email" value={to} onChange={e => setTo(e.target.value)} placeholder="client@email.com" /></label>
+        <label className="fld"><span>Cc <em>optional: their advisor, spouse… (commas between)</em></span><input value={cc} onChange={e => setCc(e.target.value)} placeholder="advisor@email.com" /></label>
+        <label className="chk"><input type="checkbox" checked={others} onChange={e => setOthers(e.target.checked)} /> Greet &ldquo;and to whomever it may concern&rdquo;</label>
+        <label className="fld"><span>Meeting time <em>optional</em></span><input value={when} onChange={e => setWhen(e.target.value)} placeholder="on Thursday at 6pm" /></label>
+        <label className="chk"><input type="checkbox" checked={advisor} onChange={e => setAdvisor(e.target.checked)} /> Invite their financial advisor to join</label>
+
+        <label className="fld"><span>Key points</span></label>
+        <label className="chk"><input type="checkbox" checked={foc} onChange={e => setFoc(e.target.checked)} /> Freedom of Choice Certificate (fast payout)</label>
+        <label className="chk"><input type="checkbox" checked={termWhole} onChange={e => setTermWhole(e.target.checked)} /> Term vs. Whole Life</label>
+
+        <label className="chk"><input type="checkbox" checked={useLetter} disabled={!letter} onChange={e => setUseLetter(e.target.checked)} /> Attach the meeting letter{letter ? ` (${letter.name})` : ''}</label>
+        <label className="fld"><span>{letter ? 'Use a different letter' : 'Meeting letter (PDF)'} <em>optional, remembered on this computer</em></span>
+          <input type="file" accept="application/pdf" onChange={e => void pick(e.target.files?.[0])} /></label>
+
+        <label className="fld"><span>Sign-off</span><input value={signoff} onChange={e => setSignoff(e.target.value)} /></label>
+        <div className="chips mini">{['Have a wonderful day,', 'Have a wonderful evening,', 'Have a wonderful weekend,', 'Talk soon,'].map(s =>
+          <button type="button" key={s} className={signoff === s ? 'on' : ''} onClick={() => setSignoff(s)}>{s.replace(/,$/, '')}</button>)}</div>
+        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
+      </div>
+      <div className="fuprev">
+        <div className="eyebrow">Preview · {built?.subject}</div>
+        <iframe ref={frame} title="Email preview" />
+      </div>
+    </div>
+    {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
+    {sent && <p className="okline">{sent}</p>}
+    <div className="bar">
+      <span className="muted">{busy || (problems.length ? `Still needed: ${problems.join(', ')}` : !LIVE ? 'Sending works on the live Dispatch.' : '')}</span>
+      <button className="btn" disabled={!!busy} onClick={onClose}>Not now</button>
+      <button className="btn" disabled={!!busy || !!testProblems.length || !LIVE} onClick={() => void send(true)}>Send me a test</button>
+      <button className="btn primary" disabled={!!busy || !!problems.length || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
+    </div>
+    {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+  </Dialog>;
+}

@@ -28,7 +28,11 @@ export interface Tier { name: string; whole: number; extra: number; extraKind: '
  * coverage options. The opening is Claude's (from the call notes) or the agent's own. */
 export interface MeetingEmail { kind: 'meeting'; first: string; to: string; cc?: string; opening: string; tiers: Tier[];
   foc: boolean; termWhole: boolean; nextStep: string; signoff: string }
-export type FollowUp = SaleEmail | NoSaleEmail | MeetingEmail;
+/** George (2026-12-07): an introduction before the meeting, to the member and anyone helping them decide (a spouse,
+ *  a financial advisor). Who we are, what the meeting covers, and the key points in George's wording. */
+export interface IntroEmail { kind: 'intro'; first: string; to: string; cc?: string; /** "and to whomever it may concern" */ others: boolean;
+  group: string; /** "on Thursday at 6pm", optional */ when: string; advisor: boolean; foc: boolean; termWhole: boolean; letter: boolean; signoff: string }
+export type FollowUp = SaleEmail | NoSaleEmail | MeetingEmail | IntroEmail;
 
 /** Files the email carries. 'upload' is the client's own certificate the agent attached. */
 export type FileKey = 'add-certificate-blank.pdf' | 'ail-plus.pdf' | 'ail-plus-small.pdf' | 'will-kit.pdf' | 'child-safe-kit.pdf' | 'upload';
@@ -127,6 +131,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   }
 
   if (e.kind === 'meeting') return buildMeeting(e, hi, end, sig);
+  if (e.kind === 'intro') return buildIntro(e, end, sig, now);
 
   // sale
   const when = e.when;
@@ -215,12 +220,44 @@ function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature):
   return { subject: tiers.length ? 'Meeting Key Points & Coverage Amounts' : 'Meeting Overview & Key Points', html, text: htmlToText(html, sig), attachments: [], to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
+const FOC_INTRO = 'Standard life insurance policies often take 3 to 6 months to pay out due to administrative processes: a death claim has to be filed, which typically takes 30&ndash;60 days, then the claim must be received, reviewed and certified. After that the money can be sent, and the family has to deposit the check and wait for the funds to become available. This leaves families out of pocket for immediate costs. We realized this was a huge issue for the union families we work with, so our company put this in place. While just about every company advertises a 24&ndash;48 hour payout, that payout comes 24&ndash;48 hours after the claim is reviewed and approved, which, as described above, can take 6 weeks to 6 months.';
+
+function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number): Built {
+  const first = esc(e.first.trim());
+  const group = e.group.trim() ? esc(e.group.trim()) : 'their union';
+  const when = e.when.trim() ? ` ${esc(e.when.trim())}` : '';
+  const html = wrap([
+    P(`${greeting(now)} ${first}${e.others ? ' and to whomever it may concern' : ''},`, 16),
+    P(`My name is ${esc(sig.name)}, and I am an agent with Globe Life. We handle ${first}&rsquo;s permanent and no-cost benefits provided through ${group}. Our company has a long-standing reputation and history of working with unions in North America, and we currently work with about 47,000 different unions and associations. Globe Life is the largest life insurance provider in North America, with 17 million policyholders and over $230 billion in coverage in force.`, 16),
+    BOX('#319B42', 'About the Meeting', `<div style="margin:0">We set up our union members with three excellent no-cost benefits, which I will review with ${first} in our meeting${when}.${e.advisor ? ` You are also welcome to join as ${first}&rsquo;s financial advisor. It only takes about 15&ndash;20 minutes, depending on the questions you may have.` : ' It only takes about 15&ndash;20 minutes, depending on the questions you may have.'}</div>`),
+    ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'), P(FOC_INTRO, 12),
+      UL(['<b>24&ndash;72 Hour Guaranteed Payout:</b> Our Freedom of Choice Certificate guarantees a payout within 24 to 72 hours, so immediate final expenses are covered without delay.',
+        '<b>Cost Protection &amp; Control:</b> Beneficiaries present this certificate directly to the funeral director without revealing the full policy amount. This lets you negotiate a fair price upfront, write the agreed amount on the back, and let us handle the rest so the process is as stress-free and simple as possible.'])] : []),
+    ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),
+      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', '<div style="margin:0 0 4px 0">Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.</div>\n' +
+        '<div style="margin:0 0 4px 0">Statistics show term insurance pays out only about <b>1% of the time</b>, because most people outlive the policy term.</div>\n' +
+        '<div style="margin:0;color:#3a4a58"><i>Like renting a home:</i> you pay monthly rent, but once the lease ends you don&rsquo;t build equity or get any money back.</div>'),
+      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', '<div style="margin:0 0 6px 0"><b>Guaranteed payout:</b> whole life is 100% guaranteed to pay out no matter how, when, or where you pass away.</div>\n' +
+        '<div style="margin:0 0 6px 0"><b>Locked-in rates:</b> premiums are based on your age and health when you apply. Once locked in, your rate never goes up a single penny.</div>\n' +
+        '<div style="margin:0 0 6px 0"><b>Cash value &amp; living benefits:</b> unlike term, whole life builds cash value (tax-deferred growth around 4.5% interest), similar to a savings or 401(k) component attached to a death benefit. You can access the cash value like a savings account, or borrow against it as a loan. When you stop working, the value of the policy can pay the premiums, so you no longer pay in and stay protected for the rest of your life. Unlike a 401(k), there is no early withdrawal penalty, and the proceeds of any cash surrender are not subject to taxes.</div>\n' +
+        '<div style="margin:0 0 6px 0"><b>Retirement option:</b> you can also let the cash value compound, then surrender a large portion of the coverage and live on it like savings or retirement, leaving about 10&ndash;15% of the policy in force to cover funeral expenses.</div>\n' +
+        '<div style="margin:0;color:#3a4a58"><i>Like buying a home:</i> your monthly payments build equity, and eventually the policy is fully paid off. Most members end up making money on their policies after paying in for a number of years.</div>')] : []),
+    P('All of these policies are 100% member-owned, meaning you are in full control of the amount you pay into the policy, the cash value (accessing it or borrowing against it) and how much coverage is in place. The most important thing is getting approved while you are the youngest and healthiest you will ever be, locking in your rate.'),
+    ...(e.letter ? [P('I have also attached the letter we sent out describing this meeting.')] : []),
+    P('If you have any questions before we meet, never hesitate to reach out to me.'),
+    MORE,
+    P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
+    end].join('\n'));
+  const attachments: Attachment[] = e.letter ? [{ file: 'upload', filename: 'Meeting Letter.pdf', mime: PDF }] : [];
+  return { subject: e.first.trim() ? `About ${e.first.trim()}’s Union Benefits Meeting` : 'About Your Union Benefits Meeting', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
+}
+
 /** Plain-text copy for mail apps that don't show HTML. */
 export function htmlToText(html: string, sig: Signature): string {
   const body = html.split('<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr>')[0]
     .replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, (_m, href: string, t: string) => (href.startsWith('https://e806') ? `${t}: ${href}` : t))
     .replace(/<li[^>]*>/g, '- ').replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|li|tr|ul)>/g, '\n')
-    .replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/&ndash;/g, '–').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/&ndash;/g, '–').replace(/&rsquo;/g, '’').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .split('\n').map(l => l.trim()).filter((l, i, a) => l || (a[i - 1] ?? '') !== '').join('\n').trim();
   const sigText = [sig.name, sig.title, [sig.phone, sig.email, sig.site].filter(Boolean).join(' · '), sig.npn ? `NPN ${sig.npn}` : ''].filter(Boolean).join('\n');
   return `${body}\n\n${sigText}\n`;
@@ -232,7 +269,9 @@ export function emailProblems(e: FollowUp, opts: { hasUpload: boolean }): string
   if (!e.first.trim()) out.push('the client\'s first name');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.to.trim())) out.push('a valid email address');
   if (e.cc?.trim() && !e.cc.split(',').every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.trim()))) out.push('a valid cc address');
-  if (e.kind === 'meeting') {
+  if (e.kind === 'intro') {
+    if (e.letter && !opts.hasUpload) out.push('the meeting letter PDF');
+  } else if (e.kind === 'meeting') {
     if (e.opening.trim().length < 20) out.push('an opening paragraph');
     usedTiers(e).forEach((t, i) => { if (!(t.whole > 0) || !(t.monthly > 0)) out.push(`the ${t.name.trim() || `option ${i + 1}`} amount and monthly price`); });
   } else if (e.kind === 'nosale') {

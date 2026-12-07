@@ -87,6 +87,7 @@ import { suggestText, type TextKey } from '../src/quo/quo';
 import { useMyTexts } from '../src/app-store/useMyTexts';
 import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/followUpEmail';
 import { MeetingEmailDialog } from './ui/meetingEmail';
+import { IntroEmailDialog } from './ui/introEmail';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { BusinessCardDialog } from './ui/businessCard';
@@ -263,8 +264,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [cellOpen, setCellOpen] = useState(false);
   const cellPref = useCellPref(agent);
   const [meetMail, setMeetMail] = useState<Contact | null>(null);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
-    kind === 'meeting' ? setMeetMail(c) : setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
+  const [introMail, setIntroMail] = useState<Contact | null>(null);
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
+    kind === 'intro' ? setIntroMail(c) : kind === 'meeting' ? setMeetMail(c) : setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
       monthly: sale?.monthly, wholeLife: sale?.wholeLife, trial: sale?.alpType === 'Trial' });
   const incoming = useIncomingCall(agent, !!me.quo);   // Quo calls still ring in Quo; Dispatch calling has its own card for its numbers
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -1201,6 +1203,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onSent={(body, _k, pic) => { d.noteFacts(quo.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${[pic ? '[a picture]' : '', body.slice(0, 300)].filter(Boolean).join(' ')}"`, [], Date.now()); }} />}
       {fuMail && <FollowUpEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} start={fuMail} contact={d.byId.get(fuMail.contactId)}
         onClose={() => setFuMail(null)} onSent={(note) => { if (d.byId.has(fuMail.contactId)) d.noteFacts(fuMail.contactId, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
+      {introMail && <IntroEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(introMail.id) ?? introMail}
+        onClose={() => setIntroMail(null)} onSent={(note) => { if (d.byId.has(introMail.id)) d.noteFacts(introMail.id, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {meetMail && <MeetingEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(meetMail.id) ?? meetMail}
         onClose={() => setMeetMail(null)} onSent={(note) => { if (d.byId.has(meetMail.id)) d.noteFacts(meetMail.id, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {bcardOpen && <BusinessCardDialog agent={agent} mms={!!me.twilioText && !!me.twilioMms} onClose={() => setBcardOpen(false)} />}

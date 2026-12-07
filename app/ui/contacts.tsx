@@ -54,7 +54,7 @@ const COL_FIELD: Record<string, keyof EditFields> = { name: 'first', phone: 'pho
 let idSeq = 0;
 const newId = () => `c-${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 
-export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting') => void;
+export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void;
   /** admin only: imports also check every other agent's contacts */ allAgents?: { id: string; name: string }[];
   /** admin only: move the ticked contacts to another agent (George, 2026-11-27) */ onMove?: (ids: string[]) => void }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
