@@ -1015,7 +1015,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <div className="pad16">
                 <div className="eyebrow">On the line</div>
                 <h2 className="serif">List finished</h2>
-                <p className="hint">Everyone due this pass has been dialed. Re-sort to start a fresh pass with whoever is due again.</p>
+                <p className="hint">Everyone on this pass has been dialed. Re-sort to bring back everyone you can call.</p>
                 <button className="btn primary" onClick={d.reSort}>Re-sort Today</button>
               </div>
             ) : (<>
