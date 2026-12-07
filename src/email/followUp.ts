@@ -28,10 +28,11 @@ export interface Tier { name: string; whole: number; extra: number; extraKind: '
  * coverage options. The opening is Claude's (from the call notes) or the agent's own. */
 export interface MeetingEmail { kind: 'meeting'; first: string; to: string; cc?: string; opening: string; tiers: Tier[];
   foc: boolean; termWhole: boolean; nextStep: string; signoff: string }
-/** George (2026-12-07): an introduction before the meeting, to the member and anyone helping them decide (a spouse,
- *  a financial advisor). Who we are, what the meeting covers, and the key points in George's wording. */
-export interface IntroEmail { kind: 'intro'; first: string; to: string; cc?: string; /** "and to whomever it may concern" */ others: boolean;
-  group: string; /** "on Thursday at 6pm", optional */ when: string; advisor: boolean; foc: boolean; termWhole: boolean; letter: boolean; signoff: string }
+/** George (2026-12-07): sent to the contact before the meeting. Who we are, that the meeting activates their no-cost
+ *  benefits and goes over the permanent benefit, the no-cost benefits in brief, and a short look at the permanent one. */
+export interface IntroEmail { kind: 'intro'; first: string; to: string; cc?: string;
+  /** union contacts vs truckers: changes how the benefits are introduced */ audience: 'union' | 'trucker'; group: string;
+  /** "on Thursday at 6pm", optional */ when: string; /** spouse / advisor welcome to join */ guests: boolean; letter: boolean; signoff: string }
 export type FollowUp = SaleEmail | NoSaleEmail | MeetingEmail | IntroEmail;
 
 /** Files the email carries. 'upload' is the client's own certificate the agent attached. */
@@ -220,36 +221,37 @@ function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature):
   return { subject: tiers.length ? 'Meeting Key Points & Coverage Amounts' : 'Meeting Overview & Key Points', html, text: htmlToText(html, sig), attachments: [], to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
-const FOC_INTRO = 'Standard life insurance policies often take 3 to 6 months to pay out due to administrative processes: a death claim has to be filed, which typically takes 30&ndash;60 days, then the claim must be received, reviewed and certified. After that the money can be sent, and the family has to deposit the check and wait for the funds to become available. This leaves families out of pocket for immediate costs. We realized this was a huge issue for the union families we work with, so our company put this in place. While just about every company advertises a 24&ndash;48 hour payout, that payout comes 24&ndash;48 hours after the claim is reviewed and approved, which, as described above, can take 6 weeks to 6 months.';
+/** One no-cost benefit: green check, bold name, one line on why it matters. */
+const PERK = (title: string, line: string, first = false) => `<tr>\n<td width="34" style="width:34px;padding:12px 0 12px 16px;vertical-align:top${first ? '' : ';border-top:1px solid #DCE5EC'}"><div style="width:22px;height:22px;border-radius:11px;background:#319B42;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;font-weight:bold;text-align:center">&#10003;</div></td>\n` +
+  `<td style="padding:11px 16px 11px 10px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#1a1a1a${first ? '' : ';border-top:1px solid #DCE5EC'}"><b>${title}</b><br><span style="color:#3a4a58">${line}</span></td>\n</tr>`;
 
 function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number): Built {
   const first = esc(e.first.trim());
-  const group = e.group.trim() ? esc(e.group.trim()) : 'their union';
+  const group = esc(e.group.trim());
   const when = e.when.trim() ? ` ${esc(e.when.trim())}` : '';
+  // union contacts get their union by name; truckers get the transportation wording (George, 2026-12-07)
+  const through = e.audience === 'union' ? `as a member of ${group || 'your union'}` : `as ${group ? `part of ${group}` : 'a member of the transportation industry'}`;
+  const perks = `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
+    `<tr><td colspan="2" style="padding:14px 16px 2px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your No-Cost Benefits &ndash; $0 to you</td></tr>\n` +
+    PERK('Accidental Death &amp; Dismemberment (AD&amp;D) Coverage', 'Paid to your family if you pass away from an accident, at no cost to you. Last year our company paid out over $4 million in these no-cost policies.', true) + '\n' +
+    PERK('AIL Plus Discount Card', 'Save 10&ndash;85% on prescriptions, vision, hearing, chiropractic care and much more, for you and everyone in your household. It works alongside the health coverage you already have.') + '\n' +
+    PERK('Will Kit', 'Create a legally recognized will without hiring an attorney, saving you $1,000&ndash;$2,000 in legal fees.') + '\n</table>';
   const html = wrap([
-    P(`${greeting(now)} ${first}${e.others ? ' and to whomever it may concern' : ''},`, 16),
-    P(`My name is ${esc(sig.name)}, and I am an agent with Globe Life. We handle ${first}&rsquo;s permanent and no-cost benefits provided through ${group}. Our company has a long-standing reputation and history of working with unions in North America, and we currently work with about 47,000 different unions and associations. Globe Life is the largest life insurance provider in North America, with 17 million policyholders and over $230 billion in coverage in force.`, 16),
-    BOX('#319B42', 'About the Meeting', `<div style="margin:0">We set up our union members with three excellent no-cost benefits, which I will review with ${first} in our meeting${when}.${e.advisor ? ` You are also welcome to join as ${first}&rsquo;s financial advisor. It only takes about 15&ndash;20 minutes, depending on the questions you may have.` : ' It only takes about 15&ndash;20 minutes, depending on the questions you may have.'}</div>`),
-    ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'), P(FOC_INTRO, 12),
-      UL(['<b>24&ndash;72 Hour Guaranteed Payout:</b> Our Freedom of Choice Certificate guarantees a payout within 24 to 72 hours, so immediate final expenses are covered without delay.',
-        '<b>Cost Protection &amp; Control:</b> Beneficiaries present this certificate directly to the funeral director without revealing the full policy amount. This lets you negotiate a fair price upfront, write the agreed amount on the back, and let us handle the rest so the process is as stress-free and simple as possible.'])] : []),
-    ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),
-      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', '<div style="margin:0 0 4px 0">Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.</div>\n' +
-        '<div style="margin:0 0 4px 0">Statistics show term insurance pays out only about <b>1% of the time</b>, because most people outlive the policy term.</div>\n' +
-        '<div style="margin:0;color:#3a4a58"><i>Like renting a home:</i> you pay monthly rent, but once the lease ends you don&rsquo;t build equity or get any money back.</div>'),
-      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', '<div style="margin:0 0 6px 0"><b>Guaranteed payout:</b> whole life is 100% guaranteed to pay out no matter how, when, or where you pass away.</div>\n' +
-        '<div style="margin:0 0 6px 0"><b>Locked-in rates:</b> premiums are based on your age and health when you apply. Once locked in, your rate never goes up a single penny.</div>\n' +
-        '<div style="margin:0 0 6px 0"><b>Cash value &amp; living benefits:</b> unlike term, whole life builds cash value (tax-deferred growth around 4.5% interest), similar to a savings or 401(k) component attached to a death benefit. You can access the cash value like a savings account, or borrow against it as a loan. When you stop working, the value of the policy can pay the premiums, so you no longer pay in and stay protected for the rest of your life. Unlike a 401(k), there is no early withdrawal penalty, and the proceeds of any cash surrender are not subject to taxes.</div>\n' +
-        '<div style="margin:0 0 6px 0"><b>Retirement option:</b> you can also let the cash value compound, then surrender a large portion of the coverage and live on it like savings or retirement, leaving about 10&ndash;15% of the policy in force to cover funeral expenses.</div>\n' +
-        '<div style="margin:0;color:#3a4a58"><i>Like buying a home:</i> your monthly payments build equity, and eventually the policy is fully paid off. Most members end up making money on their policies after paying in for a number of years.</div>')] : []),
-    P('All of these policies are 100% member-owned, meaning you are in full control of the amount you pay into the policy, the cash value (accessing it or borrowing against it) and how much coverage is in place. The most important thing is getting approved while you are the youngest and healthiest you will ever be, locking in your rate.'),
-    ...(e.letter ? [P('I have also attached the letter we sent out describing this meeting.')] : []),
-    P('If you have any questions before we meet, never hesitate to reach out to me.'),
-    MORE,
+    P(`${greeting(now)} ${first},`, 16),
+    P(`My name is ${esc(sig.name)}, and I am an agent with Globe Life. I&rsquo;m reaching out about the benefits available to you ${through}. Globe Life has a long history of working with unions and associations across North America, more than 47,000 of them today, and we protect over 17 million policyholders with more than $230 billion in coverage in force.`, 16),
+    BOX('#00558C', 'About Our Meeting', `<div style="margin:0">In our meeting${when}, we will <b>activate your no-cost benefits</b> and go over the <b>permanent benefit</b> available to you. It only takes about 15&ndash;20 minutes, depending on your questions.${e.guests ? ' Your spouse, or anyone who helps you with financial decisions, is welcome to join us.' : ''}</div>`),
+    perks,
+    H('The Permanent Benefit'),
+    P('Beyond the no-cost benefits, you will have the option to lock in permanent coverage for your family. In our meeting I will show you how it works and what fits you best. A few highlights:', 10),
+    UL(['<b>Fast payout with the Freedom of Choice Certificate:</b> your family is paid within 24&ndash;72 hours, so final expenses are covered right away instead of waiting the 3&ndash;6 months a standard claim can take.',
+      '<b>Whole life, not term:</b> term coverage expires, and only about 1% of term policies ever pay out. Whole life never expires, your rate is locked in for life, and it builds cash value you can use while you&rsquo;re living.',
+      '<b>Fully yours:</b> you control how much you pay in, how much coverage you have, and when you use the cash value.']),
+    ...(e.letter ? [P('I have also attached the letter that went out about this meeting.')] : []),
+    P(`I look forward to meeting with you${when}! If you have any questions before then, never hesitate to reach out to me.`),
     P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
     end].join('\n'));
   const attachments: Attachment[] = e.letter ? [{ file: 'upload', filename: 'Meeting Letter.pdf', mime: PDF }] : [];
-  return { subject: e.first.trim() ? `About ${e.first.trim()}’s Union Benefits Meeting` : 'About Your Union Benefits Meeting', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
+  return { subject: 'Your No-Cost Benefits & Our Upcoming Meeting', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
 /** Plain-text copy for mail apps that don't show HTML. */
