@@ -55,6 +55,8 @@ export interface Contact {
   profile?: import('../brief/profile').Fact[];
   /** When this contact arrived on this agent's Dispatch: import, library delivery or a move (George, 2026-11-27: "date assigned"). */
   addedAt?: number | null;
+  /** Dials by earlier agents, kept out of this agent's sight (src/library/carry.ts, George 2026-12-07). */
+  priorDials?: number;
 }
 
 export type EventKind = 'Dial' | 'Tag' | 'Swap' | 'Note' | 'Import';

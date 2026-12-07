@@ -23,6 +23,7 @@ import { loadState, saveState } from './store';
 import { signedInAs } from '../live/kvStore';
 import { applyInbox, diffState, isEmpty, mergeInbox, type Inbox as InboxT } from './inbox';
 import { withZone } from '../contacts/zones';
+import { carryMoved } from '../library/carry';
 import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/hold';
 import { startOfDay } from '../rules/time';
 import { returnToLibrary } from './libraryReturns';
@@ -41,7 +42,7 @@ function normalize(st: Saved): Saved {
   const noSales = (st.noSales ?? []).map((x: any) => x.objections ? x : ({ at: x.at, contactId: x.contactId,
     objections: x.objection ? [x.objection] : [], reason: x.note ?? '', followUp: '', followUpNote: '', calledInto: !!x.calledInto }));
   // time zones filled in from city/state or area code where blank (George, 2026-11-26)
-  return { ...st, sales, noSales, contacts: st.contacts.map(withZone) };
+  return { ...st, sales, noSales, contacts: st.contacts.map(c => carryMoved(withZone(c))) };   // moved contacts start at 0 dials (2026-12-07)
 }
 
 /** What Undo puts back: earlier copies of changed or deleted contacts, and the IDs of contacts that were added. */
@@ -86,7 +87,7 @@ const feeds = (s: Saved) => {
 };
 
 type Inbox = InboxT<Sale, NoSale>;
-const fromInbox = (s: Saved, box: Inbox): Saved => applyInbox(s, box, withZone);
+const fromInbox = (s: Saved, box: Inbox): Saved => applyInbox(s, box, c => carryMoved(withZone(c)));
 
 function fresh(now: number, agent: AgentId, tz: string): Saved {
   const r = agentSeed(agent, now, tz);
