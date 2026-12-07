@@ -61,7 +61,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
 
   type W = { quiet?: 'early' | 'late'; c: Contact; idx: number; na: number | null; untagged: boolean; dcn: number; dco: number;
     newn: boolean; dpm: boolean; ccu: boolean; dph: boolean; ctg: 1 | 2 | 3; sbk: number; kyb: number;
-    rka: number; kxa: number; kxc: number; fky: number; psn: number; done: boolean; auto: boolean; score: number; fuDay: number | null };
+    rka: number; kxa: number; kxc: number; fky: number; psn: number; done: boolean; auto: boolean; score: number; fuDay: number | null; extra: boolean };
 
   const isPm = (c: Contact, untagged: boolean) =>
     untagged && c.dials >= 1 && c.dials <= cfg.pmRetryMaxDials && c.lastDialed != null && sameDay(c.lastDialed, now, tz)
@@ -105,7 +105,11 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     const cbDue = cbTimed && c.callAt! <= now && !(c.lastDialed != null && c.lastDialed >= c.callAt!);
     const due = nxtd || frsh || (wkd && inord) || pmr || ctc || fu;
     const callable = (tagKind(c.tag) !== 'scheduled' && callOrder(c, cfg) != null || fu) && phoneToCall(c) !== '';
-    if (!(due && (callable || (wkd && inord)))) return;
+    // George (2026-12-07): "always bring back callable leads any time someone re-sorts". Anyone callable who isn't due
+    // (a no-answer from earlier today, a retry days out) still goes on the list, after everyone who is due.
+    const extra = !due && callable && (untagged || (k0 === 'callback' && (c.callAt ?? 0) <= now))
+      && (c.callAt ?? 0) <= now && !(c.lastDialed != null && c.lastDialed >= snap);
+    if (!((due || extra) && (callable || (wkd && inord)))) return;
     // v2: calling hours in the contact's own time zone. George (2026-11-27): Today is always built, so someone
     // outside their hours stays on the list, greyed and at the bottom, instead of the list going empty at night.
     let quiet: 'early' | 'late' | undefined;
@@ -130,7 +134,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     picked.push({ c, idx, na, untagged, dcn: c.dials, dco, newn, dpm, ccu, dph, ctg, sbk, kyb,
       rka: 0, kxa: 0, kxc: 0, fky: 0, psn: cbDue ? -1_000_000 + (c.callAt! - now) / 60_000 : order.get(c.id) ?? 100000, auto, fuDay: fu ? fuDay! : null,
       done: c.lastDialed != null && c.lastDialed > 0 && c.lastDialed >= snap && !auto && !cbDue,
-      score: ctg === 3 && ctx.freshScore ? ctx.freshScore(c) : 1, quiet });
+      score: ctg === 3 && ctx.freshScore ? ctx.freshScore(c) : 1, quiet, extra });
   });
   // v2: automatic PM retries go next up: just before the first contact in the saved order not yet dialed
   const open = picked.filter(w => !w.done && !w.auto && w.psn < 100000).map(w => w.psn);
@@ -159,6 +163,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     const r = (rk.get(w.ctg) ?? 0) + 1; rk.set(w.ctg, r);
     w.fky = w.ctg === 1 ? r - 1_000_000 : w.ctg === 2 ? r / (1 - shr) : r / shr;
   }
+  for (const w of b) if (w.extra) w.fky += 1e9;   // extras after everyone due
   // 4. The saved order wins; contacts added since go after it
   const c = sortBy(b, w => (w.quiet ? 1 : 0), w => w.psn, w => w.fky).slice(0, Math.min(cfg.listSize, 1000));   // George 2026-11-27: agents may go past 200
 
@@ -170,6 +175,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
       : w.fuDay != null ? 'Follow-up'
       : w.dpm ? 'PM retry'
       : w.ctg === 3 ? 'Fresh'
+      : w.extra ? 'Extra pass'
       : whyLabel(w.c, now, cfg);
     const why = done ? 'DONE TODAY - ' + tagShort(w.c.tag)
       : w.c.status === 'Backup' && w.untagged ? 'New Number-backup'
@@ -177,6 +183,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
       : w.fuDay != null ? (w.c.followUpTries ? `Follow-up · try ${w.c.followUpTries + 1} of ${cfg.followUpTries}` : w.fuDay < today ? `Follow-up · ${md(w.fuDay, tz)}` : 'Follow-up')
       : w.dpm ? 'PM retry'
       : w.ctg === 3 ? 'Fresh'
+      : w.extra ? 'Extra pass'
       : whyLabel(w.c, now, cfg);
     return { contact: w.c, why, was, done, nextAction: w.na, category: w.ctg, ...(w.quiet ? { quiet: w.quiet } : {}) };
   });
