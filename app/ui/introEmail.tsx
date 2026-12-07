@@ -1,7 +1,7 @@
 'use client';
-// "About <name>'s Union Benefits Meeting" (George, 2026-12-07): an introduction sent before the meeting to the member
-// and anyone helping them decide (a spouse, a financial advisor). Who we are, what the meeting covers, the key points
-// in George's wording, and the meeting letter if the agent attaches it. Previewed, tested, then sent from their Gmail.
+// Meeting introduction (George, 2026-12-07): sent to the contact before the meeting. The meeting activates their no-cost
+// benefits and goes over the permanent benefit; the email gives an enticing overview of both (nothing attached but the
+// meeting letter, which union contacts may have and truckers don't). Previewed, tested, then sent from their Gmail.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { buildFollowUp, emailProblems, type IntroEmail, type Signature } from '../../src/email/followUp';
@@ -33,17 +33,18 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const [first, setFirst] = useState(contact.first);
   const [to, setTo] = useState(contact.email ?? '');
   const [cc, setCc] = useState('');
-  const [others, setOthers] = useState(true);
+  // Hardcards come from union cards; everyone else is a trucker contact
+  const [audience, setAudience0] = useState<'union' | 'trucker'>(contact.list === 'Hardcards' ? 'union' : 'trucker');
   const [group, setGroup] = useState('');
   const [when, setWhen] = useState(meetingWhen(contact.callAt, now));
-  const [advisor, setAdvisor] = useState(true);
-  const [foc, setFoc] = useState(true);
-  const [termWhole, setTermWhole] = useState(true);
+  const [guests, setGuests] = useState(true);
   const [signoff, setSignoff] = useState(signoffFor(now));
   // the meeting letter is the same for every member, so this browser keeps the last one (George, 2026-12-07)
   const [letter, setLetter] = useState<{ name: string; b64: string } | null>(null);
   const [useLetter, setUseLetter] = useState(false);
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(LETTER_KEY(agent)) ?? 'null'); if (v?.b64) { setLetter(v); setUseLetter(true); } } catch { /* none */ } }, [agent]);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(LETTER_KEY(agent)) ?? 'null'); if (v?.b64) { setLetter(v); setUseLetter(audience === 'union'); } } catch { /* none */ } }, [agent]); // eslint-disable-line react-hooks/exhaustive-deps
+  // truckers never got a letter: switching to Trucker unticks it
+  const setAudience = (a: 'union' | 'trucker') => { setAudience0(a); setUseLetter(a === 'union' && !!letter); };
   const pick = async (f: File | undefined) => {
     if (!f) return;
     const b64 = await pdfToB64(f);
@@ -57,7 +58,7 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const [sent, setSent] = useState('');
   const frame = useRef<HTMLIFrameElement>(null);
 
-  const email: IntroEmail = { kind: 'intro', first, to, cc, others, group, when, advisor, foc, termWhole, letter: useLetter, signoff };
+  const email: IntroEmail = { kind: 'intro', first, to, cc, audience, group, when, guests, letter: useLetter, signoff };
   const problems = emailProblems(email, { hasUpload: !!letter });
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
   const built = useMemo(() => (sig ? buildFollowUp(email, sig, now) : null), [JSON.stringify(email), sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,17 +85,14 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
       <div className="fuform rform">
         <div className="grid2">
           <label className="fld"><span>First name</span><input value={first} onChange={e => setFirst(e.target.value)} /></label>
-          <label className="fld"><span>Union <em>optional</em></span><input value={group} onChange={e => setGroup(e.target.value)} placeholder="their union" /></label>
+          <label className="fld"><span>{audience === 'union' ? 'Union' : 'Company or association'} <em>optional</em></span><input value={group} onChange={e => setGroup(e.target.value)} placeholder={audience === 'union' ? 'your union' : 'the transportation industry'} /></label>
         </div>
+        <div className="chips mini">{([['union', 'Union contact'], ['trucker', 'Trucker']] as const).map(([k, l]) =>
+          <button type="button" key={k} className={audience === k ? 'on' : ''} onClick={() => setAudience(k)}>{l}</button>)}</div>
         <label className="fld"><span>To</span><input type="email" inputMode="email" value={to} onChange={e => setTo(e.target.value)} placeholder="client@email.com" /></label>
-        <label className="fld"><span>Cc <em>optional: their advisor, spouse… (commas between)</em></span><input value={cc} onChange={e => setCc(e.target.value)} placeholder="advisor@email.com" /></label>
-        <label className="chk"><input type="checkbox" checked={others} onChange={e => setOthers(e.target.checked)} /> Greet &ldquo;and to whomever it may concern&rdquo;</label>
+        <label className="fld"><span>Cc <em>optional (commas between)</em></span><input value={cc} onChange={e => setCc(e.target.value)} /></label>
         <label className="fld"><span>Meeting time <em>optional</em></span><input value={when} onChange={e => setWhen(e.target.value)} placeholder="on Thursday at 6pm" /></label>
-        <label className="chk"><input type="checkbox" checked={advisor} onChange={e => setAdvisor(e.target.checked)} /> Invite their financial advisor to join</label>
-
-        <label className="fld"><span>Key points</span></label>
-        <label className="chk"><input type="checkbox" checked={foc} onChange={e => setFoc(e.target.checked)} /> Freedom of Choice Certificate (fast payout)</label>
-        <label className="chk"><input type="checkbox" checked={termWhole} onChange={e => setTermWhole(e.target.checked)} /> Term vs. Whole Life</label>
+        <label className="chk"><input type="checkbox" checked={guests} onChange={e => setGuests(e.target.checked)} /> Say a spouse or financial helper is welcome to join</label>
 
         <label className="chk"><input type="checkbox" checked={useLetter} disabled={!letter} onChange={e => setUseLetter(e.target.checked)} /> Attach the meeting letter{letter ? ` (${letter.name})` : ''}</label>
         <label className="fld"><span>{letter ? 'Use a different letter' : 'Meeting letter (PDF)'} <em>optional, remembered on this computer</em></span>
