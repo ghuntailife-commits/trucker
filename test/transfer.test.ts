@@ -24,7 +24,7 @@ describe('move contacts between agents', () => {
     const c = contact({ id: 'c', first: 'Casey', last: 'Demo', state: 'TX', list: 'Texas', phone: '2145550152' });
     const theirs = [contact({ id: 'z', first: 'Other', last: 'Person', state: 'TX', list: 'Texas', phone: '2145550152', seq: 9 })];
     const out = planTransfer([a, b, c], { name: 'Lee' }, { name: 'Sam', states: ['Texas'] }, theirs, { now: et(26, 12), tz: TZ, nextId: i => 'n' + i });
-    expect(out[0].ok).toBe(true); expect(out[0].contact!.id).toBe('n0'); expect(out[0].contact!.dials).toBe(2); expect(out[0].contact!.seq).toBe(10);
+    expect(out[0].ok).toBe(true); expect(out[0].contact!.id).toBe('n0'); expect(out[0].contact!.dials).toBe(0); expect(out[0].contact!.priorDials).toBe(2);   // George 2026-12-07: the new agent starts at 0, the total is kept expect(out[0].contact!.seq).toBe(10);
     expect(out[0].contact!.notes).toContain('Moved from Lee to Sam');
     expect(out[1]).toMatchObject({ ok: false, result: 'Skipped - Sam is not licensed in Ohio' });
     expect(out[2]).toMatchObject({ ok: false, result: 'Skipped - Sam already has this contact' });
