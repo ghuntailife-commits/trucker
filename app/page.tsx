@@ -88,6 +88,8 @@ import { useMyTexts } from '../src/app-store/useMyTexts';
 import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/followUpEmail';
 import { MeetingEmailDialog } from './ui/meetingEmail';
 import { IntroEmailDialog } from './ui/introEmail';
+import { UploadTranscriptDialog } from './ui/uploadTranscript';
+import { useZoom } from '../src/live/useZoom';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { BusinessCardDialog } from './ui/businessCard';
@@ -218,6 +220,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     for (const m of moved) { const old = matchContact(dRef0.current.contacts ?? [], m.from.phone); if (old && old.id !== m.contact.id) dRef0.current.moveFacts(old.id, m.contact.id, m.from.at); }
   });
   // matching a presentation to another contact also moves what it taught us about them (George, 2026-12-03)
+  const zoom = useZoom(agent, d0.contacts ?? [], !!d0.ready);   // Zoom presentations (George, 2026-12-07)
   const calCoach = useMemo(() => ({ ...cal, meetAssign: (eventId: string, contact: { id: string; n: string; p: string } | 'skip', from?: { phone: string; at: number }) => {
     if (contact !== 'skip' && from) { const old = matchContact(dRef0.current.contacts ?? [], from.phone); if (old && old.id !== contact.id) dRef0.current.moveFacts(old.id, contact.id, from.at); }
     return cal.meetAssign(eventId, contact);
@@ -267,6 +270,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const cellPref = useCellPref(agent);
   const [meetMail, setMeetMail] = useState<Contact | null>(null);
   const [introMail, setIntroMail] = useState<Contact | null>(null);
+  const [trFor, setTrFor] = useState<Contact | null>(null);
   const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
     kind === 'intro' ? setIntroMail(c) : kind === 'meeting' ? setMeetMail(c) : setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
       monthly: sale?.monthly, wholeLife: sale?.wholeLife, trial: sale?.alpType === 'Trial' });
@@ -851,7 +855,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
       {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
-      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} zoom={zoom} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
@@ -859,7 +863,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'settings' && <SettingsPage t={t} />}
       {page === 'status' && <StatusPage t={t} />}
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
-      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {page === 'today' && <>
       <section className="hero">
@@ -1216,6 +1220,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onSent={(body, _k, pic) => { d.noteFacts(quo.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${[pic ? '[a picture]' : '', body.slice(0, 300)].filter(Boolean).join(' ')}"`, [], Date.now()); }} />}
       {fuMail && <FollowUpEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} start={fuMail} contact={d.byId.get(fuMail.contactId)}
         onClose={() => setFuMail(null)} onSent={(note) => { if (d.byId.has(fuMail.contactId)) d.noteFacts(fuMail.contactId, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
+      {trFor && <UploadTranscriptDialog agent={agent} contacts={d.contacts} contact={trFor} onClose={() => setTrFor(null)} onDone={m => d0.say(m)} />}
       {introMail && <IntroEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(introMail.id) ?? introMail}
         onClose={() => setIntroMail(null)} onSent={(note) => { if (d.byId.has(introMail.id)) d.noteFacts(introMail.id, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {meetMail && <MeetingEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(meetMail.id) ?? meetMail}

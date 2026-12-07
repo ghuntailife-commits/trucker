@@ -24,12 +24,13 @@ import { CoachHome } from './coachHome';
 import { CoachChat } from './coachChat';
 import { LibraryView } from './coachLibrary';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
+import type { Zoom } from '../../src/live/useZoom';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const DAY = 86_400_000;
 const phoneTxt = (p: string) => { const d = p.replace(/\D/g, '').slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
 
-export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7 }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number }) {
+export function CoachPage({ me, admin, agents, contacts, now, cal, zoom, coachingHour = 7 }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; zoom?: Zoom; coachingHour?: number }) {
   const quoAgents = agents.filter(a => a.quo);
   const [who, setWho] = useState<string>(me.id);              // an agent id, or 'all' (admin)
   const [days, setDays] = useState<7 | 30 | 365>(7);
@@ -112,7 +113,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
         : tab === 'book' ? <LibraryView agent={me.id} admin={admin} now={now} />
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
         : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} cal={cal} />
-        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (
+        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} zoom={zoom} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (
         <div className="rgrid">
           <div className="span4 kgrid k4">
             <Kpi label="Calls analyzed" value={s.calls} sub={`${calls.length - s.calls ? `${calls.length - s.calls} not tagged yet · ` : ''}last ${days} days`} />

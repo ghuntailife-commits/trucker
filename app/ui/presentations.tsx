@@ -10,23 +10,28 @@ import { matchContact } from '../../src/quo/quo';
 import { LIVE } from '../../src/live/supabase';
 import { loadPresentations } from '../../src/live/coachClient';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
+import type { Zoom } from '../../src/live/useZoom';
 import { connectGoogleCalendar } from '../../src/live/supabase';
 import { Panel, Kpi, Rows, pctTxt } from './charts';
 import { TZ } from './shared';
 import { ScoreSections, AgentTable, OneScorecard } from './presScore';
 import { PacePanel } from './pace';
+import { UploadTranscriptDialog } from './uploadTranscript';
 
 const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const DAY = 86_400_000;
 const tone = (o: string) => (o === 'Sold' ? 'green' : o === 'Follow-up set' ? 'amber' : o === 'No sale' ? 'red' : 'grey');
 
-export function PresentationsView({ me, who, admin, agents, contacts, now, days, cal, onFilm }: {
-  me: AgentSetting; who: string; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; cal?: GoogleCal; onFilm?: (id: string) => void;
+export function PresentationsView({ me, who, admin, agents, contacts, now, days, cal, zoom, onFilm }: {
+  me: AgentSetting; who: string; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; days: number; cal?: GoogleCal; zoom?: Zoom; onFilm?: (id: string) => void;
 }) {
   const [rows, setRows] = useState<(PresRow & { agentId: string })[] | null>(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);   // a Google event id being matched by hand
+  const [upload, setUpload] = useState(false);   // Zoom and other transcripts (George, 2026-12-07)
+  const [rev, setRev] = useState(0);
+  const [okMsg, setOkMsg] = useState('');
   const since = now - days * DAY;
   const shownFor = useRef('');
   useEffect(() => {
@@ -37,7 +42,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
     if (shownFor.current !== k) { setRows(null); shownFor.current = k; }
     loadPresentations(who === 'all' ? null : who, since).then(r => { if (alive) setRows(r); }).catch(e => { if (alive) { setErr(e.message); setRows([]); } });
     return () => { alive = false; };
-  }, [who, days, cal?.meet.saved, cal?.meet.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [who, days, rev, cal?.meet.saved, cal?.meet.at, zoom?.saved, zoom?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const assign = (eventId: string, c: Contact | 'skip', from?: { phone: string; at: number }) => { setFixing(null); void cal?.meetAssign(eventId, c === 'skip' ? 'skip' : { id: c.id, n: `${c.first} ${c.last}`.trim(), p: c.phone }, from); };
   const unmatched = who === me.id ? cal?.meet.unmatched ?? [] : [];
 
@@ -50,6 +55,15 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
   return (
     <div className="rgrid">
       {err && <p className="warnline span4">{err}</p>}
+      {LIVE && who === me.id && <p className="span4 zoomline">
+        {zoom && zoom.status !== 'setup' && (zoom.status === 'off' || zoom.status === 'reconnect'
+          ? <><button className="btn sm primary" onClick={zoom.connect}>{zoom.status === 'reconnect' ? 'Reconnect Zoom' : 'Connect Zoom'}</button> <span className="hint">Present on Zoom? Connect it and your cloud recordings&rsquo; transcripts come in here on their own.</span></>
+          : zoom.status === 'error' ? <span className="warnline">Zoom: {zoom.error} <button className="linkish" onClick={zoom.connect}>Connect Zoom</button></span>
+          : <span className="hint">Zoom connected{zoom.email ? ` (${zoom.email})` : ''}. {zoom.status === 'busy' ? `Reading Zoom transcripts… ${zoom.saved ?? 0} done.` : `Checks every 15 minutes${zoom.found != null ? `; last check found ${zoom.found} recording${zoom.found === 1 ? '' : 's'} with a transcript` : ''}.`}{' '}
+            {zoom.status !== 'busy' && <button className="linkish" onClick={() => void zoom.sync(true)}>Check now</button>} · <button className="linkish" onClick={() => void zoom.disconnect()}>Disconnect</button>
+            {(zoom.skipped ?? []).map((k, i) => <span key={i} className="warnline" style={{ display: 'block' }}>{k.title}: {k.why}</span>)}</span>)}
+        {' '}<button className="btn sm" onClick={() => setUpload(true)}>Upload a transcript</button> <span className="hint">For any presentation Dispatch didn&rsquo;t pick up on its own.</span>{okMsg && <span className="okline"> {okMsg}</span>}</p>}
+      {upload && <UploadTranscriptDialog agent={me.id} contacts={contacts} onClose={() => setUpload(false)} onDone={m => { setOkMsg(m); setRev(r => r + 1); }} />}
       {cal?.meet.status === 'reconnect' && <p className="warnline span4">Google hasn&rsquo;t given Dispatch permission to read your Meet transcripts yet.{' '}
         <button className="btn sm primary" onClick={() => void connectGoogleCalendar()}>Allow Meet transcripts</button></p>}
       {unmatched.length > 0 && <Panel span={4} title="Recordings not matched to a contact" meta="Pick who each one is for, or skip it if it wasn't a presentation">
@@ -61,7 +75,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
         </article>)}</div>
       </Panel>}
       <div className="span4 kgrid k4">
-        <Kpi label="Presentations read" value={s.total} sub={`From Google Meet · last ${days} days`} />
+        <Kpi label="Presentations read" value={s.total} sub={`Meet, Zoom and uploads · last ${days} days`} />
         <Kpi label="Sold" value={pctTxt(s.sold, s.total)} sub={`${s.sold} of ${s.total}`} tone="c-sold" />
         <Kpi label="Follow-up set" value={s.followUp} sub={`${s.noSale} said no`} tone="c-pres" />
         <Kpi label="Asked for the sale" value={pctTxt(s.asked, s.total)} sub={`${s.asked} of ${s.total} presentations`} />
@@ -79,19 +93,19 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
           : <p className="hint pad16">Nothing yet.</p>}
       </Panel>
       <Panel span={4} title="Presentation by presentation" meta="Newest first · click one for the full read">
-        {!rows.length && <p className="hint pad16">No presentations read yet. When a Google Meet presentation is recorded with a transcript, the transcript lands on the calendar event and Dispatch reads it within about 15 minutes. It needs Google Calendar connected on the Appointments page, and the event must be the contact&rsquo;s appointment or have their name or phone in the title.</p>}
+        {!rows.length && <p className="hint pad16">No presentations read yet. On Zoom, connect Zoom above or upload the transcript. When a Google Meet presentation is recorded with a transcript, the transcript lands on the calendar event and Dispatch reads it within about 15 minutes. It needs Google Calendar connected on the Appointments page, and the event must be the contact&rsquo;s appointment or have their name or phone in the title.</p>}
         <div className="przlist">{rows.map(r => { const t = r.tags!, x = contactOf(r), on = open === r.id; return (
           <article key={r.id} className={`prz ${on ? "on" : ""}`}>
             <button className="przhead" onClick={() => setOpen(on ? null : r.id)}>
               <span className="muted">{md.format(r.at)}</span>{who === 'all' && <span>{name(r.agentId)}</span>}
-              <b>{x ? `${x.first} ${x.last}` : r.title}</b>
+              <b>{x ? `${x.first} ${x.last}` : r.title}</b>{/^meet:zoom-/.test(r.id) ? <span className="spill mini grey">Zoom</span> : /^meet:upload-/.test(r.id) ? <span className="spill mini grey">Uploaded</span> : null}
               <span className={`spill mini ${tone(t.presOutcome)}`}>{t.presOutcome}</span>
               {t.score ? <span className="spill mini grey">{t.score}/10</span> : null}
               <span className="muted przsum">{r.note}</span>
             </button>
             {on && <div className="przbody">
               <p>{r.note}</p>
-              {onFilm && <p><button className="btn sm primary" onClick={() => onFilm(r.id)}>Watch the game film</button></p>}
+              {onFilm && !/^meet:(zoom|upload)-/.test(r.id) && <p><button className="btn sm primary" onClick={() => onFilm(r.id)}>Watch the game film</button></p>}
               <OneScorecard t={t} />
               {t.whyNot.length > 0 && <><div className="eyebrow">Why it didn&rsquo;t close</div><ul>{t.whyNot.map((w, i) => <li key={i}>{w}</li>)}</ul></>}
               <div className="eyebrow">The close</div>
