@@ -5,6 +5,7 @@ import { digits10, norm } from '../contacts/phones';
 import { parseState } from '../contacts/states';
 import { md } from '../rules/time';
 import { addNote } from '../rules/engine';
+import { startFresh } from './carry';
 
 export interface MoveLine { id: string; name: string; ok: boolean; result: string; contact?: Contact }
 const licensedIn = (states: string[], st: string) => { const n = parseState(st)?.name; return !!n && states.includes(n); };
@@ -25,6 +26,6 @@ export function planTransfer(picked: Contact[], from: { name: string }, to: { na
     const s = (seq.get(c.list) ?? 2) + 1; seq.set(c.list, s);
     const note = `${md(opts.now, opts.tz)}: Moved from ${from.name} to ${to.name}`;
     return { id: c.id, name, ok: true, result: `Will move to ${to.name}${c.tag ? ' (tag and history go with it)' : ''}`,
-      contact: { ...c, id: opts.nextId(i), seq: s, notes: addNote(c.notes, note), addedAt: opts.now } };
+      contact: { ...startFresh(c), id: opts.nextId(i), seq: s, notes: addNote(c.notes, note), addedAt: opts.now } };   // their own dials start at 0 (George, 2026-12-07)
   });
 }

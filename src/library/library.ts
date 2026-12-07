@@ -2,6 +2,7 @@
 // agent. Was the Lead Library sheet: one tab per state, columns First…Notes, then "Given to" and "Date given".
 // Agents can only be sent contacts in states they are licensed in (they set those in their profile menu).
 import type { Contact } from '../rules/types';
+import { totalDials } from './carry';
 import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
 import { zoned } from '../rules/time';
@@ -134,7 +135,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
   const lines = planImport(rows, theirs, opts);
   send.forEach((c, i) => {
     const line = out.find(l => l.libId === c.id)!, p = lines[i];
-    line.ok = p.ok; line.contact = p.contact;
+    line.ok = p.ok; line.contact = p.contact && c.history?.dials ? { ...p.contact, priorDials: c.history.dials } : p.contact;   // earlier agents' dials, out of sight
     line.result = p.ok ? p.result.replace('Will import to', 'Will add to') : p.result;
   });
   return out;
@@ -243,7 +244,7 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
     const hit = contacts.find(l => l.id === handed.get(c.id))
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
-    const history = { dials: c.dials, tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
+    const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
     const rest = r.restUntil ? { restUntil: r.restUntil } : { restUntil: null };
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest }); updated++; }
     else {
