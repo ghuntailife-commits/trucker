@@ -2308,3 +2308,5 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .alpb .bbar { height: 6px; border-radius: 4px; background: var(--line2); overflow: hidden; }
 .alpb .bbar i { display: block; height: 100%; border-radius: 4px; background: var(--c-std, var(--green)); transition: width .6s ease; }
 .alpb .n { font: 600 13px var(--mono); text-align: right; white-space: nowrap; }
+.alpmetric { margin: 10px 0 0; display: inline-flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px; max-width: 100%; }
+.alpmetric button { font-size: 12px; flex: 0 0 auto; padding: 4px 9px; }

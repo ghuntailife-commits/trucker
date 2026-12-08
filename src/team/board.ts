@@ -2,14 +2,16 @@
 // the day; everyone reads the whole team's. Pure parts, tested in test/board.test.ts.
 import { dayKey, parts } from '../rules/time';
 import type { SaleRecord } from '../rules/results';
-import { pAt } from '../rules/results';
+import { pAt, saleAlp } from '../rules/results';
 import { prodMonth } from '../rules/prodMonth';
 
 export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number;
   /** This week's Standard ALP (George, 2026-12-02: "ALP weekly leaderboard, Standard submit only"): wk = the week's Monday as yyyymmdd. */
   wk?: number; std?: number; stdN?: number;
   /** This production month's Standard ALP (George, 2026-12-08: monthly leaderboard): mo = yyyymm of the production month. */
-  mo?: number; mstd?: number; mstdN?: number }
+  mo?: number; mstd?: number; mstdN?: number;
+  /** This production month's sales (all types), presentations, appointments booked and dials (George, 2026-12-08: other rankings). */
+  msold?: number; mpres?: number; mbook?: number; mdials?: number }
 
 /** The Monday (Eastern) that starts the week `ms` is in, as yyyymmdd. */
 export function weekKey(ms: number, tz: string): number {
@@ -28,11 +30,35 @@ export function weekStandard(sales: SaleRecord[], now: number, tz: string): { st
 /** The production month `ms` is in, as yyyymm. */
 export function monthKey(ms: number, tz: string): number { const p = prodMonth(ms, tz); return p.y * 100 + p.m; }
 
-/** This production month's Standard sales: ALP and count. Trial sales don't count. */
+/** This production month's ALP, Standard plus trial, the same sum as the agent's month on Home (George, 2026-12-08:
+ *  "same formula that the graph on the front page shows"). mstd keeps its old name; it is the month's whole ALP. */
 export function monthStandard(sales: SaleRecord[], now: number, tz: string): { mo: number; mstd: number; mstdN: number } {
   const p = prodMonth(now, tz);
-  const mine = sales.filter(s => s.alpType === 'Standard' && pAt(s) >= p.start && pAt(s) < p.next);
-  return { mo: p.y * 100 + p.m, mstd: Math.round(mine.reduce((a, s) => a + (s.alp || 0), 0) * 100) / 100, mstdN: mine.length };
+  const mine = sales.filter(s => pAt(s) >= p.start && pAt(s) < p.next);
+  return { mo: p.y * 100 + p.m, mstd: Math.round(mine.reduce((a, s) => a + saleAlp(s), 0) * 100) / 100, mstdN: mine.length };
+}
+
+/** What the monthly board can rank by (George, 2026-12-08: "most presentations, etc."). */
+export type MonthMetric = 'alp' | 'sold' | 'pres' | 'book' | 'dials' | 'close';
+export const MONTH_METRICS: { key: MonthMetric; label: string; title: string }[] = [
+  { key: 'alp', label: 'ALP', title: 'ALP' }, { key: 'sold', label: 'Sales', title: 'Sales' },
+  { key: 'pres', label: 'Presented', title: 'Presentations' }, { key: 'book', label: 'Booked', title: 'Appointments booked' },
+  { key: 'dials', label: 'Dials', title: 'Dials' }, { key: 'close', label: 'Close %', title: 'Close rate' },
+];
+/** Close rate needs a few presentations to mean anything. */
+export const CLOSE_MIN_PRES = 3;
+export function metricValue(r: BoardRow, m: MonthMetric): number {
+  if (m === 'alp') return r.mstd ?? 0;
+  if (m === 'sold') return r.msold ?? 0;
+  if (m === 'pres') return r.mpres ?? 0;
+  if (m === 'book') return r.mbook ?? 0;
+  if (m === 'dials') return r.mdials ?? 0;
+  return (r.mpres ?? 0) >= CLOSE_MIN_PRES ? (r.msold ?? 0) / (r.mpres ?? 1) : 0;
+}
+/** This month's board by any metric, highest first; ties go to more ALP. */
+export function rankMonth(rows: BoardRow[], mo: number, m: MonthMetric): BoardRow[] {
+  return rows.filter(r => r && r.mo === mo && metricValue(r, m) > 0)
+    .sort((a, b) => metricValue(b, m) - metricValue(a, m) || (b.mstd ?? 0) - (a.mstd ?? 0));
 }
 
 /** This month's ALP board: Standard ALP, highest first. */
