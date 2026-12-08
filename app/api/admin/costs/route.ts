@@ -42,13 +42,16 @@ const iso = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const nice = (p: string) => ({ 'call-control': 'Calls', 'sip-trunking': 'Calls (SIP)', messaging: 'Texts', 'number-lookup': 'Number lookups',
   'speech-to-text': 'Transcripts', 'media-storage': 'Recordings', numbers: 'Numbers' } as Record<string, string>)[p] ?? p.replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase());
 
+const debug: string[] = [];
 async function telnyx(now: number): Promise<Line> {
+  debug.length = 0;
   const line: Line = { key: 'telnyx', label: 'Telnyx', today: null, month: null, lastMonth: null };
   if (!telnyxEnv()) return { ...line, note: 'Telnyx is not set up on Vercel.' };
   const p = periods(now, TZ);
   type Opt = { product: string; product_dimensions?: string[]; product_metrics?: string[] };
   const opts = await telnyxApi<{ data?: Opt[] }>('/usage_reports/options').catch(e => ({ error: (e as Error).message }));
   if ('error' in opts) return { ...line, note: `Could not read Telnyx usage: ${opts.error}` };
+  debug.push(JSON.stringify((opts.data ?? []).map(o => [o.product, o.product_dimensions?.slice(0, 4), o.product_metrics])).slice(0, 3000));
   const products = (opts.data ?? []).map(o => ({ product: o.product, dim: o.product_dimensions?.[0], metrics: moneyMetrics(o.product_metrics ?? []) }))
     .filter(o => o.dim && o.metrics.length);
   const sum = async (o: typeof products[number], from: number, to: number) => {
@@ -58,7 +61,7 @@ async function telnyx(now: number): Promise<Line> {
   };
   let failed = 0;
   const per = await Promise.all(products.map(async o => {
-    const [t, m, l] = await Promise.all([sum(o, p.today, now), sum(o, p.month, now), sum(o, p.last, p.month)].map(x => x.catch(() => { failed++; return 0; })));
+    const [t, m, l] = await Promise.all([sum(o, p.today, now), sum(o, p.month, now), sum(o, p.last, p.month)].map(x => x.catch(e => { failed++; if (debug.length < 8) debug.push(`${o.product} ${o.dim} ${o.metrics}: ${(e as Error).message}`); return 0; })));
     return { name: nice(o.product), t, m, l };
   }));
   const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -91,6 +94,10 @@ export async function GET(req: Request) {
     const now = Date.now();
     const [lines, saved] = await Promise.all([Promise.all([twilio(), telnyx(now), claude(a.db, now)]), readBills(a.db)]);
     const bills = saved ?? [{ name: 'Vercel (website)', usd: 20 }];
+    if (new URL(req.url).searchParams.get('debug')) {
+      const all = await twilioApi<{ usage_records?: { category?: string; price?: string }[] }>('/Usage/Records/ThisMonth.json?PageSize=1000').catch(() => null);
+      return NextResponse.json({ telnyx: debug, twilio: (all?.usage_records ?? []).filter(r => Number(r.price) >= 0.5).map(r => `${r.category} ${r.price}`) });
+    }
     return NextResponse.json({ at: now, lines, bills, billsSaved: saved != null, sum: totals(lines, bills, now, TZ) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
