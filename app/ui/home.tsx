@@ -6,7 +6,8 @@ import type { DailyNote } from '../../src/home/dailyNote';
 import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
-import { rankBoard, rankAlp, weekKey, initials, isLive, type BoardRow } from '../../src/team/board';
+import { rankBoard, rankAlpMonth, initials, isLive, type BoardRow } from '../../src/team/board';
+import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -305,24 +306,25 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
   );
 }
 
-/** This week's ALP leaderboard, Standard submits only (George, 2026-12-02). Weeks start Monday, Eastern. */
+/** This production month's ALP leaderboard, Standard submits only (George, 2026-12-02 weekly; 2026-12-08 monthly). */
 function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string; now: number; photos?: Record<string, string> }) {
   const face = (r: BoardRow) => photos[r.agent] ? <img src={photos[r.agent]} alt="" /> : initials(r.name);
-  const list = rankAlp(rows, weekKey(now, 'America/New_York')).slice(0, 10);
-  const lead = Math.max(1, list[0]?.std ?? 1);
-  const total = list.reduce((a, r) => a + (r.std ?? 0), 0);
+  const pm = prodMonth(now, 'America/New_York');
+  const list = rankAlpMonth(rows, pm.y * 100 + pm.m).slice(0, 10);
+  const lead = Math.max(1, list[0]?.mstd ?? 1);
+  const total = list.reduce((a, r) => a + (r.mstd ?? 0), 0);
   const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
   return (
     <section className="hcard board alpboard">
       <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
-        <h2>ALP this week</h2><span className="alpsub">Standard only · {usd(total)} team</span></header>
-      {!list.length ? <p className="hint">No Standard sales yet this week. The first one takes the top spot.</p> :
-        <ol className="brest">{list.map((r, i) => <li key={r.agent} className={r.agent === me ? 'me' : ''}>
-          <span className="rk">{i === 0 ? '♛' : i + 1}</span><span className="av sm">{face(r)}</span>
-          <b>{r.agent === me ? 'You' : r.name}</b>
-          <span className="bbar"><i style={{ width: `${Math.max(4, ((r.std ?? 0) / lead) * 100)}%` }} /></span>
-          <span className="n" title={`${r.stdN ?? 0} Standard sale${r.stdN === 1 ? '' : 's'}`}>{usd(r.std)}</span>
+        <h2>{pm.label} ALP</h2><span className="alpsub">Standard only · {usd(total)} team</span></header>
+      {!list.length ? <p className="hint">No Standard sales yet this month. The first one takes the top spot.</p> :
+        <ol className="alpb">{list.map((r, i) => <li key={r.agent} className={`${r.agent === me ? 'me' : ''} ${i === 0 ? 'top' : ''}`}>
+          <span className="rk">{i + 1}</span><span className="av sm">{face(r)}</span>
+          <span className="who"><b>{r.agent === me ? 'You' : r.name}</b><small>{r.mstdN ?? 0} sale{r.mstdN === 1 ? '' : 's'}</small></span>
+          <span className="bbar"><i style={{ width: `${Math.max(3, ((r.mstd ?? 0) / lead) * 100)}%` }} /></span>
+          <span className="n">{usd(r.mstd)}</span>
         </li>)}</ol>}
     </section>
   );

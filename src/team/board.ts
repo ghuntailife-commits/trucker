@@ -3,10 +3,13 @@
 import { dayKey, parts } from '../rules/time';
 import type { SaleRecord } from '../rules/results';
 import { pAt } from '../rules/results';
+import { prodMonth } from '../rules/prodMonth';
 
 export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number;
   /** This week's Standard ALP (George, 2026-12-02: "ALP weekly leaderboard, Standard submit only"): wk = the week's Monday as yyyymmdd. */
-  wk?: number; std?: number; stdN?: number }
+  wk?: number; std?: number; stdN?: number;
+  /** This production month's Standard ALP (George, 2026-12-08: monthly leaderboard): mo = yyyymm of the production month. */
+  mo?: number; mstd?: number; mstdN?: number }
 
 /** The Monday (Eastern) that starts the week `ms` is in, as yyyymmdd. */
 export function weekKey(ms: number, tz: string): number {
@@ -20,6 +23,21 @@ export function weekStandard(sales: SaleRecord[], now: number, tz: string): { st
   const wk = weekKey(now, tz);
   const mine = sales.filter(s => s.alpType === 'Standard' && weekKey(pAt(s), tz) === wk);
   return { std: Math.round(mine.reduce((a, s) => a + (s.alp || 0), 0) * 100) / 100, stdN: mine.length };
+}
+
+/** The production month `ms` is in, as yyyymm. */
+export function monthKey(ms: number, tz: string): number { const p = prodMonth(ms, tz); return p.y * 100 + p.m; }
+
+/** This production month's Standard sales: ALP and count. Trial sales don't count. */
+export function monthStandard(sales: SaleRecord[], now: number, tz: string): { mo: number; mstd: number; mstdN: number } {
+  const p = prodMonth(now, tz);
+  const mine = sales.filter(s => s.alpType === 'Standard' && pAt(s) >= p.start && pAt(s) < p.next);
+  return { mo: p.y * 100 + p.m, mstd: Math.round(mine.reduce((a, s) => a + (s.alp || 0), 0) * 100) / 100, mstdN: mine.length };
+}
+
+/** This month's ALP board: Standard ALP, highest first. */
+export function rankAlpMonth(rows: BoardRow[], mo: number): BoardRow[] {
+  return rows.filter(r => r && r.mo === mo && (r.mstd ?? 0) > 0).sort((a, b) => (b.mstd ?? 0) - (a.mstd ?? 0) || (b.mstdN ?? 0) - (a.mstdN ?? 0));
 }
 
 /** This week's ALP board: Standard ALP, highest first. */

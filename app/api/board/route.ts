@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const b = await req.json() as { day?: number; dials?: number; connects?: number; booked?: number; last?: number; wk?: number; std?: number; stdN?: number };
+    const b = await req.json() as { day?: number; dials?: number; connects?: number; booked?: number; last?: number; wk?: number; std?: number; stdN?: number; mo?: number; mstd?: number; mstdN?: number };
     const n = (v: unknown) => Math.max(0, Math.min(5000, Math.round(Number(v) || 0)));
     // the display name they picked, if any (George, 2026-11-28)
     const { data: prof } = await db.from('kv').select('value').eq('key', 'dispatch-profiles').eq('part', me.agentId).maybeSingle();
@@ -16,7 +16,8 @@ export async function POST(req: Request) {
     const value = { agent: me.agentId, name, day: Math.round(Number(b.day) || 0), dials: n(b.dials), connects: n(b.connects), booked: n(b.booked),
       at: Math.min(Date.now(), Number(b.last) || Date.now()),
       // this week's Standard ALP, for the weekly ALP board (George, 2026-12-02)
-      wk: Math.round(Number(b.wk) || 0), std: Math.max(0, Math.min(10_000_000, Math.round((Number(b.std) || 0) * 100) / 100)), stdN: n(b.stdN) };
+      wk: Math.round(Number(b.wk) || 0), std: Math.max(0, Math.min(10_000_000, Math.round((Number(b.std) || 0) * 100) / 100)), stdN: n(b.stdN),
+      mo: Math.round(Number(b.mo) || 0), mstd: Math.max(0, Math.min(10_000_000, Math.round((Number(b.mstd) || 0) * 100) / 100)), mstdN: n(b.mstdN) };
     const { error } = await db.from('kv').upsert({ key: 'dispatch-team-board', part: me.agentId, owner: 'shared', value, updated_at: new Date().toISOString() });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });

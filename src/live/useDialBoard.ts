@@ -8,7 +8,7 @@ import type { BoardRow } from '../team/board';
 
 const DEMO = [['Avery Calloway', 61, 9, 2], ['Jordan Pike', 48, 7, 1], ['Riley Banks', 37, 4, 1], ['Casey Monroe', 22, 3, 0]] as const;
 
-export function useDialBoard(me: { id: string; name: string }, mine: { dials: number; connects: number; booked: number; last: number | null; wk?: number; std?: number; stdN?: number }, day: number, ready: boolean) {
+export function useDialBoard(me: { id: string; name: string }, mine: { dials: number; connects: number; booked: number; last: number | null; wk?: number; std?: number; stdN?: number; mo?: number; mstd?: number; mstdN?: number }, day: number, ready: boolean) {
   const [rows, setRows] = useState<BoardRow[]>([]);
   const sent = useRef('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -16,7 +16,7 @@ export function useDialBoard(me: { id: string; name: string }, mine: { dials: nu
   // post my numbers (only from my own screen, not the admin's "View as")
   useEffect(() => {
     if (!ready || !LIVE || signedInAs() !== me.id) return;
-    const k = `${day}|${mine.dials}|${mine.connects}|${mine.booked}|${mine.wk}|${mine.std}`;
+    const k = `${day}|${mine.dials}|${mine.connects}|${mine.booked}|${mine.wk}|${mine.std}|${mine.mo}|${mine.mstd}`;
     if (k === sent.current) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
@@ -24,16 +24,16 @@ export function useDialBoard(me: { id: string; name: string }, mine: { dials: nu
       const { data } = await db().auth.getSession();
       const token = data.session?.access_token; if (!token) return;
       await fetch('/api/board', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ day, dials: mine.dials, connects: mine.connects, booked: mine.booked, last: mine.last ?? Date.now(), wk: mine.wk, std: mine.std, stdN: mine.stdN }) }).catch(() => { sent.current = ''; });
+        body: JSON.stringify({ day, dials: mine.dials, connects: mine.connects, booked: mine.booked, last: mine.last ?? Date.now(), wk: mine.wk, std: mine.std, stdN: mine.stdN, mo: mine.mo, mstd: mine.mstd, mstdN: mine.mstdN }) }).catch(() => { sent.current = ''; });
       void pull();
     }, sent.current ? 20_000 : 1_500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, me.id, day, mine.dials, mine.connects, mine.booked, mine.wk, mine.std]);
+  }, [ready, me.id, day, mine.dials, mine.connects, mine.booked, mine.wk, mine.std, mine.mo, mine.mstd]);
 
   const pull = async () => {
     if (!LIVE) {
       const now = Date.now();
-      setRows([...DEMO.map(([name, dials, connects, booked], i) => ({ agent: `demo${i}`, name, day, dials, connects, booked, at: now - i * 9 * 60_000, wk: mine.wk, std: [2840, 1925, 1210, 0][i], stdN: [3, 2, 1, 0][i] })),
+      setRows([...DEMO.map(([name, dials, connects, booked], i) => ({ agent: `demo${i}`, name, day, dials, connects, booked, at: now - i * 9 * 60_000, wk: mine.wk, std: [2840, 1925, 1210, 0][i], stdN: [3, 2, 1, 0][i], mo: mine.mo, mstd: [9840, 6125, 3210, 980][i], mstdN: [9, 6, 3, 1][i] })),
         { agent: me.id, name: me.name, day, dials: mine.dials, connects: mine.connects, booked: mine.booked, at: mine.last ?? 0, wk: mine.wk, std: mine.std, stdN: mine.stdN }]);
       return;
     }
