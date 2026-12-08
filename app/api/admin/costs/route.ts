@@ -21,8 +21,9 @@ async function admin(req: Request) {
   return { db };
 }
 
-const TWILIO_PARTS: [string, string][] = [['calls', 'Calls'], ['sms', 'Texts'], ['mms', 'Picture texts'], ['phonenumbers', 'Numbers'],
-  ['recordings', 'Recordings'], ['recordingstorage', 'Recording storage'], ['transcriptions', 'Transcriptions']];
+const TWILIO_PARTS: [string, string][] = [['calls', 'Calls'], ['calls-client', 'Browser phone'], ['answering-machine-detection', 'Voicemail detection'],
+  ['voice-intelligence', 'Transcripts'], ['transcriptions', 'Transcripts (old)'], ['sms', 'Texts'], ['sms-messages-carrierfees', 'Text carrier fees'], ['mms', 'Picture texts'],
+  ['phonenumbers', 'Numbers'], ['recordings', 'Recordings'], ['recordingstorage', 'Recording storage']];
 
 async function twilio(): Promise<Line> {
   const line: Line = { key: 'twilio', label: 'Twilio', today: null, month: null, lastMonth: null };
@@ -38,9 +39,12 @@ async function twilio(): Promise<Line> {
   return { ...line, today: total(t), month, lastMonth: total(l), parts, note: m ? "From Twilio's bill. Can lag about an hour." : 'Could not reach Twilio.' };
 }
 
+/** The Telnyx products Dispatch uses (calls, browser phone, recordings, transcripts, texts, lookups). */
+const TELNYX_PRODUCTS = ['call-control', 'call-control-features', 'webrtc', 'sip-trunking', 'recording', 'media-storage', 'media-streaming', 'messaging',
+  'speech-to-text', 'text-to-speech', 'number-lookup', 'conference', 'numbers', 'cps', 'branded-calling', 'number-reputation'];
 const iso = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z');
-const nice = (p: string) => ({ 'call-control': 'Calls', 'sip-trunking': 'Calls (SIP)', messaging: 'Texts', 'number-lookup': 'Number lookups',
-  'speech-to-text': 'Transcripts', 'media-storage': 'Recordings', numbers: 'Numbers' } as Record<string, string>)[p] ?? p.replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase());
+const nice = (p: string) => ({ 'call-control': 'Calls', 'call-control-features': 'Call features', webrtc: 'Browser phone', 'sip-trunking': 'Calls (SIP)',
+  messaging: 'Texts', 'number-lookup': 'Number lookups', 'speech-to-text': 'Transcripts', recording: 'Recordings', 'media-storage': 'Recording storage', numbers: 'Numbers' } as Record<string, string>)[p] ?? p.replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase());
 
 const debug: string[] = [];
 async function telnyx(now: number): Promise<Line> {
@@ -51,24 +55,33 @@ async function telnyx(now: number): Promise<Line> {
   type Opt = { product: string; product_dimensions?: string[]; product_metrics?: string[] };
   const opts = await telnyxApi<{ data?: Opt[] }>('/usage_reports/options').catch(e => ({ error: (e as Error).message }));
   if ('error' in opts) return { ...line, note: `Could not read Telnyx usage: ${opts.error}` };
-  debug.push(JSON.stringify((opts.data ?? []).map(o => [o.product, o.product_dimensions?.slice(0, 4), o.product_metrics])).slice(0, 3000));
-  const products = (opts.data ?? []).map(o => ({ product: o.product, dim: o.product_dimensions?.[0], metrics: moneyMetrics(o.product_metrics ?? []) }))
-    .filter(o => o.dim && o.metrics.length);
+  debug.push((opts.data ?? []).map(o => o.product).join(' '));
+  const products = (opts.data ?? []).map(o => ({ product: o.product, dim: o.product_dimensions?.includes('date') ? 'date' : o.product_dimensions?.[0], metrics: moneyMetrics(o.product_metrics ?? []) }))
+    .filter(o => o.dim && o.metrics.length && TELNYX_PRODUCTS.includes(o.product));
   const sum = async (o: typeof products[number], from: number, to: number) => {
     const q = new URLSearchParams({ product: o.product, dimensions: o.dim!, metrics: o.metrics.join(','), start_date: iso(from), end_date: iso(to), 'page[size]': '5000', format: 'json' });
-    const j = await telnyxApi<{ data?: Record<string, unknown>[] }>(`/usage_reports?${q}`);
+    let j: { data?: Record<string, unknown>[] } = {};
+    for (let i = 0; ; i++) {   // Telnyx allows only a few report requests at a time
+      try { j = await telnyxApi<{ data?: Record<string, unknown>[] }>(`/usage_reports?${q}`); break; }
+      catch (e) { if (i >= 3 || !/too many/i.test((e as Error).message)) throw e; await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
+    }
     return sumReport(j.data ?? [], o.metrics);
   };
   let failed = 0;
-  const per = await Promise.all(products.map(async o => {
-    const [t, m, l] = await Promise.all([sum(o, p.today, now), sum(o, p.month, now), sum(o, p.last, p.month)].map(x => x.catch(e => { failed++; if (debug.length < 8) debug.push(`${o.product} ${o.dim} ${o.metrics}: ${(e as Error).message}`); return 0; })));
-    return { name: nice(o.product), t, m, l };
+  const jobs = products.flatMap(o => ([[p.today, now], [p.month, now], [p.last, p.month]] as const).map(([from, to]) => ({ o, from, to, usd: 0 })));
+  let next = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (next < jobs.length) {
+      const jb = jobs[next++];
+      jb.usd = await sum(jb.o, jb.from, jb.to).catch(e => { failed++; if (debug.length < 8) debug.push(`${jb.o.product}: ${(e as Error).message}`); return 0; });
+    }
   }));
+  const per = products.map((o, i) => ({ name: nice(o.product), t: jobs[i * 3].usd, m: jobs[i * 3 + 1].usd, l: jobs[i * 3 + 2].usd }));
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const add = (f: (x: typeof per[number]) => number) => r2(per.reduce((s, x) => s + f(x), 0));
   const parts = per.filter(x => x.m >= 0.01).map(x => ({ name: x.name, usd: r2(x.m) })).sort((a, b) => b.usd - a.usd);
   return { ...line, today: add(x => x.t), month: add(x => x.m), lastMonth: add(x => x.l), parts,
-    note: failed ? `Telnyx did not answer for ${failed} of ${products.length * 3} parts, so this may be low.` : "From Telnyx's usage reports. Monthly number fees may show only in the Telnyx portal." };
+    note: failed ? `Telnyx did not answer for ${failed} of ${jobs.length} parts, so this may be low.` : "From Telnyx's usage reports. Monthly number fees may show only in the Telnyx portal." };
 }
 
 async function claude(db: ReturnType<typeof adminDb>, now: number): Promise<Line> {
