@@ -24,7 +24,7 @@ import { ResultForm, type ResultKind, type ResultInitial } from './ui/forms';
 import type { AmendTarget } from '../src/rules/amend';
 import { saleAlp, pAt } from '../src/rules/results';
 import { prodMonth } from '../src/rules/prodMonth';
-import { weekKey, weekStandard } from '../src/team/board';
+import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { AllSearch } from './ui/allSearch';
 import { realPresentations } from '../src/reports/presented';
 import { StatusPage } from './ui/status';
@@ -616,7 +616,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // Top dialers today on Home (George, 2026-11-28)
   const lastDial = useMemo(() => todayLog.reduce((m, e) => (e.kind === 'Dial' && e.at > m ? e.at : m), 0) || null, [todayLog]);
   const wkStd = useMemo(() => weekStandard(d.sales, d.now, TZ), [d.sales, dayKey(d.now, TZ)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd },
+  const moStd = useMemo(() => monthStandard(d.sales, d.now, TZ), [d.sales, dayKey(d.now, TZ)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd },
     dayKey(d.now, TZ), !!d.ready);
   // each contact once: tagged Called into today, or still waiting for a result (George, 2026-11-28: one tap counted 2)
   const calledInto = useMemo(() => new Set([...todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId),
