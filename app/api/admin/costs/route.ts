@@ -2,7 +2,7 @@
 // Twilio, Telnyx and Claude, plus the monthly bills George types in, and the month at today's pace.
 //  GET                  the costs
 //  POST {bills:[{name, usd}]}   saves the monthly bills (kv dispatch-costs/fixed)
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { twilioApi } from '../../../../src/twilio/server';
 import { twilioEnv } from '../../../../src/twilio/twilio';
@@ -10,7 +10,7 @@ import { telnyxApi } from '../../../../src/telnyx/server';
 import { telnyxEnv } from '../../../../src/telnyx/telnyx';
 import { cleanBills, moneyMetrics, periods, sumAi, sumReport, totals, type Bill, type Line } from '../../../../src/costs/costs';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 const TZ = 'America/New_York';
 
 async function admin(req: Request) {
@@ -41,21 +41,18 @@ async function twilio(): Promise<Line> {
 
 /** The Telnyx products Dispatch uses (calls, browser phone, recordings, transcripts, texts, lookups). */
 const TELNYX_PRODUCTS = ['call-control', 'call-control-features', 'webrtc', 'sip-trunking', 'recording', 'media-storage', 'media-streaming', 'messaging',
-  'speech-to-text', 'text-to-speech', 'number-lookup', 'conference', 'numbers', 'cps', 'branded-calling', 'number-reputation'];
+  'speech-to-text', 'text-to-speech', 'number-lookup', 'conference', 'numbers', 'amd', 'forking', 'branded-calling', 'number-reputation'];
 const iso = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const nice = (p: string) => ({ 'call-control': 'Calls', 'call-control-features': 'Call features', webrtc: 'Browser phone', 'sip-trunking': 'Calls (SIP)',
   messaging: 'Texts', 'number-lookup': 'Number lookups', 'speech-to-text': 'Transcripts', recording: 'Recordings', 'media-storage': 'Recording storage', numbers: 'Numbers' } as Record<string, string>)[p] ?? p.replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase());
 
-const debug: string[] = [];
 async function telnyx(now: number): Promise<Line> {
-  debug.length = 0;
   const line: Line = { key: 'telnyx', label: 'Telnyx', today: null, month: null, lastMonth: null };
   if (!telnyxEnv()) return { ...line, note: 'Telnyx is not set up on Vercel.' };
   const p = periods(now, TZ);
   type Opt = { product: string; product_dimensions?: string[]; product_metrics?: string[] };
   const opts = await telnyxApi<{ data?: Opt[] }>('/usage_reports/options').catch(e => ({ error: (e as Error).message }));
   if ('error' in opts) return { ...line, note: `Could not read Telnyx usage: ${opts.error}` };
-  debug.push((opts.data ?? []).map(o => o.product).join(' '));
   const products = (opts.data ?? []).map(o => ({ product: o.product, dim: o.product_dimensions?.includes('date') ? 'date' : o.product_dimensions?.[0], metrics: moneyMetrics(o.product_metrics ?? []) }))
     .filter(o => o.dim && o.metrics.length && TELNYX_PRODUCTS.includes(o.product));
   const sum = async (o: typeof products[number], from: number, to: number) => {
@@ -73,7 +70,7 @@ async function telnyx(now: number): Promise<Line> {
   await Promise.all([0, 1].map(async () => {
     while (next < jobs.length) {
       const jb = jobs[next++];
-      jb.usd = await sum(jb.o, jb.from, jb.to).catch(e => { failed++; if (debug.length < 8) debug.push(`${jb.o.product}: ${(e as Error).message}`); return 0; });
+      jb.usd = await sum(jb.o, jb.from, jb.to).catch(e => { failed++; console.warn('telnyx usage', jb.o.product, (e as Error).message); return 0; });
     }
   }));
   const per = products.map((o, i) => ({ name: nice(o.product), t: jobs[i * 3].usd, m: jobs[i * 3 + 1].usd, l: jobs[i * 3 + 2].usd }));
@@ -81,7 +78,7 @@ async function telnyx(now: number): Promise<Line> {
   const add = (f: (x: typeof per[number]) => number) => r2(per.reduce((s, x) => s + f(x), 0));
   const parts = per.filter(x => x.m >= 0.01).map(x => ({ name: x.name, usd: r2(x.m) })).sort((a, b) => b.usd - a.usd);
   return { ...line, today: add(x => x.t), month: add(x => x.m), lastMonth: add(x => x.l), parts,
-    note: failed ? `Telnyx did not answer for ${failed} of ${jobs.length} parts, so this may be low.` : "From Telnyx's usage reports. Monthly number fees may show only in the Telnyx portal." };
+    note: failed ? `Telnyx did not answer for ${failed} of ${jobs.length} parts, so this may be low.` : "From Telnyx's usage reports. Monthly number fees show only in the Telnyx portal." };
 }
 
 async function claude(db: ReturnType<typeof adminDb>, now: number): Promise<Line> {
@@ -96,6 +93,24 @@ async function claude(db: ReturnType<typeof adminDb>, now: number): Promise<Line
     note: "Dispatch's own count at list prices. Anthropic's Console is the bill." };
 }
 
+/** Telnyx's reports are slow (about 30 seconds), so the last answer is kept in kv dispatch-costs/telnyx and refreshed
+ *  after the page has its answer whenever it is over 15 minutes old. */
+const STALE = 15 * 60_000;
+async function telnyxCached(db: ReturnType<typeof adminDb>, now: number, fresh: boolean): Promise<Line> {
+  const { data } = await db.from('kv').select('value').eq('key', 'dispatch-costs').eq('part', 'telnyx').maybeSingle();
+  const c = data?.value as { at: number; month: string; line: Line } | undefined;
+  const save = async () => {
+    const line = await telnyx(Date.now());
+    if (!/did not answer|Could not/.test(line.note ?? '')) await db.from('kv').upsert({ key: 'dispatch-costs', part: 'telnyx', owner: 'george',
+      value: { at: Date.now(), month: periods(Date.now(), TZ).monthKey, line }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    return line;
+  };
+  if (!c || fresh || c.month !== periods(now, TZ).monthKey) return save();
+  if (now - c.at > STALE) after(() => save().then(() => undefined, () => undefined));
+  const mins = Math.round((now - c.at) / 60_000);
+  return { ...c.line, note: `${c.line.note ?? ''} Checked ${mins < 1 ? 'just now' : `${mins} min ago`}.`.trim() };
+}
+
 async function readBills(db: ReturnType<typeof adminDb>): Promise<Bill[] | null> {
   const { data } = await db.from('kv').select('value').eq('key', 'dispatch-costs').eq('part', 'fixed').maybeSingle();
   return data ? cleanBills(data.value) : null;
@@ -105,12 +120,8 @@ export async function GET(req: Request) {
   const a = await admin(req); if ('error' in a) return a.error;
   try {
     const now = Date.now();
-    const [lines, saved] = await Promise.all([Promise.all([twilio(), telnyx(now), claude(a.db, now)]), readBills(a.db)]);
+    const [lines, saved] = await Promise.all([Promise.all([twilio(), telnyxCached(a.db, now, !!new URL(req.url).searchParams.get('fresh')), claude(a.db, now)]), readBills(a.db)]);
     const bills = saved ?? [{ name: 'Vercel (website)', usd: 20 }];
-    if (new URL(req.url).searchParams.get('debug')) {
-      const all = await twilioApi<{ usage_records?: { category?: string; price?: string }[] }>('/Usage/Records/ThisMonth.json?PageSize=1000').catch(() => null);
-      return NextResponse.json({ telnyx: debug, twilio: (all?.usage_records ?? []).filter(r => Number(r.price) >= 0.5).map(r => `${r.category} ${r.price}`) });
-    }
     return NextResponse.json({ at: now, lines, bills, billsSaved: saved != null, sum: totals(lines, bills, now, TZ) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
