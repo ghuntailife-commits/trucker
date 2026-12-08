@@ -20,9 +20,9 @@ function demo(now: number): Report {
   return { at: now, lines, bills, billsSaved: true, sum: totals(lines, bills, now) };
 }
 
-async function call(method: 'GET' | 'POST', body?: unknown) {
+async function call(method: 'GET' | 'POST', body?: unknown, fresh = false) {
   const { data } = await db().auth.getSession();
-  const r = await fetch('/api/admin/costs', { method, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+  const r = await fetch(`/api/admin/costs${fresh ? '?fresh=1' : ''}`, { method, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({})) as Report & { error?: string };
   if (!r.ok || j.error) throw new Error(j.error || `Error ${r.status}`);
@@ -35,10 +35,10 @@ export function CostsReport({ now }: { now: number }) {
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<{ name: string; usd: string }[] | null>(null);
   const [saveErr, setSaveErr] = useState('');
-  const load = async () => {
+  const load = async (fresh = false) => {
     if (!LIVE) { setRep(demo(Date.now())); return; }
     setBusy(true); setErr('');
-    try { setRep(await call('GET')); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { setRep(await call('GET', undefined, fresh)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   useEffect(() => { void load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -54,7 +54,7 @@ export function CostsReport({ now }: { now: number }) {
 
   if (err) return <div className="rgrid"><Panel span={4} title="Costs"><p className="hint">Could not load the costs: {err}</p>
     <button className="btn" onClick={() => void load()}>Try again</button></Panel></div>;
-  if (!rep) return <div className="rgrid"><Panel span={4} title="Costs"><p className="hint">Adding up this month&apos;s costs…</p></Panel></div>;
+  if (!rep) return <div className="rgrid"><Panel span={4} title="Costs"><p className="hint">Adding up this month&apos;s costs… The first time takes about 30 seconds while Telnyx adds up its side.</p></Panel></div>;
   const s = rep.sum;
   const mon = new Date(now).toLocaleString('en-US', { month: 'long', timeZone: 'America/New_York' });
   return (
@@ -65,7 +65,7 @@ export function CostsReport({ now }: { now: number }) {
         <Kpi label={`${mon} projected`} value={money(s.projected)} tone="c-sold" sub={`${money(s.pace)} usage at today's pace + ${money(s.fixed)} bills`} />
         <Kpi label="Last month" value={money(s.lastMonth + s.fixed)} sub={`${money(s.lastMonth)} usage + ${money(s.fixed)} bills`} />
       </div>
-      <Panel span={4} title="Where the money goes" meta={<button className="linkish" disabled={busy} onClick={() => void load()}>{busy ? 'Refreshing…' : 'Refresh'}</button>}>
+      <Panel span={4} title="Where the money goes" meta={<button className="linkish" disabled={busy} onClick={() => void load(true)}>{busy ? 'Refreshing… (Telnyx takes about 30 seconds)' : 'Refresh'}</button>}>
         <div className="tscroll">
           <table className="rt costt">
             <thead><tr><th>Service</th><th className="num">Today</th><th className="num">{mon} so far</th><th className="num">At this pace</th><th className="num">Last month</th></tr></thead>
