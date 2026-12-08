@@ -2284,3 +2284,10 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .queue > .toolbar > .seg.deck button + button { border-left: 1px solid var(--line); }
 .queue > .toolbar > .seg.deck button.on { background: var(--ink); color: var(--panel); }
 .queue > .toolbar > .seg.deck button.on .muted { color: inherit; opacity: .75; }
+/* Costs on Team (2026-12-08) */
+.costt td.num, .costt th.num { text-align: right; white-space: nowrap; }
+.costparts { font-size: 12px; margin-top: 2px; }
+.costsum td { border-top: 1px solid var(--line); }
+.billedit { display: grid; gap: 8px; }
+.billrow { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; }
+.billtools { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
