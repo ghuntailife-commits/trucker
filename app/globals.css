@@ -307,7 +307,9 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .btn.danger:hover { filter: brightness(1.1); background: var(--red-bg); }
 .linkish.danger { color: var(--red); }
 .del { display: block; margin-top: 18px; }
-.dact { display: flex; gap: 8px; align-items: stretch; margin: 16px 0 4px; }
+.dact { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 16px 0 4px; }
+.dact > * { flex: 0 0 auto; white-space: nowrap; }
+.dact > .callbtn.sm { flex: 0 0 auto; }
 .callbtn.sm { margin: 0; padding: 9px 14px; font-size: 15px; width: auto; flex: 1; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 10px; margin-top: 16px; }
 .form label { grid-column: 1 / -1; display: block; }
