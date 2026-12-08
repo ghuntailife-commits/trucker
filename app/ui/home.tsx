@@ -6,7 +6,7 @@ import type { DailyNote } from '../../src/home/dailyNote';
 import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
-import { rankBoard, rankAlpMonth, initials, isLive, type BoardRow } from '../../src/team/board';
+import { rankBoard, rankMonth, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
 import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 
@@ -306,25 +306,47 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
   );
 }
 
-/** This production month's ALP leaderboard, Standard submits only (George, 2026-12-02 weekly; 2026-12-08 monthly). */
+/** This production month's leaderboard (George, 2026-12-02 weekly ALP; 2026-12-08 monthly, rank by ALP, sales,
+ *  presentations, booked, dials or close rate). The pick is remembered per browser. */
 function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string; now: number; photos?: Record<string, string> }) {
   const face = (r: BoardRow) => photos[r.agent] ? <img src={photos[r.agent]} alt="" /> : initials(r.name);
+  const [metric, setMetric] = useState<MonthMetric>(() => {
+    try { const v = localStorage.getItem('dispatch-board-metric'); return MONTH_METRICS.some(m => m.key === v) ? v as MonthMetric : 'alp'; } catch { return 'alp'; }
+  });
+  const pick = (m: MonthMetric) => { setMetric(m); try { localStorage.setItem('dispatch-board-metric', m); } catch { /* private window */ } };
   const pm = prodMonth(now, 'America/New_York');
-  const list = rankAlpMonth(rows, pm.y * 100 + pm.m).slice(0, 10);
-  const lead = Math.max(1, list[0]?.mstd ?? 1);
-  const total = list.reduce((a, r) => a + (r.mstd ?? 0), 0);
+  const list = rankMonth(rows, pm.y * 100 + pm.m, metric).slice(0, 10);
+  const val = (r: BoardRow) => metricValue(r, metric);
+  const lead = Math.max(0.0001, list[0] ? val(list[0]) : 1);
   const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
+  const show = (r: BoardRow) => metric === 'alp' ? usd(r.mstd) : metric === 'close' ? `${Math.round(val(r) * 100)}%` : val(r).toLocaleString('en-US');
+  const sub = (r: BoardRow) => {
+    const s = r.msold ?? r.mstdN ?? 0, p = r.mpres ?? 0;
+    if (metric === 'alp') return `${r.mstdN ?? 0} sale${r.mstdN === 1 ? '' : 's'}`;
+    if (metric === 'sold') return `${usd(r.mstd)} ALP`;
+    if (metric === 'pres' || metric === 'close') return `${s} sold of ${p}`;
+    if (metric === 'book') return `${p} presented`;
+    return `${r.mbook ?? 0} booked`;
+  };
+  const meta = MONTH_METRICS.find(m => m.key === metric)!;
+  const total = list.reduce((a, r) => a + val(r), 0);
+  const teamNote = metric === 'alp' ? `Standard + trial · ${usd(total)} team` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
+    : `${total.toLocaleString('en-US')} for the team`;
+  const empty = metric === 'alp' ? 'No sales yet this month. The first one takes the top spot.' : `No ${meta.title.toLowerCase()} on the board yet this month.`;
   return (
     <section className="hcard board alpboard">
       <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
-        <h2>{pm.label} ALP</h2><span className="alpsub">Standard only · {usd(total)} team</span></header>
-      {!list.length ? <p className="hint">No Standard sales yet this month. The first one takes the top spot.</p> :
+        <h2>{pm.label} {metric === 'alp' ? 'ALP' : 'leaders'}</h2><span className="alpsub">{teamNote}</span></header>
+      <div className="seg mini alpmetric" role="group" aria-label="Rank by">
+        {MONTH_METRICS.map(m => <button key={m.key} className={metric === m.key ? 'on' : ''} title={`Rank by ${m.title.toLowerCase()}`} onClick={() => pick(m.key)}>{m.label}</button>)}
+      </div>
+      {!list.length ? <p className="hint">{empty}</p> :
         <ol className="alpb">{list.map((r, i) => <li key={r.agent} className={`${r.agent === me ? 'me' : ''} ${i === 0 ? 'top' : ''}`}>
           <span className="rk">{i + 1}</span><span className="av sm">{face(r)}</span>
-          <span className="who"><b>{r.agent === me ? 'You' : r.name}</b><small>{r.mstdN ?? 0} sale{r.mstdN === 1 ? '' : 's'}</small></span>
-          <span className="bbar"><i style={{ width: `${Math.max(3, ((r.mstd ?? 0) / lead) * 100)}%` }} /></span>
-          <span className="n">{usd(r.mstd)}</span>
+          <span className="who"><b>{r.agent === me ? 'You' : r.name}</b><small>{sub(r)}</small></span>
+          <span className="bbar"><i style={{ width: `${Math.max(3, (val(r) / lead) * 100)}%` }} /></span>
+          <span className="n">{show(r)}</span>
         </li>)}</ol>}
     </section>
   );
