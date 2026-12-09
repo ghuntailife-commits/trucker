@@ -13,7 +13,7 @@ describe('admin changes through the inbox', () => {
     const b = st([c('1'), c('2', { notes: 'edited' }), c('4')], [ev(5, '4')]);
     const d = diffState(a, b);
     expect(d.contacts.map(x => x.id)).toEqual(['4']);
-    expect(d.changed!.map(x => x.id)).toEqual(['2']);
+    expect(d.patches).toEqual([{ id: '2', set: { notes: 'edited' } }]);
     expect(d.removed).toEqual(['3']);
     expect(d.events).toHaveLength(1);
     expect(isEmpty(diffState(a, a))).toBe(true);
@@ -31,5 +31,23 @@ describe('admin changes through the inbox', () => {
   it('a later edit of the same contact wins when changes pile up', () => {
     const box = mergeInbox(mergeInbox(null, { contacts: [], removed: [], changed: [c('2', { notes: 'a' })] }), { contacts: [], removed: [], changed: [c('2', { notes: 'b' })] });
     expect(box.changed!.map(x => x.notes)).toEqual(['b']);
+  });
+  it('an admin screen opened earlier only sends the fields it changed, so it never undoes the agent\'s newer result', () => {
+    const adminLoaded = st([c('1', { phone: '' })]);
+    const adminNow = st([c('1', { phone: '(214) 555-0199' })]);            // the admin added a number
+    const box = mergeInbox(null, diffState(adminLoaded, adminNow));
+    const agentNow = st([c('1', { phone: '', tag: 'SCHEDULED PRESO', callAt: 99, dials: 3 })]);   // booked meanwhile
+    const out = applyInbox(agentNow, box).contacts[0];
+    expect(out.phone).toBe('(214) 555-0199');
+    expect(out.tag).toBe('SCHEDULED PRESO');
+    expect(out.callAt).toBe(99);
+    expect(out.dials).toBe(3);
+  });
+  it('patches for the same contact pile up, later fields win, removed fields stay removed', () => {
+    const box = mergeInbox(mergeInbox(null, { contacts: [], removed: [], patches: [{ id: '2', set: { notes: 'a', phone: 'x' } }] }),
+      { contacts: [], removed: [], patches: [{ id: '2', set: { notes: 'b' }, unset: ['email'] }] });
+    expect(box.patches).toEqual([{ id: '2', set: { notes: 'b', phone: 'x' }, unset: ['email'] }]);
+    const out = applyInbox(st([c('2', { email: 'z@example.com' } as Partial<Contact>)]), box).contacts[0] as Contact & { email?: string };
+    expect([out.notes, out.phone, out.email]).toEqual(['b', 'x', undefined]);
   });
 });

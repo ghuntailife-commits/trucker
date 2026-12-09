@@ -2310,3 +2310,9 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .alpb .n { font: 600 13px var(--mono); text-align: right; white-space: nowrap; }
 .alpmetric { margin: 10px 0 0; display: inline-flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px; max-width: 100%; }
 .alpmetric button { font-size: 12px; flex: 0 0 auto; padding: 4px 9px; }
+
+/* One tab at a time (2026-12-09) */
+.onetab { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+.onetabc { max-width: 460px; text-align: center; display: grid; gap: 14px; justify-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; }
+.onetabc h1 { font-size: 24px; margin: 4px 0 0; }
+.onetabc p { color: var(--muted); margin: 0; line-height: 1.5; }
