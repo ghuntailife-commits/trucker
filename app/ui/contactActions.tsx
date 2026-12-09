@@ -38,23 +38,23 @@ export function contactEntries(d: D, c: Contact, opts: { onToday: boolean; askRe
     ...(held ? [[`Resume (${holdLabel(c, now, TZ).toLowerCase()})`, () => d.resume(c.id)] as MenuEntry]
       : [['Pause until I resume', () => d.hold(c.id, 'pause')] as MenuEntry, [`Rest ${REST_DAYS} days`, () => d.hold(c.id, 'rest')] as MenuEntry]),
     ...(opts.mail ? [['Email meeting introduction…', () => opts.mail!(c, 'intro')] as MenuEntry, ['Email meeting overview…', () => opts.mail!(c, 'meeting')] as MenuEntry, ['Email policy summary…', () => opts.mail!(c, 'sale')] as MenuEntry, ['Email no-cost benefits…', () => opts.mail!(c, 'nosale')] as MenuEntry] : []),
-    ['Remove from my contacts…', () => opts.askRemove([c.id]), 'danger'],
+    ['Move back to the contact library…', () => opts.askRemove([c.id]), 'danger'],
   ];
 }
 
 const REASONS = ['Long-time no-show', 'Not my state', 'Wrong person', 'Too many tries'];
-export function RemoveDialog({ d, ids, agentName, onClose }: { d: D; ids: string[]; agentName: string; onClose: () => void }) {
+export function RemoveDialog({ d, ids, agentName, onClose, onMoved }: { d: D; ids: string[]; agentName: string; onClose: () => void; onMoved?: () => void }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const names = ids.map(id => d.byId.get(id)).filter(Boolean).map(c => `${c!.first} ${c!.last}`);
-  return <Dialog title={names.length === 1 ? `Remove ${names[0]} from your contacts?` : `Remove ${names.length} contacts?`} onClose={onClose}>
+  return <Dialog title={names.length === 1 ? `Move ${names[0]} back to the contact library?` : `Move ${names.length} contacts back to the contact library?`} onClose={onClose}>
     <div className="newev">
-      <p className="hint">They go back to the contact library with all their notes and call history, so they can be given to someone else. Undo works right after.</p>
+      <p className="hint">They come off this list and go back to the contact library with all their notes and call history, ready to give to someone else. Undo works right after.</p>
       <div className="chips">{REASONS.map(r => <button key={r} className={`chip ${reason === r ? 'on' : ''}`} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}</div>
       <label className="nefull"><span>Why (optional)</span><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Helps whoever gets them next" /></label>
       <div className="bar"><span className="muted" />
         <button className="btn" onClick={onClose}>Keep</button>
-        <button className="btn danger" disabled={busy} onClick={async () => { setBusy(true); await d.removeToLibrary(ids, reason.trim(), agentName); onClose(); }}>{busy ? 'Removing…' : 'Remove'}</button>
+        <button className="btn danger" disabled={busy} onClick={async () => { setBusy(true); await d.removeToLibrary(ids, reason.trim(), agentName); onMoved?.(); onClose(); }}>{busy ? 'Moving…' : names.length === 1 ? 'Move to library' : `Move ${names.length} to library`}</button>
       </div>
     </div>
   </Dialog>;

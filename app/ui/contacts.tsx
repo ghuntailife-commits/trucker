@@ -69,6 +69,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos'>(null);
   // Pick many (tick, or drag rows onto "Paused · resting") and pause or rest them (George, 2026-12-05)
   const [holdAsk, setHoldAsk] = useState<string[] | null>(null);
+  const [libIds, setLibIds] = useState<string[] | null>(null);   // George 2026-12-08: move ticked contacts back to the library
   const [dropOver, setDropOver] = useState(false);
   const DRAG = 'application/x-dispatch-hold';
   const dragIds = (id: string) => (picked.has(id) ? [...picked] : [id]);
@@ -158,6 +159,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <button className="btn" onClick={() => setDialog('import')}>Import</button>
                 {d.contacts.some(c => c.list === 'Hardcards') && <button className="btn" onClick={() => setDialog('hcphotos')} title="Upload photos of hardcards; matched to contacts by file name">Hardcard photos</button>}
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
+                {picked.size > 0 && <button className="btn" onClick={() => setLibIds([...picked])} title="Take the ticked contacts off this list and back to the contact library, notes and all">Back to library {picked.size}</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => setHoldAsk([...picked])} title="Pause or rest the ticked contacts (or drag them onto Paused · resting)">Pause or rest {picked.size}</button>}
                 {onMove && <button className="btn" disabled={!picked.size} onClick={() => onMove([...picked])}
                   title="Tick contacts (shift-click picks a range), then move them to another agent">{picked.size ? `Move ${picked.size} to another agent` : 'Move to another agent'}</button>}
@@ -169,6 +171,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
               <div className="tbtns">
                 <button className="btn" onClick={() => holdNow('pause')} title="Off Today and the automatic list until you resume them">Pause until I resume</button>
                 <button className="btn" onClick={() => holdNow('rest')} title="Off your list: back to the contact library to rest for 75 days">Rest 75 days</button>
+                <button className="btn" onClick={() => { setLibIds(holdAsk); setHoldAsk(null); }} title="Off this list now, back to the contact library (no rest)">Back to the library now</button>
                 <button className="linkish" onClick={() => setHoldAsk(null)}>Cancel</button>
               </div>
             </div>}
@@ -237,6 +240,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
       {dialog === 'add' && <AddDialog d={d} onClose={() => setDialog(null)} onAdded={id => { setSel(id); setDialog(null); }} />}
       {dialog === 'hcphotos' && <HardcardPhotoUpload agent={d.agent} contacts={d.contacts} onClose={() => setDialog(null)} say={d.say} />}
       {dialog === 'import' && <ImportDialog d={d} onClose={() => setDialog(null)} allAgents={allAgents} />}
+      {libIds && <RemoveDialog d={d} ids={libIds} agentName={agentName} onMoved={() => { setPicked(new Set()); if (c && libIds.includes(c.id)) setSel(null); }} onClose={() => setLibIds(null)} />}
       {dialog === 'delete' && c && <RemoveDialog d={d} ids={[c.id]} agentName={agentName} onClose={() => { if (!d.byId.has(c.id)) setSel(null); setDialog(null); }} />}
       {menu && d.byId.get(menu.id) && <CtxMenu at={menu} onClose={() => setMenu(null)}
         entries={[['Open in dialer', () => onDial(menu.id)] as [string, () => void], ...contactEntries(d, d.byId.get(menu.id)!, { onToday: d.today.some(r => r.contact.id === menu.id && !r.done), askRemove: () => setDialog('delete'), mail: onMail })]} />}
@@ -330,7 +334,7 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
           <div className="eyebrow" style={{ marginTop: 16 }}>Activity</div>
           {events.map((e, i) => <div className="hl" key={i}><span>{md(e.at, TZ)}</span><p>{e.kind === 'Tag' ? tagShort(e.tag) : e.kind === 'Dial' ? `Dial (${e.dials} total)` : e.kind}</p></div>)}
         </>}
-        <button className="linkish danger del" onClick={onDelete}>Remove from my contacts</button>
+        <button className="linkish danger del" onClick={onDelete}>Move back to the contact library</button>
       </div>
     </section>
   );
