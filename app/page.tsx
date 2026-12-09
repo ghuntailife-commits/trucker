@@ -99,6 +99,7 @@ import { useTelnyx } from '../src/live/useTelnyx';
 import { MyTextsDialog } from './ui/myTexts';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
+import { useOneTab } from '../src/live/oneTab';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { confirmsAppt } from '../src/rules/confirmText';
 import { usePhone } from '../src/live/usePhone';
@@ -140,6 +141,7 @@ function Main({ person }: { person?: Person }) {
   const t = useTeam(person);
   const [theme, setTheme] = useTheme();
   const [now] = useState(() => Date.now());
+  const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
   if (!t.ready) return <div className="empty">Loading…</div>;
   if (t.viewer === 'boss') return (
     <div className="shell">
@@ -153,6 +155,16 @@ function Main({ person }: { person?: Person }) {
     </div>
   );
   const agent = t.viewer as AgentId;
+  // One tab at a time on your own Dispatch (George, 2026-12-09): a second tab worked from an old copy and undid results
+  // and Google Calendar events. The admin looking at someone else saves through their inbox, so that isn't limited.
+  if (oneTab.locked) return (
+    <div className="onetab"><div className="onetabc">
+      <Mark size={36} />
+      <h1 className="serif">Dispatch is open in another tab</h1>
+      <p>Use one tab at a time, so your results, appointments and Google Calendar stay in step. Close this tab, or use Dispatch here instead.</p>
+      <button className="btn primary" onClick={oneTab.takeOver}>Use Dispatch in this tab</button>
+    </div></div>
+  );
   // a rules change in Settings reloads the dialer with the new rules
   return <Today key={agent + JSON.stringify(t.team.rules)} t={t} agent={agent} theme={theme} setTheme={setTheme} />;
 }
