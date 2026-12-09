@@ -35,6 +35,9 @@ const MIT = { name: 'MIT / InsideSales: lead response study (15,000+ leads, 100,
 const VELOCIFY = { name: 'Velocify: contact strategy study (about 3.5 million leads)', url: 'https://natlawreview.com/article/study-reveals-best-contact-strategies-optimal-lead-conversion' };
 const VELOCIFY_TIME = { name: 'Velocify: time of day matters less than follow-up', url: 'https://prnewswire.com/news-releases/velocify-research-shows-time-of-day-has-minimal-impact-on-sales-effectiveness-consider-quick-and-strategic-follow-up-instead-300275320.html' };
 const REFERRAL_TTU = { name: 'Texas Tech, Advisor Impact and Schwab: why clients do and don\'t refer', url: 'https://www.wealthmanagement.com/client-relations/clients-aren-t-pulling-trigger-on-referrals-survey-says' };
+const CIALDINI = { name: 'Robert Cialdini, Influence at Work: the principles of persuasion', url: 'https://www.influenceatwork.com/6-principles-of-persuasion/' };
+const OPTIMISM = { name: 'Learned optimism: Schulman (Wharton) study of insurance sales agents', url: 'https://en.wikipedia.org/wiki/Learned_optimism' };
+const LIMRA_WORK = { name: 'LIMRA Buyer-Nonbuyer study: shopping for life insurance at work (2012)', url: 'https://limra.com/en/newsroom/news-releases/2012/limra-nearly-one-in-five-americans-who-shopped-for-life-insurance-went-through-their-place-of-work' };
 const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://knowledge.wharton.upenn.edu/article/how-speaking-slower-influences-consumer-behavior/' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -124,6 +127,27 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'Former FBI negotiator Chris Voss teaches mirroring: repeat the last one to three words the person said, as a soft question. They explain more, and they feel heard without you arguing.',
     try: 'Client: "I need to talk to my wife." You: "Talk to your wife?" Then stay quiet and let them tell you what she would worry about.',
     sources: [VOSS], group: 'call', added: '2026-12-05' },
+  // ---------------- Added 2026-12-09
+  { id: 'reciprocity', topic: 'Give something first', number: 'Personal extra: tips +23%',
+    what: 'In Robert Cialdini\'s restaurant study, one mint with the bill raised tips about 3% and two mints 14%. When the waiter gave one mint, turned back and offered a second "for you nice people," tips rose 23%. What you give matters less than it feeling personal and unexpected.',
+    try: 'Lead with the no-cost benefits as a gift for them, not a step in the process: "Before anything else, your union set this up for you, and I want to make sure your family has it."',
+    sources: [CIALDINI], group: 'call', added: '2026-12-09' },
+  { id: 'writeit', topic: 'Have them write it down', number: '18% fewer no-shows',
+    what: 'Health centers cut missed appointments by 18% just by having the patient, not the staff, write the appointment details on the card. People keep commitments they make actively and in their own hand.',
+    try: 'When you book, say "Grab a pen real quick and write down Thursday, 6 PM, with my name, and put it on the fridge." Then have them read it back to you.',
+    sources: [CIALDINI], group: 'dial', added: '2026-12-09' },
+  { id: 'common', topic: 'Find what you share', number: 'Agreement 55% to 90%',
+    what: 'In a negotiation study, students told to get straight to business reached agreement about 55% of the time. Those who first swapped a bit of personal background and found something in common reached agreement 90% of the time, with deals worth 18% more to both sides.',
+    try: 'Spend the first minute finding one real thing in common: the local, the route, kids, hometown. "You\'re out of the Memphis hub? My cousin drove that run for years."',
+    sources: [CIALDINI], group: 'call', added: '2026-12-09' },
+  { id: 'bounce', topic: 'Bounce back from no', number: 'Optimists sold 35% more',
+    what: 'A Wharton study of insurance agents found that those with an optimistic way of explaining setbacks sold 35% more, and the pessimists were twice as likely to quit in their first year. The difference is how you explain a no to yourself: temporary and specific, not permanent and personal.',
+    try: 'After a hard no, say it the optimist\'s way: "Bad timing for him today. Next dial." Not "Nobody wants this" or "I\'m bad at this." Then make the next call right away.',
+    sources: [OPTIMISM], group: 'dial', added: '2026-12-09' },
+  { id: 'workfollow', topic: 'Follow up at work', number: 'Nearly half: no follow-up',
+    what: 'In LIMRA\'s buyer study, 75% of people who shopped for life insurance through work bought it, and 30% shopped just because it was offered there. But nearly half said the agent never followed up, 4 in 10 said the agent ignored what they could afford, and a third of non-buyers weren\'t done shopping yet.',
+    try: 'Before you hang up with a "let me think about it," set the next call: "I\'ll call you Thursday at 6 to finish this. What monthly amount would feel comfortable so I bring the right plan?"',
+    sources: [LIMRA_WORK], group: 'after', added: '2026-12-09' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
