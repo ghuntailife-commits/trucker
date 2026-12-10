@@ -35,3 +35,13 @@ export function splitByNumber(notes: string, phone: string): { now: string[]; ol
   p.forEach((l, i) => (i <= at && isHistoryNote(l) && !(cur && d10(l).length === 10 && l.replace(/\D/g, '').includes(cur)) ? old : now).push(l));
   return { now: notesNewestFirst(now.join(' | ')), old: notesNewestFirst(old.join(' | ')), oldNumber };
 }
+
+/** The day of the latest text sent to this contact ("12/9"), from Quo or Dispatch, or null if never texted
+ *  (George 2026-12-09: a Texted mark on the Contacts list, mostly for Hardcards texted from Quo). */
+export function lastTexted(notes: string): string | null {
+  for (const x of notesNewestFirst(notes)) {
+    const m = x.match(/^(\d{1,2}\/\d{1,2})(?: .*?)?: Texted \((?:Quo|Dispatch)\)/);
+    if (m) return m[1];
+  }
+  return null;
+}
