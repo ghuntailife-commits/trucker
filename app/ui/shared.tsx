@@ -113,3 +113,12 @@ export function Reach({ id, phone, first, onText, onCall }: { id: string; phone:
       : <a className="btn rtext" href={`sms:${num}`} title={`Text ${first ?? ''} at ${phone}`}>Text</a>}
   </span>;
 }
+
+/** The spouse kept on a contact's household (George, 2026-12-10), with their own Call and Text. */
+export function SpouseLine({ c }: { c: { id: string; spouse?: { first: string; last: string; phone: string; email?: string } | null } }) {
+  const s = c.spouse;
+  if (!s?.first) return null;
+  return <div className="spline"><span className="eyebrow">Spouse</span> <b>{s.first} {s.last}</b>
+    {s.phone && <span className="tnum muted"> · {s.phone}</span>}{s.email && <span className="muted"> · {s.email}</span>}
+    {s.phone && <Reach id={c.id} phone={s.phone} first={s.first} />}</div>;
+}

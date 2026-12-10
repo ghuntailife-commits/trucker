@@ -12,6 +12,9 @@ export interface SwapMemo {
   noteLine: string;           // the note line the swap added
 }
 
+/** The contact's spouse, kept on the same household (George, 2026-12-10): their own name and number, so coverage can be added later. */
+export interface Spouse { first: string; last: string; phone: string; email?: string }
+
 export interface Contact {
   id: string;                 // permanent contact ID
   list: string;               // state name, or "Hardcards"
@@ -57,6 +60,8 @@ export interface Contact {
   addedAt?: number | null;
   /** Dials by earlier agents, kept out of this agent's sight (src/library/carry.ts, George 2026-12-07). */
   priorDials?: number;
+  /** Spouse on the same household (George, 2026-12-10). */
+  spouse?: Spouse | null;
 }
 
 export type EventKind = 'Dial' | 'Tag' | 'Swap' | 'Note' | 'Import';

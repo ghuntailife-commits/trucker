@@ -15,7 +15,7 @@ import { MonthGrid } from './monthGrid';
 import { colorFor, kindColor, hexOf, agentColor, SLOT_HEIGHT, type ColorKind } from '../../src/calendar/colors';
 import { CalSettings, Swatches } from './calSettings';
 import { useTeamCalendar } from '../../src/live/useTeamCalendar';
-import { TZ, TZ_ABBR, TZ_NAME, ZONE_NAME, saveText, timeOnly, localTime, NoteText, Reach } from './shared';
+import { TZ, TZ_ABBR, TZ_NAME, ZONE_NAME, saveText, timeOnly, localTime, NoteText, Reach, SpouseLine } from './shared';
 import { WeekGrid, type TeamBlock } from './weekGrid';
 import { NewEvent } from './newEvent';
 import { useMyEvents } from '../../src/app-store/useMyEvents';
@@ -506,6 +506,7 @@ function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onTe
         {c.email && <><dt>Email</dt><dd>{c.email}</dd></>}
         {!!c.quals?.length && <><dt>Notes</dt><dd>{c.quals.join(' · ')}</dd></>}
       </dl>
+      <SpouseLine c={c} />
       <div className="colorrow"><span>Color</span><Swatches value={color} def={kindHex} onPick={onColor} /></div>
       {open && (
         <div className="dacts">

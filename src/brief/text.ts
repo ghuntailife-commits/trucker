@@ -16,6 +16,7 @@ export function contactForClaude(c: Contact, now: number, tz: string): string {
     `Status now: ${c.tag ? tagShort(c.tag) : 'not called yet or no answer'}${c.callAt ? `, set for ${when(c.callAt, tz)} Eastern` : ''}`,
     `Dials so far: ${c.dials}`,
     c.quals?.length ? `Agent's quick tags: ${c.quals.join(', ')}` : '',
+    c.spouse?.first ? `Spouse (same household): ${c.spouse.first} ${c.spouse.last}`.trim() : '',
     known.length ? `What the calls taught us (newest first):\n${known.map(g => `- ${g.topic}: ${g.items.map(f => f.fact).join('; ')}`).join('\n')}` : '',
     ...(() => {
       // the old number's notes (wrong number, bad number) don't apply to the number being called now (George, 2026-12-05)

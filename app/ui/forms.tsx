@@ -20,7 +20,7 @@ export function ResultForm({ kind, contact, now, onClose, onSave, initial }: {
 }) {
   const who = contact ? `${contact.first} ${contact.last}` : '';
   const sub = contact ? [contact.phone || contact.backup, [contact.company, contact.job].filter(Boolean).join(' - ')].filter(Boolean).join(' · ') : '';
-  if (kind === 'sold') return <SoldForm who={who} sub={sub} email={contact?.email ?? ''} now={now} onClose={onClose} onSave={onSave} init={initial?.sale} title={initial?.title} canSpouse={!initial?.sale?.spouse && !initial?.hasSpouse} last={contact?.last ?? ''} />;
+  if (kind === 'sold') return <SoldForm who={who} sub={sub} email={contact?.email ?? ''} now={now} onClose={onClose} onSave={onSave} init={initial?.sale} title={initial?.title} canSpouse={!initial?.sale?.spouse && !initial?.hasSpouse} last={contact?.last ?? ''} household={contact?.spouse ?? null} />;
   if (kind === 'presented') return <NoSaleForm who={who} sub={sub} now={now} onClose={onClose} onSave={onSave} init={initial?.noSale} title={initial?.title} />;
   return <MoveForm who={who} contact={contact} now={now} onClose={onClose} onSave={onSave} title={initial?.title} />;
 }
@@ -49,7 +49,7 @@ function Money({ label, value, set, hint, autoFocus }: { label: string; value: s
 }
 
 const amt = (n?: number) => (n ? String(n) : '');
-function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, canSpouse, last }: P & { email: string; init?: SaleRecord; title?: string; canSpouse: boolean; last: string }) {
+function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, canSpouse, last, household }: P & { email: string; init?: SaleRecord; title?: string; canSpouse: boolean; last: string; household: { first: string; last: string } | null }) {
   const [type, setType] = useState<string>(init?.alpType ?? '');
   const [alp, setAlp] = useState(amt(init?.alp)); const [mo, setMo] = useState(amt(init?.monthly));
   const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
@@ -70,7 +70,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
   const r = checkSale({ type, alp, monthly: mo, wholeLife: wl, adb, email, note });
   // the spouse's own policy, signed in the same meeting (George, 2026-12-10)
   const [spOn, setSpOn] = useState(false);
-  const [spFirst, setSpFirst] = useState(''); const [spLast, setSpLast] = useState(last);
+  const [spFirst, setSpFirst] = useState(household?.first ?? ''); const [spLast, setSpLast] = useState(household?.last || last);
   const [spType, setSpType] = useState(''); const [spAlp, setSpAlp] = useState(''); const [spMo, setSpMo] = useState('');
   const setSpMoA = useAutoAlp(spAlp, setSpAlp, spMo, setSpMo); const [spWl, setSpWl] = useState(''); const [spAdb, setSpAdb] = useState('');
   const spR = checkSale({ type: spType, alp: spAlp, monthly: spMo, wholeLife: spWl, adb: spAdb, email: '', note: '' });
@@ -96,7 +96,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
           <Money label="ADB amount" hint="blank if none" value={adb} set={setAdb} />
         </div>
         <label className="fld"><span>Email <em>optional</em></span><input inputMode="email" autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} /></label>
-        {canSpouse && !spOn && <button type="button" className="linkish spadd" onClick={() => setSpOn(true)}>+ Add spouse on the same application</button>}
+        {canSpouse && !spOn && <button type="button" className="linkish spadd" onClick={() => setSpOn(true)}>+ Add {household?.first ? `${household.first}’s policy` : 'spouse'} on the same application</button>}
         {spOn && <fieldset className="spouse">
           <legend>Spouse <button type="button" className="linkish" onClick={() => setSpOn(false)}>Remove</button></legend>
           <div className="grid2">

@@ -2325,3 +2325,11 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .rform fieldset.spouse { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; margin: 4px 0; display: flex; flex-direction: column; gap: 8px; }
 .rform fieldset.spouse legend { font-weight: 600; font-size: 13.5px; padding: 0 6px; display: flex; gap: 10px; align-items: baseline; }
 .fuprev .eyebrow .editnote { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+
+/* spouse kept on the household (2026-12-10) */
+.spline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; font-size: 14px; }
+.spline .eyebrow { margin: 0; }
+.spline .reach { margin-left: auto; }
+.spline .reach .btn { min-width: 0; padding: 4px 10px; }
+.form .spouse-h { grid-column: 1 / -1; margin-top: 6px; }
+.spline .reach a.btn { text-decoration: none; }

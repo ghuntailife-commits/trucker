@@ -31,7 +31,7 @@ import { realPresentations } from '../src/reports/presented';
 import { StatusPage } from './ui/status';
 import { useUpdateCheck } from '../src/live/useUpdateCheck';
 import { MoveContacts } from './ui/transfer';
-import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose } from './ui/shared';
+import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose, SpouseLine } from './ui/shared';
 import { useTeam, type Team } from '../src/app-store/useTeam';
 import { useMyEvents } from '../src/app-store/useMyEvents';
 import { HeadsetDialog } from './ui/headset';
@@ -1065,6 +1065,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   return <button key={q} className={on ? 'on' : ''} aria-pressed={on} onClick={() => d.qual(current.id, q)}>{q}</button>;
                 })}
               </div>
+              <SpouseLine c={current} />
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
 
               {(shown || lastCall || known.length > 0) && (
