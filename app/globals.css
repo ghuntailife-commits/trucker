@@ -2319,3 +2319,8 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .onetabc { max-width: 460px; text-align: center; display: grid; gap: 14px; justify-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; }
 .onetabc h1 { font-size: 24px; margin: 4px 0 0; }
 .onetabc p { color: var(--muted); margin: 0; line-height: 1.5; }
+
+/* Sold form: the spouse's own policy (2026-12-10) */
+.rform .spadd { align-self: flex-start; margin: 2px 0 4px; }
+.rform fieldset.spouse { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; margin: 4px 0; display: flex; flex-direction: column; gap: 8px; }
+.rform fieldset.spouse legend { font-weight: 600; font-size: 13.5px; padding: 0 6px; display: flex; gap: 10px; align-items: baseline; }

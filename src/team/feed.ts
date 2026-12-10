@@ -28,7 +28,7 @@ export function seenOf(s: Snap): Seen {
 export function newItems(seen: Seen, s: Snap, agent: { id: string; name: string }, now: number): FeedItem[] {
   const out: FeedItem[] = [];
   const base = { agent: agent.id, name: agent.name };
-  for (const x of s.sales) if (!seen.sales.has(sk(x))) out.push({ ...base, id: `sale:${agent.id}:${sk(x)}`, at: now, kind: 'sale', alp: Math.round(x.alp || 0), contactId: x.contactId });
+  for (const x of s.sales) if (!x.spouse && !seen.sales.has(sk(x))) out.push({ ...base, id: `sale:${agent.id}:${sk(x)}`, at: now, kind: 'sale', alp: Math.round((x.alp || 0) + s.sales.filter(y => y.spouse && y.contactId === x.contactId && y.at === x.at).reduce((a, y) => a + (y.alp || 0), 0)), contactId: x.contactId });
   for (const x of s.noSales) if (!x.again && !seen.noSales.has(sk(x)))
     out.push({ ...base, id: `pres:${agent.id}:${sk(x)}`, at: now, kind: 'presented', reason: x.objections?.[0] || x.reason || '', contactId: x.contactId });
   // one booking per contact: a second "scheduled" result for the same person within 30 minutes (a fix, a move) isn't news

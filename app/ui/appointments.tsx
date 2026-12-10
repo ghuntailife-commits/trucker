@@ -572,7 +572,8 @@ export function ChangeResult({ at, target, c, d, onResult, onDone }: { at: numbe
     if (k === 'noshow') return d.amend(target, 'noshow');
     const title = k === 'reschedule' ? `Book again: ${name}` : k === target.from ? `Edit ${when} ${k === 'sold' ? 'sale' : 'no-sale'}: ${name}`
       : `Change ${when} to ${k === 'sold' ? 'sold' : 'presented, not sold'}: ${name}`;
-    onResult(k, c.id, { amend: target, initial: { title, sale: k === 'sold' ? sale : undefined, noSale: k === 'presented' ? noSale : undefined } });
+    const hasSpouse = !!sale && d.sales.some(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
+    onResult(k, c.id, { amend: target, initial: { title, sale: k === 'sold' ? sale : undefined, noSale: k === 'presented' ? noSale : undefined, hasSpouse } });
   };
   return (
     <div className="change">

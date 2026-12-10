@@ -6,7 +6,7 @@ import type { Contact, LogEvent } from './types';
 import { TAGS, tagKind } from './tags';
 import { addNote } from './engine';
 import { md, mdTime } from './time';
-import { saleNote, noSaleNote, type SaleRecord, type NoSaleRecord } from './results';
+import { saleNote, noSaleNote, spouseNote, spouseRecord, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
 
 export type AmendFrom = 'sold' | 'presented' | 'noshow';
 export type AmendTo = 'sold' | 'presented' | 'noshow' | 'scheduled';
@@ -17,6 +17,8 @@ export interface AmendForm {
   sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledInto'>;
   noSale?: Omit<NoSaleRecord, 'at' | 'contactId' | 'calledInto'>;
   when?: number;
+  /** Add the spouse's own policy to this sale (George, 2026-12-10). */
+  spouse?: SpouseSale;
 }
 
 const NAME: Record<AmendFrom | AmendTo, string> = { sold: 'Sold', presented: 'Presented, no sale', noshow: 'No-show', scheduled: 'Booked again' };
@@ -40,12 +42,16 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
   let log = [...st.log], sales = [...st.sales], noSales = [...st.noSales];
   let at: number, contactId: string, calledInto = false, reach = false;
   let who: SaleRecord['who'];
+  let spouseRec = false;   // editing the spouse's own policy
 
   // 1. take the old result out
   if (from === 'sold') {
     const s = sales[index]; if (!s) return { error: 'That sale is no longer there.' };
     ({ at, contactId, calledInto } = s); who = s.who;
     sales.splice(index, 1);
+    // a sale that is no longer a sale takes the spouse's policy with it
+    if (to !== 'sold' && !s.spouse) sales = sales.filter(x => !(x.spouse && x.contactId === s.contactId && x.at === s.at));
+    if (s.spouse) spouseRec = true;
   } else if (from === 'presented') {
     const n = noSales[index]; if (!n) return { error: 'That no-sale is no longer there.' };
     ({ at, contactId, calledInto } = n); who = n.who;
@@ -54,7 +60,7 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
     const e = log[index]; if (!e || tagKind(e.tag) !== 'noshow') return { error: 'That no-show is no longer there.' };
     ({ at, contactId } = e);
   }
-  const ti = from === 'noshow' ? index : matchingTag(log, contactId, from === 'sold' ? ['sold'] : ['presented'], at);
+  const ti = from === 'noshow' ? index : spouseRec ? -1 : matchingTag(log, contactId, from === 'sold' ? ['sold'] : ['presented'], at);
   const old = ti >= 0 ? log[ti] : undefined;
   if (old) { reach = !!old.reach; log.splice(ti, 1); }
 
@@ -70,9 +76,12 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
     kind: 'Tag', count: 1, tag, dials: old?.dials ?? c?.dials ?? 0, reach });
   let line = '';
   if (to === 'sold') {
-    sales.push({ ...form.sale!, at, contactId, calledInto, who });
-    log.push(tagRow(TAGS.sold, old?.at ?? at));
-    line = saleNote(form.sale!, at, tz);
+    const main: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(spouseRec ? { spouse: true } : {}) };
+    sales.push(main);
+    if (form.spouse && !spouseRec) sales.push(spouseRecord(main, form.spouse));
+    if (!spouseRec) log.push(tagRow(TAGS.sold, old?.at ?? at));
+    line = saleNote(form.sale!, at, tz) + (form.spouse && !spouseRec ? ' | ' + spouseNote(form.spouse, at, tz) : '');
+    if (spouseRec) line = line.replace(': Sold - ', `: Spouse ${[who?.first, who?.last].filter(Boolean).join(' ')} sold - `);
   } else if (to === 'presented') {
     noSales.push({ ...form.noSale!, at, contactId, calledInto, who });
     log.push(tagRow(TAGS.presented, old?.at ?? at));
