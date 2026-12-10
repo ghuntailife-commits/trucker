@@ -14,7 +14,7 @@ import { loadAllContacts } from '../../src/live/allContacts';
 import { useRangePick } from './rangePick';
 import { needsGroup } from '../../src/contacts/needs';
 import { EDIT_LABELS, STATUS_PICK, editFieldsOf, planEdit, type EditFields } from '../../src/contacts/edit';
-import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach } from './shared';
+import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach, SpouseLine } from './shared';
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
 import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
@@ -252,6 +252,8 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
   const start = useMemo(() => fieldsOf(c), [c]);
   const [f, setF] = useState(start);
   const [note, setNote] = useState('');
+  const [spOpen, setSpOpen] = useState(false);
+  useEffect(() => setSpOpen(false), [c.id]);
   const plan = useMemo(() => planEdit(c, f, d.contacts, TZ, d.now), [c, f, d.contacts, d.now]);
   const dirty = (Object.keys(f) as (keyof EditFields)[]).some(k => f[k] !== start[k]);
   const formRef = useRef<HTMLDivElement>(null);
@@ -264,7 +266,7 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
     <label className={half ? 'half' : ''}><span>{EDIT_LABELS[k]}</span>
       <input data-f={k} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
   );
-  const save = () => { if (!plan.error && plan.changes.length) d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); };
+  const save = () => { if (!plan.error && plan.changes.length) { d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); setF(fieldsOf(plan.contact)); } };
   return (
     <section className="panel line">
       <div className="lhead"><div className="eyebrow">Contact · {c.list}</div>
@@ -274,6 +276,7 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
       <div className="sub muted">{c.city}{c.city ? ', ' : ''}{c.state} · {ZONE_NAME[c.zone] ?? c.zone} · {c.dials} dials · last {c.lastDialed ? md(c.lastDialed, TZ) : 'never'}</div>
       <HoldNote d={d} c={c} />
       {!!c.quals?.length && <div className="quals static">{c.quals.map(q => <span key={q} className="on">{q}</span>)}</div>}
+      <SpouseLine c={c} />
       <div className="dact">
         <button className="callbtn sm" disabled={!c.phone} onClick={() => onDial(c.id)}>Open in dialer</button>
         <button className="btn" onClick={() => d.pin(c.id, true)} title="Put them at the top of Today">Call next</button>
@@ -288,6 +291,10 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists }: { c: C
         {input('first', true)}{input('last', true)}{input('phone', true)}{input('backup', true)}
         {f.backup.trim() && <button className="linkish" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => setF({ ...f, phone: f.backup, backup: f.phone })}
           title="Swaps the two numbers; review below, then Save">Make the backup the main number</button>}
+        {c.spouse?.first || spOpen
+          ? <><div className="eyebrow spouse-h">Spouse · same household</div>{input('spFirst', true)}{input('spLast', true)}{input('spPhone', true)}{input('spEmail', true)}</>
+          : <button className="linkish" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} title="Keep their spouse on this contact, with their own number"
+              onClick={() => { setSpOpen(true); setF({ ...f, spLast: f.spLast || c.last }); setTimeout(() => formRef.current?.querySelector<HTMLElement>('[data-f="spFirst"]')?.focus(), 0); }}>+ Add spouse</button>}
         {input('job', true)}{input('company', true)}{input('city', true)}{input('state', true)}
         <label className="half"><span>{EDIT_LABELS.list}</span><input data-f="list" list="ct-lists" value={f.list} onChange={e => setF({ ...f, list: e.target.value })} />
           <datalist id="ct-lists">{lists.map(l => <option key={l} value={l} />)}</datalist></label>

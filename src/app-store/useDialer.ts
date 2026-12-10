@@ -356,6 +356,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
         : key === 'presented' && form?.noSale ? noSaleNote(form.noSale, t, CFG.tz) : '';
       let contact = line ? { ...r.contact, notes: addNote(r.contact.notes, line) } : r.contact;
       if (key === 'sold' && form?.sale && form.spouse) contact = { ...contact, notes: addNote(contact.notes, spouseNote(form.spouse, t, CFG.tz)) };
+      // a spouse on the sale joins the household when none is kept yet (George, 2026-12-10)
+      if (key === 'sold' && form?.spouse && !contact.spouse?.first) contact = { ...contact, spouse: { first: form.spouse.first, last: form.spouse.last || c.last, phone: '' } };
       if (form?.sale?.email) contact = { ...contact, email: form.sale.email };
       const who = `${c.first} ${c.last}`;
       const message = key === 'sold' && form?.sale ? `${who}: sale saved, ${form.sale.alpType} ALP $${form.sale.alp.toLocaleString('en-US')}${form.spouse ? `, spouse ${form.spouse.first} ${form.spouse.sale.alpType} ALP $${form.spouse.sale.alp.toLocaleString('en-US')}` : ''}.`

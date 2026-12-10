@@ -21,10 +21,13 @@ export interface EditFields {
   next?: string;
   /** Date assigned, "YYYY-MM-DD"; '' = unknown. */
   added?: string;
+  /** Spouse on the same household (George, 2026-12-10); a blank first name means no spouse. */
+  spFirst?: string; spLast?: string; spPhone?: string; spEmail?: string;
 }
 export const EDIT_LABELS: Record<keyof EditFields, string> = {
   first: 'First name', last: 'Last name', phone: 'Phone', backup: 'Backup', job: 'Job', company: 'Company', city: 'City', state: 'State', linkedin: 'LinkedIn',
   list: 'List', email: 'Email', notes: 'Notes', status: 'Status', dials: 'Dials', next: 'Next call or appointment', added: 'Date assigned',
+  spFirst: 'Spouse first name', spLast: 'Spouse last name', spPhone: 'Spouse phone', spEmail: 'Spouse email',
 };
 /** The statuses an agent can pick by hand. */
 export const STATUS_PICK: [string, string][] = [['none', 'No result (Fresh or Retry)'], ['callback', 'Callback'], ['scheduled', 'Scheduled'], ['noshow', 'No showed'],
@@ -48,7 +51,8 @@ const splitNotes = (s: string) => s.split(' | ').map(x => x.trim()).filter(Boole
 export function editFieldsOf(c: Contact, tz: string): Required<EditFields> {
   return { first: c.first, last: c.last, phone: c.phone, backup: c.backup, job: c.job, company: c.company, city: c.city, state: c.state, linkedin: c.linkedin,
     list: c.list, email: c.email ?? '', notes: splitNotes(c.notes ?? '').join('\n'), status: tagKind(c.tag), dials: String(c.dials ?? 0),
-    next: toDateTimeInput(c.callAt, tz), added: toDateInput(c.addedAt, tz) };
+    next: toDateTimeInput(c.callAt, tz), added: toDateInput(c.addedAt, tz),
+    spFirst: c.spouse?.first ?? '', spLast: c.spouse?.last ?? '', spPhone: c.spouse?.phone ?? '', spEmail: c.spouse?.email ?? '' };
 }
 
 export interface EditPlan { contact: Contact; changes: { field: keyof EditFields; from: string; to: string }[]; error: string }
@@ -129,6 +133,28 @@ export function planEdit(c: Contact, f: EditFields, all: Contact[], tz = 'Americ
     const from = c.tag ? tagShort(c.tag) : 'No result', to = tag ? tagShort(tag) : 'No result';
     x.notes = [x.notes, `${md(now, tz)}: Status changed by hand: ${from} to ${to}`].filter(Boolean).join(' | ');
     changes.push({ field: 'status', from, to });
+  }
+  // ---- spouse (one household) ----
+  if (f.spFirst != null) {
+    const s0 = c.spouse ?? null;
+    const sf = f.spFirst.trim(), sl = (f.spLast ?? '').trim(), sr = (f.spPhone ?? '').trim(), se = (f.spEmail ?? '').trim();
+    let ph = '';
+    if (sr && sr === (s0?.phone ?? '')) ph = sr;
+    else if (sr) {
+      const p2 = fmtPhone(sr);
+      if (!p2) return fail("The spouse's phone is not a 10-digit number.");
+      const hit = idx.phones.get(digits10(p2));
+      if (hit) return fail(`${p2} is already on ${hit.where}.`);
+      ph = p2;
+    }
+    if (ph && (ph === x.phone || ph === x.backup)) return fail("The spouse's phone is the same as this contact's number.");
+    if (se && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(se)) return fail(`"${se}" doesn't look like an email address.`);
+    if (!sf && (ph || se)) return fail("Enter the spouse's first name.");
+    const next = sf ? { first: sf, last: sl, phone: ph, ...(se ? { email: se } : {}) } : null;
+    const was = { spFirst: s0?.first ?? '', spLast: s0?.last ?? '', spPhone: s0?.phone ?? '', spEmail: s0?.email ?? '' };
+    const now2 = { spFirst: next?.first ?? '', spLast: next?.last ?? '', spPhone: next?.phone ?? '', spEmail: next?.email ?? '' };
+    for (const k of ['spFirst', 'spLast', 'spPhone', 'spEmail'] as const) if (was[k] !== now2[k]) changes.push({ field: k, from: was[k], to: now2[k] });
+    if (changes.some(ch => ch.field.startsWith('sp'))) x.spouse = next;
   }
   return { contact: x, changes, error: '' };
 }
