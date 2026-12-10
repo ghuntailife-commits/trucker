@@ -6,7 +6,7 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
 import { md, mdTime } from '../../src/rules/time';
-import { notesNewestFirst } from '../../src/rules/notes';
+import { lastTexted, notesNewestFirst } from '../../src/rules/notes';
 import { parseTable, toCsv } from '../../src/contacts/csv';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
 import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, type ImportLine, type OtherHolder } from '../../src/contacts/importer';
@@ -192,7 +192,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                           onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
                           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
                         <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
-                        <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}</td>
+                        <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}{(() => { const t = lastTexted(x.notes); return t ? <span className="pill Texted" title="Texted on this day (Quo or Dispatch)">Texted {t}</span> : null; })()}</td>
                         <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>
                         <td onDoubleClick={() => editCell(x.id, 'backup')} className="tnum muted">{x.backup || '—'}</td>
                         <td onDoubleClick={() => editCell(x.id, 'list')}>{x.list}</td>
