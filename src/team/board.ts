@@ -35,7 +35,7 @@ export function monthKey(ms: number, tz: string): number { const p = prodMonth(m
 export function monthStandard(sales: SaleRecord[], now: number, tz: string): { mo: number; mstd: number; mstdN: number } {
   const p = prodMonth(now, tz);
   const mine = sales.filter(s => pAt(s) >= p.start && pAt(s) < p.next);
-  return { mo: p.y * 100 + p.m, mstd: Math.round(mine.reduce((a, s) => a + saleAlp(s), 0) * 100) / 100, mstdN: mine.length };
+  return { mo: p.y * 100 + p.m, mstd: Math.round(mine.reduce((a, s) => a + saleAlp(s), 0) * 100) / 100, mstdN: mine.filter(s => !s.spouse).length };
 }
 
 /** What the monthly board can rank by (George, 2026-12-08: "most presentations, etc."). */

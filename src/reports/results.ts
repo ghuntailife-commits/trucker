@@ -51,7 +51,7 @@ export function funnel(log: LogEvent[], sales: SaleRecord[], r: Range): Funnel {
     connects: ev.filter(e => e.kind === 'Tag' && e.reach).length,
     scheduled: (() => { const real = realBookings(log); return ev.filter(e => real.has(e)).length; })(),
     presented: (() => { const real = realPresentations(log); return ev.filter(e => real.has(e)).length; })(),
-    sold: sales.filter(s => inR(pAt(s), r)).length,
+    sold: sales.filter(s => !s.spouse && inR(pAt(s), r)).length,
     noShows: ev.filter(e => isTag(e, 'noshow')).length,
     // a Called into that turned into a no-show (George, 2026-12-04) isn't a presentation that happened
     calledInto: ev.filter(e => isTag(e, 'calledInto') && !log.some(n => n.contactId === e.contactId && n.at > e.at && isTag(n, 'noshow'))).length,
@@ -158,7 +158,7 @@ export function daily(log: LogEvent[], sales: SaleRecord[], r: Range, tz: string
       else if (k === 'dnc') row.dnc++;
     }
   }
-  for (const s of sales) { const row = idx.get(dayKey(pAt(s), tz)); if (row && inR(pAt(s), r)) { row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
+  for (const s of sales) { const row = idx.get(dayKey(pAt(s), tz)); if (row && inR(pAt(s), r)) { if (!s.spouse) row.sold++; row.alp += s.alp; row.monthly += s.monthly; } }
   return rows;
 }
 
@@ -173,7 +173,7 @@ export function lastSeven(log: LogEvent[], sales: SaleRecord[], now: number, tz:
 // ---------- sales ----------
 export interface SaleView extends SaleRecord { who: Who }
 export function salesIn(sales: SaleRecord[], r: Range, who: (id: string) => Who): SaleView[] {
-  return sales.filter(s => inR(pAt(s), r)).map(s => ({ ...s, who: who(s.contactId) })).sort((x, y) => y.at - x.at);
+  return sales.filter(s => inR(pAt(s), r)).map(s => ({ ...s, who: s.spouse && s.who ? { ...who(s.contactId), first: s.who.first, last: s.who.last } : who(s.contactId) })).sort((x, y) => y.at - x.at || Number(!!x.spouse) - Number(!!y.spouse));
 }
 
 export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, tz: string, goal: number) {
@@ -189,10 +189,10 @@ export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, 
   return {
     month, alp, goal, toGo: Math.max(goal - alp, 0), perDayNeeded: left > 0 ? Math.max(goal - alp, 0) / left : 0,
     pace: dayNo > 0 ? alp / dayNo * daysIn : 0, aheadOfPace: alp - goal * dayNo / daysIn, daysIn, dayNo,
-    count: ms.length, avg: ms.length ? alp / ms.length : 0, biggest: Math.max(0, ...ms.map(s => s.alp)),
+    count: ms.filter(s => !s.spouse).length, avg: ms.some(s => !s.spouse) ? alp / ms.filter(s => !s.spouse).length : 0, biggest: Math.max(0, ...ms.map(s => s.alp)),
     trial: { count: trial.length, alp: sum(trial.map(s => s.alp)) }, standard: { count: std.length, alp: sum(std.map(s => s.alp)) },
     monthly: sum(ms.map(s => s.monthly)), closeRate: pct(f.sold, f.presented), presented: f.presented,
-    today: { count: todays.length, alp: sum(todays.map(s => s.alp)) }, allTime: sales.length,
+    today: { count: todays.filter(s => !s.spouse).length, alp: sum(todays.map(s => s.alp)) }, allTime: sales.filter(s => !s.spouse).length,
   };
 }
 
@@ -215,14 +215,14 @@ export function cumulative(sales: SaleRecord[], now: number, tz: string, goal: n
 
 export const TIME_BLOCKS = [[0, 10, '< 10A'], [10, 12, '10A–12P'], [12, 14, '12–2P'], [14, 16, '2–4P'], [16, 18, '4–6P'], [18, 20, '6–8P'], [20, 24, '8P +']] as const;
 export function salesByWeekday(sales: SaleRecord[], tz: string) {
-  return WEEKDAYS.map((d, i) => { const s = sales.filter(x => wdIdx(x.at, tz) === i); return { label: d, count: s.length, alp: sum(s.map(x => x.alp)) }; });
+  return WEEKDAYS.map((d, i) => { const s = sales.filter(x => wdIdx(x.at, tz) === i); return { label: d, count: s.filter(x => !x.spouse).length, alp: sum(s.map(x => x.alp)) }; });
 }
 export function salesByTime(sales: SaleRecord[], tz: string) {
-  return TIME_BLOCKS.map(([a, b, label]) => { const s = sales.filter(x => { const h = parts(x.at, tz).h; return h >= a && h < b; }); return { label, count: s.length, alp: sum(s.map(x => x.alp)) }; });
+  return TIME_BLOCKS.map(([a, b, label]) => { const s = sales.filter(x => { const h = parts(x.at, tz).h; return h >= a && h < b; }); return { label, count: s.filter(x => !x.spouse).length, alp: sum(s.map(x => x.alp)) }; });
 }
 export function salesBySource(sales: SaleRecord[], who: (id: string) => Who) {
   const m = new Map<string, { label: string; count: number; alp: number }>();
-  for (const s of sales) { const k = who(s.contactId).list || '(none)'; const v = m.get(k) ?? { label: k, count: 0, alp: 0 }; v.count++; v.alp += s.alp; m.set(k, v); }
+  for (const s of sales) { const k = who(s.contactId).list || '(none)'; const v = m.get(k) ?? { label: k, count: 0, alp: 0 }; if (!s.spouse) v.count++; v.alp += s.alp; m.set(k, v); }
   return [...m.values()].sort((a, b) => b.alp - a.alp);
 }
 
@@ -234,7 +234,7 @@ export function presentedByWeek(log: LogEvent[], sales: SaleRecord[], r: Range, 
   const real = realPresentations(log);
   while (w < r.to) {
     const to = addDays(w, 7, tz), wr: Range = { from: Math.max(w, r.from), to: Math.min(to, r.to), label: '' };
-    out.push({ from: wr.from, to: wr.to, presented: log.filter(e => inR(e.at, wr) && real.has(e)).length, sold: sales.filter(s => inR(pAt(s), wr)).length });
+    out.push({ from: wr.from, to: wr.to, presented: log.filter(e => inR(e.at, wr) && real.has(e)).length, sold: sales.filter(s => !s.spouse && inR(pAt(s), wr)).length });
     w = to;
   }
   return out;

@@ -24,7 +24,29 @@ export interface SaleRecord {
   /** Counts for a different production month than the day it was sold (George, 2026-12-03: sales that take a while
    *  to go through). prodMonth = 'YYYY-MM'; prodAt = the moment it counts at, inside that month. */
   prodMonth?: string; prodAt?: number;
+  /** The spouse's own policy, signed in the same meeting as the contact's (George, 2026-12-10: a husband on Trial and
+   *  his wife on Standard, one application). Its own record so ALP, Trial and Standard add up on their own; `who`
+   *  holds the spouse's name. It is not a second presentation or a second close. */
+  spouse?: boolean;
 }
+
+/** The spouse part of a Sold form: their name and their own policy. */
+export interface SpouseSale { first: string; last: string; sale: Omit<SaleRecord, 'at' | 'contactId' | 'calledInto'> }
+
+/** The spouse's sale record, saved next to the contact's own sale (same time, same contact, same production month). */
+export function spouseRecord(main: SaleRecord, sp: SpouseSale): SaleRecord {
+  const w = main.who;
+  return { ...sp.sale, at: main.at, contactId: main.contactId, calledInto: main.calledInto, spouse: true,
+    ...(main.prodMonth ? { prodMonth: main.prodMonth, prodAt: main.prodAt } : {}),
+    who: { first: sp.first.trim(), last: sp.last.trim() || w?.last || '', phone: w?.phone ?? '', company: w?.company ?? '', list: w?.list ?? '' } };
+}
+
+/** A household's sales count once as a sale (a close); the spouse's policy only adds its ALP. */
+export const isClose = (s: { spouse?: boolean }) => !s.spouse;
+
+/** The spouse sale that goes with a contact's sale: same contact, saved at the same moment. */
+export const spouseOf = (sales: SaleRecord[], main: SaleRecord) =>
+  main.spouse ? undefined : sales.find(x => x.spouse && x.contactId === main.contactId && x.at === main.at);
 
 /** When a sale counts for production: its chosen month, else the day it was sold. */
 export const pAt = (s: { at: number; prodAt?: number }): number => s.prodAt ?? s.at;
@@ -74,6 +96,11 @@ const usd2 = (n: number) => '$' + n.toFixed(2);
 const usd0 = (n: number) => '$' + n.toFixed(0);
 
 /** The dated line added to the contact's notes (same text as v27). */
+/** The note line for the spouse's policy. */
+export function spouseNote(sp: SpouseSale, now: number, tz: string): string {
+  return saleNote(sp.sale, now, tz).replace(': Sold - ', `: Spouse ${[sp.first.trim(), sp.last.trim()].filter(Boolean).join(' ')} also sold - `);
+}
+
 export function saleNote(s: Pick<SaleRecord, 'alpType' | 'alp' | 'monthly' | 'wholeLife' | 'adb'>, now: number, tz: string): string {
   return `${md(now, tz)}: Sold - ${s.alpType} ALP ${usd2(s.alp)}, monthly premium ${usd2(s.monthly)}, whole life ${usd0(s.wholeLife)}`
     + (s.adb > 0 ? `, ADB ${usd0(s.adb)}` : ', no ADB');

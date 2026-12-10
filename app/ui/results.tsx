@@ -276,7 +276,7 @@ function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R
         <table className="rt">
           <thead><tr>{th('at', 'Date', '', -1)}{th('name', 'Client')}{th('phone', 'Phone')}{th('co', 'Union / company')}{th('alp', 'ALP', 'r')}{th('monthly', 'Monthly', 'r')}{th('type', 'Type')}{th('wl', 'Whole life', 'r')}{th('adb', 'ADB', 'r')}{th('email', 'Email')}{th('note', 'Notes')}</tr></thead>
           <tbody>{(showAll ? list : list.slice(0, 12)).map((x, i) => (
-            <tr key={i} className="pick" onClick={() => one(x)}><td className="c-dials">{mdShort.format(x.at)}</td><td><b>{x.who.first} {x.who.last}</b>{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}</td><td className="muted num">{x.who.phone}</td><td>{x.who.company}</td>
+            <tr key={i} className="pick" onClick={() => one(x)}><td className="c-dials">{mdShort.format(x.at)}</td><td><b>{x.who.first} {x.who.last}</b>{x.spouse && <span className="spill teal mini" title="Spouse on the same application: same sale, their own policy">Spouse</span>}{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}</td><td className="muted num">{x.who.phone}</td><td>{x.who.company}</td>
               <td className={`r num ${x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}`}><b>{fmt$(x.alp)}</b></td><td className="r num muted">${x.monthly.toFixed(2)}</td>
               <td className={x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}>{x.alpType}</td><td className="r num">{x.wholeLife ? fmt$(x.wholeLife) : ''}</td><td className="r num">{x.adb ? fmt$(x.adb) : ''}</td>
               <td className="muted">{x.email}</td><td className="muted">{x.note}{x.calledInto ? (x.note ? ' · ' : '') + 'Called into' : ''}</td></tr>
@@ -359,7 +359,7 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
   const wkStart = addDays(startOfDay(d.now, TZ), -((parts(d.now, TZ).wd + 6) % 7), TZ);
   const week = Array.from({ length: 7 }, (_, i) => {
     const a = addDays(wkStart, i, TZ), b = addDays(a, 1, TZ);
-    const sold = d.sales.filter(s => pAt(s) >= a && pAt(s) < b).length;
+    const sold = d.sales.filter(s => !s.spouse && pAt(s) >= a && pAt(s) < b).length;
     const pres = d.log.filter(e => e.at >= a && e.at < b && e.kind === 'Tag' && /^(PRESENTED|SOLD)/.test(e.tag)).length;
     return { a, sold, no: Math.max(pres - sold, 0), future: a > d.now };
   });

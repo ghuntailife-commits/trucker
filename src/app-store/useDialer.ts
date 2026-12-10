@@ -14,7 +14,7 @@ import { TAGS, tagKind } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
 import { addNote } from '../rules/engine';
-import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord } from '../rules/results';
+import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
 import { amendResult, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
@@ -249,7 +249,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const tags = ev.filter(e => e.kind === 'Tag');
     const real = realPresentations(s?.log ?? []);   // a follow-up call is not a new presentation (George, 2026-11-27)
     const presented = new Set(tags.filter(e => real.has(e)).map(e => e.contactId));
-    const sold = (s?.sales ?? []).filter(x => sameDay(x.at, now, CFG.tz)).length;
+    const sold = (s?.sales ?? []).filter(x => !x.spouse && sameDay(x.at, now, CFG.tz)).length;
     const done = today.filter(r => r.done).length;
     const calls = (s?.calls ?? []).filter(x => sameDay(x.at, now, CFG.tz));
     const avgTalk = calls.length ? Math.round(calls.reduce((a, x) => a + x.seconds, 0) / calls.length) : 0;
@@ -337,7 +337,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   type NoSaleIn = Omit<NoSaleRecord, 'at' | 'contactId' | 'calledInto'>;
   /** Closes out an appointment or a called-into presentation. Sold and Presented come with their checked form. */
   const outcome = useCallback((id: string, key: 'sold' | 'presented' | 'noshow' | 'reschedule',
-                               form?: { sale?: SaleIn; noSale?: NoSaleIn; when?: number }) => {
+                               form?: { sale?: SaleIn; noSale?: NoSaleIn; when?: number; spouse?: SpouseSale }) => {
     const tag = key === 'sold' ? TAGS.sold : key === 'presented' ? TAGS.presented : key === 'noshow' ? TAGS.noshow : TAGS.scheduled;
     const before = byId.get(id);
     const ci = before?.tag.startsWith('CALLED INTO') ?? false;
@@ -355,15 +355,19 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       const line = key === 'sold' && form?.sale ? saleNote(form.sale, t, CFG.tz)
         : key === 'presented' && form?.noSale ? noSaleNote(form.noSale, t, CFG.tz) : '';
       let contact = line ? { ...r.contact, notes: addNote(r.contact.notes, line) } : r.contact;
+      if (key === 'sold' && form?.sale && form.spouse) contact = { ...contact, notes: addNote(contact.notes, spouseNote(form.spouse, t, CFG.tz)) };
       if (form?.sale?.email) contact = { ...contact, email: form.sale.email };
       const who = `${c.first} ${c.last}`;
-      const message = key === 'sold' && form?.sale ? `${who}: sale saved, ${form.sale.alpType} ALP $${form.sale.alp.toLocaleString('en-US')}.`
+      const message = key === 'sold' && form?.sale ? `${who}: sale saved, ${form.sale.alpType} ALP $${form.sale.alp.toLocaleString('en-US')}${form.spouse ? `, spouse ${form.spouse.first} ${form.spouse.sale.alpType} ALP $${form.spouse.sale.alp.toLocaleString('en-US')}` : ''}.`
         : key === 'presented' ? `${who}: no-sale saved.` : key === 'noshow' ? `${who}: no-show saved.` : `${who}: appointment moved.`;
       return { ...r, contact, message };
     }, st => {
       const at = Date.now();
       const who = before ? { first: before.first, last: before.last, phone: before.phone || before.backup, company: before.company, list: before.list } : undefined;
-      if (key === 'sold' && form?.sale) return { sales: [...st.sales, { ...form.sale, at: saleDate(apptAt, at), contactId: id, calledInto: ci, who }] };
+      if (key === 'sold' && form?.sale) {
+        const main: SaleRecord = { ...form.sale, at: saleDate(apptAt, at), contactId: id, calledInto: ci, who };
+        return { sales: [...st.sales, main, ...(form.spouse ? [spouseRecord(main, form.spouse)] : [])] };
+      }
       const again = before ? ['presented', 'sold'].includes(tagKind(before.tag)) : false;   // a follow-up call
       if (key === 'presented' && form?.noSale) return { noSales: [...st.noSales, { ...form.noSale, at, contactId: id, calledInto: ci, who, ...(again ? { again: true } : {}) }] };
       return {};

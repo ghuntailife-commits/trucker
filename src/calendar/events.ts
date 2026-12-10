@@ -132,16 +132,18 @@ export function calendarItems(contacts: Contact[], sales: SaleRecord[], noSales:
   // Called into (George 2026-12-09): the call itself is the appointment, so it shows at the moment of the call with
   // its result on it, whether or not Results is ticked. The result it claims isn't drawn a second time.
   const claimed = new Set<string>();
+  const spouseTxt = (s: SaleRecord) => { const sp = sales.find(x => x.spouse && x.contactId === s.contactId && x.at === s.at);
+    return sp ? ` + spouse ${sp.alpType} $${Math.round(sp.alp).toLocaleString('en-US')}` : ''; };
   log.forEach((e, i) => {
     if (e.kind !== 'Tag' || tagKind(e.tag) !== 'calledInto') return;
     const near = (t: number, id: string) => id === e.contactId && t >= e.at - 3_600_000 && t <= e.at + 3 * DAY_MS;
-    const si = sales.findIndex((x, j) => !claimed.has('s' + j) && (near(x.at, x.contactId) || (x.calledInto && x.contactId === e.contactId && Math.abs(x.at - e.at) <= 7 * DAY_MS)));
+    const si = sales.findIndex((x, j) => !x.spouse && !claimed.has('s' + j) && (near(x.at, x.contactId) || (x.calledInto && x.contactId === e.contactId && Math.abs(x.at - e.at) <= 7 * DAY_MS)));
     const ni = si < 0 ? noSales.findIndex((x, j) => !claimed.has('n' + j) && (near(x.at, x.contactId) || (x.calledInto && x.contactId === e.contactId && Math.abs(x.at - e.at) <= 7 * DAY_MS))) : -1;
     const xi = si < 0 && ni < 0 ? log.findIndex((x, j) => !claimed.has('x' + j) && x.kind === 'Tag' && tagKind(x.tag) === 'noshow' && x.at > e.at && near(x.at, x.contactId)) : -1;
     if (si >= 0) claimed.add('s' + si); if (ni >= 0) claimed.add('n' + ni); if (xi >= 0) claimed.add('x' + xi);
     if (!inRange(e.at)) return;
     const s = si >= 0 ? sales[si] : null;
-    const detail = s ? `Sold · ${s.alpType} ALP $${Math.round(s.alp).toLocaleString('en-US')}`
+    const detail = s ? `Sold · ${s.alpType} ALP $${Math.round(s.alp).toLocaleString('en-US')}${spouseTxt(s)}`
       : ni >= 0 ? 'Presented, no sale' : xi >= 0 ? 'No-show' : e.at < now ? 'How did it go? Mark Sold, Presented or No-show' : undefined;
     out.push({ key: 'ci' + i, contactId: e.contactId, kind: 'appt', at: e.at, label: 'Called into', detail });
   });
@@ -158,8 +160,8 @@ export function calendarItems(contacts: Contact[], sales: SaleRecord[], noSales:
       out.push({ key: 'c' + c.id, contactId: c.id, kind: 'callback', at: c.callAt, label: 'Callback' });
     }
   }
-  sales.forEach((s, i) => { if (claimed.has('s' + i)) return; const at = when(s.contactId, s.at); if (inRange(at)) out.push({ key: 's' + i, contactId: s.contactId, kind: 'sold', at, label: 'Sold',
-    detail: `${s.alpType} ALP $${Math.round(s.alp).toLocaleString('en-US')}` }); });
+  sales.forEach((s, i) => { if (claimed.has('s' + i) || s.spouse) return; const at = when(s.contactId, s.at); if (inRange(at)) out.push({ key: 's' + i, contactId: s.contactId, kind: 'sold', at, label: 'Sold',
+    detail: `${s.alpType} ALP $${Math.round(s.alp).toLocaleString('en-US')}` + spouseTxt(s) }); });
   noSales.forEach((n, i) => {
     const at = when(n.contactId, n.at);
     if (inRange(at) && !claimed.has('n' + i)) out.push({ key: 'n' + i, contactId: n.contactId, kind: 'presented', at, label: 'Presented',
