@@ -278,9 +278,18 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const cellPref = useCellPref(agent);
   const [meetMail, setMeetMail] = useState<Contact | null>(null);
   const [introMail, setIntroMail] = useState<Contact | null>(null);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string }) =>
-    kind === 'intro' ? setIntroMail(c) : kind === 'meeting' ? setMeetMail(c) : setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: sale?.email || c.email || '', company: c.company,
-      monthly: sale?.monthly, wholeLife: sale?.wholeLife, trial: sale?.alpType === 'Trial' });
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
+                   spouse?: { first: string; sale: { monthly: number; wholeLife: number; alpType: string } }) => {
+    // from the contact menu: the latest sale and its spouse policy fill the email (George, 2026-12-10)
+    const last = kind === 'sale' && !sale ? [...d.sales].reverse().find(x => x.contactId === c.id && !x.spouse) : undefined;
+    const sp0 = last ? d.sales.find(x => x.spouse && x.contactId === c.id && x.at === last.at) : undefined;
+    const s = sale ?? last;
+    const sp = spouse ?? (sp0 ? { first: sp0.who?.first ?? '', sale: sp0 } : undefined);
+    if (kind === 'intro') setIntroMail(c); else if (kind === 'meeting') setMeetMail(c);
+    else setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: s?.email || c.email || '', company: c.company,
+      monthly: s?.monthly, wholeLife: s?.wholeLife, trial: s?.alpType === 'Trial',
+      ...(kind === 'sale' && sp ? { spouse: { first: sp.first, monthly: sp.sale.monthly, wholeLife: sp.sale.wholeLife, trial: sp.sale.alpType === 'Trial' } } : {}) });
+  };
   const incoming = useIncomingCall(agent, !!me.quo);   // Quo calls still ring in Quo; Dispatch calling has its own card for its numbers
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
@@ -1203,7 +1212,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           setModal(null);
           // then the follow-up email, filled in from what was just saved
           const fc = d.byId.get(modal.id) ?? whoContact(modal);
-          if (!modal.amend && fc && modal.kind === 'sold' && 'sale' in form && form.sale) mailFor(fc, 'sale', form.sale);
+          if (!modal.amend && fc && modal.kind === 'sold' && 'sale' in form && form.sale) mailFor(fc, 'sale', form.sale, form.spouse);
           else if (!modal.amend && fc && modal.kind === 'presented' && 'noSale' in form && form.noSale && !form.noSale.again) mailFor(fc, 'nosale');
         }} />}
       {rowMenu && d.byId.get(rowMenu.id) && <CtxMenu at={rowMenu} onClose={() => setRowMenu(null)}
