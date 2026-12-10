@@ -20,6 +20,8 @@ const SIGN_P = 'Please use the link below to sign your AD&amp;D certificate. Onc
 
 export interface SaleEmail { kind: 'sale'; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
+  /** The spouse's own policy, written in the same meeting (George, 2026-12-10). monthly = the spouse's own premium. */
+  spouse?: { first: string; coverage: string[]; monthly: number; trial: boolean } | null;
   add: null | { amount: number; group: string; cert: SaleCert; signLink?: string }; childKit: boolean; willKit: boolean }
 export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; signLink?: string; childKit: boolean }
 /** One coverage option in the meeting email: whole life plus, optionally, accidental death (ADB) or term on top. */
@@ -139,7 +141,16 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const opening = e.opening.trim() || 'You made a great decision for your financial future.';
   const day = ordinal(e.draftDay);
   const first = thanksAlready(opening) ? esc(opening) : `Thanks for taking some time with me ${when}! ${esc(opening)}`;
-  const intro = e.trial
+  const sp = e.spouse && e.spouse.first.trim() ? e.spouse : null;
+  const spName = sp ? esc(sp.first.trim()) : '';
+  const anyStd = !e.trial || (!!sp && !sp.trial), allTrial = e.trial && (!sp || sp.trial);
+  const UW = 'will go through some additional underwriting before a final decision is made';
+  const intro = sp ? (
+    e.trial && sp.trial ? `${first} Your applications have been submitted and ${UW}. No payment will be drafted while they are being reviewed, and I will reach out as soon as I have an update. Below are the details on the policies we applied for ${when}:`
+    : e.trial ? `${first} ${spName}&rsquo;s policy is in place, and you are both in full control of your coverage. Your application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
+    : sp.trial ? `${first} Your policy is in place, and you are in full control of it. ${spName}&rsquo;s application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
+    : `${first} You are both in full control of these policies and can adjust them as needed. Feel free to reach out with any concerns or questions as I will be your agent going forward - never hesitate to reach out to me. Below are the details on the policies we set up ${when}:`)
+    : e.trial
     ? `${first} Your application has been submitted and will go through some additional underwriting before a final decision is made. No payment will be drafted while your application is being reviewed, and I will reach out as soon as I have an update. Below are the details on the policy we applied for ${when}:`
     : `${first} You are in full control of this policy and can adjust it as needed. Feel free to reach out with any concerns or questions as I will be your agent going forward - never hesitate to reach out to me. Below are the details on the policy we set up ${when}:`;
   const pay = e.trial
@@ -147,6 +158,11 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
     : `<b>Payment:</b> Total of ${esc(dollars(e.monthly))}/month. Your first premium will draft within the next 1-5 business days, and after that it will be drafted on the ${esc(day)} of each month${e.startMonth?.trim() ? ` starting in ${esc(e.startMonth.trim())}` : ''}.`;
   const lines = e.coverage.map(c => c.trim()).filter(Boolean).map(c => `<div style="font-size:16px;line-height:25px;font-weight:bold">${esc(c)}</div>`).join('\n');
   const policy = BOX('#00558C', e.trial ? 'Your Application' : 'Your Policy', `${lines}\n<div style="margin:10px 0 0 0">${pay}</div>`);
+  const spLines = sp ? sp.coverage.map(c => c.trim()).filter(Boolean).map(c => `<div style="font-size:16px;line-height:25px;font-weight:bold">${esc(c)}</div>`).join('\n') : '';
+  const spPay = !sp ? '' : sp.trial
+    ? `<b>Payment:</b> Once approved, ${esc(dollars(sp.monthly))}/month, drafted on the ${esc(day)} of each month`
+    : `<b>Payment:</b> ${esc(dollars(sp.monthly))}/month${e.trial ? '. The first premium will draft within the next 1-5 business days, and after that' : ','} drafted on the ${esc(day)} of each month.`;
+  const spBox = sp ? [BOX('#00558C', `${spName}&rsquo;s ${sp.trial ? 'Application' : 'Policy'}`, `${spLines}\n<div style="margin:10px 0 0 0">${spPay}</div>`)] : [];
   const add = e.add;
   const grp = add?.group.trim();
   const addBlock = add && add.cert !== 'later' ? [
@@ -161,15 +177,15 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
     e.willKit ? 'There is also a complimentary will kit attached to this email, let me know if you have any questions about it.' : 'There is also a complimentary will kit, let me know if you are interested in hearing more about this.',
     ...(e.childKit ? [CHILD_KIT] : []),
   ];
-  const html = wrap([hi, P(intro, 16), policy,
-    ...(e.trial ? [] : [P('I will reach out in 6 months to a year to check in and see if you want to increase your investment or adjust anything.')]),
-    H(e.trial ? 'Policy Details (once approved)' : 'Policy Details'),
+  const html = wrap([hi, P(intro, 16), policy, ...spBox,
+    ...(anyStd ? [P('I will reach out in 6 months to a year to check in and see if you want to increase your investment or adjust anything.')] : []),
+    H(allTrial ? 'Policy Details (once approved)' : 'Policy Details'),
     UL(['Pays out to your beneficiary within 24–48 hours after you pass to help cover funeral and final expenses.',
       'Any amount remaining after final expenses is paid out to your family tax-free, typically within 1-3 business days.',
       'Your whole life policy builds cash value over time at a 4.5% interest rate, and you have the ability to borrow against the cash value of your policy if needed.']),
     ...addBlock,
     H('Free Benefits'), UL(free),
-    ...(e.trial ? [P('If you have any questions in the meantime, never hesitate to reach out to me.')]
+    ...(!anyStd ? [P('If you have any questions in the meantime, never hesitate to reach out to me.')]
       : [H('Customer Login for Policy'), P('Below is the link to create a login to check on your policy\'s performance, cash value and coverages. If you ever have additional questions or want to adjust anything please call me first and we will discuss your options and adjust as necessary.<br><a href="https://myaccount.ailife.com/" style="color:#00558C">https://myaccount.ailife.com/</a>')]),
     MORE, end].join('\n'));
   const attachments: Attachment[] = [
@@ -283,6 +299,10 @@ export function emailProblems(e: FollowUp, opts: { hasUpload: boolean }): string
   } else {
     if (!e.coverage.some(c => c.trim())) out.push('at least one coverage line');
     if (!(e.monthly > 0)) out.push('the monthly total');
+    if (e.spouse && e.spouse.first.trim()) {
+      if (!e.spouse.coverage.some(c => c.trim())) out.push("the spouse's coverage");
+      if (!(e.spouse.monthly > 0)) out.push("the spouse's monthly");
+    }
     if (!e.draftDay.trim()) out.push('the draft day');
     if (e.add && !(e.add.amount > 0)) out.push('the AD&D amount');
     if (e.add?.cert === 'attach' && !opts.hasUpload) out.push('the certificate PDF');

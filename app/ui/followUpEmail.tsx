@@ -80,6 +80,7 @@ export function SignatureDialog({ agent, name, email, onClose, onSaved }: { agen
 export interface EmailStart {
   kind: 'sale' | 'nosale'; contactId: string; first: string; last: string; email: string; company: string;
   /** from the sale form */ monthly?: number; wholeLife?: number; trial?: boolean;
+  /** the spouse's own policy from the same sale (George, 2026-12-10) */ spouse?: { first: string; monthly: number; wholeLife: number; trial: boolean };
 }
 
 const pdfToB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = bad; r.readAsDataURL(f); });
@@ -120,6 +121,12 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const [draftDay, setDraftDay] = useState('');
   const [startMonth, setStartMonth] = useState('');
   const [trial, setTrial] = useState(!!start.trial);
+  // the spouse's own policy (George, 2026-12-10)
+  const [spOn, setSpOn] = useState(!!start.spouse);
+  const [spFirst, setSpFirst] = useState(start.spouse?.first ?? '');
+  const [spCov, setSpCov] = useState<string[]>(() => [start.spouse?.wholeLife ? `$${start.spouse.wholeLife.toLocaleString('en-US')} guaranteed whole life coverage` : '', '']);
+  const [spMonthly, setSpMonthly] = useState(start.spouse?.monthly ? String(start.spouse.monthly) : '');
+  const [spTrial, setSpTrial] = useState(!!start.spouse?.trial);
   const [willKit, setWillKit] = useState(true);
   // Claude's tailored opening when this contact has call or Meet notes (George, 2026-11-29)
   const [noOpening, setNoOpening] = useState('');
@@ -152,6 +159,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const cert = sale ? saleCert : noCert;
   const email: FollowUp = sale
     ? { kind: 'sale', first, to, cc, when: when === 'this evening' ? 'today' : when, opening, coverage: coverage.map(tidyCoverage), monthly: num(monthly), draftDay: tidyDay(draftDay), startMonth: tidyMonth(startMonth), trial,
+      spouse: spOn && spFirst.trim() ? { first: spFirst.trim(), coverage: spCov.map(tidyCoverage), monthly: num(spMonthly), trial: spTrial } : null,
       add: hasAdd ? { amount: num(amount), group, cert: saleCert, ...(saleCert === 'link' ? { signLink: signLink.trim() } : {}) } : null, childKit, willKit }
     : { kind: 'nosale', first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, ...(noCert === 'link' ? { signLink: signLink.trim() } : {}), childKit };
   const problems = emailProblems(email, { hasUpload: !!file });
@@ -203,11 +211,23 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
             onChange={e => setCoverage(cs => { const n = [...cs]; n[i] = e.target.value; return n; })} />)}
           <button type="button" className="linkish" onClick={() => setCoverage(cs => [...cs, ''])}>+ Another line</button>
           <div className="grid3">
-            <label className="fld"><span>Monthly total</span><input inputMode="decimal" value={monthly} onChange={e => setMonthly(e.target.value)} onBlur={e => setMonthly(tidyMonthly(e.target.value))} placeholder="61.94" /></label>
+            <label className="fld"><span>{spOn ? `${first || 'Client'}’s monthly` : 'Monthly total'}</span><input inputMode="decimal" value={monthly} onChange={e => setMonthly(e.target.value)} onBlur={e => setMonthly(tidyMonthly(e.target.value))} placeholder="61.94" /></label>
             <label className="fld"><span>Draft day</span><input value={draftDay} onChange={e => setDraftDay(e.target.value)} onBlur={e => setDraftDay(tidyDay(e.target.value))} placeholder="12" /></label>
             <label className="fld"><span>First month <em>optional</em></span><input value={startMonth} onChange={e => setStartMonth(e.target.value)} onBlur={e => setStartMonth(tidyMonth(e.target.value))} placeholder="dec or December" /></label>
           </div>
           <label className="chk"><input type="checkbox" checked={trial} onChange={e => setTrial(e.target.checked)} /> Trialed (pending underwriting)</label>
+          {!spOn && <button type="button" className="linkish spadd" onClick={() => setSpOn(true)}>+ Add spouse&rsquo;s coverage</button>}
+          {spOn && <fieldset className="spouse">
+            <legend>Spouse&rsquo;s policy <button type="button" className="linkish" onClick={() => setSpOn(false)}>Remove</button></legend>
+            <label className="fld"><span>Spouse&rsquo;s first name</span><input value={spFirst} onChange={e => setSpFirst(e.target.value)} /></label>
+            <label className="fld"><span>Coverage</span></label>
+            {spCov.map((c, i) => <input key={i} className="covline" value={c} placeholder={i === 0 ? '15k wl  →  $15,000 guaranteed whole life coverage' : 'another line (optional)'}
+              onBlur={e => { const t = tidyCoverage(e.target.value); setSpCov(cs => { const n = [...cs]; n[i] = t; return n; }); }}
+              onChange={e => setSpCov(cs => { const n = [...cs]; n[i] = e.target.value; return n; })} />)}
+            <button type="button" className="linkish" onClick={() => setSpCov(cs => [...cs, ''])}>+ Another line</button>
+            <label className="fld"><span>Spouse&rsquo;s monthly</span><input inputMode="decimal" value={spMonthly} onChange={e => setSpMonthly(e.target.value)} onBlur={e => setSpMonthly(tidyMonthly(e.target.value))} placeholder="45.10" /></label>
+            <label className="chk"><input type="checkbox" checked={spTrial} onChange={e => setSpTrial(e.target.checked)} /> Spouse trialed (pending underwriting)</label>
+          </fieldset>}
           <label className="chk"><input type="checkbox" checked={hasAdd} onChange={e => setHasAdd(e.target.checked)} /> Include their AD&amp;D benefit</label>
         </>}
 

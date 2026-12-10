@@ -133,3 +133,19 @@ describe('quick typing', () => {
     expect(tidyDay('12th')).toBe('12'); expect(tidyDay('the 3rd')).toBe('3');
   });
 });
+
+describe('policy summary with the spouse on the same application (George, 2026-12-10)', () => {
+  it('husband on Trial, wife on Standard: two boxes, each with its own payment, mixed intro', () => {
+    const b = buildFollowUp({ ...sale, trial: true, spouse: { first: 'Jordan', coverage: ['$15,000 guaranteed whole life coverage'], monthly: 75, trial: false } }, sig, eveningET);
+    expect(b.html).toContain('Jordan&rsquo;s policy is in place');
+    expect(b.html).toContain('Your application has been submitted');
+    expect(b.html).toContain('Jordan&rsquo;s Policy');
+    expect(b.html).toContain('$75/month');
+    expect(b.html).toContain('Customer Login for Policy');
+    expect(b.html).not.toContain('Policy Details (once approved)');
+  });
+  it('asks for the spouse coverage and monthly before sending', () => {
+    expect(emailProblems({ ...sale, spouse: { first: 'Jordan', coverage: [''], monthly: 0, trial: false } }, { hasUpload: false }))
+      .toEqual(expect.arrayContaining(["the spouse's coverage", "the spouse's monthly"]));
+  });
+});
