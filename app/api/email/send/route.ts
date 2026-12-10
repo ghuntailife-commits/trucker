@@ -6,7 +6,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { buildFollowUp, deliveredDate, emailProblems, type FollowUp, type Signature } from '../../../../src/email/followUp';
+import { buildFollowUp, deliveredDate, emailProblems, htmlToText, type FollowUp, type Signature } from '../../../../src/email/followUp';
+import { editedForSend, MAX_EDITED_HTML } from '../../../../src/email/edited';
 import { addReady, cleanAddProfile, fillAddCert } from '../../../../src/email/addCert';
 import { buildMime, fromHeader, type MimePart } from '../../../../src/email/mime';
 
@@ -22,7 +23,9 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean; add?: unknown; card?: string };
+    const body = await req.json() as { email: FollowUp; signature: Signature; certificate?: string; test?: boolean; add?: unknown; card?: string; html?: string };
+    // the agent's own edits typed into the preview (George, 2026-12-10)
+    if (body.html != null && (typeof body.html !== 'string' || body.html.length > MAX_EDITED_HTML)) return NextResponse.json({ error: 'That edited email is too long to send.' }, { status: 400 });
     const cert = body.certificate ? Buffer.from(body.certificate, 'base64') : null;
     if (cert && cert.subarray(0, 4).toString() !== '%PDF') return NextResponse.json({ error: 'The certificate has to be a PDF.' }, { status: 400 });
     const missing = emailProblems(body.email, { hasUpload: !!cert }).filter(p => !body.test || (p !== 'a valid email address' && p !== 'a valid cc address'));
@@ -36,6 +39,7 @@ export async function POST(req: Request) {
 
     const sig = body.signature;
     const built = buildFollowUp(body.email, sig, Date.now());
+    const edited = body.html ? editedForSend(body.html, undefined) : undefined;
     const to = body.test ? (tok.email ?? sig.email) : built.to;
     const files: MimePart[] = [];
     for (const a of built.attachments) {
@@ -58,7 +62,7 @@ export async function POST(req: Request) {
     inline.push({ filename: 'signature-logo.png', mime: 'image/png', data: await readFile(path.join(ASSETS, 'logo.png')), cid: 'siglogo' });
 
     const raw = buildMime({ from: fromHeader(sig.name, tok.email ?? sig.email), to, cc: body.test ? '' : built.cc, subject: body.test ? `[Test] ${built.subject}` : built.subject,
-      html: built.html, text: built.text, inline, files });
+      html: edited ?? built.html, text: edited ? htmlToText(edited, sig) : built.text, inline, files });
     const r = await fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'message/rfc822' }, body: raw });
     const j = await r.json().catch(() => ({})) as { id?: string; error?: { message?: string; status?: string } };

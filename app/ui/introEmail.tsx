@@ -2,13 +2,14 @@
 // Meeting introduction (George, 2026-12-07): sent to the contact before the meeting. The meeting activates their no-cost
 // benefits and goes over the permanent benefit; the email gives an enticing overview of both (nothing attached but the
 // meeting letter, which union contacts may have and truckers don't). Previewed, tested, then sent from their Gmail.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { buildFollowUp, emailProblems, type IntroEmail, type Signature } from '../../src/email/followUp';
 import type { Contact } from '../../src/rules/types';
 import { Dialog } from './shared';
 import { SignatureDialog, loadSignature } from './followUpEmail';
 import { signoffFor } from './meetingEmail';
+import { useEditableEmail } from './emailEdit';
 
 const TZ = 'America/New_York';
 /** "on Thursday at 6pm" from the booked time, or '' when nothing is booked. */
@@ -56,14 +57,13 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const [err, setErr] = useState('');
   const [reconnect, setReconnect] = useState(false);
   const [sent, setSent] = useState('');
-  const frame = useRef<HTMLIFrameElement>(null);
 
   const email: IntroEmail = { kind: 'intro', first, to, cc, audience, group, when, guests, letter: useLetter, signoff };
   const problems = emailProblems(email, { hasUpload: !!letter });
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
   const built = useMemo(() => (sig ? buildFollowUp(email, sig, now) : null), [JSON.stringify(email), sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const preview = built ? built.html.replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, sig?.photo ?? '') : '';
-  useEffect(() => { const d = frame.current?.contentDocument; if (d) { d.open(); d.write(`<!doctype html><body style="margin:16px;background:#fff">${preview}</body>`); d.close(); } }, [preview]);
+  const ed = useEditableEmail(preview, sig?.photo);
 
   const send = async (test: boolean) => {
     if (!sig || (test ? testProblems : problems).length) return;
@@ -71,7 +71,7 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, certificate: useLetter && letter ? letter.b64 : undefined, test }) });
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, certificate: useLetter && letter ? letter.b64 : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr((j.error ?? `Could not send (${r.status})`).replace('The certificate has to be a PDF.', 'The meeting letter has to be a PDF.')); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -104,8 +104,8 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
         <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
       </div>
       <div className="fuprev">
-        <div className="eyebrow">Preview · {built?.subject}</div>
-        <iframe ref={frame} title="Email preview" />
+        <div className="eyebrow">Preview · {built?.subject}{ed.note}</div>
+        <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
