@@ -2,7 +2,7 @@
 // Follow-up emails (George, 2026-11-27): after a Sale or No sale, the policy summary or no-cost benefits email,
 // filled in from the result and the contact, previewed, then sent from the agent's own Gmail. Plus "My email
 // signature" (profile menu), which every email ends with.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { loadState, saveState } from '../../src/app-store/store';
 import { BLANK_CERT_AMOUNT, GEORGE_SIGNATURE, blankSignature, buildFollowUp, emailProblems, type FollowUp, type MetWhen,
@@ -14,6 +14,7 @@ import { MyAddDialog, loadAddProfile } from './myAdd';
 import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard';
 import type { Contact } from '../../src/rules/types';
 import { money, tidyCoverage, tidyDay, tidyMonth, tidyMonthly } from '../../src/email/tidy';
+import { useEditableEmail } from './emailEdit';
 
 // ---------- signature ----------
 const sigKey = (agent: string) => `dispatch-sig-${agent}`;
@@ -147,7 +148,6 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const [err, setErr] = useState('');
   const [reconnect, setReconnect] = useState(false);
   const [sent, setSent] = useState('');
-  const frame = useRef<HTMLIFrameElement>(null);
 
   const cert = sale ? saleCert : noCert;
   const email: FollowUp = sale
@@ -169,7 +169,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, add: addReady(addP) ? addP : undefined, card: bcard.attach ? bcard.card : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, add: addReady(addP) ? addP : undefined, card: bcard.attach ? bcard.card : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -178,7 +178,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
 
-  useEffect(() => { const d = frame.current?.contentDocument; if (d) { d.open(); d.write(`<!doctype html><body style="margin:16px;background:#fff">${preview}</body>`); d.close(); } }, [preview]);
+  const ed = useEditableEmail(preview, sig?.photo);
 
   return <Dialog title={sale ? `Policy summary email: ${start.first} ${start.last}` : `No-cost benefits email: ${start.first} ${start.last}`} onClose={busy ? () => {} : onClose} wide="x">
     <div className="fuemail">
@@ -248,8 +248,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
       </div>
 
       <div className="fuprev">
-        <div className="eyebrow">Preview · {built?.subject}</div>
-        <iframe ref={frame} title="Email preview" />
+        <div className="eyebrow">Preview · {built?.subject}{ed.note}</div>
+        <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}

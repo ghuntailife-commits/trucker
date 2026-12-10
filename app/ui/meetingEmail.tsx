@@ -2,7 +2,7 @@
 // "Meeting Overview & Key Points" email (George, 2026-11-29): after a presentation, Claude writes the opening from
 // the call and Meet notes (or the agent types it), the key points follow in George's wording, then the coverage
 // options if there are any, the next step and the agent's signature. Previewed, tested, then sent from their Gmail.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { buildFollowUp, emailProblems, type MeetingEmail, type Signature, type Tier } from '../../src/email/followUp';
 import { contactForClaude } from '../../src/brief/text';
@@ -10,6 +10,7 @@ import type { Contact } from '../../src/rules/types';
 import { Dialog } from './shared';
 import { SignatureDialog, loadSignature, num } from './followUpEmail';
 import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard';
+import { useEditableEmail } from './emailEdit';
 
 const TZ = 'America/New_York';
 const blankTier = (name: string): Tier => ({ name, whole: 0, extra: 0, extraKind: 'adb', monthly: 0 });
@@ -59,7 +60,6 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   const [err, setErr] = useState('');
   const [reconnect, setReconnect] = useState(false);
   const [sent, setSent] = useState('');
-  const frame = useRef<HTMLIFrameElement>(null);
 
   const write = async () => {
     setAi({ state: 'busy' });
@@ -84,7 +84,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
   const built = useMemo(() => (sig ? buildFollowUp(email, sig, now) : null), [JSON.stringify(email), sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const preview = built ? built.html.replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, sig?.photo ?? '') : '';
-  useEffect(() => { const d = frame.current?.contentDocument; if (d) { d.open(); d.write(`<!doctype html><body style="margin:16px;background:#fff">${preview}</body>`); d.close(); } }, [preview]);
+  const ed = useEditableEmail(preview, sig?.photo);
 
   const setTier = (i: number, k: keyof TierText, v: string) => setTiers(ts => ts.map((t, j) => (j === i ? { ...t, [k]: v } : t)));
   const tidy = (i: number, k: 'whole' | 'extra' | 'monthly') => setTiers(ts => ts.map((t, j) => { if (j !== i) return t; const n = num(t[k]); return { ...t, [k]: k === 'monthly' ? (n ? String(Math.round(n * 100) / 100) : t[k]) : (n ? fmt(n) : t[k]) }; }));
@@ -95,7 +95,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, signature: sig, card: bcard.attach ? bcard.card : undefined, test }) });
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, card: bcard.attach ? bcard.card : undefined, test }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
@@ -152,8 +152,8 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
         <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
       </div>
       <div className="fuprev">
-        <div className="eyebrow">Preview · {built?.subject}</div>
-        <iframe ref={frame} title="Email preview" />
+        <div className="eyebrow">Preview · {built?.subject}{ed.note}</div>
+        <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
