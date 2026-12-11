@@ -42,7 +42,7 @@ export function useTeam(person?: Person) {
   /** Settings > Team > Add agent (George, 2026-11-30). */
   const addAgent = useCallback((a: AgentSetting) => setTeam(t => (t && !t.agents.some(x => x.id === a.id) ? { ...t, agents: [...t.agents, a] } : t)), []);
   const setRules = useCallback((rules: RuleSettings) => setTeam(t => (t ? { ...t, rules } : t)), []);
-  const setTeamField = useCallback((change: Partial<Pick<TeamSettings, 'coachingHour' | 'coachingCopyTo' | 'twilioNumbers' | 'twilioRecord' | 'twilioNotice' | 'twilioDailyCap' | 'twilioTranscribe' | 'carrier' | 'textCarrier'>>) => setTeam(t => (t ? { ...t, ...change } : t)), []);
+  const setTeamField = useCallback((change: Partial<Pick<TeamSettings, 'coachingHour' | 'coachingCopyTo' | 'twilioNumbers' | 'twilioRecord' | 'twilioNotice' | 'twilioDailyCap' | 'twilioTranscribe' | 'carrier' | 'textCarrier' | 'autoReminders'>>) => setTeam(t => (t ? { ...t, ...change } : t)), []);
   const reset = useCallback(() => setTeam(defaultTeam()), []);
 
   const me = team?.agents.find(a => a.id === viewer);
