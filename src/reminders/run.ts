@@ -31,7 +31,7 @@ export async function runAgent(db: SupabaseClient, a: { id: string; name: string
   const mine = tRows.data?.length ? join(Object.fromEntries((tRows.data as { part: string; value: unknown }[]).map(r => [r.part, r.value]))) as MyTexts : null;
   const firstRun = !sRow.data;
   const state: RemState = { sent: {}, seen: {}, ...((sRow.data?.value ?? {}) as Partial<RemState>) };
-  const rules = rulesFor(mine, o.on as RemSettings).filter(r => !o.only || o.only(r));
+  const rules = rulesFor(mine, o.on as RemSettings, a.id).filter(r => !o.only || o.only(r));
   const due = dueReminders({ contacts, now, rules, state, agentName: a.name, firstRun, lastOut }).slice(0, RUN_CAP);
   const r = { sent: 0, failed: [] as string[] };
   for (const x of due) {
