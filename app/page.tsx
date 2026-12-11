@@ -93,6 +93,7 @@ import { UploadTranscriptDialog } from './ui/uploadTranscript';
 import { useZoom } from '../src/live/useZoom';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
+import { AddToToday } from './ui/contactsNext';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
@@ -932,6 +933,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     }}>{l}</button>)}
                 </div>}
                 {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {rows.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
+                <AddToToday d={d} />
                 <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
