@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
 import { project, totals, type Bill, type Line } from '../../src/costs/costs';
 import { Panel, Kpi } from './charts';
+import { saveText } from './shared';
+import { RATES, addUse, blankUse, byTeam, listCost, split, sumDays, teamNames, type DayUse } from '../../src/costs/byAgent';
 
 type Report = { at: number; lines: Line[]; bills: Bill[]; billsSaved: boolean; sum: ReturnType<typeof totals> };
 const money = (v: number | null | undefined) => v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -88,6 +90,7 @@ export function CostsReport({ now }: { now: number }) {
         </div>
         <p className="hint">&ldquo;At this pace&rdquo; takes what was spent so far this month and stretches it over the whole month. It gets steadier as the month goes on. Monthly bills count in full.</p>
       </Panel>
+      <AgentCosts rep={rep} />
       <Panel span={4} title="Monthly bills" meta={edit ? undefined : <button className="linkish" onClick={() => setEdit(rep.bills.map(b => ({ name: b.name, usd: String(b.usd) })))}>Edit</button>}>
         {!edit ? <>
           {rep.bills.length ? <p>{rep.bills.map(b => `${b.name} ${money(b.usd)}`).join(' · ')}</p> : <p className="hint">No monthly bills added yet.</p>}
@@ -107,4 +110,91 @@ export function CostsReport({ now }: { now: number }) {
       </Panel>
     </div>
   );
+}
+
+// ---------- Dialer costs by agent and team (George, 2026-12-11) ----------
+type Period = 'today' | 'month' | 'last';
+type AgentsRep = { period: Period; from: string; to: string; days: Record<string, DayUse>; missing: string[]; total: DayUse; agents: { id: string; name: string; leadId: string | null }[] };
+
+/** Made-up use for the demo. */
+function demoAgents(period: Period, now: number): AgentsRep {
+  const agents = [{ id: 'george', name: 'George Hunt', leadId: null }, { id: 'gracie', name: 'Gracie Lane', leadId: 'george' }, { id: 'austin', name: 'Austin Ford', leadId: 'george' },
+    { id: 'braga', name: 'Braga Silva', leadId: null }, { id: 'ayden', name: 'Ayden Cole', leadId: 'braga' }, { id: 'seth', name: 'Seth Park', leadId: null }];
+  const n = period === 'today' ? 1 : period === 'month' ? 11 : 30;
+  const days: Record<string, DayUse> = {};
+  for (let i = 0; i < n; i++) {
+    const day = new Date(now - i * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    days[day] = Object.fromEntries(agents.map((a, j) => {
+      const dials = 40 + ((i * 7 + j * 13) % 90), mins = Math.round(dials * (0.6 + j / 10)), texts = 3 + ((i + j) % 9);
+      return [a.id, { dials, calls: Math.round(dials / 4), mins, texts, carrier: { twilio: mins * RATES.twilio.min + texts * RATES.twilio.text, telnyx: j % 2 ? mins * 0.004 : 0 } }];
+    }));
+  }
+  const keys = Object.keys(days).sort();
+  return { period, from: keys[0], to: keys[keys.length - 1], days, missing: [], total: sumDays(Object.values(days)), agents };
+}
+
+export function AgentCosts({ rep }: { rep: Report }) {
+  const [period, setPeriod] = useState<Period>('month');
+  const [data, setData] = useState<AgentsRep | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true; setErr('');
+    (async () => {
+      if (!LIVE) { setData(demoAgents(period, Date.now())); return; }
+      const { data: s } = await db().auth.getSession();
+      const r = await fetch(`/api/admin/costs/agents?period=${period}`, { headers: { Authorization: `Bearer ${s.session?.access_token ?? ''}` } });
+      const j = await r.json().catch(() => ({})) as AgentsRep & { error?: string };
+      if (!r.ok || j.error) throw new Error(j.error || `Error ${r.status}`);
+      if (live) setData(j);
+    })().catch(e => { if (live) setErr((e as Error).message); });
+    return () => { live = false; };
+  }, [period]);
+  const carrier = rep.lines.filter(l => l.key === 'twilio' || l.key === 'telnyx');
+  const pick = (l: Line) => (period === 'today' ? l.today : period === 'month' ? l.month : l.lastMonth);
+  const bill = carrier.some(l => pick(l) != null) ? carrier.reduce((s, l) => s + (pick(l) ?? 0), 0) : null;
+  const names = data ? teamNames(data.agents) : {};
+  const rows = data ? split(data.total, bill, names) : [];
+  const teams = byTeam(rows);
+  const listTotal = data ? Object.values(data.total).reduce((s, u) => s + listCost(u), 0) : 0;
+  const scale = bill != null && listTotal > 0 ? bill / listTotal : 1;
+  const dayRows = data ? Object.entries(data.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, u]) => {
+    const t = Object.values(u).reduce((a, x) => addUse(a, x), blankUse());
+    const top = Object.entries(u).sort((a, b) => listCost(b[1]) - listCost(a[1]))[0];
+    return { day, t, est: Object.values(u).reduce((s, x) => s + listCost(x), 0) * scale, top: top ? names[top[0]]?.name ?? top[0] : '' };
+  }) : [];
+  const csv = () => {
+    if (!data) return;
+    const q = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const lines = [['Day', 'Agent', 'Team', 'Dials', 'Calls', 'Talk minutes', 'Texts', 'Est. cost'].join(',')];
+    for (const [day, u] of Object.entries(data.days).sort()) for (const [id, x] of Object.entries(u))
+      lines.push([day, names[id]?.name ?? id, names[id]?.team ?? '', x.dials, x.calls, x.mins, x.texts, (listCost(x) * scale).toFixed(2)].map(q).join(','));
+    saveText(`dialer-costs-${data.from}-to-${data.to}.csv`, lines.join('\n'), 'text/csv');
+  };
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return <>
+    <Panel span={4} title="Dialer costs by team and agent" meta={<span className="seg mini" role="group" aria-label="Period">
+      {([['today', 'Today'], ['month', 'This month'], ['last', 'Last month']] as const).map(([k, l]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</span>}>
+      {err ? <p className="hint">Could not load the dialer costs: {err}</p> : !data ? <p className="hint">Counting calls and texts… The first time counts each day once, then keeps it.</p> : <>
+        <p className="hint">{bill != null ? <>Twilio + Telnyx bill for this period: <b>{money(bill)}</b>, split by each agent&rsquo;s dials, talk minutes and texts.</> : 'The carriers’ bill is not in yet, so these are list prices.'} Quo calls and texts are on Quo&rsquo;s flat plan and aren&rsquo;t counted here.{data.missing.length > 0 && <> Still counting {data.missing.length} older day{data.missing.length > 1 ? 's' : ''}: switch periods or reload in a minute.</>}</p>
+        <div className="tscroll"><table className="rt costt">
+          <thead><tr><th>Team</th><th className="num">Agents</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Cost</th><th className="num">Share</th></tr></thead>
+          <tbody>{teams.map(t => <tr key={t.team}><td><b>{t.team}</b></td><td className="num">{t.agents}</td><td className="num">{t.dials.toLocaleString()}</td><td className="num">{t.mins.toLocaleString()}</td><td className="num">{t.texts.toLocaleString()}</td><td className="num"><b>{money(t.cost)}</b></td><td className="num">{pct(t.share)}</td></tr>)}
+            {!teams.length && <tr><td colSpan={7} className="muted">No Dispatch calls or texts in this period.</td></tr>}</tbody>
+        </table></div>
+        {rows.length > 0 && <div className="tscroll"><table className="rt costt">
+          <thead><tr><th>Agent</th><th>Team</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Cost</th><th className="num">Per dial</th><th className="num">Share</th></tr></thead>
+          <tbody>{rows.map(r => <tr key={r.id}><td><b>{r.name}</b></td><td className="muted">{r.team}</td><td className="num">{r.use.dials.toLocaleString()}</td><td className="num">{r.use.mins.toLocaleString()}</td><td className="num">{r.use.texts.toLocaleString()}</td>
+            <td className="num"><b>{money(r.cost)}</b></td><td className="num muted">{r.perDial != null ? `$${r.perDial.toFixed(3)}` : '—'}</td><td className="num">{pct(r.share)}</td></tr>)}</tbody>
+        </table></div>}
+      </>}
+    </Panel>
+    {data && dayRows.length > 1 && <Panel span={4} title="Daily record" meta={<button className="linkish" onClick={csv}>Export CSV (every agent, every day)</button>}>
+      <div className="tscroll"><table className="rt costt">
+        <thead><tr><th>Day</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Est. cost</th><th>Most use</th></tr></thead>
+        <tbody>{dayRows.map(r => <tr key={r.day}><td>{new Date(`${r.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' })}</td>
+          <td className="num">{r.t.dials.toLocaleString()}</td><td className="num">{r.t.mins.toLocaleString()}</td><td className="num">{r.t.texts.toLocaleString()}</td><td className="num">{money(r.est)}</td><td className="muted">{r.top}</td></tr>)}</tbody>
+      </table></div>
+      <p className="hint">Each finished day is counted once and kept, so this record stays even after old call records are cleaned up. Est. cost spreads the period&rsquo;s bill over the days by use.</p>
+    </Panel>}
+  </>;
 }
