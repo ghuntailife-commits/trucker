@@ -7,7 +7,7 @@ const common = { name: 'Jane Sample', app: 'A1234567', date: '12/11/2026', sig: 
 
 describe('questionnaires', () => {
   it('has every form with its PDF and page images', () => {
-    expect(QFORMS.length).toBe(16);
+    expect(QFORMS.length).toBe(17);
     for (const f of QFORMS) {
       expect(readFileSync(`public/forms/${f.id}.pdf`).subarray(0, 4).toString()).toBe('%PDF');
       f.pages.forEach((_, i) => expect(readFileSync(`public/forms/${f.id}-${i + 1}.png`).length).toBeGreaterThan(1000));

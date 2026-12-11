@@ -102,7 +102,7 @@ export const formFileName = (name: string, f: QForm) =>
 /** How each questionnaire is named in the email subject (George: "Jason Boggess - High Blood Pressure Q - 12345"). */
 const SUBJECT_NAME: Record<string, string> = {
   alcohol: 'Alcohol Q', arrest: 'Arrest Q', back: 'Back Joint Q', bp: 'High Blood Pressure Q', cancer: 'Cancer Tumor Q',
-  child: 'Child Coverage Q', depression: 'Depression Q', digestive: 'Digestive Tract Q', drug: 'Drug Q', habits: 'Habits Addendum',
+  child: 'Child Coverage Q', depression: 'Depression Q', diabetic: 'Diabetic Q', digestive: 'Digestive Tract Q', drug: 'Drug Q', habits: 'Habits Addendum',
   murmur: 'Heart Murmur Q', heart: 'Heart Circulatory Q', kidney: 'Kidney Q', medical: 'Medical Info Sheet', respiratory: 'Respiratory Q', seizure: 'Seizure Q',
 };
 export const subjectName = (f: QForm) => SUBJECT_NAME[f.id] ?? `${f.title} Q`;
