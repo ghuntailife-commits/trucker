@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contact, et, MIN } from './helpers';
 import { TAGS } from '../src/rules/tags';
-import { DEFAULT_REMINDERS, dueReminders, dueAt, pruneState, type RemState } from '../src/reminders/plan';
+import { DEFAULT_REMINDERS, defaultSetup, dueReminders, dueAt, pickText, planFor, pruneState, rulesFor, type RemRule, type RemState } from '../src/reminders/plan';
 
 const ALL = { confirmTomorrow: true, confirmToday: true, hour: true };
 const booked = (at: number, over = {}) => contact({ tag: TAGS.scheduled, callAt: at, zone: 'CT', state: 'TX', ...over });
@@ -51,5 +51,38 @@ describe('automatic appointment reminders', () => {
     s.sent[`x|${et(1, 12)}|hour`] = 1; s.sent[`y|${appt}|hour`] = 1;
     expect(Object.keys(pruneState(s, et(19, 12)).sent)).toEqual([`y|${appt}|hour`]);
     expect(MIN).toBe(60_000);
+  });
+});
+
+describe("each agent's own reminders", () => {
+  const appt = et(20, 16);                       // 3 PM CT
+  const rule = (over: Partial<RemRule>): RemRule => ({ id: 'r1', name: 'Two hours', on: true, when: { kind: 'before', mins: 120 }, for: 'all', texts: ['A {first}'], ...over });
+  const go = (cs: ReturnType<typeof contact>[], now: number, rules: RemRule[], s = st()) =>
+    dueReminders({ contacts: cs, now, rules, state: s, agentName: 'George', firstRun: true });
+  it('their own timing and who gets it: truckers and Hardcards get their own text', () => {
+    const rules = [rule({ id: 't', for: 'truckers', texts: ['Trucker {first}'] }), rule({ id: 'h', for: 'hardcards', texts: ['Union {first}'] })];
+    const tr = booked(appt, { first: 'Ann' }), hc = booked(appt, { id: 'hc1', first: 'Bo', list: 'Hardcards' });
+    expect(go([tr, hc], et(20, 14, 5), rules).map(x => x.body)).toEqual(['Trucker Ann', 'Union Bo']);
+    expect(go([tr], et(20, 13, 50), rules)).toEqual([]);                 // not yet
+  });
+  it('variations: a contact keeps the same version, contacts get different ones', () => {
+    const texts = ['one', 'two', 'three'];
+    expect(pickText(texts, 'a|1|r')).toBe(pickText(texts, 'a|1|r'));
+    expect(new Set(Array.from({ length: 30 }, (_, i) => pickText(texts, `c${i}|1|r`))).size).toBe(3);
+  });
+  it('same-day and day-before at their own times; off for one appointment; paused sends nothing', () => {
+    const morning = rule({ id: 'm', when: { kind: 'sameDay', at: 10 * 60 + 30 } });
+    expect(go([booked(appt)], et(20, 11, 35), [morning]).length).toBe(1);   // 10:35 CT
+    expect(go([booked(appt, { remOffAt: appt })], et(20, 11, 35), [morning])).toEqual([]);
+    expect(go([booked(appt, { remOffAt: appt - 1 })], et(20, 11, 35), [morning]).length).toBe(1);   // moved: back on
+    expect(rulesFor({ reminders: { paused: true, rules: [morning] } })).toEqual([]);
+    const night = rule({ id: 'n', when: { kind: 'dayBefore', at: 19 * 60 } });
+    expect(go([booked(appt)], et(19, 20, 5), [night]).length).toBe(1);       // 7:05 PM CT the day before
+  });
+  it('defaults keep the old ids (nothing sent twice) and the plan shows what goes out when', () => {
+    expect(defaultSetup().rules.map(r => [r.id, r.on])).toEqual([['confirmTomorrow', true], ['confirmToday', false], ['hour', true]]);
+    const p = planFor(booked(appt), rulesFor(null), 'George');
+    expect(p.map(x => x.rule.id)).toEqual(['confirmTomorrow', 'hour']);
+    expect(p[1].body).toContain('3:00 PM CT');
   });
 });

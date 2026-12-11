@@ -344,6 +344,9 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const quoDialed = useCallback((id: string, at: number, via: 'Quo' | 'Dispatch' = 'Quo', secs = 0) => commit(id, `${via} call`, (c, t) => quoDial(c, at, t, via, secs)), [commit]);
   const confirm = useCallback((id: string) => commit(id, 'confirm', (c, t) => confirmAppt(c, t, CFG)), [commit]);
   const qual = useCallback((id: string, q: string) => commit(id, 'tag', c => toggleQual(c, q)), [commit]);
+  /** Automatic reminders off (or back on) for this contact's current appointment (George, 2026-12-11). */
+  const remindersOff = useCallback((id: string, off: boolean) => commit(id, 'reminders', c => ({ contact: { ...c, remOffAt: off ? c.callAt : null }, events: [],
+    message: `${c.first} ${c.last}: automatic reminders ${off ? 'off for this appointment' : 'back on'}.` })), [commit]);
 
   /** Books an appointment or a callback at a set time, from the calendar's New event (George, 2026-11-26). */
   const book = useCallback((id: string, kind: 'appt' | 'callback', at: number, email?: string) => {
@@ -592,6 +595,6 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
-  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

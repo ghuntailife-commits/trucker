@@ -30,6 +30,10 @@ import { addNote } from '../../src/rules/engine';
 import type { ResultKind, ResultInitial } from './forms';
 import type { AmendTarget } from '../../src/rules/amend';
 import { openExternal } from '../../src/live/kvStore';
+import { ApptReminders } from './myReminders';
+import type { RemRule } from '../../src/reminders/plan';
+/** The agent's automatic reminders, shown on each booked appointment (George, 2026-12-11). */
+export interface RemProps { rules: RemRule[]; sent: Record<string, number>; live: boolean; onSetup: () => void }
 
 type D = ReturnType<typeof useDialer>;
 export type OnResult = (kind: ResultKind, id: string, extra?: { amend?: AmendTarget; initial?: ResultInitial }) => void;
@@ -64,7 +68,7 @@ function rangeLabel(view: CalView, anchor: number, start: number, days: number[]
 }
 
 /** onQuoText: when the agent has Quo, reminders open the Quo text box instead of the computer's own texting app. */
-export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall, onResult, onQuoText, onText, onMail, open, onOpened, teamAgents }: { agent: string; agentName?: string; d: D; cal?: GoogleCal;
+export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, onCall, onResult, onQuoText, onText, onMail, open, onOpened, teamAgents }: { rem?: RemProps; agent: string; agentName?: string; d: D; cal?: GoogleCal;
   /** Team calendar (George, 2026-12-01): the admin and team leads see their agents' appointments too. */ teamAgents?: { id: string; name: string }[]; onDial: (id: string) => void; /** Calls through Dispatch. */ onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void;
   /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void;
   /** from Home: open this contact's appointment card (George, 2026-11-27) */ open?: { id: string; at: number | null } | null; onOpened?: () => void }) {
@@ -369,7 +373,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall
               : sel?.startsWith('t') ? (() => { const tb = teamBlocks.find(b => b.key === sel); return tb ? <div className="pad16"><div className="eyebrow">Team calendar</div><h2 className="dn">{tb.name}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(tb.at)} {TZ_ABBR}</dd>{tb.company && <><dt>Company</dt><dd>{tb.company}</dd></>}<dt>What</dt><dd>{tb.label}</dd></dl>
                 <p className="hint">To change it, use View as to open their Dispatch.</p></div> : null; })()
-              : picked && c ? <Detail agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
+              : picked && c ? <Detail rem={rem} agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
@@ -479,7 +483,7 @@ function MineDetail({ e, onEdit, onDelete, onCopy, color, kindHex, onColor }: { 
   </div>;
 }
 
-function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
+function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { rem?: RemProps; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
   color?: string; kindHex: string; onColor: (c: string | undefined) => void }) {
   const phone = c.phone || c.backup;
   const open = tagKind(c.tag) === 'scheduled' && it.kind === 'appt';
@@ -517,6 +521,8 @@ function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onTe
           <button className="btn" onClick={() => onResult('reschedule', c.id)}>Move</button>
         </div>
       )}
+      {rem && open && it.at > d.now && d.byId.has(c.id) && <ApptReminders c={c} rules={rem.rules} agentName={agentName} sent={rem.sent} live={rem.live} now={d.now}
+        onOff={off => d.remindersOff(c.id, off)} onSetup={rem.onSetup} />}
       {it.kind === 'callback' && tagKind(c.tag) === 'callback' && (
         <div className="dacts">
           <button className="btn go" onClick={() => onResult('sold', c.id)}>Sold</button>

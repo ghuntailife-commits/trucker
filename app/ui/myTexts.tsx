@@ -23,7 +23,7 @@ export function MyTextsDialog({ agentName, texts, onSave, onClose }: { agentName
   const save = () => {
     const clean: Partial<Record<TextKey, string>> = {};
     for (const k of TEXT_KEYS) { const v = edits[k]?.trim(); if (v && v !== DEFAULT_TEXTS[k]) clean[k] = v; }
-    onSave({ edits: clean, custom: custom.filter(t => t.body.trim()).map(t => ({ ...t, name: t.name.trim() || 'My text' })) });
+    onSave({ ...texts, edits: clean, custom: custom.filter(t => t.body.trim()).map(t => ({ ...t, name: t.name.trim() || 'My text' })) });
     onClose();
   };
   return <Dialog title="My texts" onClose={onClose} wide>
