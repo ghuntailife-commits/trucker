@@ -939,6 +939,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
             </div>
+            {d.dialList && <div className="dlbanner" role="status"><span><b>Dialing list:</b> {d.dialList.name} · {d.today.filter(r => !r.done).length} of {d.today.length} left</span>
+              <button className="btn" onClick={() => { setAnchor(null); d.endList(); }}>End list, back to my Today</button></div>}
             <div className="tscroll" ref={tableRef}>
               <table className="qt">
                 <thead><tr>
