@@ -29,12 +29,17 @@ export function lostDeals(d: D): Map<string, Lost> {
   const last = new Map<string, D['noSales'][number]>();
   for (const n of d.noSales) if (!n.again) { const p = last.get(n.contactId); if (!p || n.at > p.at) last.set(n.contactId, n); }
   const now = d.now;
+  const bought = new Set(d.sales.map(x => x.contactId));
   for (const c of d.contacts) {
-    if (tagKind(c.tag) !== 'presented') continue;
-    const n = last.get(c.id);
+    // George, 2026-12-10: anyone presented with no sale who never bought and isn't booked again, whatever the status now
+    const k = tagKind(c.tag), n = last.get(c.id);
+    if (bought.has(c.id) || k === 'sold' || k === 'scheduled' || k === 'dnc' || k === 'given') continue;
+    if (!n && k !== 'presented') continue;
     const at = n?.at ?? c.lastDialed ?? now;
-    const over = (c.followUpTries ?? 0) >= d.cfg.followUpTries || now - Math.max(at, c.lastDialed ?? 0) > 30 * DAY;
-    if (!over) continue;
+    if (k === 'presented') {   // still in its follow-up calls: that's Follow-ups, not lost yet
+      const over = (c.followUpTries ?? 0) >= d.cfg.followUpTries || now - Math.max(at, c.lastDialed ?? 0) > 30 * DAY;
+      if (!over) continue;
+    }
     out.set(c.id, { at, objections: n?.objections ?? [], reason: n?.reason ?? '', wake: at + LOST_WAKE_DAYS * DAY });
   }
   return out;

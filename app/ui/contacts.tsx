@@ -69,7 +69,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [wide, setWide] = useState(false);
   const [board, setBoard] = useState(false);
   const onToday = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
-  const lost = useMemo(() => lostDeals(d), [d.contacts, d.noSales, d.now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lost = useMemo(() => lostDeals(d), [d.contacts, d.noSales, d.sales, d.now]); // eslint-disable-line react-hooks/exhaustive-deps
   const vctx = useMemo(() => ({ onToday, lost, now: d.now }), [onToday, lost, d.now]);
   const [list, setList] = useState('');
   const [q, setQ] = useState('');
