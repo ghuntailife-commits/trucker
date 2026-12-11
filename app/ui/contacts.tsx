@@ -138,7 +138,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
         <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
           onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
         {th('name', 'Contact')}{th('status', 'Status')}
-        {isLost ? <><th>Presented</th><th>Why no</th><th>Wakes up</th></> : <><th>Next step</th>{th('last', 'Last', 'num')}{th('dials', 'Dials', 'num')}</>}
+        {isLost ? <><th>Presented</th><th>Why no</th><th>Wakes up</th></> : <><th>Next step</th>{th('last', 'Last', 'num')}{th('dials', 'Dials', 'num')}{th('added', 'Assigned', 'num')}</>}
         <th />
       </tr></thead>
       <tbody>
@@ -153,7 +153,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <small>{[x.company, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}{x.phone ? ` · ${x.phone}` : ''}</small></td>
               <td><span className={`pill ${cls}`}>{label}</span></td>
               {isLost && l ? <><td className="num">{md(l.at, TZ)}</td><td className="note muted">{[l.objections.join(', '), l.reason].filter(Boolean).join(': ') || '—'}</td><td className="num"><b>{md(l.wake, TZ)}</b></td></>
-                : <><td className="muted">{nextStep(x, l, d.now)}</td><td className="num muted">{x.lastDialed ? md(x.lastDialed, TZ) : '—'}</td><td className="num">{x.dials}</td></>}
+                : <><td className="muted">{nextStep(x, l, d.now)}</td><td className="num muted">{x.lastDialed ? md(x.lastDialed, TZ) : '—'}</td><td className="num">{x.dials}</td><td className="num muted">{x.addedAt ? md(x.addedAt, TZ) : '—'}</td></>}
               {rowActs(x)}
             </tr>);
         })}

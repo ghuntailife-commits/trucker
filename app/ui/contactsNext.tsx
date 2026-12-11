@@ -94,7 +94,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
   const phone = c.phone || c.backup;
   return (
     <section className="panel line rec2">
-      <div className="lhead"><div className="eyebrow">{c.list} · {c.dials} dials{c.lastDialed ? ` · last ${md(c.lastDialed, TZ)}` : ''}</div>
+      <div className="lhead"><div className="eyebrow">{c.list} · {c.dials} dials{c.lastDialed ? ` · last ${md(c.lastDialed, TZ)}` : ''}{c.addedAt ? ` · assigned ${md(c.addedAt, TZ)}` : ''}</div>
         <span className="rtools"><button className="linkish" onClick={onWide}>{wide ? 'Side panel' : 'Expand'}</button>
           <button className="closex" aria-label="Close" onClick={onClose}>×</button></span></div>
       <h2 className="serif name">{c.first} {c.last}</h2>
