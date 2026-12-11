@@ -109,3 +109,25 @@ export const subjectName = (f: QForm) => SUBJECT_NAME[f.id] ?? `${f.title} Q`;
 /** "Name - Form Q[, Form Q] - policy number"; the number is left off until it's typed. */
 export const formsSubject = (name: string, forms: QForm[], policy: string) =>
   [name.trim(), forms.map(subjectName).join(', '), policy.trim()].filter(Boolean).join(' - ');
+
+/** "the diabetic questionnaire", "the drug and alcohol use questionnaires", "the drug questionnaire and the medical info sheet". */
+export function formsPhrase(forms: QForm[]): string {
+  const sheet = (f: QForm) => /sheet|addendum/i.test(f.title);
+  const qs = forms.filter(f => !sheet(f)).map(f => f.title.toLowerCase().replace(/\s*\/\s*/g, '/'));
+  const others = forms.filter(sheet).map(f => f.title.toLowerCase());
+  const and = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const parts = [...(qs.length ? [`${and(qs)} questionnaire${qs.length > 1 ? 's' : ''}`] : []), ...others].map(x => `the ${x}`);
+  return parts.join(' and ');
+}
+/** Good morning / afternoon / evening on the agent's clock. */
+export function greeting(now: number, tz: string): string {
+  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(now));
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+/** The questionnaire email (George, 2026-12-11: his own wording); the agent's email signature follows it. */
+export function formsBody(forms: QForm[], name: string, policy: string, now: number, tz: string): string {
+  return `${greeting(now, tz)},\n\nHope all is well with y'all! I am attaching ${formsPhrase(forms)} for my client, please let me know if you have any questions.\n\n` +
+    `INSURED NAME: ${name.trim().toUpperCase()}\nPOLICY NUMBER: ${policy.trim()}\n\nThank you for all of your hard work!`;
+}
+/** Where questionnaires usually go (George, 2026-12-11). */
+export const FORMS_TO = 'eapps@ariasagencies.com';

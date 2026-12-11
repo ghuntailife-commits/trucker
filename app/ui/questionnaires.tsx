@@ -6,14 +6,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import type { Contact } from '../../src/rules/types';
 import { QFORMS } from '../../src/forms/questionnaires';
-import { fieldKey, fillForm, formFileName, formsSubject, prefill, type Answers, type Common, type Mark, type QForm } from '../../src/forms/fill';
+import { FORMS_TO, fieldKey, fillForm, formFileName, formsBody, formsSubject, prefill, type Answers, type Common, type Mark, type QForm } from '../../src/forms/fill';
 import { addresses } from '../../src/forms/send';
 import { loadAddProfile, MyAddDialog } from './myAdd';
-import { Dialog } from './shared';
+import { Dialog, TZ } from './shared';
+import { loadSignature } from './followUpEmail';
+import { signatureHtml, type Signature } from '../../src/email/followUp';
 
 type Tool = 'check' | 'x' | 'text';
 const today = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit', year: 'numeric' }).format(Date.now());
 const toKey = (agent: string) => `dispatch-qforms-to-${agent}`;
+const policyKey = (contactId: string) => `dispatch-qforms-policy-${contactId}`;
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const fromDataUrl = (u: string) => Uint8Array.from(atob(u.split(',')[1] ?? ''), c => c.charCodeAt(0));
 const blank = (): Answers => ({ lines: {}, boxes: {}, marks: [] });
@@ -29,14 +32,27 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
   const [sig, setSig] = useState<string>('');
   const [addOpen, setAddOpen] = useState(false);
   const [to, setTo] = useState(''); const [cc, setCc] = useState('');
-  const [subject, setSubject] = useState(''); const [subjEdited, setSubjEdited] = useState(false); const [text, setText] = useState('');
+  const [subject, setSubject] = useState(''); const [subjEdited, setSubjEdited] = useState(false); const [text, setText] = useState(''); const [textEdited, setTextEdited] = useState(false);
+  const [esig, setEsig] = useState<Signature | null>(null);
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [reconnect, setReconnect] = useState(false);
   useEffect(() => { void loadAddProfile(agent).then(p => setSig(p?.sig ?? '')); }, [agent, addOpen]);
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(toKey(agent)) ?? 'null') as { to?: string; cc?: string } | null; if (v) { setTo(v.to ?? ''); setCc(v.cc ?? ''); } } catch { /* none */ } }, [agent]);
+  useEffect(() => { void loadSignature(agent, agentName).then(setEsig); }, [agent, agentName]);
+  useEffect(() => {
+    const v = (() => { try { return JSON.parse(localStorage.getItem(toKey(agent)) ?? 'null') as { to?: string; cc?: string } | null; } catch { return null; } })();
+    setTo(v?.to || FORMS_TO); setCc(v?.cc ?? '');
+    // the policy number typed for this client last time
+    try { const p = localStorage.getItem(policyKey(contact.id)); if (p && !appNumber) setCommon(c => (c.app ? c : { ...c, app: p })); } catch { /* none */ }
+  }, [agent, contact.id, appNumber]);
   const forms = QFORMS.filter(f => pick.has(f.id));
   const form = forms.find(f => f.id === cur) ?? forms[0];
-  const autoSubject = formsSubject(common.name, forms, common.app);
+  // the policy number from the box above, or from the form's own application-number line when it was typed there
+  const policy = common.app.trim() || forms.map(f => { const a = ans[f.id]; if (!a) return '';
+    for (const [pi, p] of f.pages.entries()) for (const [i, x] of p.fields.entries()) if (x.k === 'app' && a.lines[fieldKey(pi, i)]?.trim()) return a.lines[fieldKey(pi, i)].trim();
+    return ''; }).find(Boolean) || '';
+  const autoSubject = formsSubject(common.name, forms, policy);
   useEffect(() => { if (!subjEdited) setSubject(autoSubject); }, [autoSubject, subjEdited]);
+  const autoText = formsBody(forms, common.name, policy, Date.now(), TZ);
+  useEffect(() => { if (!textEdited) setText(autoText); }, [autoText, textEdited]);
   const com: Common = { ...common, sig: sig ? fromDataUrl(sig) : null };
 
   const start = () => {
@@ -44,7 +60,6 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
     setAns(a => { const n = { ...a }; for (const f of forms) { const pre = prefill(f, com); const old = n[f.id] ?? blank();
       n[f.id] = { ...old, lines: { ...pre, ...Object.fromEntries(Object.entries(old.lines).filter(([, v]) => v.trim())) } }; } return n; });
     setCur(forms[0]?.id ?? ''); setStep('fill');
-    setText(t => t || `Attached ${forms.length === 1 ? 'is the questionnaire' : 'are the questionnaires'} for ${common.name}${common.app ? `, policy ${common.app}` : ''}:\n${forms.map(f => `- ${f.title}`).join('\n')}\n\nThank you,\n${agentName}`);
   };
   const set = (fid: string, fn: (a: Answers) => Answers) => setAns(a => ({ ...a, [fid]: fn(a[fid] ?? blank()) }));
 
@@ -69,10 +84,10 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
       const files = (await build()).map(f => ({ name: f.name, data: b64(f.data) }));
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/forms/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, cc, subject, text, files, fromName: agentName }) });
+        body: JSON.stringify({ to, cc, subject, text, files, fromName: agentName, signature: esig }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
-      try { localStorage.setItem(toKey(agent), JSON.stringify({ to, cc })); } catch { /* no storage */ }
+      try { localStorage.setItem(toKey(agent), JSON.stringify({ to, cc })); if (policy) localStorage.setItem(policyKey(contact.id), policy); } catch { /* no storage */ }
       say(`Questionnaires sent to ${to}.`); onClose();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
@@ -108,7 +123,10 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
           <label>To<input value={to} onChange={e => setTo(e.target.value)} placeholder="Where questionnaires go" /></label>
           <label>Cc<input value={cc} onChange={e => setCc(e.target.value)} placeholder="Optional" /></label>
           <label>Subject<input value={subject} onChange={e => { setSubject(e.target.value); setSubjEdited(true); }} /></label>
-          <label>Message<textarea rows={7} value={text} onChange={e => setText(e.target.value)} /></label>
+          <label>Message<textarea rows={10} value={text} onChange={e => { setText(e.target.value); setTextEdited(true); }} /></label>
+          {esig && <div className="qsig"><span className="hint">Your email signature goes under it{esig.phone ? '' : ' (add your phone in My email signature)'}:</span>
+            <div dangerouslySetInnerHTML={{ __html: signatureHtml(esig).replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, esig.photo || '') }} /></div>}
+          {!policy && <p className="hint warn">No policy number yet. Type it in the Policy number box (Back, then Back) so it goes in the subject and the message.</p>}
           <p className="hint">Attaching {forms.map(f => formFileName(common.name, f)).join(', ')}. It goes out from your Gmail, and Dispatch remembers the To and Cc for next time.</p>
         </div>
         <div className="row2 dlfoot"><span><button className="btn" onClick={() => setStep('fill')}>Back</button></span>
