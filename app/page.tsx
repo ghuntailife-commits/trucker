@@ -891,7 +891,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {page === 'settings' && <SettingsPage t={t} />}
       {page === 'status' && <StatusPage t={t} />}
-      {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} />}
+      {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {page === 'today' && <>

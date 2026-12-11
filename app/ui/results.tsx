@@ -2,12 +2,15 @@
 // Every number is computed from the Activity Log and the sale / no-sale records (src/reports/results.ts).
 'use client';
 import { useSort } from './sort';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
-import { TZ, saveText, Reach, useBackdropClose } from './shared';
+import { TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
+import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
+import { notesNewestFirst } from '../../src/rules/notes';
+import type { Contact } from '../../src/rules/types';
 import { ChangeResult, contactFor, type OnResult } from './appointments';
 import { SOURCE_LABEL, pAt, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
 import { OutsideSaleForm } from './forms';
@@ -29,7 +32,8 @@ const wkLabel = (a: number, b: number) => { const e = parts(b - 1, TZ).d; return
 const rate = (b: { reached: number; dials: number }) => Math.min(1, R.pct(b.reached, b.dials));
 const MIN = 30;   // trust a rate once it has about 30 dials
 
-export function ResultsPage({ d, onDial, onResult, onText }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void }) {
+type OnMail = (c: Contact, kind: 'sale' | 'forms') => void;
+export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('trucker-results-tab') as Tab) || 'overview'; } catch { return 'overview'; } });
   const [rk, setRk] = useState<RangeKind>('month');
   const [drill, setDrill] = useState<DrillT | null>(null);
@@ -79,13 +83,13 @@ export function ResultsPage({ d, onDial, onResult, onText }: { d: D; onDial: (id
         {tab === 'dialing' && <Dialing d={d} r={range} />}
         {tab === 'history' && <History d={d} />}
       </div>
-      {drill && <Drill d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} />}
+      {drill && <Drill d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} onMail={onMail} />}
     </div>
   );
 }
 
 /** The side sheet a chart click opens: every sale and no-sale behind it. Click one for the dialer or to change it. */
-function Drill({ d, t, who, onClose, onDial, onResult, onText }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void }) {
+function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const [open, setOpen] = useState<string | null>(t.sales.length + t.noSales.length === 1 ? (t.sales.length ? 's' + t.sales[0] : 'n' + t.noSales[0]) : null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const items = [
@@ -117,7 +121,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText }: { d: D; t: Dril
                 </button>
                 {open === key && (
                   <div className="dbody">
-                    {sale && <p className="hint">Monthly ${sale.monthly.toFixed(2)}{sale.wholeLife ? ` · whole life ${fmt$(sale.wholeLife)}` : ''}{sale.adb ? ` · ADB ${fmt$(sale.adb)}` : ''}{sale.email ? ` · ${sale.email}` : ''}{sale.note ? ` · ${sale.note}` : ''}</p>}
+                    {sale && <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={onMail} />}
                     {ns && <p className="hint">{ns.reason || 'No reason written.'}{ns.followUp ? ` · follow up ${ns.followUp.slice(5).replace('-', '/')}` : ''}{ns.followUpNote ? ` (${ns.followUpNote})` : ''}</p>}
                     <div className="dacts">
                       {real && <button className="btn primary" onClick={() => onDial(rec!.contactId)}>Open in dialer</button>}
@@ -125,6 +129,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText }: { d: D; t: Dril
                       {!real && <span className="hint">From the Production Desk: not on a calling list.</span>}
                     </div>
                     {c && <ChangeResult at={rec!.at} target={{ from: kind, index: i }} c={c} d={d} onResult={onResult} onDone={onClose} />}
+                    {sale && real && c && <SaleNotes d={d} c={c} />}
                   </div>
                 )}
               </div>
@@ -137,6 +142,41 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText }: { d: D; t: Dril
 }
 
 /** One floating box that shows any [data-tip] under the pointer (or the last tapped one on a phone). */
+/** A sale in the side sheet: the policy at a glance, the spouse's policy, and the after-sale paperwork (George, 2026-12-11). */
+function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: Contact | null; real: boolean; onMail?: OnMail }) {
+  const sp = sale.spouse ? null : d.sales.find(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
+  const prod = sale.prodMonth ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${sale.prodMonth}-15`)) : '';
+  return <>
+    <dl className="saledl">
+      <dt>ALP</dt><dd className={sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}><b>{fmt$(sale.alp)}</b> {sale.alpType}</dd>
+      <dt>Monthly</dt><dd>${sale.monthly.toFixed(2)}</dd>
+      {!!sale.wholeLife && <><dt>Whole life</dt><dd>{fmt$(sale.wholeLife)}</dd></>}
+      {!!sale.adb && <><dt>ADB</dt><dd>{fmt$(sale.adb)}</dd></>}
+      {sp && <><dt>Spouse</dt><dd>{sp.who?.first} · <b>{fmt$(sp.alp)}</b> {sp.alpType} · ${sp.monthly.toFixed(2)}/mo{sp.wholeLife ? ` · whole life ${fmt$(sp.wholeLife)}` : ''}</dd></>}
+      {sale.email && <><dt>Email</dt><dd>{sale.email}</dd></>}
+      {prod && <><dt>Counts for</dt><dd>{prod}</dd></>}
+      {(sale.note || sale.calledInto) && <><dt>Sale note</dt><dd>{[sale.note, sale.calledInto && 'Called into'].filter(Boolean).join(' · ')}</dd></>}
+    </dl>
+    {c && onMail && <div className="dacts">
+      <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
+      {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}</div>}
+  </>;
+}
+
+/** What we know about the client and the call notes leading up to the sale, newest first. */
+function SaleNotes({ d, c }: { d: D; c: Contact }) {
+  const last = lastCallNotes(c.notes), known = factsByTopic(c.profile, d.now);
+  const hist = notesNewestFirst(c.notes).filter(l => !last || !l.includes(last.text)).slice(0, 8);
+  if (!last && !known.length && !hist.length) return <p className="hint">No notes on this client yet.</p>;
+  return <div className="salenotes">
+    {last && <p className="blast"><b>Last call · {last.day}.</b> {last.text}</p>}
+    {known.length > 0 && <><div className="eyebrow">What we know</div>
+      <dl className="saledl">{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map(f => f.fact).join(' · ')}</dd></Fragment>)}</dl></>}
+    {hist.length > 0 && <div className="hist"><div className="eyebrow">Notes</div>
+      {hist.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/); return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })}</div>}
+  </div>;
+}
+
 export function useTips() {
   useEffect(() => {
     const box = document.createElement('div');
