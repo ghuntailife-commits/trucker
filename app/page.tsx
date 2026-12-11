@@ -103,8 +103,8 @@ import { useTelnyx } from '../src/live/useTelnyx';
 import { MyTextsDialog } from './ui/myTexts';
 import { MyRemindersDialog } from './ui/myReminders';
 import { useReminderLog } from '../src/app-store/useReminderLog';
-import { rulesFor } from '../src/reminders/plan';
-import { LIVE, signOut, type Person } from '../src/live/supabase';
+import { forsContact, rulesFor } from '../src/reminders/plan';
+import { LIVE, signOut, db as supaDb, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
 import { useOneTab } from '../src/live/oneTab';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
@@ -283,6 +283,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const remLive = (LIVE ? !!me.autoRemind && !!me.twilioText : true) && !myTexts.texts.reminders?.paused;   // the demo shows them on
   const remSent = useReminderLog(agent, remLive);
   const remProps = me.twilioText || !LIVE ? { rules: rulesFor(myTexts.texts, t.team.autoReminders), sent: remSent, live: remLive, onSetup: () => setRemOpen(true) } : undefined;
+  /** The agent's "right after booking" confirmation goes out on its own for this contact (George, 2026-12-11). */
+  const autoBooked = (c: Contact) => remLive && !!remProps?.rules.some(r => r.on && r.when.kind === 'booked' && forsContact(r.for, c));
+  /** Sends it now instead of at the next 10-minute run (twice, in case the booking hadn't saved yet). */
+  const kickReminders = () => { if (!LIVE) return; for (const ms of [5000, 25000]) setTimeout(async () => {
+    const { data } = await supaDb().auth.getSession();
+    fetch('/api/reminders/now', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } }).catch(() => { /* the cron sends it */ });
+  }, ms); };
   // follow-up emails after a sale or no-sale, and the signature they end with (George, 2026-11-27)
   const [fuMail, setFuMail] = useState<EmailStart | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
@@ -587,7 +594,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if ((key === 'callback' || key === 'appt') && !when.trim()) { setPending(key); setTimeout(() => whenRef.current?.focus(), 0); return; }
     d.press(current.id, key, { when: key === 'callback' || key === 'appt' ? when : '', email: key === 'appt' ? email : '', note: noteText, backupMode });
     // just booked: the confirmation text opens to check and send (nothing goes out without Send)
-    if (key === 'appt' && textOn && (current.phone || current.backup)) { const id = current.id; setTimeout(() => setQuo({ id, first: 'booked', afterBook: true }), 0); }
+    if (key === 'appt' && (current.phone || current.backup) && autoBooked(current)) { kickReminders(); setTimeout(() => d0.say(`${current.first}'s confirmation text goes out automatically.`), 1500); }
+    else if (key === 'appt' && textOn && (current.phone || current.backup)) { const id = current.id; setTimeout(() => setQuo({ id, first: 'booked', afterBook: true }), 0); }
     // called into a presentation: how did it go? (George, 2026-11-28) Sale / No sale count as a presentation
     if (key === 'calledinto') setCiAsk({ id: current.id, name: `${current.first} ${current.last}`.trim() });
     endCall(current.id);

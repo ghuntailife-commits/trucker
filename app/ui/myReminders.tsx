@@ -7,7 +7,7 @@ import { TextCost } from './quo';
 import { Toggle } from './settings';
 import { Dialog, TZ, TZ_ABBR } from './shared';
 import { TEXT_FIELDS, renderText, plainText, type MyTexts } from '../../src/quo/quo';
-import { FOR_LABEL, QUIET_END, QUIET_START, defaultSetup, planFor, type RemFor, type RemRule, type RemSetup, type RemSettings, type RemWhen } from '../../src/reminders/plan';
+import { FOR_LABEL, QUIET_END, QUIET_START, defaultSetup, georgeSet, planFor, type RemFor, type RemRule, type RemSetup, type RemSettings, type RemWhen } from '../../src/reminders/plan';
 
 const SAMPLES = {
   trucker: { first: 'Jordan', last: 'Sample', company: 'UPS' },
@@ -21,6 +21,7 @@ const clock = (m: number) => { const h = Math.floor(m / 60), mi = m % 60; return
 const quiet = (m: number) => m < QUIET_START * 60 || m >= QUIET_END * 60;
 
 export function whenText(w: RemWhen): string {
+  if (w.kind === 'booked') return 'Right after booking';
   if (w.kind === 'dayBefore') return `Day before at ${clock(w.at)}`;
   if (w.kind === 'sameDay') return `Same day at ${clock(w.at)}${w.ifAfter != null ? ` (appointments ${clock(w.ifAfter)} or later)` : ''}`;
   return w.mins % 60 === 0 ? `${w.mins / 60} hour${w.mins === 60 ? '' : 's'} before` : `${w.mins} minutes before`;
@@ -28,7 +29,12 @@ export function whenText(w: RemWhen): string {
 
 export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, onSave, onClose }: { agentName: string; texts: MyTexts; teamOn?: Partial<RemSettings>;
   /** Whether automatic reminders are switched on for this agent in Settings (admin). */ turnedOn: boolean; lists: string[]; onSave: (t: MyTexts) => void; onClose: () => void }) {
-  const [setup, setSetup] = useState<RemSetup>(() => structuredClone(texts.reminders ?? defaultSetup(teamOn, texts)));
+  const [setup, setSetup] = useState<RemSetup>(() => {
+    const d = defaultSetup(teamOn, texts), x = structuredClone(texts.reminders ?? d);
+    // set up before "right after booking" existed: offer it (off) at the top
+    if (!x.rules.some(r => r.when.kind === 'booked')) x.rules.unshift(d.rules.find(r => r.when.kind === 'booked')!);
+    return x;
+  });
   const [sel, setSel] = useState(setup.rules[0]?.id ?? '');
   const [focus, setFocus] = useState(0);
   const [sample, setSample] = useState<'trucker' | 'hardcard'>('trucker');
@@ -59,7 +65,7 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
       <div className="mtlist">
         <div className="eyebrow">Reminders</div>
         {setup.rules.map(x => <button key={x.id} className={`mtitem ${sel === x.id ? 'on' : ''} ${x.on ? '' : 'off'}`} onClick={() => { setSel(x.id); setFocus(0); }}>
-          <b>{x.name}</b><small>{x.on ? whenText(x.when) : 'Off'} · {FOR_LABEL(x.for)} · {x.texts.length} version{x.texts.length === 1 ? '' : 's'}</small></button>)}
+          <b>{x.name}</b><small>{x.on ? whenText(x.when) : 'Off'} · {FOR_LABEL(x.for)}{x.ifConfirmed ? (x.ifConfirmed === 'yes' ? ' · confirmed' : ' · not confirmed') : ''} · {x.texts.length} version{x.texts.length === 1 ? '' : 's'}</small></button>)}
         <button className="btn sm" onClick={() => add()}>+ New reminder</button>
         <p className="hint">Texts go out 8 AM to 9 PM on the contact’s clock, never twice, and not right after booking. One text per contact at a time.</p>
       </div>
@@ -72,8 +78,9 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
           <label><span>When</span>
             <select value={r.when.kind} onChange={e => {
               const k = e.target.value as RemWhen['kind'];
-              upd({ when: k === 'before' ? { kind: 'before', mins: 60 } : k === 'sameDay' ? { kind: 'sameDay', at: 9 * 60 } : { kind: 'dayBefore', at: 18 * 60 } });
+              upd({ when: k === 'booked' ? { kind: 'booked' } : k === 'before' ? { kind: 'before', mins: 60 } : k === 'sameDay' ? { kind: 'sameDay', at: 9 * 60 } : { kind: 'dayBefore', at: 18 * 60 } });
             }}>
+              <option value="booked">Right after booking</option>
               <option value="dayBefore">The day before, at</option>
               <option value="sameDay">The same day, at</option>
               <option value="before">A set time before</option>
@@ -87,15 +94,20 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
           {r.when.kind === 'sameDay' && <label><span>Only for appointments at</span>
             <select value={r.when.ifAfter ?? ''} onChange={e => upd({ when: { ...(r.when as { kind: 'sameDay'; at: number }), ifAfter: e.target.value === '' ? undefined : +e.target.value } })}>
               <option value="">Any time</option>
-              {[10, 11, 12, 13, 14, 15, 16, 17, 18].map(h => <option key={h} value={h * 60}>{clock(h * 60)} or later</option>)}
+              {[570, 600, 660, 720, 780, 840, 900, 960, 1020, 1080].map(m => <option key={m} value={m}>{clock(m)} or later</option>)}
             </select></label>}
+          <label><span>Only if they</span>
+            <select value={r.ifConfirmed ?? ''} onChange={e => upd({ ifConfirmed: (e.target.value || undefined) as RemRule['ifConfirmed'] })}>
+              <option value="">Either way</option><option value="yes">Have confirmed</option><option value="no">Haven’t confirmed yet</option>
+            </select></label>
           <label><span>Who gets it</span>
             <select value={r.for} onChange={e => upd({ for: e.target.value as RemFor })}>
               {fors.map(f => <option key={f} value={f}>{FOR_LABEL(f)}{f === 'truckers' ? ' (every state list)' : ''}</option>)}
             </select></label>
         </div>
         {whenAt != null && quiet(whenAt) && <p className="hint warn">Texts only go out 8 AM to 9 PM their time, so this one would never send. Pick a time in that window.</p>}
-        {r.when.kind !== 'before' && <label className="chk"><input type="checkbox" checked={!!r.skipConfirmed} onChange={e => upd({ skipConfirmed: e.target.checked })} /> Skip it when they already confirmed</label>}
+        {r.when.kind === 'booked' && <p className="hint">Goes out within a minute of booking, in place of the confirmation you’d send by hand. Booked after 9 PM their time, it goes out at 8 AM.</p>}
+        {(r.when.kind === 'dayBefore' || r.when.kind === 'sameDay') && <label className="chk"><input type="checkbox" checked={!!r.skipConfirmed} onChange={e => upd({ skipConfirmed: e.target.checked })} /> Skip it when they already confirmed</label>}
 
         <div className="remvars">
           <div className="eyebrow">What it says · {r.texts.length} version{r.texts.length === 1 ? '' : 's'}{r.texts.length > 1 ? ', each contact gets one of them' : ''}</div>
@@ -104,7 +116,7 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
             return <div key={i} className={`remvar ${focus === i ? 'on' : ''}`}>
               <div className="remvarhead"><b>Version {i + 1}</b>
                 {r.texts.length > 1 && <button className="linkish danger" onClick={() => { upd({ texts: r.texts.filter((_, j) => j !== i) }); setFocus(0); }}>Remove</button>}</div>
-              <textarea rows={3} value={t} onFocus={() => setFocus(i)} onChange={e => setText(i, e.target.value)} aria-label={`Version ${i + 1}`} />
+              <textarea rows={4} value={t} onFocus={() => setFocus(i)} onChange={e => setText(i, e.target.value)} aria-label={`Version ${i + 1}`} />
               <div className="bubble">{prev || <span className="hint">Write the text</span>}</div>
               <p className="hint"><TextCost text={prev} onFix={() => setText(i, plainText(t))} /></p>
             </div>;
@@ -126,6 +138,7 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
     </div>
     <div className="bar">
       <button className="linkish" onClick={() => { const d = defaultSetup(teamOn, texts); setSetup(s => ({ ...d, paused: s.paused })); setSel(d.rules[0].id); }}>Start over from the team’s defaults</button>
+      <button className="linkish" onClick={() => { const g = georgeSet(); setSetup(s => ({ ...g, paused: s.paused })); setSel(g.rules[0].id); }}>Start from George’s texts</button>
       <span className="muted" />
       <button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" onClick={save}>Save my reminders</button>
@@ -149,9 +162,9 @@ export function ApptReminders({ c, rules, agentName, sent, live, now, onOff, onS
       : !plan.length ? <p className="hint">None of your reminders fit this appointment.</p>
       : <ul className="remplan">{plan.map(p => {
         const s = sent[p.key];
-        const state = s > 0 ? 'Sent ✓' : s < 0 ? 'Didn’t send' : off ? 'Off' : p.skip ? `Won’t send: ${p.skip}` : p.at < now ? 'Skipped' : 'Scheduled';
+        const state = s > 0 ? 'Sent ✓' : s < 0 ? 'Didn’t send' : off ? 'Off' : p.skip ? `Won’t send: ${p.skip}` : p.rule.when.kind === 'booked' ? 'Only for new bookings' : p.at < now ? 'Skipped' : 'Scheduled';
         return <li key={p.key} className={s > 0 ? 'sent' : ''}>
-          <button className="linkish" onClick={() => setOpen(o => (o === p.key ? null : p.key))}><b>{p.rule.name}</b> · {at(p.at)}</button>
+          <button className="linkish" onClick={() => setOpen(o => (o === p.key ? null : p.key))}><b>{p.rule.name}</b> · {p.rule.when.kind === 'booked' ? 'right after booking' : at(p.at)}</button>
           <span className="hint">{state}</span>
           {open === p.key && <div className="bubble">{p.body}</div>}
         </li>;
