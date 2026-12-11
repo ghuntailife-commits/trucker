@@ -78,7 +78,7 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onD
       </nav>
       <div className="rgrid">
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
-        {tab === 'sales' && <Sales d={d} who={who} all={all} pick={pickR} />}
+        {tab === 'sales' && <Sales d={d} who={who} all={all} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={d} r={range} />}
         {tab === 'history' && <History d={d} />}
@@ -142,6 +142,27 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
 }
 
 /** One floating box that shows any [data-tip] under the pointer (or the last tapped one on a phone). */
+/** The picked sale, open beside the ledger: the same facts and buttons as the side sheet. */
+function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D; sale: SaleRecord; i: number; who: (id: string) => R.Who; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+  const w = sale.who ?? who(sale.contactId);
+  const c = contactFor(d, { contactId: sale.contactId, key: 's' + i, kind: 'sold' });
+  const real = d.byId.has(sale.contactId);
+  const phone = c?.phone || c?.backup || w.phone;
+  return <section className="panel rp salepanel">
+    <div className="eyebrow">{sale.alpType} sale · {mdShort.format(sale.at)}</div>
+    <h3 className="spn">{w.first} {w.last}</h3>
+    <p className="hint">{[w.company, w.list].filter(Boolean).join(' · ')}</p>
+    <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={onMail} />
+    <div className="dacts">
+      {phone && <Reach id={sale.contactId} phone={phone} first={w.first} onText={real ? onText : undefined} />}
+      {real && <button className="linkish" onClick={() => onDial(sale.contactId)}>Open in dialer</button>}
+      {!real && <span className="hint">From the Production Desk: not on a calling list.</span>}
+    </div>
+    {real && c && <SaleNotes d={d} c={c} />}
+    {c && <details className="chg"><summary>Change this result</summary><ChangeResult at={sale.at} target={{ from: 'sold', index: i }} c={c} d={d} onResult={onResult} /></details>}
+  </section>;
+}
+
 /** A sale in the side sheet: the policy at a glance, the spouse's policy, and the after-sale paperwork (George, 2026-12-11). */
 function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: Contact | null; real: boolean; onMail?: OnMail }) {
   const sp = sale.spouse ? null : d.sales.find(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
@@ -285,11 +306,12 @@ function ReachByDialPanel({ d, r, span = 1 }: { d: D; r: R.Range; span?: number 
 }
 
 // ---------- Sales ----------
-function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R.Range; pick: Pick }) {
+function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const s = R.salesSummary(d.sales, d.log, d.now, TZ, d.goal);
   const [showAll, setShowAll] = useState(false);
   const [editGoal, setEditGoal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [selKey, setSelKey] = useState<string | null>(null);
   const list0 = R.salesIn(d.sales, all, who);
   const { sorted: list, th } = useSort(list0, { at: x => x.at, name: x => `${x.who.last} ${x.who.first}`, phone: x => x.who.phone, co: x => x.who.company,
     alp: x => x.alp, monthly: x => x.monthly, type: x => x.alpType, wl: x => x.wholeLife || null, adb: x => x.adb || null, email: x => x.email, note: x => x.note });
@@ -306,51 +328,54 @@ function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R
   const dayAt = (n: number) => addDays(s.month.from, n - 1, TZ);
   const one = (x: R.SaleView) => pick(`${x.who.first} ${x.who.last}`, y => y.at === x.at && y.contactId === x.contactId, null, `${x.alpType} sale · ${mdShort.format(x.at)}`);
   const saveGoal = () => { const g = Number(String(editGoal).replace(/[$,\s]/g, '')); if (g > 0) d.setGoal(Math.round(g)); setEditGoal(null); };
+  const keyOf = (x: SaleRecord) => `${x.at}|${x.contactId}|${x.spouse ? 1 : 0}`;
+  const shown = showAll ? list : list.slice(0, 12);
+  const sel = list.find(x => keyOf(x) === selKey) ?? shown[0];
+  const selIdx = sel ? d.sales.findIndex(y => keyOf(y) === keyOf(sel)) : -1;
+  const typeCls = (x: { alpType: string }) => (x.alpType === 'Trial' ? 'c-trial' : 'c-sold');
+  // Layout A (George, 2026-12-11): the month and its goal on top, a short ledger with the picked sale open beside it, charts below
   return <>
     {adding && <OutsideSaleForm now={d.now} onClose={() => setAdding(false)} onSave={d.addOutsideSale} />}
-    <Panel span={4} title="Latest sales" meta={<span className="lsmeta">Showing {Math.min(showAll ? list.length : 12, list.length)} of {list.length}
-      <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button></span>}
-      foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : 'Show all'}</button>
-        <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))}>Export CSV</button></>}>
-      <div className="tscroll">
-        <table className="rt">
-          <thead><tr>{th('at', 'Date', '', -1)}{th('name', 'Client')}{th('phone', 'Phone')}{th('co', 'Union / company')}{th('alp', 'ALP', 'r')}{th('monthly', 'Monthly', 'r')}{th('type', 'Type')}{th('wl', 'Whole life', 'r')}{th('adb', 'ADB', 'r')}{th('email', 'Email')}{th('note', 'Notes')}</tr></thead>
-          <tbody>{(showAll ? list : list.slice(0, 12)).map((x, i) => (
-            <tr key={i} className="pick" onClick={() => one(x)}><td className="c-dials">{mdShort.format(x.at)}</td><td><b>{x.who.first} {x.who.last}</b>{x.spouse && <span className="spill teal mini" title="Spouse on the same application: same sale, their own policy">Spouse</span>}{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}</td><td className="muted num">{x.who.phone}</td><td>{x.who.company}</td>
-              <td className={`r num ${x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}`}><b>{fmt$(x.alp)}</b></td><td className="r num muted">${x.monthly.toFixed(2)}</td>
-              <td className={x.alpType === 'Trial' ? 'c-trial' : 'c-sold'}>{x.alpType}</td><td className="r num">{x.wholeLife ? fmt$(x.wholeLife) : ''}</td><td className="r num">{x.adb ? fmt$(x.adb) : ''}</td>
-              <td className="muted">{x.email}</td><td className="muted">{x.note}{x.calledInto ? (x.note ? ' · ' : '') + 'Called into' : ''}</td></tr>
-          ))}</tbody>
-        </table>
-        {!list.length && <p className="hint pad16">No sales yet.</p>}
-      </div>
-    </Panel>
-
-    <Panel span={2} title={`${s.month.label} ALP`} meta={editGoal == null
+    <Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={editGoal == null
       ? <button className="linkish goal" onClick={() => setEditGoal(String(s.goal))}>Monthly goal {fmt$(s.goal)} ✎</button>
       : <span className="goaled"><input autoFocus inputMode="decimal" value={editGoal} onChange={e => setEditGoal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGoal(); if (e.key === 'Escape') setEditGoal(null); }} /><button className="btn sm" onClick={saveGoal}>Save</button></span>}>
       <div className="bigrow"><b className="c-sold herob">{fmt$(s.alp)}</b><b className="c-dials">{Math.round(goalPct * 100)}%</b></div>
-      <div className="meter"><i className="sold" style={{ width: Math.min(goalPct, 1) * 100 + '%' }} /><span className="pacemark" style={{ left: `${100 * s.dayNo / s.daysIn}%` }} title="Even pace for today" /></div>
-      <div className="mrow"><span>{s.count > 0 && <><button className="linkish" onClick={() => pick(`${s.month.label} sales`, inMonth)}>See all {s.count} sales</button> · </>}{s.toGo > 0 ? <>{fmt$(s.toGo)} to go · {fmt$(s.perDayNeeded)}/day needed</> : 'Goal reached'}</span><span>On pace for {fmt$(s.pace)}</span></div>
+      <div className="meter split"><i className="sold" style={{ width: Math.min(R.pct(s.standard.alp, s.goal), 1) * 100 + '%' }} /><i className="trial" style={{ width: Math.min(R.pct(s.trial.alp, s.goal), Math.max(0, 1 - R.pct(s.standard.alp, s.goal))) * 100 + '%' }} /><span className="pacemark" style={{ left: `${100 * s.dayNo / s.daysIn}%` }} title="Even pace for today" /></div>
+      <div className="mrow"><span>
+        <button className="linkish c-sold" disabled={!s.standard.count} onClick={() => pick(`Standard sales · ${s.month.label}`, x => inMonth(x) && x.alpType === 'Standard')}><b>{fmt$(s.standard.alp)}</b> Standard</button> ·{' '}
+        <button className="linkish c-trial" disabled={!s.trial.count} onClick={() => pick(`Trial sales · ${s.month.label}`, x => inMonth(x) && x.alpType === 'Trial')}><b>{fmt$(s.trial.alp)}</b> Trial</button></span>
+        <span>{s.toGo > 0 ? <>{fmt$(s.toGo)} to go · {fmt$(s.perDayNeeded)}/day needed · </> : 'Goal reached · '}on pace for <b>{fmt$(s.pace)}</b></span></div>
     </Panel>
-    <Panel title="Trial ALP"><b className="herob c-trial">{fmt$(s.trial.alp)}</b><div className="meter"><i className="trial" style={{ width: R.pct(s.trial.alp, s.alp) * 100 + '%' }} /></div><div className="mrow"><span>{s.trial.count} sales · {pctTxt(s.trial.alp, s.alp)} of ALP</span>{s.trial.count > 0 && <button className="linkish" onClick={() => pick(`Trial sales · ${s.month.label}`, x => inMonth(x) && x.alpType === 'Trial')}>See them</button>}</div></Panel>
-    <Panel title="Standard ALP"><b className="herob c-sold">{fmt$(s.standard.alp)}</b><div className="meter"><i className="sold" style={{ width: R.pct(s.standard.alp, s.alp) * 100 + '%' }} /></div><div className="mrow"><span>{s.standard.count} sales · {pctTxt(s.standard.alp, s.alp)} of ALP</span>{s.standard.count > 0 && <button className="linkish" onClick={() => pick(`Standard sales · ${s.month.label}`, x => inMonth(x) && x.alpType === 'Standard')}>See them</button>}</div></Panel>
-
-    <div className="span2 kgrid k4">
+    <div className="span2 kgrid k2">
       <Kpi label="Sales this month" value={s.count} sub={`${s.today.count} today · ${s.allTime} all time`} />
       <Kpi label="Avg ALP per sale" value={s.count ? fmt$(s.avg) : '—'} sub={`Biggest ${fmt$(s.biggest)}`} />
       <Kpi label="Close rate" value={pctTxt(s.count, s.presented)} sub={`${s.count} sold of ${s.presented} presented`} tone="c-dials" />
       <Kpi label="Monthly premium" value={fmt$(s.monthly)} sub={`${fmt$(s.today.alp)} ALP written today`} tone="c-sold" />
     </div>
-    <Panel title="Biggest sales this month" meta={s.month.label} foot={s.count > 0 && <>Average sale · <b>{fmt$(s.avg)}</b> · Top sale is {pctTxt(s.biggest, s.alp)} of the month</>}>
-      <div className="rank">{top.map((x, i) => (
-        <div className="rk pick" key={i} role="button" tabIndex={0} onClick={() => one(x)} onKeyDown={e => { if (e.key === 'Enter') one(x); }} data-tip={`${x.who.first} ${x.who.last}: ${x.alpType} ${fmt$(x.alp)}`}><span className="muted">{i + 1}</span><span>{x.who.first} {x.who.last}</span>
-          <span className="track"><i className={x.alpType === 'Trial' ? 'trial' : 'sold'} style={{ width: R.pct(x.alp, top[0].alp) * 100 + '%' }} /></span><b className="num">{fmt$(x.alp)}</b></div>
-      ))}</div>
-    </Panel>
-    <Panel title="Where the sales come from" meta="ALP by list · all time" foot={src[0] && <>Top source · <b>{src[0].label}</b> · {pctTxt(src[0].alp, src.reduce((a, x) => a + x.alp, 0))} of all ALP</>}>
-      <Rows head={['List', 'Sales', '', 'ALP']} hue="dials" onPick={i => pick(`Sales from ${src[i].label}`, x => (who(x.contactId).list || '(none)') === src[i].label, null, 'All time')} rows={src.map(x => ({ label: x.label, n: x.count, frac: R.pct(x.alp, src[0].alp), right: fmt$(x.alp) }))} />
-    </Panel>
+
+    <div className="span4 ledgerwrap">
+      <Panel title="Latest sales" meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
+        <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button></span>}
+        foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
+          <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
+        <div className="tscroll">
+          <table className="rt ledger">
+            <thead><tr>{th('at', 'Date', '', -1)}{th('name', 'Client')}{th('alp', 'ALP', 'r')}{th('type', 'Type')}{th('monthly', 'Monthly', 'r')}</tr></thead>
+            <tbody>{shown.map(x => (
+              <tr key={keyOf(x)} className={`pick ${sel && keyOf(sel) === keyOf(x) ? 'sel' : ''}`} onClick={() => setSelKey(keyOf(x))}>
+                <td className="c-dials">{mdShort.format(x.at)}</td>
+                <td className="who"><b>{x.who.first} {x.who.last}</b>{x.spouse && <span className="spill teal mini" title="Spouse on the same application: same sale, their own policy">Spouse</span>}{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}
+                  <small>{[x.who.company, x.who.list].filter(Boolean).join(' · ')}</small></td>
+                <td className={`r num ${typeCls(x)}`}><b>{fmt$(x.alp)}</b></td>
+                <td><span className={`tpill ${x.alpType === 'Trial' ? 't' : 's'}`}>{x.alpType}</span></td>
+                <td className="r num muted">${x.monthly.toFixed(2)}</td></tr>
+            ))}</tbody>
+          </table>
+          {!list.length && <p className="hint pad16">No sales yet.</p>}
+        </div>
+      </Panel>
+      {sel && selIdx >= 0 && <SalePanel key={keyOf(sel)} d={d} sale={d.sales[selIdx]} i={selIdx} who={who} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
+    </div>
 
     <Panel span={2} title="Cumulative ALP" meta={<span className="goalkey">- - - Goal {fmt$(s.goal)}</span>}
       foot={<span className={s.aheadOfPace >= 0 ? 'up' : 'down'}>{s.aheadOfPace >= 0 ? '▲' : '▼'} {fmt$(Math.abs(s.aheadOfPace))} {s.aheadOfPace >= 0 ? 'ahead of' : 'behind'} goal pace</span>}>
@@ -374,6 +399,15 @@ function Sales({ d, who, all, pick }: { d: D; who: (id: string) => R.Who; all: R
     <Panel span={2} title="Sales by time of day" meta="Eastern · all time" foot={bestT.count > 0 && <>Most sales close · <b>{bestT.label}</b> · {bestT.count} sales</>}>
       <Columns height={150} showValues onPick={i => pick(`Sales at ${R.TIME_BLOCKS[i][2]}`, x => { const h = parts(x.at, TZ).h; return h >= R.TIME_BLOCKS[i][0] && h < R.TIME_BLOCKS[i][1]; }, null, 'Eastern · all time')} cols={byT.map(x => ({ label: x.label, sub: x.alp ? fmtK(x.alp) : '', tip: `${x.label}: ${x.count} sales, ${fmt$(x.alp)}`,
         bars: [{ v: x.count, hue: x.count === bestT.count && x.count > 0 ? 'pres' : 'trial' }] }))} />
+    </Panel>
+    <Panel span={2} title="Biggest sales this month" meta={s.month.label} foot={s.count > 0 && <>Average sale · <b>{fmt$(s.avg)}</b> · Top sale is {pctTxt(s.biggest, s.alp)} of the month</>}>
+      <div className="rank">{top.map((x, i) => (
+        <div className="rk pick" key={i} role="button" tabIndex={0} onClick={() => one(x)} onKeyDown={e => { if (e.key === 'Enter') one(x); }} data-tip={`${x.who.first} ${x.who.last}: ${x.alpType} ${fmt$(x.alp)}`}><span className="muted">{i + 1}</span><span>{x.who.first} {x.who.last}</span>
+          <span className="track"><i className={x.alpType === 'Trial' ? 'trial' : 'sold'} style={{ width: R.pct(x.alp, top[0].alp) * 100 + '%' }} /></span><b className="num">{fmt$(x.alp)}</b></div>
+      ))}</div>
+    </Panel>
+    <Panel span={2} title="Where the sales come from" meta="ALP by list · all time" foot={src[0] && <>Top source · <b>{src[0].label}</b> · {pctTxt(src[0].alp, src.reduce((a, x) => a + x.alp, 0))} of all ALP</>}>
+      <Rows head={['List', 'Sales', '', 'ALP']} hue="dials" onPick={i => pick(`Sales from ${src[i].label}`, x => (who(x.contactId).list || '(none)') === src[i].label, null, 'All time')} rows={src.map(x => ({ label: x.label, n: x.count, frac: R.pct(x.alp, src[0].alp), right: fmt$(x.alp) }))} />
     </Panel>
   </>;
 }
