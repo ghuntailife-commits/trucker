@@ -280,7 +280,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
         </div>
 
         <aside className="sidecol">
-          {c ? (next ? <RecordPanel key={c.id} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
+          {c ? (next ? <RecordPanel key={c.id} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
               wide={wide} onWide={() => setWide(w => !w)} onClose={() => { setSel(null); setWide(false); }} onToday={onToday.has(c.id)}
               editor={<Detail formOnly key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />} />
             : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />)

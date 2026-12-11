@@ -1,15 +1,17 @@
 'use client';
 // Contacts, the new layouts George is trying out (2026-12-10): smart views, a record panel like the dialer's
 // On the line card (details behind Edit), a board by stage and Lost deals (presented, no sale, follow-ups over).
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind } from '../../src/rules/tags';
 import { md } from '../../src/rules/time';
-import { notesNewestFirst } from '../../src/rules/notes';
+import { isHistoryNote, splitByNumber } from '../../src/rules/notes';
+import { buildBrief, briefKind, type BriefKind } from '../../src/brief/brief';
+import { useAiBrief } from '../../src/live/useAiBrief';
 import { needsGroup } from '../../src/contacts/needs';
 import { isHeld } from '../../src/rules/hold';
-import { factsByTopic } from '../../src/brief/profile';
+import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { HardcardPhotos } from './hcPhotos';
 import { HoldNote } from './contactActions';
 import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
@@ -87,15 +89,38 @@ const NOTE_KINDS: [string, string, RegExp | null][] = [['all', 'Timeline', null]
   ['texts', 'Texts', /text|sms/i], ['results', 'Results', /sold|sale|presented|no-show|booked|appointment|callback|not interested|lost/i]];
 
 /** The record panel: who they are and what happened, with the edit form behind a button. */
-export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday }: {
-  c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
+/** Which call brief fits this contact: its Today reason first, else its tag (George, 2026-12-10: notes as rich as Today's). */
+export function recordBriefKind(c: Contact, why: string | undefined, lost: boolean): BriefKind | null {
+  const fromToday = why ? briefKind(why) : null;
+  if (fromToday) return fromToday;
+  const k = tagKind(c.tag);
+  if (k === 'callback') return 'callback';
+  if (k === 'noshow') return 'noshow';
+  if (k === 'presented' || lost) return 'followUp';
+  return null;
+}
+
+export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent' }: {
+  agentName?: string; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
   onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
   const [note, setNote] = useState('');
   const [mail, setMail] = useState(false);
   const known = useMemo(() => factsByTopic(c.profile, d.now), [c.profile, d.now]);
-  const lines = useMemo(() => { const re = NOTE_KINDS.find(x => x[0] === tab)?.[2]; return notesNewestFirst(c.notes).filter(l => !re || re.test(l)); }, [c.notes, tab]);
+  // the same call brief, last call and history the Today tab shows (George, 2026-12-10)
+  const why = d.today.find(r => r.contact.id === c.id)?.why;
+  const bk = recordBriefKind(c, why, !!lost);
+  const brief = useMemo(() => bk ? buildBrief({ c, kind: bk, agent: agentName, now: d.now, tz: TZ, cfg: d.cfg,
+    noSale: bk === 'followUp' ? [...d.noSales].reverse().find(n => n.contactId === c.id) : undefined }) : null, [c, bk, agentName, d.now, d.cfg, d.noSales]);
+  const lastCall = lastCallNotes(c.notes);
+  const aiKind = bk ?? (lastCall || c.profile?.length ? 'retry' : null);
+  const ai = useAiBrief(c, aiKind, agentName, d.now, TZ, brief, null);
+  const shown = ai.b ?? brief;
+  const byNum = useMemo(() => splitByNumber(c.notes, c.phone || c.backup), [c.notes, c.phone, c.backup]);
+  const research = byNum.now.filter(l => !isHistoryNote(l));
+  const lines = useMemo(() => { const re = NOTE_KINDS.find(x => x[0] === tab)?.[2];
+    return byNum.now.filter(l => isHistoryNote(l) && (!re || re.test(l))); }, [byNum, tab]);
   const phone = c.phone || c.backup;
   return (
     <section className="panel line rec2">
@@ -124,8 +149,26 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       <SpouseLine c={c} />
       {lost && <div className="lostbox"><b>Lost deal.</b> Presented {md(lost.at, TZ)}{lost.objections.length ? ` · ${lost.objections.join(', ')}` : ''}{lost.reason ? `: ${lost.reason}` : ''}.
         Wakes up {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Wake now (top of Today)</button></div>}
-      {known.length > 0 && <div className="know2"><div className="eyebrow">What we know</div>
-        {known.slice(0, 4).map(g => <p key={g.topic}><b>{g.topic}.</b> {g.items.map(f => f.fact).join('; ')}</p>)}</div>}
+      {(shown || lastCall || known.length > 0) && (
+        <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
+          <div className="bhead"><span className="eyebrow">Call brief</span>
+            <small>{ai.b ? 'written by Claude' : ai.busy ? 'Claude is writing…' : brief ? 'from notes and history' : ''}</small></div>
+          {shown && <>
+            <p><b>Who.</b> {shown.who}</p>
+            <p><b>Where it stands.</b> {shown.stands}</p>
+            <p className="open"><b>Open with.</b> {shown.openWith}</p>
+            {shown.watch.length > 0 && <ul>{shown.watch.map(w => <li key={w}>{w}</li>)}</ul>}
+          </>}
+          {lastCall && <p className="blast"><b>Last call · {lastCall.day}.</b> {lastCall.text}</p>}
+          {known.length > 0 && <div className="bknown">
+            <div className="bkhead"><span className="eyebrow">What we know</span>
+              {[...new Set(known.flatMap(g => g.items.map(f => md(f.at, TZ))))].map(day => <button key={day} className="bkday" title={`Not about ${c.first}? Remove everything learned on ${day}`}
+                onClick={() => { for (const g of known) for (const f of g.items) if (md(f.at, TZ) === day) d.dropFact(c.id, g.topic, f.fact); d.say(`Removed what was learned on ${day} from ${c.first} ${c.last}.`); }}>From {day} ✕</button>)}</div>
+            <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map((f, i) => <span key={i} className="bkfact">{i > 0 ? ' · ' : ''}{f.fact}<button className="bkx" aria-label={`Remove: ${f.fact}`}
+              title="Not right or not about this person? Remove it" onClick={() => d.dropFact(c.id, g.topic, f.fact)}>✕</button></span>)}</dd></Fragment>)}</dl>
+          </div>}
+        </div>
+      )}
       <HardcardPhotos agent={d.agent} c={c} onText={onText && phone ? () => onText(c.id) : undefined} say={d.say} />
       <div className="row2 noteadd">
         <input value={note} placeholder="Add a note, press Enter" onChange={e => setNote(e.target.value)}
@@ -135,7 +178,13 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       <div className="rtabs" role="tablist">{NOTE_KINDS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       <div className="hist tl2">
         {lines.length ? lines.slice(0, 40).map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2})(?: [\d:]+ ?[AP]M)?:\s*(.*)$/);
-          return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; }) : <p className="hint">Nothing here yet.</p>}
+          return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; }) : <p className="hint">{byNum.old.length ? 'No calls on this number yet.' : 'Nothing here yet.'}</p>}
+        {byNum.old.length > 0 && <details className="oldnum">
+          <summary>Earlier notes on the old number{byNum.oldNumber ? ` ${byNum.oldNumber}` : ''} ({byNum.old.length})</summary>
+          {byNum.old.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/);
+            return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })}
+        </details>}
+        {research.length > 0 && <p className="research">Research · {research.join(' ')}</p>}
       </div>
       <button className="btn editbtn" onClick={() => setEdit(e => !e)}>{edit ? 'Hide details' : 'Edit details'}</button>
       {edit && <div className="editwrap">{editor}</div>}
