@@ -66,7 +66,7 @@ function rangeLabel(view: CalView, anchor: number, start: number, days: number[]
 /** onQuoText: when the agent has Quo, reminders open the Quo text box instead of the computer's own texting app. */
 export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall, onResult, onQuoText, onText, onMail, onTranscript, open, onOpened, teamAgents }: { agent: string; agentName?: string; d: D; cal?: GoogleCal;
   /** Team calendar (George, 2026-12-01): the admin and team leads see their agents' appointments too. */ teamAgents?: { id: string; name: string }[]; onDial: (id: string) => void; /** Calls through Dispatch. */ onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void;
-  /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void;
+  /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void;
   /** Zoom or any transcript, read for coaching (George, 2026-12-07) */ onTranscript?: (c: Contact) => void;
   /** from Home: open this contact's appointment card (George, 2026-11-27) */ open?: { id: string; at: number | null } | null; onOpened?: () => void }) {
   // the day the calendar is looking at; Day/Week/Month/List all show around it (George, 2026-12-01: full calendar)
@@ -411,7 +411,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall
           ...(open ? [['Move…', () => onResult('reschedule', x.id)]] : []),
           ['Open in dialer', () => onDial(x.id)],
           ...(onTranscript && it.kind === 'appt' && it.at <= d.now ? [['Add presentation transcript…', () => onTranscript(x)]] : []),
-          ...(onMail ? [['Email meeting introduction…', () => onMail(x, 'intro')], ['Email meeting overview…', () => onMail(x, 'meeting')], ['Email policy summary…', () => onMail(x, 'sale')], ['Email no-cost benefits…', () => onMail(x, 'nosale')]] : []),
+          ...(onMail ? [['Email meeting introduction…', () => onMail(x, 'intro')], ['Email meeting overview…', () => onMail(x, 'meeting')], ['Email policy summary…', () => onMail(x, 'sale')], ['Email no-cost benefits…', () => onMail(x, 'nosale')], ['Fill questionnaires…', () => onMail(x, 'forms')]] : []),
           ...(open ? [[it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback', () => cancelItem(it), 'danger']] : []),
         ] as [string, () => void, string?][];
       })()} />}

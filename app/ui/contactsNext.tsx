@@ -104,7 +104,7 @@ export function recordBriefKind(c: Contact, why: string | undefined, lost: boole
 
 export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
   agentName?: string; best?: BestTime | null; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
-  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
+  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
   const [note, setNote] = useState('');
@@ -141,7 +141,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
           <button className="btn" onClick={() => onDial(c.id)}>Open in dialer</button>
           {onText && <button className="btn" onClick={() => onText(c.id)}>Text</button>}
           {onMail && <span className="mailwrap"><button className="btn" onClick={() => setMail(m => !m)}>Email</button>
-            {mail && <span className="mailmenu">{([['sale', 'Policy summary'], ['nosale', 'No-cost benefits'], ['meeting', 'Meeting overview'], ['intro', 'Meeting introduction']] as const).map(([k, l]) =>
+            {mail && <span className="mailmenu">{([['sale', 'Policy summary'], ['nosale', 'No-cost benefits'], ['meeting', 'Meeting overview'], ['intro', 'Meeting introduction'], ['forms', 'Questionnaires']] as const).map(([k, l]) =>
               <button key={k} onClick={() => { setMail(false); onMail(c, k); }}>{l}</button>)}</span>}</span>}
         </div>}
       <div className="dact">
