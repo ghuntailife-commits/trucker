@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     const o = { first: String(b.first ?? ''), notes, contactText: String(b.contactText ?? ''), hint: String(b.hint ?? '') };
     // policy summary and benefits emails: only when there is a real transcript to tailor it from
     if (kind === 'meeting' ? nothingToGoOn(o) : !notes.length) return NextResponse.json({ error: 'none', notes: 0 });
-    const opening = await meetingOpening(aiClient('Email openings'), openingInput(o), kind);
+    const opening = await meetingOpening(aiClient('Email openings', me.agentId), openingInput(o), kind);
     return opening ? NextResponse.json({ ok: true, opening, notes: notes.length }) : NextResponse.json({ error: 'Claude did not write one. Type your own, or try again.' }, { status: 502 });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }

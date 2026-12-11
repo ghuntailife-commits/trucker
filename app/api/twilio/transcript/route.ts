@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const text = transcriptText(payload);
     if (text.length <= 40) ai = '';   // a hang-up or a greeting: checked, nothing worth a note
     else if (process.env.ANTHROPIC_API_KEY) {
-      try { const got = await tagTranscript(aiClient('Call notes'), text); ai = got?.note || null; tags = got?.tags ?? null; }
+      try { const got = await tagTranscript(aiClient('Call notes', k.agent), text); ai = got?.note || null; tags = got?.tags ?? null; }
       catch (e) { console.error('twilio transcript: notes failed', (e as Error).message); }
     }
     const row: Record<string, unknown> = { id: `call.transcript.completed:${sid}`, agent_id: k.agent || null, type: 'call.transcript.completed', call_id: k.callSid || null,

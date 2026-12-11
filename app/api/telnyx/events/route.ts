@@ -231,7 +231,7 @@ async function saveTranscript(text: string, st: CallState, tid: string, callId: 
     let ai: string | null = null, tags: unknown = null;
     if (plain.length <= 40) ai = '';
     else if (process.env.ANTHROPIC_API_KEY) {
-      try { const got = await tagTranscript(aiClient('Call notes'), plain); ai = got?.note || null; tags = got?.tags ?? null; }
+      try { const got = await tagTranscript(aiClient('Call notes', st.a), plain); ai = got?.note || null; tags = got?.tags ?? null; }
       catch (e) { console.error('telnyx transcript: notes failed', (e as Error).message); }
     }
     const row: Record<string, unknown> = { id: `call.transcript.completed:${tid}`, agent_id: st.a || null, type: 'call.transcript.completed', call_id: callId,

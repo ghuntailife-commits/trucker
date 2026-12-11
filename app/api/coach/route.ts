@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const { agent, action, question, history } = await req.json() as { agent: string; action: 'week' | 'tag' | 'ask' | 'profile'; question?: string; history?: { q: string; a: string }[] };
     if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'You can only see your own coaching.' }, { status: 403 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
-    const client = aiClient('Coaching');
+    const client = aiClient('Coaching', agent);
 
     if (action === 'ask') {
       const q = String(question ?? '').trim().slice(0, 2000);

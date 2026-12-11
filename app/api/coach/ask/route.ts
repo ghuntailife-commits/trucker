@@ -90,7 +90,7 @@ export async function POST(req: Request) {
     const counts = { pres: sources.filter(s => s.kind === 'pres').length, calls: sources.filter(s => s.kind === 'call').length };
     if (!counts.pres && !counts.calls && !c.notes?.trim()) return NextResponse.json({ contact: who, counts, noSources: true });
 
-    const client = aiClient('Coaching');
+    const client = aiClient('Coaching', owner);
     const msg = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 3000, output_config: { effort: 'low' },
       system: ASK_SYSTEM, tools: [ASK_TOOL], tool_choice: { type: 'auto' },
       messages: [{ role: 'user', content: `The contact: ${name}${c.city || c.state ? ` (${[c.city, c.state].filter(Boolean).join(', ')})` : ''}.\n\n${sourcesForClaude(sources)}\n\nThe agent asks: ${q}` }] });

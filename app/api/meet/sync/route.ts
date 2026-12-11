@@ -166,7 +166,7 @@ export async function POST(req: Request) {
     if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length, moved });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' });
 
-    const client = aiClient('Meet summaries');
+    const client = aiClient('Meet summaries', agent);
     let saved = 0;
     const skipped: { title: string; why: string }[] = [];   // shown on the Presentations page, so a stuck one says why
     for (const { e, who } of todo.slice(0, PER_RUN)) {

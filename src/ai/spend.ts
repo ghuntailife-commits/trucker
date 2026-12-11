@@ -49,29 +49,38 @@ export function usageFrom(body: string): { model: string; usage: Usage } | null 
 
 export const etDay = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
-async function record(feature: Feature, model: string, u: Usage) {
+/** Who the spend is for: an agent id, or TEAM for team-wide work like the Playbook (George, 2026-12-11: AI cost by agent). */
+export const TEAM = '_team';
+export const AGENT_KEY = 'dispatch-ai-spend-agents';
+
+async function record(feature: Feature, model: string, u: Usage, agent?: string | null) {
+  await add('dispatch-ai-spend', feature, model, u);
+  await add(AGENT_KEY, agent || TEAM, model, u);
+}
+
+async function add(key: string, name: string, model: string, u: Usage) {
   const { adminDb } = await import('../live/server');
   const db = adminDb(), part = etDay();
   for (let i = 0; i < 3; i++) {   // read, add, write; a second try if another call wrote in between
-    const { data } = await db.from('kv').select('value,updated_at').eq('key', 'dispatch-ai-spend').eq('part', part).maybeSingle();
-    const next = addUsage((data?.value as DaySpend | undefined) ?? {}, feature, model, u);
+    const { data } = await db.from('kv').select('value,updated_at').eq('key', key).eq('part', part).maybeSingle();
+    const next = addUsage((data?.value as DaySpend | undefined) ?? {}, name, model, u);
     const stamp = new Date().toISOString();
     if (!data) {
-      const { error } = await db.from('kv').insert({ key: 'dispatch-ai-spend', part, owner: 'george', value: next, updated_at: stamp });
+      const { error } = await db.from('kv').insert({ key, part, owner: 'george', value: next, updated_at: stamp });
       if (!error) return;
     } else {
-      const { data: done } = await db.from('kv').update({ value: next, updated_at: stamp }).eq('key', 'dispatch-ai-spend').eq('part', part).eq('updated_at', data.updated_at).select('part');
+      const { data: done } = await db.from('kv').update({ value: next, updated_at: stamp }).eq('key', key).eq('part', part).eq('updated_at', data.updated_at).select('part');
       if (done?.length) return;
     }
   }
 }
 
-/** A Claude client that counts its own spend under this feature. */
-export function aiClient(feature: Feature): Anthropic {
+/** A Claude client that counts its own spend under this feature, and for this agent (none = team-wide). */
+export function aiClient(feature: Feature, agent?: string | null): Anthropic {
   const f: typeof fetch = async (input, init) => {
     const r = await fetch(input, init);
     if (r.ok && /\/v1\/messages(\?|$)/.test(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)) {
-      void r.clone().text().then(body => { const got = usageFrom(body); if (got) return record(feature, got.model, got.usage); })
+      void r.clone().text().then(body => { const got = usageFrom(body); if (got) return record(feature, got.model, got.usage, agent); })
         .catch(e => console.error('ai spend:', (e as Error).message));
     }
     return r;

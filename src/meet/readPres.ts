@@ -18,7 +18,7 @@ export async function readAndSave(db: Db, agent: string, src: PresSource, who: P
   if (!process.env.ANTHROPIC_API_KEY) return { saved: false, why: 'ANTHROPIC_API_KEY is not set on Vercel.' };
   const id = `meet:${src.eventId}`;
   await db.from('kv').upsert({ key: MEET_TEXT_KEY(agent), part: id, owner: agent, value: { t: text.slice(0, 300_000) }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
-  const msg = await aiClient('Meet summaries').messages.create({ model: 'claude-sonnet-5-5', max_tokens: 14000, output_config: { effort: 'medium' },
+  const msg = await aiClient('Meet summaries', agent).messages.create({ model: 'claude-sonnet-5-5', max_tokens: 14000, output_config: { effort: 'medium' },
     system: `${PRES_PROMPT}\nAlways answer by calling the save_presentation tool exactly once.`,
     tools: [PRES_TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: `Presentation transcript (${src.source === 'Zoom' ? 'Zoom recording' : 'uploaded by the agent'}: ${src.title}):\n\n${text.slice(0, 150_000)}\n\nSave it with the save_presentation tool.` }] });

@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       const text = String((tRow?.value as { t?: string } | undefined)?.t ?? '');
       if (text.length < 500) return NextResponse.json({ error: 'The full transcript of this presentation isn’t in Dispatch yet. Click Check now on the Presentations tab, then try again.' });
       if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
-      const msg = await aiClient('Coaching').messages.create({ model: 'claude-sonnet-5-5', max_tokens: 8000, output_config: { effort: 'medium' },
+      const msg = await aiClient('Coaching', agent).messages.create({ model: 'claude-sonnet-5-5', max_tokens: 8000, output_config: { effort: 'medium' },
         system: `${FILM_PROMPT}\n\n# ${await knowledgeBlock(db)}`, tools: [FILM_TOOL], tool_choice: { type: 'auto' },
         messages: [{ role: 'user', content: `Presentation: ${title || '(no title)'}\n\n<transcript>\n${text.slice(0, 150_000)}\n</transcript>\n\nSave the moments with the save_film tool.` }] });
       const read = readFilm((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input, text);
