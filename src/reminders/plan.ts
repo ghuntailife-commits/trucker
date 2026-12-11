@@ -60,10 +60,16 @@ export function defaultSetup(on: Partial<RemSettings> = {}, mine?: MyTexts | nul
   ] };
 }
 /** The agent's rules: their own setup once they saved one, else the team's defaults. */
-export function rulesFor(mine: (MyTexts & { reminders?: RemSetup }) | null | undefined, on?: Partial<RemSettings>): RemRule[] {
+export function rulesFor(mine: (MyTexts & { reminders?: RemSetup }) | null | undefined, on?: Partial<RemSettings>, agentId?: string): RemRule[] {
   const s = mine?.reminders;
   if (s) return s.paused ? [] : s.rules;
-  return defaultSetup(on, mine).rules;
+  return startSetup(agentId, on, mine).rules;
+}
+/** George's team starts from his texts (George, 2026-12-11: "make these the standard auto reminder texts for me
+ *  gracie austin aaron sophia marshall dan"); everyone else from the team's three. */
+export const GEORGE_SET_AGENTS = ['george', 'gracie', 'austin', 'aaron', 'sophia', 'marshall', 'dan'];
+export function startSetup(agentId: string | undefined, on?: Partial<RemSettings>, mine?: MyTexts | null): RemSetup {
+  return agentId && GEORGE_SET_AGENTS.includes(agentId) ? georgeSet() : defaultSetup(on, mine);
 }
 
 export function forsContact(f: RemFor, c: Pick<Contact, 'list'>): boolean {

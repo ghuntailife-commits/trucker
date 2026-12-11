@@ -277,7 +277,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const myTexts = useMyTexts(agent);
   const remLive = (LIVE ? !!me.autoRemind && !!me.twilioText : true) && !myTexts.texts.reminders?.paused;   // the demo shows them on
   const remSent = useReminderLog(agent, remLive);
-  const remProps = me.twilioText || !LIVE ? { rules: rulesFor(myTexts.texts, t.team.autoReminders), sent: remSent, live: remLive, onSetup: () => setRemOpen(true) } : undefined;
+  const remProps = me.twilioText || !LIVE ? { rules: rulesFor(myTexts.texts, t.team.autoReminders, agent), sent: remSent, live: remLive, onSetup: () => setRemOpen(true) } : undefined;
   /** The agent's "right after booking" confirmation goes out on its own for this contact (George, 2026-12-11). */
   const autoBooked = (c: Contact) => remLive && !!remProps?.rules.some(r => r.on && r.when.kind === 'booked' && forsContact(r.for, c));
   /** Sends it now instead of at the next 10-minute run (twice, in case the booking hadn't saved yet). */
@@ -1265,7 +1265,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {addOpen && <MyAddDialog agent={agent} name={me.name} onClose={() => setAddOpen(false)} onSaved={m => d0.say(m)} />}
       {cellOpen && <RingCellDialog pref={cellPref.pref} onSave={p => { cellPref.save(p); d0.say(p.on ? `Dispatch calls will ring ${p.cell}.` : 'Dispatch calls ring the computer again.'); }} onClose={() => setCellOpen(false)} />}
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
-      {remOpen && <MyRemindersDialog agentName={me.name} texts={myTexts.texts} teamOn={t.team.autoReminders} turnedOn={!!me.autoRemind && !!me.twilioText}
+      {remOpen && <MyRemindersDialog agentId={agent} agentName={me.name} texts={myTexts.texts} teamOn={t.team.autoReminders} turnedOn={!!me.autoRemind && !!me.twilioText}
         lists={[...new Set(d.contacts.map(c => c.list))].sort()} onSave={x => { myTexts.save(x); d0.say('Your reminders are saved.'); }} onClose={() => setRemOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}

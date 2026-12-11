@@ -115,4 +115,8 @@ describe("each agent's own reminders", () => {
     expect(dueReminders({ ...base, state: st(), lastOut: { '6155550100': et(20, 14) } })).toEqual([]);
     expect(dueReminders({ ...base, state: st(), lastOut: { '6155550100': et(20, 12) } }).length).toBe(1);
   });
+  it("George's team starts from his texts", () => {
+    expect(rulesFor(null, undefined, 'gracie')[0].id).toBe('g-conf');
+    expect(rulesFor(null, undefined, 'braga')[0].id).toBe('booked');
+  });
 });

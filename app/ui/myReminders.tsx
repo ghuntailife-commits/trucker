@@ -7,7 +7,7 @@ import { TextCost } from './quo';
 import { Toggle } from './settings';
 import { Dialog, TZ, TZ_ABBR } from './shared';
 import { TEXT_FIELDS, renderText, plainText, type MyTexts } from '../../src/quo/quo';
-import { FOR_LABEL, QUIET_END, QUIET_START, defaultSetup, georgeSet, planFor, type RemFor, type RemRule, type RemSetup, type RemSettings, type RemWhen } from '../../src/reminders/plan';
+import { FOR_LABEL, QUIET_END, QUIET_START, defaultSetup, georgeSet, planFor, startSetup, type RemFor, type RemRule, type RemSetup, type RemSettings, type RemWhen } from '../../src/reminders/plan';
 
 const SAMPLES = {
   trucker: { first: 'Jordan', last: 'Sample', company: 'UPS' },
@@ -27,10 +27,10 @@ export function whenText(w: RemWhen): string {
   return w.mins % 60 === 0 ? `${w.mins / 60} hour${w.mins === 60 ? '' : 's'} before` : `${w.mins} minutes before`;
 }
 
-export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, onSave, onClose }: { agentName: string; texts: MyTexts; teamOn?: Partial<RemSettings>;
+export function MyRemindersDialog({ agentId, agentName, texts, teamOn, turnedOn, lists, onSave, onClose }: { agentId?: string; agentName: string; texts: MyTexts; teamOn?: Partial<RemSettings>;
   /** Whether automatic reminders are switched on for this agent in Settings (admin). */ turnedOn: boolean; lists: string[]; onSave: (t: MyTexts) => void; onClose: () => void }) {
   const [setup, setSetup] = useState<RemSetup>(() => {
-    const d = defaultSetup(teamOn, texts), x = structuredClone(texts.reminders ?? d);
+    const d = defaultSetup(teamOn, texts), x = structuredClone(texts.reminders ?? startSetup(agentId, teamOn, texts));
     // set up before "right after booking" existed: offer it (off) at the top
     if (!x.rules.some(r => r.when.kind === 'booked')) x.rules.unshift(d.rules.find(r => r.when.kind === 'booked')!);
     return x;
@@ -137,7 +137,7 @@ export function MyRemindersDialog({ agentName, texts, teamOn, turnedOn, lists, o
       </div> : <div className="mtedit"><p className="hint">No reminders. Add one on the left.</p></div>}
     </div>
     <div className="bar">
-      <button className="linkish" onClick={() => { const d = defaultSetup(teamOn, texts); setSetup(s => ({ ...d, paused: s.paused })); setSel(d.rules[0].id); }}>Start over from the team’s defaults</button>
+      <button className="linkish" onClick={() => { const d = defaultSetup(teamOn, texts); setSetup(s => ({ ...d, paused: s.paused })); setSel(d.rules[0].id); }}>Start over from the basic set</button>
       <button className="linkish" onClick={() => { const g = georgeSet(); setSetup(s => ({ ...g, paused: s.paused })); setSel(g.rules[0].id); }}>Start from George’s texts</button>
       <span className="muted" />
       <button className="btn" onClick={onClose}>Cancel</button>
