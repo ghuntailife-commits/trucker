@@ -69,7 +69,7 @@ interface Saved {
   /** Contacts the agent added to Today by hand, for that day, in order (first = call next). */
   pins?: { id: string; day: number; at: number }[];
   /** A custom dialing list Today runs instead of the rules' list, for the day it was started (George, 2026-12-10). */
-  dialList?: { name: string; ids: string[]; at: number; day: number } | null;
+  dialList?: { name: string; ids: string[]; at: number; day: number; /** switched back to the regular Today for now (George, 2026-12-10) */ off?: boolean } | null;
   /** The agent's own Today settings, on top of the team rules. */
   prefs?: TodayPrefs;
 }
@@ -239,7 +239,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const rows = buildToday(feeds(s).filter(c => !skips.has(c.id)), ctx, withPrefs(CFG, s.prefs));
     const day = startOfDay(now, CFG.tz);
     const dl = s.dialList;
-    if (dl && dl.day === day) {
+    if (dl && dl.day === day && !dl.off) {
       const out: TodayRow[] = [];
       for (const id of dl.ids) {
         const c = byId.get(id); if (!c || isHeld(c, now) || skips.has(c.id)) continue;
@@ -442,6 +442,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     setS(p => (p ? { ...p, dialList: { name, ids, at: t, day: startOfDay(t, CFG.tz) } } : p));
     say(`Dialing list started: ${ids.length} contacts.`);
   }, [say]);
+  /** Switch Today between the regular list and the custom one, keeping both. */
+  const switchList = useCallback((on: boolean) => { setS(p => (p?.dialList ? { ...p, dialList: { ...p.dialList, off: !on } } : p)); }, []);
   const endList = useCallback(() => { setS(p => (p ? { ...p, dialList: null } : p)); say('Back to your Today list.'); }, [say]);
   const unpin = useCallback((id: string) => { setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p)); }, []);
   /** Pause (until resumed) or rest for 75 days: off Today and out of the automatic list. */
@@ -589,6 +591,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s?.contacts]);
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
-  return { ready: !!s, now, today, dialList, startList, endList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
+  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

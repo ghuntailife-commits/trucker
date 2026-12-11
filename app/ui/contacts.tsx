@@ -63,9 +63,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [group, setGroup] = useState<Group>('all');
   // New layouts on trial (George, 2026-12-10); admin only while he decides
-  const [layout, setLayout0] = useState<Layout>('current');
-  useEffect(() => { if (!allAgents) return; try { const v = localStorage.getItem('dispatch-contacts-layout'); if (v === 'refined' || v === 'record') setLayout0(v); } catch { /* no storage */ } }, [allAgents]);
-  const setLayout = (v: Layout) => { setLayout0(v); setSel(null); setWide(false); try { localStorage.setItem('dispatch-contacts-layout', v); } catch { /* no storage */ } };
+  // George 2026-12-10: Record view is the Contacts layout for everyone (the trial switch is gone)
+  const layout = 'record' as Layout;
   const next = layout !== 'current';
   const [view, setView] = useState<View>('all');
   const [wide, setWide] = useState(false);
@@ -197,9 +196,6 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
           <div className="eyebrow">{d.contacts.length} contacts · {lists.length} lists</div>
           <h1>Contacts</h1>
           <div className="passbar"><span>Every contact on every list. Click one for details and edits.</span></div>
-          {allAgents && <div className="seg laysw" role="group" aria-label="Layout (trial)"><span className="muted">Layout (trial, only you see this):</span>
-            {([['current', 'Current'], ['refined', 'Refined'], ['record', 'Record view']] as const).map(([k, l]) =>
-              <button key={k} className={layout === k ? 'on' : ''} onClick={() => setLayout(k)}>{l}</button>)}</div>}
         </div>
         {!next && <div className="strip">
           {([['Total', counts.all, ''], ['Working', counts.working, 'blue'], ['Callbacks', counts.callback, 'amber'], ['Appointments', counts.appt, ''],

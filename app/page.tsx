@@ -939,8 +939,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
             </div>
-            {d.dialList && <div className="dlbanner" role="status"><span><b>Dialing list:</b> {d.dialList.name} · {d.today.filter(r => !r.done).length} of {d.today.length} left</span>
-              <button className="btn" onClick={() => { setAnchor(null); d.endList(); }}>End list, back to my Today</button></div>}
+            {d.dialList && <div className="dlbanner" role="status">
+              <div className="seg mini" role="group" aria-label="Which list Today dials">
+                <button className={d.dialList.off ? 'on' : ''} aria-pressed={!!d.dialList.off} onClick={() => { if (d.dialList?.off) return; if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); d.switchList(false); }}>My Today</button>
+                <button className={!d.dialList.off ? 'on' : ''} aria-pressed={!d.dialList.off} onClick={() => { if (!d.dialList?.off) return; if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); d.switchList(true); }}>{d.dialList.name} · {d.listLeft} left</button>
+              </div>
+              <button className="linkish" onClick={() => { setAnchor(null); d.endList(); }}>End custom list</button></div>}
             <div className="tscroll" ref={tableRef}>
               <table className="qt">
                 <thead><tr>
