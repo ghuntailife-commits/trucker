@@ -1,0 +1,184 @@
+'use client';
+// Contacts, the new layouts George is trying out (2026-12-10): smart views, a record panel like the dialer's
+// On the line card (details behind Edit), a board by stage and Lost deals (presented, no sale, follow-ups over).
+import { useMemo, useState, type ReactNode } from 'react';
+import type { useDialer } from '../../src/app-store/useDialer';
+import type { Contact } from '../../src/rules/types';
+import { tagKind } from '../../src/rules/tags';
+import { md } from '../../src/rules/time';
+import { notesNewestFirst } from '../../src/rules/notes';
+import { needsGroup } from '../../src/contacts/needs';
+import { isHeld } from '../../src/rules/hold';
+import { factsByTopic } from '../../src/brief/profile';
+import { HardcardPhotos } from './hcPhotos';
+import { HoldNote } from './contactActions';
+import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
+
+type D = ReturnType<typeof useDialer>;
+export type Layout = 'current' | 'refined' | 'record';
+export type View = 'now' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
+const DAY = 86_400_000;
+/** How long a lost deal rests before it comes back (George to confirm; 90 days in the mockup). */
+export const LOST_WAKE_DAYS = 90;
+
+export interface Lost { at: number; objections: string[]; reason: string; wake: number }
+
+/** Presented, no sale, and the follow-up calls are over (or no follow-up for 30 days): a lost deal. */
+export function lostDeals(d: D): Map<string, Lost> {
+  const out = new Map<string, Lost>();
+  const last = new Map<string, D['noSales'][number]>();
+  for (const n of d.noSales) if (!n.again) { const p = last.get(n.contactId); if (!p || n.at > p.at) last.set(n.contactId, n); }
+  const now = d.now;
+  for (const c of d.contacts) {
+    if (tagKind(c.tag) !== 'presented') continue;
+    const n = last.get(c.id);
+    const at = n?.at ?? c.lastDialed ?? now;
+    const over = (c.followUpTries ?? 0) >= d.cfg.followUpTries || now - Math.max(at, c.lastDialed ?? 0) > 30 * DAY;
+    if (!over) continue;
+    out.set(c.id, { at, objections: n?.objections ?? [], reason: n?.reason ?? '', wake: at + LOST_WAKE_DAYS * DAY });
+  }
+  return out;
+}
+
+export const VIEWS: [View, string][] = [['now', 'Call now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['lost', 'Lost deals'],
+  ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Sold'], ['notint', 'Not interested'], ['held', 'Paused · resting'], ['dnc', 'Do not call · bad'], ['all', 'All']];
+
+export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number }): boolean {
+  const k = tagKind(c.tag), held = isHeld(c, ctx.now);
+  switch (v) {
+    case 'all': return true;
+    case 'now': return ctx.onToday.has(c.id);
+    case 'callback': return k === 'callback' && !held;
+    case 'follow': return k === 'presented' && !ctx.lost.has(c.id);
+    case 'appt': return k === 'scheduled' || k === 'noshow' || k === 'calledInto';
+    case 'lost': return ctx.lost.has(c.id);
+    case 'needs': return needsGroup(c) === 'needs' || needsGroup(c) === 'cannotFind';
+    case 'hard': return c.list === 'Hardcards';
+    case 'sold': return k === 'sold';
+    case 'notint': return k === 'notInterested';
+    case 'held': return held;
+    case 'dnc': return k === 'dnc' || k === 'bad' || k === 'given';
+  }
+}
+
+/** The next thing to do with a contact, in a few words. */
+export function nextStep(c: Contact, lost: Lost | undefined, now: number): string {
+  if (lost) return `Lost deal · wakes ${md(lost.wake, TZ)}`;
+  if (isHeld(c, now)) return 'Paused or resting';
+  if (!c.phone) return c.status === 'Cannot Find' ? 'Cannot find a number' : 'Needs a number';
+  const k = tagKind(c.tag);
+  const at = c.callAt ? md(c.callAt, TZ) + ' ' + new Date(c.callAt).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : '';
+  if (k === 'callback') return at ? `Call back ${at}` : 'Call back';
+  if (k === 'scheduled') return at ? `Meeting ${at}` : 'Meeting booked';
+  if (k === 'noshow') return 'No-show · rebook';
+  if (k === 'presented') return `Follow-up · try ${(c.followUpTries ?? 0) + 1}`;
+  if (k === 'sold') return 'Client';
+  if (k === 'notInterested') return 'Not interested';
+  if (k === 'dnc' || k === 'bad' || k === 'given') return '—';
+  return c.dials ? `Dial ${c.dials + 1}` : 'First dial';
+}
+
+const NOTE_KINDS: [string, string, RegExp | null][] = [['all', 'Timeline', null], ['calls', 'Calls', /call|dial|no answer|voicemail|follow-up|hung up|talk/i],
+  ['texts', 'Texts', /text|sms/i], ['results', 'Results', /sold|sale|presented|no-show|booked|appointment|callback|not interested|lost/i]];
+
+/** The record panel: who they are and what happened, with the edit form behind a button. */
+export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday }: {
+  c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
+  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
+  const [edit, setEdit] = useState(false);
+  const [tab, setTab] = useState('all');
+  const [note, setNote] = useState('');
+  const [mail, setMail] = useState(false);
+  const known = useMemo(() => factsByTopic(c.profile, d.now), [c.profile, d.now]);
+  const lines = useMemo(() => { const re = NOTE_KINDS.find(x => x[0] === tab)?.[2]; return notesNewestFirst(c.notes).filter(l => !re || re.test(l)); }, [c.notes, tab]);
+  const phone = c.phone || c.backup;
+  return (
+    <section className="panel line rec2">
+      <div className="lhead"><div className="eyebrow">{c.list} · {c.dials} dials{c.lastDialed ? ` · last ${md(c.lastDialed, TZ)}` : ''}</div>
+        <span className="rtools"><button className="linkish" onClick={onWide}>{wide ? 'Side panel' : 'Expand'}</button>
+          <button className="closex" aria-label="Close" onClick={onClose}>×</button></span></div>
+      <h2 className="serif name">{c.first} {c.last}</h2>
+      <div className="sub">{[c.job, c.company].filter(Boolean).join(', ')}</div>
+      <div className="sub muted">{[c.city, c.state].filter(Boolean).join(', ')}{c.zone ? ` · ${ZONE_NAME[c.zone] ?? c.zone} · ${localTime(c.zone, d.now)} local` : ''}</div>
+      <div className="rpill"><span className={`pill ${pill[1]}`}>{pill[0]}</span> <span className="muted">{nextStep(c, lost, d.now)}</span></div>
+      <HoldNote d={d} c={c} />
+      {!phone ? <div className="nonum"><b>{c.status === 'Cannot Find' ? 'Marked cannot find.' : 'No number yet.'}</b> Add one with Edit details below, or find it on the Needs number tab.</div>
+        : <div className="dact">
+          <button className="callbtn sm" onClick={() => (onCall ? onCall(c.id) : onDial(c.id))}>Call {phone}</button>
+          <button className="btn" onClick={() => onDial(c.id)}>Open in dialer</button>
+          {onText && <button className="btn" onClick={() => onText(c.id)}>Text</button>}
+          {onMail && <span className="mailwrap"><button className="btn" onClick={() => setMail(m => !m)}>Email</button>
+            {mail && <span className="mailmenu">{([['sale', 'Policy summary'], ['nosale', 'No-cost benefits'], ['meeting', 'Meeting overview'], ['intro', 'Meeting introduction']] as const).map(([k, l]) =>
+              <button key={k} onClick={() => { setMail(false); onMail(c, k); }}>{l}</button>)}</span>}</span>}
+        </div>}
+      <div className="dact">
+        <button className="btn" disabled={onToday} onClick={() => d.pin(c.id)}>{onToday ? 'On Today' : 'Add to Today'}</button>
+        <button className="btn" onClick={() => d.pin(c.id, true)}>Call next</button>
+        {!isHeld(c, d.now) && <button className="btn" onClick={() => d.hold(c.id, 'pause')}>Pause</button>}
+      </div>
+      <SpouseLine c={c} />
+      {lost && <div className="lostbox"><b>Lost deal.</b> Presented {md(lost.at, TZ)}{lost.objections.length ? ` · ${lost.objections.join(', ')}` : ''}{lost.reason ? `: ${lost.reason}` : ''}.
+        Wakes up {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Wake now (top of Today)</button></div>}
+      {known.length > 0 && <div className="know2"><div className="eyebrow">What we know</div>
+        {known.slice(0, 4).map(g => <p key={g.topic}><b>{g.topic}.</b> {g.items.map(f => f.fact).join('; ')}</p>)}</div>}
+      <HardcardPhotos agent={d.agent} c={c} onText={onText && phone ? () => onText(c.id) : undefined} say={d.say} />
+      <div className="row2 noteadd">
+        <input value={note} placeholder="Add a note, press Enter" onChange={e => setNote(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && note.trim()) { d.note(c.id, note); setNote(''); } }} />
+        <button className="btn" disabled={!note.trim()} onClick={() => { d.note(c.id, note); setNote(''); }}>Add</button>
+      </div>
+      <div className="rtabs" role="tablist">{NOTE_KINDS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="hist tl2">
+        {lines.length ? lines.slice(0, 40).map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2})(?: [\d:]+ ?[AP]M)?:\s*(.*)$/);
+          return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; }) : <p className="hint">Nothing here yet.</p>}
+      </div>
+      <button className="btn editbtn" onClick={() => setEdit(e => !e)}>{edit ? 'Hide details' : 'Edit details'}</button>
+      {edit && <div className="editwrap">{editor}</div>}
+    </section>
+  );
+}
+
+const STAGES: [string, string, (c: Contact, lost: Map<string, Lost>) => boolean][] = [
+  ['work', 'Working', c => !c.tag || tagKind(c.tag) === 'none'], ['cb', 'Callbacks', c => tagKind(c.tag) === 'callback'],
+  ['appt', 'Appointments', c => ['scheduled', 'noshow', 'calledInto'].includes(tagKind(c.tag))], ['pres', 'Follow-ups', (c, l) => tagKind(c.tag) === 'presented' && !l.has(c.id)],
+  ['sold', 'Sold', c => tagKind(c.tag) === 'sold'], ['lost', 'Lost deals', (c, l) => l.has(c.id)]];
+
+/** The same contacts as columns by stage; click a card to open it. */
+export function Board({ rows, lost, sel, onOpen, now }: { rows: Contact[]; lost: Map<string, Lost>; sel: string | null; onOpen: (id: string) => void; now: number }) {
+  return (
+    <div className="board2">
+      {STAGES.map(([k, label, f]) => { const cs = rows.filter(c => f(c, lost));
+        return <div className="kcol" key={k}><div className="bh"><span>{label}</span><span>{cs.length}</span></div>
+          {cs.slice(0, 60).map(c => <button key={c.id} className={`kcard ${c.id === sel ? 'cur' : ''}`} onClick={() => onOpen(c.id)}>
+            <b>{c.first} {c.last}</b><small>{nextStep(c, lost.get(c.id), now)}</small></button>)}
+          {cs.length > 60 && <span className="hint">+ {cs.length - 60} more</span>}</div>; })}
+    </div>
+  );
+}
+
+/** Today: find any contact and put them on today's list (George, 2026-12-10). */
+export function AddToToday({ d }: { d: D }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const on = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
+  const hits = useMemo(() => {
+    const n = q.toLowerCase().trim(), dg = q.replace(/\D/g, '');
+    if (!n) return [];
+    return d.contacts.filter(c => `${c.first} ${c.last} ${c.company}`.toLowerCase().includes(n) || (dg.length >= 3 && `${c.phone}${c.backup}`.replace(/\D/g, '').includes(dg))).slice(0, 8);
+  }, [q, d.contacts]);
+  return (
+    <span className="addtoday">
+      <button className="btn" onClick={() => setOpen(o => !o)} aria-expanded={open}>+ Add to Today</button>
+      {open && <div className="atpop" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}>
+        <input autoFocus placeholder="Name, company or phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a contact to add to Today" />
+        {hits.map(c => <div className="atrow" key={c.id}>
+          <span><b>{c.first} {c.last}</b><small>{[c.company, c.phone || 'no number'].filter(Boolean).join(' · ')}</small></span>
+          {on.has(c.id) ? <small className="muted">On Today</small> : !(c.phone || c.backup) ? <small className="muted">No number</small>
+            : <span><button className="btn sm" onClick={() => d.pin(c.id)}>Add</button> <button className="btn sm" onClick={() => { d.pin(c.id, true); setOpen(false); setQ(''); }}>Call next</button></span>}
+        </div>)}
+        {q.trim() && !hits.length && <p className="hint">No contact matches.</p>}
+        <p className="hint">Added contacts go after the others you added by hand. On Contacts you can tick many and press Add to Today.</p>
+      </div>}
+    </span>
+  );
+}
