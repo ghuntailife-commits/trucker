@@ -1,8 +1,9 @@
 // Settings (admin only): each agent's goal, Quo and coaching switches, and the calling rules (was the Rules tab).
 // Nothing saves until the preview of the changes is confirmed.
 'use client';
+import { DEFAULT_REMINDERS, REM_KINDS, REM_LABEL, type RemSettings } from '../../src/reminders/plan';
 import { parseState } from '../../src/contacts/states';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { LIVE, db, people, type Person } from '../../src/live/supabase';
 import type { Team } from '../../src/app-store/useTeam';
 import { agentChanges, checkRules, defaultRules, ruleChanges, RULE_LABEL, type AgentSetting, type RuleSettings, type Role } from '../../src/team/agents';
@@ -30,6 +31,8 @@ export function SettingsPage({ t }: { t: Team }) {
   // which carrier Dispatch calls go through (George, 2026-11-28: Telnyx as the backup to Twilio)
   const [carrier, setCarrier] = useState<'twilio' | 'telnyx'>(t.team.carrier ?? 'twilio');
   const [textCarrier, setTextCarrier] = useState<'twilio' | 'telnyx'>(t.team.textCarrier ?? 'twilio');
+  const [rem, setRem] = useState<RemSettings>({ ...DEFAULT_REMINDERS, ...(t.team.autoReminders ?? {}) });
+  const remWas: RemSettings = { ...DEFAULT_REMINDERS, ...(t.team.autoReminders ?? {}) };
   // numbers bought from "Get local numbers" are saved straight away (they're already paid for)
   const addNums = (nums: string[]) => setTwNums(cur => {
     const have = new Set(quoNumbers(cur).map(n => n.replace(/\D/g, '').slice(-10)));
@@ -50,6 +53,7 @@ export function SettingsPage({ t }: { t: Team }) {
     ...(hour !== t.team.coachingHour ? [`Monday coaching note goes out at ${hourOpt(hour)} (was ${hourOpt(t.team.coachingHour)})`] : []),
     ...(carrier !== (t.team.carrier ?? 'twilio') ? [`Dispatch calls go through ${carrier === 'telnyx' ? 'Telnyx' : 'Twilio'}`] : []),
     ...(textCarrier !== (t.team.textCarrier ?? 'twilio') ? [`Dispatch texts go through ${textCarrier === 'telnyx' ? 'Telnyx' : 'Twilio'}`] : []),
+    ...REM_KINDS.filter(k => rem[k] !== remWas[k]).map(k => `Automatic reminder "${REM_LABEL[k]}": ${rem[k] ? 'on' : 'off'}`),
     ...(twNums !== (t.team.twilioNumbers ?? '') ? [`Dispatch calling numbers: ${twNums || '(none)'}`] : []),
     ...(twTx !== (t.team.twilioTranscribe !== false) ? [`Transcribe Dispatch calls: ${twTx ? 'on' : 'off'}`] : []),
     ...(Number(twCap) !== (t.team.twilioDailyCap ?? 100) && Number(twCap) > 0 ? [`Calls per number per day: ${Number(twCap)} (was ${t.team.twilioDailyCap ?? 100})`] : []),
@@ -62,11 +66,11 @@ export function SettingsPage({ t }: { t: Team }) {
   const save = () => {
     for (const a of agents) t.setAgent(a.id, a);
     t.setRules(rules);
-    t.setTeamField({ coachingHour: hour, carrier, textCarrier, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
+    t.setTeamField({ coachingHour: hour, carrier, textCarrier, autoReminders: rem, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
     setReview(false);
   };
   const undoAll = () => { setAgents(structuredClone(t.team.agents)); setRules(structuredClone(t.team.rules)); setHour(t.team.coachingHour);
-    setCarrier(t.team.carrier ?? 'twilio'); setTextCarrier(t.team.textCarrier ?? 'twilio'); setTwNums(t.team.twilioNumbers ?? ''); setTwRec(t.team.twilioRecord !== false); setTwNotice(t.team.twilioNotice !== false); setTwCap(String(t.team.twilioDailyCap ?? 100)); setTwTx(t.team.twilioTranscribe !== false);
+    setCarrier(t.team.carrier ?? 'twilio'); setTextCarrier(t.team.textCarrier ?? 'twilio'); setRem(remWas); setTwNums(t.team.twilioNumbers ?? ''); setTwRec(t.team.twilioRecord !== false); setTwNotice(t.team.twilioNotice !== false); setTwCap(String(t.team.twilioDailyCap ?? 100)); setTwTx(t.team.twilioTranscribe !== false);
     setGoalText(Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)]))); };
 
   return (
@@ -113,7 +117,7 @@ export function SettingsPage({ t }: { t: Team }) {
         <Panel span={4} title="Calling and texting" meta="Per agent: Quo, Dispatch calling, Dispatch texting and picture texts">
           <div className="tscroll">
             <table className="rt settable">
-              <thead><tr><th>Agent</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Which carrier this agent's Dispatch calls use. Team default follows the switch below.">Calls go through</th><th title="Incoming calls for this agent ring this phone. Twilio numbers ring Dispatch and this phone together; Telnyx numbers ring this phone.">Forward incoming calls to</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Quo</th><th>Quo number</th><th title="Calls through Dispatch itself (Twilio)">Dispatch calling</th><th title="Which carrier this agent's Dispatch calls use. Team default follows the switch below.">Calls go through</th><th title="Incoming calls for this agent ring this phone. Twilio numbers ring Dispatch and this phone together; Telnyx numbers ring this phone.">Forward incoming calls to</th><th title="Texts from Dispatch's local numbers instead of Quo; replies come into Dispatch">Dispatch texting</th><th title="Pictures in Dispatch texts, like a business card (about 3 cents each instead of about 1 cent)">Picture texts</th><th title="Dispatch texts this agent's booked contacts their appointment reminders on its own, with the agent's own wording from My texts">Auto reminders</th></tr></thead>
               <tbody>
                 {agents.map(a => (
                   <tr key={a.id}>
@@ -129,10 +133,18 @@ export function SettingsPage({ t }: { t: Team }) {
                       onChange={e => setA(a.id, { forwardTo: e.target.value.replace(/[^\d+()\- ]/g, '').slice(0, 20) || undefined })} /> : <span className="muted">—</span>}</td>
                     <td><Toggle on={!!a.twilioText} label={`Dispatch texting for ${a.name}`} onChange={v => setA(a.id, { twilioText: v })} /></td>
                     <td>{a.twilioText ? <Toggle on={!!a.twilioMms} label={`Picture texts for ${a.name}`} onChange={v => setA(a.id, { twilioMms: v })} /> : <span className="muted" title="Turn on Dispatch texting first">—</span>}</td>
+                    <td>{a.twilioText ? <Toggle on={!!a.autoRemind} label={`Automatic reminders for ${a.name}`} onChange={v => setA(a.id, { autoRemind: v })} /> : <span className="muted" title="Turn on Dispatch texting first">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </Panel>
+
+        <Panel span={4} title="Automatic appointment reminders" meta="Texts booked contacts on their own, from Dispatch texting. Turn it on per agent in the table above.">
+          <div className="setform">
+            {REM_KINDS.map(k => <Fragment key={k}><label>{REM_LABEL[k]}</label><Toggle on={rem[k]} label={REM_LABEL[k]} onChange={v => setRem(r => ({ ...r, [k]: v }))} /></Fragment>)}
+            <p className="hint">Each agent&rsquo;s own wording from My texts (Night-before reminder, Morning reminder, 1 hour before), with the time on the contact&rsquo;s clock. Texts only go out 8 AM to 9 PM their time, never twice, and not right after booking (the booking text covers it). Contacts who already confirmed skip the night and morning ones. Replies come into the Phone tab.</p>
           </div>
         </Panel>
 

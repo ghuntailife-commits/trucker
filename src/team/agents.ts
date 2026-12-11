@@ -39,6 +39,8 @@ export interface AgentSetting {
   carrier?: 'twilio' | 'telnyx';
   /** Incoming calls for this agent go to this phone (their cell) instead of only Dispatch (George, 2026-12-01). */
   forwardTo?: string;
+  /** Dispatch texts this agent's booked contacts reminders on its own (George, 2026-12-11). Needs Dispatch texting. */
+  autoRemind?: boolean;
 }
 
 /** The rules an admin can change from Settings. Everything else stays as approved in config.ts. */
@@ -67,6 +69,8 @@ export interface TeamSettings {
   carrier?: 'twilio' | 'telnyx';
   /** which carrier Dispatch texts go through (George, 2026-11-30); Telnyx needs its 10DLC approval first */
   textCarrier?: 'twilio' | 'telnyx';
+  /** Which automatic appointment reminders go out (src/reminders/plan.ts DEFAULT_REMINDERS when unset). */
+  autoReminders?: { confirmTomorrow: boolean; confirmToday: boolean; hour: boolean };
 }
 
 export const RULE_KEYS: RuleKey[] = ['retryDays', 'restDays', 'backupDials', 'callbackTries', 'noShowTries', 'listSize',
@@ -182,6 +186,7 @@ export function agentChanges(before: AgentSetting[], after: AgentSetting[]): str
     if (a.quoNumber !== b.quoNumber) out.push(`${a.name}: Quo number ${a.quoNumber || '(none)'}`);
     if (!!a.twilio !== !!b.twilio) out.push(`${a.name}: Dispatch calling ${a.twilio ? 'on' : 'off'}`);
     if (!!a.twilioText !== !!b.twilioText) out.push(`${a.name}: Dispatch texting ${a.twilioText ? 'on' : 'off'}`);
+    if (!!a.autoRemind !== !!b.autoRemind) out.push(`${a.name}: automatic reminders ${a.autoRemind ? 'on' : 'off'}`);
     if (!!a.twilioMms !== !!b.twilioMms) out.push(`${a.name}: picture texts ${a.twilioMms ? 'on' : 'off'}`);
     if ((a.forwardTo ?? '') !== (b.forwardTo ?? '')) out.push(`${a.name}: incoming calls forward to ${a.forwardTo || '(Dispatch only)'}`);
     if ((a.carrier ?? '') !== (b.carrier ?? '')) out.push(`${a.name}: calls go through ${a.carrier === 'telnyx' ? 'Telnyx' : a.carrier === 'twilio' ? 'Twilio' : 'the team carrier'}`);
