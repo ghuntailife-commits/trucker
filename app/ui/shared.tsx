@@ -1,6 +1,6 @@
 // Small pieces shared by the screens.
 'use client';
-import { useRef } from 'react';
+import { useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { myTz, zoneOf } from '../../src/rules/myZone';
 /** The agent's own time zone (set in the profile menu; Eastern unless changed). */
 export const TZ = myTz();
@@ -121,4 +121,41 @@ export function SpouseLine({ c }: { c: { id: string; spouse?: { first: string; l
   return <div className="spline"><span className="eyebrow">Spouse</span> <b>{s.first} {s.last}</b>
     {s.phone && <span className="tnum muted"> · {s.phone}</span>}{s.email && <span className="muted"> · {s.email}</span>}
     {s.phone && <Reach id={c.id} phone={s.phone} first={s.first} />}</div>;
+}
+
+/** A notification you can drag or flick away in any direction, instead of hunting for its × (George, 2026-12-10).
+ *  A plain click still works; a drag of more than 6 px never counts as a click. */
+export function SwipeAway({ onGone, className, base = '', children, ...rest }: { onGone: () => void; className?: string; base?: string; children: ReactNode } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
+  const start = useRef<{ x: number; y: number; t: number; id: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const [d, setD] = useState({ x: 0, y: 0, live: false });
+  const [out, setOut] = useState<{ x: number; y: number } | null>(null);
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('input, textarea, select, a')) return;
+    start.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false };
+  };
+  const move = (e: RPointerEvent<HTMLDivElement>) => {
+    const s = start.current; if (!s || s.id !== e.pointerId) return;
+    const x = e.clientX - s.x, y = e.clientY - s.y;
+    if (!s.moved) { if (Math.hypot(x, y) < 6) return; s.moved = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* */ } }
+    setD({ x, y, live: true });
+  };
+  const up = (e: RPointerEvent<HTMLDivElement>) => {
+    const s = start.current; start.current = null;
+    if (!s || !s.moved) return;
+    dragged.current = true; setTimeout(() => { dragged.current = false; }, 0);
+    const x = e.clientX - s.x, y = e.clientY - s.y, dist = Math.hypot(x, y), speed = dist / Math.max(1, Date.now() - s.t);
+    if (dist > 80 || speed > 0.5) { const k = 600 / Math.max(dist, 1); setOut({ x: x * k, y: y * k }); setTimeout(onGone, 200); }
+    else setD({ x: 0, y: 0, live: false });
+  };
+  const at = out ?? d, far = Math.hypot(at.x, at.y);
+  return (
+    <div {...rest} className={className} onPointerDown={down} onPointerMove={move} onPointerUp={up}
+      onPointerCancel={() => { start.current = null; setD({ x: 0, y: 0, live: false }); }}
+      onClickCapture={e => { if (dragged.current) { e.stopPropagation(); e.preventDefault(); } }}
+      style={{ ...rest.style, ...(far || d.live || out ? { transform: `${base} translate(${at.x}px, ${at.y}px)`.trim(), opacity: out ? 0 : Math.max(0.35, 1 - far / 320),
+        transition: d.live && !out ? 'none' : 'transform .2s ease-out, opacity .2s ease-out' } : {}), touchAction: 'none', cursor: d.live ? 'grabbing' : 'grab', userSelect: d.live ? 'none' : undefined }}>
+      {children}
+    </div>
+  );
 }

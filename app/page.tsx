@@ -31,7 +31,7 @@ import { realPresentations } from '../src/reports/presented';
 import { StatusPage } from './ui/status';
 import { useUpdateCheck } from '../src/live/useUpdateCheck';
 import { MoveContacts } from './ui/transfer';
-import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose, SpouseLine } from './ui/shared';
+import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose, SpouseLine, SwipeAway } from './ui/shared';
 import { useTeam, type Team } from '../src/app-store/useTeam';
 import { useMyEvents } from '../src/app-store/useMyEvents';
 import { HeadsetDialog } from './ui/headset';
@@ -1350,10 +1350,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </aside>
         </div>
       )}
-      {d.toast && <div className={`toast ${d.toast.kind}`}>{d.toast.text}</div>}
-      {textIn && <div className="textin" role="status"><div><b>Text from {textIn.name}</b><span>{textIn.text}</span></div>
+      {d.toast && <SwipeAway key={d.toast.text} base="translateX(-50%)" onGone={d.clearToast} className={`toast ${d.toast.kind}`}>{d.toast.text}</SwipeAway>}
+      {textIn && <SwipeAway onGone={() => setTextIn(null)} className="textin" role="status"><div><b>Text from {textIn.name}</b><span>{textIn.text}</span></div>
         <button className="btn primary sm" onClick={() => { setQuo({ id: textIn.id, apptAt: null, first: 'reply' }); setTextIn(null); }}>Reply</button>
-        <button className="linkish" onClick={() => setTextIn(null)} aria-label="Dismiss">✕</button></div>}
+        <button className="linkish" onClick={() => setTextIn(null)} aria-label="Dismiss">✕</button></SwipeAway>}
     </div>
   );
 }
