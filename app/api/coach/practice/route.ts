@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     if (!s) return NextResponse.json({ error: 'Pick a practice scenario.' }, { status: 400 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
     const t = (turns ?? []).slice(-30).map(x => ({ who: x.who === 'client' ? 'client' as const : 'agent' as const, text: String(x.text ?? '').slice(0, 1500) })).filter(x => x.text.trim());
-    const client = aiClient('Coaching');
+    const client = aiClient('Coaching', me.agentId);
     const who = String(name ?? 'Dale').slice(0, 20);
 
     if (debrief) {

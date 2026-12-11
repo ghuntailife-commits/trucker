@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     if (text.length <= 40) ai = '';   // nothing said worth a note (a hang-up or a greeting): '' = checked, not failed
     else {
       try {
-        const got = await tagTranscript(aiClient('Call notes'), text);
+        const got = await tagTranscript(aiClient('Call notes', agentId), text);
         ai = got?.note || null; tags = got?.tags ?? null;
       } catch (e) { ai = null; console.error('call notes failed', (e as Error).message); }
     }

@@ -114,7 +114,7 @@ export function CostsReport({ now }: { now: number }) {
 
 // ---------- Dialer costs by agent and team (George, 2026-12-11) ----------
 type Period = 'today' | 'month' | 'last';
-type AgentsRep = { period: Period; from: string; to: string; days: Record<string, DayUse>; missing: string[]; total: DayUse; agents: { id: string; name: string; leadId: string | null }[] };
+type AgentsRep = { period: Period; from: string; to: string; days: Record<string, DayUse>; missing: string[]; total: DayUse; agents: { id: string; name: string; leadId: string | null }[]; ai?: Record<string, number>; aiSince?: string };
 
 /** Made-up use for the demo. */
 function demoAgents(period: Period, now: number): AgentsRep {
@@ -130,7 +130,8 @@ function demoAgents(period: Period, now: number): AgentsRep {
     }));
   }
   const keys = Object.keys(days).sort();
-  return { period, from: keys[0], to: keys[keys.length - 1], days, missing: [], total: sumDays(Object.values(days)), agents };
+  const ai = Object.fromEntries([...agents.map((a, j) => [a.id, n * (0.4 + j * 0.15)] as const), ['_team', n * 0.3] as const]);
+  return { period, from: keys[0], to: keys[keys.length - 1], days, missing: [], total: sumDays(Object.values(days)), agents, ai };
 }
 
 export function AgentCosts({ rep }: { rep: Report }) {
@@ -153,8 +154,14 @@ export function AgentCosts({ rep }: { rep: Report }) {
   const pick = (l: Line) => (period === 'today' ? l.today : period === 'month' ? l.month : l.lastMonth);
   const bill = carrier.some(l => pick(l) != null) ? carrier.reduce((s, l) => s + (pick(l) ?? 0), 0) : null;
   const names = data ? teamNames(data.agents) : {};
-  const rows = data ? split(data.total, bill, names) : [];
-  const teams = byTeam(rows);
+  const ai = data?.ai ?? {};
+  const rows0 = data ? split(data.total, bill, names) : [];
+  // agents with only AI spend (no Dispatch calls) still get a row
+  const rows = [...rows0, ...Object.keys(ai).filter(id => id !== '_team' && ai[id] >= 0.005 && !rows0.some(r => r.id === id))
+    .map(id => ({ id, name: names[id]?.name ?? id, team: names[id]?.team ?? 'No team', use: blankUse(), list: 0, cost: 0, share: 0, perDial: null }))]
+    .map(r => ({ ...r, ai: ai[r.id] ?? 0, all: r.cost + (ai[r.id] ?? 0) })).sort((a, b) => b.all - a.all);
+  const teams = byTeam(rows).map(t => { const aiT = rows.filter(r => r.team === t.team).reduce((s, r) => s + r.ai, 0); return { ...t, ai: aiT, all: t.cost + aiT }; }).sort((a, b) => b.all - a.all);
+  const teamAi = ai._team ?? 0;
   const listTotal = data ? Object.values(data.total).reduce((s, u) => s + listCost(u), 0) : 0;
   const scale = bill != null && listTotal > 0 ? bill / listTotal : 1;
   const dayRows = data ? Object.entries(data.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, u]) => {
@@ -172,19 +179,20 @@ export function AgentCosts({ rep }: { rep: Report }) {
   };
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   return <>
-    <Panel span={4} title="Dialer costs by team and agent" meta={<span className="seg mini" role="group" aria-label="Period">
+    <Panel span={4} title="Costs by team and agent" meta={<span className="seg mini" role="group" aria-label="Period">
       {([['today', 'Today'], ['month', 'This month'], ['last', 'Last month']] as const).map(([k, l]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</span>}>
       {err ? <p className="hint">Could not load the dialer costs: {err}</p> : !data ? <p className="hint">Counting calls and texts… The first time counts each day once, then keeps it.</p> : <>
-        <p className="hint">{bill != null ? <>Twilio + Telnyx bill for this period: <b>{money(bill)}</b>, split by each agent&rsquo;s dials, talk minutes and texts.</> : 'The carriers’ bill is not in yet, so these are list prices.'} Quo calls and texts are on Quo&rsquo;s flat plan and aren&rsquo;t counted here.{data.missing.length > 0 && <> Still counting {data.missing.length} older day{data.missing.length > 1 ? 's' : ''}: switch periods or reload in a minute.</>}</p>
+        <p className="hint">{bill != null ? <>Twilio + Telnyx bill for this period: <b>{money(bill)}</b>, split by each agent&rsquo;s dials, talk minutes and texts.</> : 'The carriers’ bill is not in yet, so these are list prices.'} Quo calls and texts are on Quo&rsquo;s flat plan and aren&rsquo;t counted here. AI is Claude&rsquo;s cost for each agent&rsquo;s call notes, briefs, coaching, emails and presentations{data.aiSince && data.from < data.aiSince ? <>, counted per agent from {new Date(`${data.aiSince}T12:00:00Z`).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'UTC' })} on</> : ''}.{data.missing.length > 0 && <> Still counting {data.missing.length} older day{data.missing.length > 1 ? 's' : ''}: switch periods or reload in a minute.</>}</p>
         <div className="tscroll"><table className="rt costt">
-          <thead><tr><th>Team</th><th className="num">Agents</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Cost</th><th className="num">Share</th></tr></thead>
-          <tbody>{teams.map(t => <tr key={t.team}><td><b>{t.team}</b></td><td className="num">{t.agents}</td><td className="num">{t.dials.toLocaleString()}</td><td className="num">{t.mins.toLocaleString()}</td><td className="num">{t.texts.toLocaleString()}</td><td className="num"><b>{money(t.cost)}</b></td><td className="num">{pct(t.share)}</td></tr>)}
-            {!teams.length && <tr><td colSpan={7} className="muted">No Dispatch calls or texts in this period.</td></tr>}</tbody>
+          <thead><tr><th>Team</th><th className="num">Agents</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Dialer</th><th className="num">AI</th><th className="num">Total</th><th className="num">Dialer share</th></tr></thead>
+          <tbody>{teams.map(t => <tr key={t.team}><td><b>{t.team}</b></td><td className="num">{t.agents}</td><td className="num">{t.dials.toLocaleString()}</td><td className="num">{t.mins.toLocaleString()}</td><td className="num">{t.texts.toLocaleString()}</td><td className="num">{money(t.cost)}</td><td className="num">{money(t.ai)}</td><td className="num"><b>{money(t.all)}</b></td><td className="num">{pct(t.share)}</td></tr>)}
+            {teamAi >= 0.005 && <tr><td><b>Team-wide AI</b> <span className="muted">Playbook and other shared work</span></td><td /><td /><td /><td /><td className="num">—</td><td className="num">{money(teamAi)}</td><td className="num"><b>{money(teamAi)}</b></td><td /></tr>}
+            {!teams.length && <tr><td colSpan={9} className="muted">No Dispatch calls or texts in this period.</td></tr>}</tbody>
         </table></div>
         {rows.length > 0 && <div className="tscroll"><table className="rt costt">
-          <thead><tr><th>Agent</th><th>Team</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Cost</th><th className="num">Per dial</th><th className="num">Share</th></tr></thead>
+          <thead><tr><th>Agent</th><th>Team</th><th className="num">Dials</th><th className="num">Talk min</th><th className="num">Texts</th><th className="num">Dialer</th><th className="num">AI</th><th className="num">Total</th><th className="num">Dialer per dial</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r.id}><td><b>{r.name}</b></td><td className="muted">{r.team}</td><td className="num">{r.use.dials.toLocaleString()}</td><td className="num">{r.use.mins.toLocaleString()}</td><td className="num">{r.use.texts.toLocaleString()}</td>
-            <td className="num"><b>{money(r.cost)}</b></td><td className="num muted">{r.perDial != null ? `$${r.perDial.toFixed(3)}` : '—'}</td><td className="num">{pct(r.share)}</td></tr>)}</tbody>
+            <td className="num">{money(r.cost)}</td><td className="num">{money(r.ai)}</td><td className="num"><b>{money(r.all)}</b></td><td className="num muted">{r.perDial != null ? `$${r.perDial.toFixed(3)}` : '—'}</td></tr>)}</tbody>
         </table></div>}
       </>}
     </Panel>
