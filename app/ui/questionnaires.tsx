@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import type { Contact } from '../../src/rules/types';
 import { QFORMS } from '../../src/forms/questionnaires';
-import { fieldKey, fillForm, formFileName, prefill, type Answers, type Common, type Mark, type QForm } from '../../src/forms/fill';
+import { fieldKey, fillForm, formFileName, formsSubject, prefill, type Answers, type Common, type Mark, type QForm } from '../../src/forms/fill';
 import { addresses } from '../../src/forms/send';
 import { loadAddProfile, MyAddDialog } from './myAdd';
 import { Dialog } from './shared';
@@ -29,12 +29,14 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
   const [sig, setSig] = useState<string>('');
   const [addOpen, setAddOpen] = useState(false);
   const [to, setTo] = useState(''); const [cc, setCc] = useState('');
-  const [subject, setSubject] = useState(''); const [text, setText] = useState('');
+  const [subject, setSubject] = useState(''); const [subjEdited, setSubjEdited] = useState(false); const [text, setText] = useState('');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [reconnect, setReconnect] = useState(false);
   useEffect(() => { void loadAddProfile(agent).then(p => setSig(p?.sig ?? '')); }, [agent, addOpen]);
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(toKey(agent)) ?? 'null') as { to?: string; cc?: string } | null; if (v) { setTo(v.to ?? ''); setCc(v.cc ?? ''); } } catch { /* none */ } }, [agent]);
   const forms = QFORMS.filter(f => pick.has(f.id));
   const form = forms.find(f => f.id === cur) ?? forms[0];
+  const autoSubject = formsSubject(common.name, forms, common.app);
+  useEffect(() => { if (!subjEdited) setSubject(autoSubject); }, [autoSubject, subjEdited]);
   const com: Common = { ...common, sig: sig ? fromDataUrl(sig) : null };
 
   const start = () => {
@@ -42,8 +44,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
     setAns(a => { const n = { ...a }; for (const f of forms) { const pre = prefill(f, com); const old = n[f.id] ?? blank();
       n[f.id] = { ...old, lines: { ...pre, ...Object.fromEntries(Object.entries(old.lines).filter(([, v]) => v.trim())) } }; } return n; });
     setCur(forms[0]?.id ?? ''); setStep('fill');
-    setSubject(s => s || `Questionnaires - ${common.name}${common.app ? ` - App ${common.app}` : ''}`);
-    setText(t => t || `Attached ${forms.length === 1 ? 'is the questionnaire' : 'are the questionnaires'} for ${common.name}${common.app ? `, application ${common.app}` : ''}:\n${forms.map(f => `- ${f.title}`).join('\n')}\n\nThank you,\n${agentName}`);
+    setText(t => t || `Attached ${forms.length === 1 ? 'is the questionnaire' : 'are the questionnaires'} for ${common.name}${common.app ? `, policy ${common.app}` : ''}:\n${forms.map(f => `- ${f.title}`).join('\n')}\n\nThank you,\n${agentName}`);
   };
   const set = (fid: string, fn: (a: Answers) => Answers) => setAns(a => ({ ...a, [fid]: fn(a[fid] ?? blank()) }));
 
@@ -82,7 +83,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
       {step === 'pick' && <>
         <div className="qcommon">
           <label>Proposed insured<input value={common.name} onChange={e => setCommon(c => ({ ...c, name: e.target.value }))} /></label>
-          <label>Application number<input value={common.app} onChange={e => setCommon(c => ({ ...c, app: e.target.value }))} placeholder="From the application" /></label>
+          <label>Policy number<input value={common.app} onChange={e => setCommon(c => ({ ...c, app: e.target.value }))} placeholder="Goes on the forms and in the subject" /></label>
           <label>Date<input value={common.date} onChange={e => setCommon(c => ({ ...c, date: e.target.value }))} /></label>
         </div>
         <p className="hint">Pick the questionnaires this application needs. The name, application number and date go on each one, and the client's line reads "Signed virtually - {common.name || 'their name'}".</p>
@@ -106,7 +107,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
         <div className="qsend">
           <label>To<input value={to} onChange={e => setTo(e.target.value)} placeholder="Where questionnaires go" /></label>
           <label>Cc<input value={cc} onChange={e => setCc(e.target.value)} placeholder="Optional" /></label>
-          <label>Subject<input value={subject} onChange={e => setSubject(e.target.value)} /></label>
+          <label>Subject<input value={subject} onChange={e => { setSubject(e.target.value); setSubjEdited(true); }} /></label>
           <label>Message<textarea rows={7} value={text} onChange={e => setText(e.target.value)} /></label>
           <p className="hint">Attaching {forms.map(f => formFileName(common.name, f)).join(', ')}. It goes out from your Gmail, and Dispatch remembers the To and Cc for next time.</p>
         </div>

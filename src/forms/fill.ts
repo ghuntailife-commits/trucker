@@ -98,3 +98,14 @@ export async function fillForm(pdf: Uint8Array | ArrayBuffer, f: QForm, a: Answe
 /** "Jane Doe - Blood pressure questionnaire.pdf" */
 export const formFileName = (name: string, f: QForm) =>
   `${(name.trim() || 'Client').replace(/[\\/:*?"<>|]/g, '')} - ${f.title}${/sheet|addendum/i.test(f.title) ? '' : ' questionnaire'}.pdf`;
+
+/** How each questionnaire is named in the email subject (George: "Jason Boggess - High Blood Pressure Q - 12345"). */
+const SUBJECT_NAME: Record<string, string> = {
+  alcohol: 'Alcohol Q', arrest: 'Arrest Q', back: 'Back Joint Q', bp: 'High Blood Pressure Q', cancer: 'Cancer Tumor Q',
+  child: 'Child Coverage Q', depression: 'Depression Q', digestive: 'Digestive Tract Q', drug: 'Drug Q', habits: 'Habits Addendum',
+  murmur: 'Heart Murmur Q', heart: 'Heart Circulatory Q', kidney: 'Kidney Q', medical: 'Medical Info Sheet', respiratory: 'Respiratory Q', seizure: 'Seizure Q',
+};
+export const subjectName = (f: QForm) => SUBJECT_NAME[f.id] ?? `${f.title} Q`;
+/** "Name - Form Q[, Form Q] - policy number"; the number is left off until it's typed. */
+export const formsSubject = (name: string, forms: QForm[], policy: string) =>
+  [name.trim(), forms.map(subjectName).join(', '), policy.trim()].filter(Boolean).join(' - ');

@@ -40,3 +40,14 @@ describe('questionnaires', () => {
     expect(formFileName('Jane Sample', QFORMS.find(x => x.id === 'bp')!)).toBe('Jane Sample - High blood pressure questionnaire.pdf');
   });
 });
+
+describe('questionnaire email subject', () => {
+  it('is name - form - policy number', async () => {
+    const { formsSubject } = await import('../src/forms/fill');
+    const { QFORMS } = await import('../src/forms/questionnaires');
+    const bp = QFORMS.filter(f => f.id === 'bp'); const two = QFORMS.filter(f => f.id === 'bp' || f.id === 'drug');
+    expect(formsSubject('Pat Sample', bp, '0123456')).toBe('Pat Sample - High Blood Pressure Q - 0123456');
+    expect(formsSubject('Pat Sample', two, '')).toBe('Pat Sample - High Blood Pressure Q, Drug Q');
+    expect(QFORMS.every(f => formsSubject('A', [f], '1').split(' - ')[1].length > 2)).toBe(true);
+  });
+});
