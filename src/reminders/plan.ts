@@ -3,6 +3,7 @@
 // reminders that are due, with the agent's own wording from My texts. Pure: which reminders are due right now.
 import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
+import { digits10 } from '../contacts/phones';
 import { contactTz, parts, zoned, addDays } from '../rules/time';
 import { DEFAULT_TEXTS, renderText, type MyTexts, type TextFill } from '../quo/quo';
 
@@ -123,7 +124,8 @@ export function planFor(c: Contact, rules: RemRule[], agentName: string, bookedA
 }
 
 /** The reminders to send now. `seen` is updated in place with appointments seen for the first time. */
-export function dueReminders(o: { contacts: Contact[]; now: number; on?: RemSettings; rules?: RemRule[]; state: RemState; agentName: string; mine?: MyTexts | null; firstRun?: boolean }): DueText[] {
+export function dueReminders(o: { contacts: Contact[]; now: number; on?: RemSettings; rules?: RemRule[]; state: RemState; agentName: string; mine?: MyTexts | null; firstRun?: boolean;
+  /** Last text the agent sent each number (10 digits), by hand or not, from the texting log (George, 2026-12-11). */ lastOut?: Record<string, number> }): DueText[] {
   const { now, state } = o, out: DueText[] = [];
   const rules = o.rules ?? rulesFor(o.mine, o.on);
   for (const c of o.contacts) {
@@ -147,7 +149,7 @@ export function dueReminders(o: { contacts: Contact[]; now: number; on?: RemSett
       if (r.when.kind === 'before' && c.callAt - now < r.when.mins * 2 / 3 * MIN) continue;     // 1 hour before: not under 40 minutes
       // George's rules: no morning-of text on the day the booking confirmation went out; nothing within 2 hours of the
       // last reminder unless they confirmed
-      const prior = rules.filter(x => x.id !== r.id).map(x => state.sent[remKey(c, x.id)] ?? 0).filter(t => t > 0);
+      const prior = [...rules.filter(x => x.id !== r.id).map(x => state.sent[remKey(c, x.id)] ?? 0), o.lastOut?.[digits10(to)] ?? 0].filter(t => t > 0);
       if (r.when.kind === 'sameDay' && rules.some(x => x.when.kind === 'booked' && (state.sent[remKey(c, x.id)] ?? 0) > 0
         && sameDay(state.sent[remKey(c, x.id)], now, tz))) continue;
       if (r.when.kind !== 'booked' && !c.confirmedAt && prior.some(t => now - t < 2 * 60 * MIN)) continue;
