@@ -116,6 +116,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
   const brief = useMemo(() => bk ? buildBrief({ c, kind: bk, agent: agentName, now: d.now, tz: TZ, cfg: d.cfg,
     noSale: bk === 'followUp' ? [...d.noSales].reverse().find(n => n.contactId === c.id) : undefined }) : null, [c, bk, agentName, d.now, d.cfg, d.noSales]);
   const lastCall = lastCallNotes(c.notes);
+  const sold = tagKind(c.tag) === 'sold' || d.sales.some(x => x.contactId === c.id);
   const aiKind = bk ?? (lastCall || c.profile?.length ? 'retry' : null);
   const ai = useAiBrief(c, aiKind, agentName, d.now, TZ, brief, null);
   const shown = ai.b ?? brief;
@@ -144,7 +145,12 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
             {mail && <span className="mailmenu">{([['sale', 'Policy summary'], ['nosale', 'No-cost benefits'], ['meeting', 'Meeting overview'], ['intro', 'Meeting introduction'], ['forms', 'Questionnaires']] as const).map(([k, l]) =>
               <button key={k} onClick={() => { setMail(false); onMail(c, k); }}>{l}</button>)}</span>}</span>}
         </div>}
+      {/* after a sale the paperwork is one click away (George, 2026-12-11: "i dont see the fill questionnaires in the contacts tab") */}
+      {onMail && sold && <div className="dact">
+        <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
+        <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button></div>}
       <div className="dact">
+        {onMail && !sold && <button className="btn" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>}
         <button className="btn" disabled={onToday} onClick={() => d.pin(c.id)}>{onToday ? 'On Today' : 'Add to Today'}</button>
         <button className="btn" onClick={() => d.pin(c.id, true)}>Call next</button>
         {!isHeld(c, d.now) && <button className="btn" onClick={() => d.hold(c.id, 'pause')}>Pause</button>}
