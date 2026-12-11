@@ -9,6 +9,7 @@ import { md } from '../../src/rules/time';
 import { isHistoryNote, splitByNumber } from '../../src/rules/notes';
 import { buildBrief, briefKind, type BriefKind } from '../../src/brief/brief';
 import { useAiBrief } from '../../src/live/useAiBrief';
+import { goodNow, type BestTime } from '../../src/contacts/dialList';
 import { needsGroup } from '../../src/contacts/needs';
 import { isHeld } from '../../src/rules/hold';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
@@ -18,7 +19,7 @@ import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
 
 type D = ReturnType<typeof useDialer>;
 export type Layout = 'current' | 'refined' | 'record';
-export type View = 'now' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
+export type View = 'now' | 'good' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
 const DAY = 86_400_000;
 /** How long a lost deal rests before it comes back (George to confirm; 90 days in the mockup). */
 export const LOST_WAKE_DAYS = 90;
@@ -47,14 +48,15 @@ export function lostDeals(d: D): Map<string, Lost> {
   return out;
 }
 
-export const VIEWS: [View, string][] = [['now', 'Call now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['lost', 'Lost deals'],
+export const VIEWS: [View, string][] = [['now', 'Call now'], ['good', 'Good time now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['lost', 'Lost deals'],
   ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Sold'], ['notint', 'Not interested'], ['held', 'Paused · resting'], ['dnc', 'Do not call · bad'], ['all', 'All']];
 
-export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number }): boolean {
+export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number; good?: Set<string> }): boolean {
   const k = tagKind(c.tag), held = isHeld(c, ctx.now);
   switch (v) {
     case 'all': return true;
     case 'now': return ctx.onToday.has(c.id);
+    case 'good': return !!ctx.good?.has(c.id);
     case 'callback': return k === 'callback' && !held;
     case 'follow': return k === 'presented' && !ctx.lost.has(c.id);
     case 'appt': return k === 'scheduled' || k === 'noshow' || k === 'calledInto';
@@ -100,8 +102,8 @@ export function recordBriefKind(c: Contact, why: string | undefined, lost: boole
   return null;
 }
 
-export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent' }: {
-  agentName?: string; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
+export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
+  agentName?: string; best?: BestTime | null; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
   onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
@@ -131,6 +133,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       <div className="sub">{[c.job, c.company].filter(Boolean).join(', ')}</div>
       <div className="sub muted">{[c.city, c.state].filter(Boolean).join(', ')}{c.zone ? ` · ${ZONE_NAME[c.zone] ?? c.zone} · ${localTime(c.zone, d.now)} local` : ''}</div>
       <div className="rpill"><span className={`pill ${pill[1]}`}>{pill[0]}</span> <span className="muted">{nextStep(c, lost, d.now)}</span></div>
+      {best && <div className="besttime"><b>Best time to call:</b> {best.label} <span className="muted">({best.why})</span>{goodNow(c, best, d.now) && <span className="pill good">Good time now</span>}</div>}
       <HoldNote d={d} c={c} />
       {!phone ? <div className="nonum"><b>{c.status === 'Cannot Find' ? 'Marked cannot find.' : 'No number yet.'}</b> Add one with Edit details below, or find it on the Needs number tab.</div>
         : <div className="dact">

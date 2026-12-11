@@ -18,6 +18,8 @@ import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach, SpouseLine
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
 import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
+import { DialListBuilder, useSavedFilters } from './dialList';
+import { bestTime, goodNow, lastReached, pickupByLocalHour, dialable } from '../../src/contacts/dialList';
 import { Board, RecordPanel, VIEWS, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
 
 type D = ReturnType<typeof useDialer>;
@@ -70,7 +72,17 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [board, setBoard] = useState(false);
   const onToday = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
   const lost = useMemo(() => lostDeals(d), [d.contacts, d.noSales, d.sales, d.now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const vctx = useMemo(() => ({ onToday, lost, now: d.now }), [onToday, lost, d.now]);
+  // best time to call (George, 2026-12-10): the hour they picked up before, else the agent's best pick-up hour in their time
+  const rates = useMemo(() => pickupByLocalHour(d.log, id => d.byId.get(id)?.zone), [d.log, d.byId]);
+  const reached = useMemo(() => lastReached(d.log), [d.log]);
+  const bestOf = useCallback((x: Contact) => bestTime(x, reached.get(x.id), rates), [reached, rates]);
+  const isGood = useCallback((x: Contact) => goodNow(x, bestOf(x), d.now), [bestOf, d.now]);
+  const good = useMemo(() => new Set(d.contacts.filter(x => dialable(x, d.now) && isGood(x)).map(x => x.id)), [d.contacts, d.now, isGood]);
+  const vctx = useMemo(() => ({ onToday, lost, now: d.now, good }), [onToday, lost, d.now, good]);
+  const lostIds = useMemo(() => new Set(lost.keys()), [lost]);
+  const [st, setSt] = useState('');
+  const saved = useSavedFilters();
+  const [saveAs, setSaveAs] = useState<string | null>(null);
   const [list, setList] = useState('');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -78,7 +90,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [focus, setFocus] = useState<{ field: keyof EditFields; n: number } | null>(null);
   const editCell = (id: string, col: string) => { setSel(id); setFocus(f => ({ field: COL_FIELD[col] ?? 'first', n: (f?.n ?? 0) + 1 })); };
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos'>(null);
+  const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos' | 'dial'>(null);
   // Pick many (tick, or drag rows onto "Paused · resting") and pause or rest them (George, 2026-12-05)
   const [holdAsk, setHoldAsk] = useState<string[] | null>(null);
   const [libIds, setLibIds] = useState<string[] | null>(null);   // George 2026-12-08: move ticked contacts back to the library
@@ -95,6 +107,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards') === (c.list === 'Hardcards'), [hasHc, deck]);
   const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, all: d.contacts.length }), [d.contacts]);
   const lists = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => c.list))].sort(), [d.contacts, inDeck]);
+  const states = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => (c.state || '').toUpperCase()).filter(x => /^[A-Z]{2}$/.test(x)))].sort(), [d.contacts, inDeck]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
     for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) { m.all++; m[groupOf(c)]++; }
@@ -104,16 +117,16 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
     for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
   const filtered = useMemo(() => {
     const n = q.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(), dg = q.replace(/\D/g, '');
-    const out = d.contacts.filter(c => inDeck(c) && (!list || c.list === list) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)) && (!n
+    const out = d.contacts.filter(c => inDeck(c) && (!list || c.list === list) && (!st || (c.state || '').toUpperCase() === st) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)) && (!n
       || `${c.first} ${c.last}`.toLowerCase().includes(n) || c.company.toLowerCase().includes(n) || c.city.toLowerCase().includes(n)
       || (dg.length >= 4 && (c.phone + c.backup).replace(/\D/g, '').includes(dg))));
     return out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, q, inDeck, next, view, vctx, layout, board]);
+  }, [d.contacts, list, group, q, inDeck, next, view, vctx, layout, board, st]);
   const { sorted: rows, th } = useSort<Contact>(filtered, {
     name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`,
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
-  useEffect(() => setShown(PAGE), [group, list, q, deck, view]);
+  useEffect(() => setShown(PAGE), [group, list, q, deck, view, st]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   useEffect(() => { const have = new Set(d.contacts.map(c => c.id)); setPicked(p => { const n = new Set([...p].filter(id => have.has(id))); return n.size === p.size ? p : n; }); }, [d.contacts]);
@@ -212,12 +225,28 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                   <option value="">All lists</option>
                   {lists.map(l => <option key={l}>{l}</option>)}
                 </select>
+                <select value={st} onChange={e => setSt(e.target.value)} aria-label="State">
+                  <option value="">All states</option>
+                  {states.map(x => <option key={x}>{x}</option>)}
+                </select>
+                {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
+                  : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck }); setSaveAs(null); d.say('Filter saved.'); } }} />
+                    <button className="linkish" onClick={() => setSaveAs(null)}>Cancel</button></span>}
               </div>
+              {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
+                <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(f.view as View); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state);
+                  if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
+                  <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
               <div className="tbtns">
                 <button className="btn primary" onClick={() => setDialog('add')}>Add contact</button>
                 <button className="btn" onClick={() => setDialog('import')}>Import</button>
                 {d.contacts.some(c => c.list === 'Hardcards') && <button className="btn" onClick={() => setDialog('hcphotos')} title="Upload photos of hardcards; matched to contacts by file name">Hardcard photos</button>}
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
+                <button className="btn" onClick={() => setDialog('dial')} title="Mix groups (Texas callbacks 3+, Florida no-shows, fresh Tennessee…) into one list Today dials">Dialing list</button>
+                {picked.size > 0 && <button className="btn" onClick={() => { const ids = rows.map(x => x.id).filter(id => picked.has(id) && dialable(d.byId.get(id)!, d.now));
+                  if (!ids.length) { d.say('None of the ticked contacts can be dialed.'); return; } d.startList(`${ids.length} picked`, ids); setPicked(new Set()); onDial(ids[0]); }}
+                  title="Today dials just the ticked contacts, in this order, until you end the list">Dial these {picked.size}</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => { for (const id of picked) d.pin(id); setPicked(new Set()); }} title="Put the ticked contacts on today's list, after the others added by hand">Add {picked.size} to Today</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => setLibIds([...picked])} title="Take the ticked contacts off this list and back to the contact library, notes and all">Back to library {picked.size}</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => setHoldAsk([...picked])} title="Pause or rest the ticked contacts (or drag them onto Paused · resting)">Pause or rest {picked.size}</button>}
@@ -280,7 +309,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
         </div>
 
         <aside className="sidecol">
-          {c ? (next ? <RecordPanel key={c.id} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
+          {c ? (next ? <RecordPanel key={c.id} best={bestOf(c)} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
               wide={wide} onWide={() => setWide(w => !w)} onClose={() => { setSel(null); setWide(false); }} onToday={onToday.has(c.id)}
               editor={<Detail formOnly key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />} />
             : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />)
@@ -303,6 +332,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
 
       {dialog === 'add' && <AddDialog d={d} onClose={() => setDialog(null)} onAdded={id => { setSel(id); setDialog(null); }} />}
       {dialog === 'hcphotos' && <HardcardPhotoUpload agent={d.agent} contacts={d.contacts} onClose={() => setDialog(null)} say={d.say} />}
+      {dialog === 'dial' && <DialListBuilder d={d} lost={lostIds} goodNow={isGood} onClose={() => setDialog(null)} onStarted={onDial} />}
       {dialog === 'import' && <ImportDialog d={d} onClose={() => setDialog(null)} allAgents={allAgents} />}
       {libIds && <RemoveDialog d={d} ids={libIds} agentName={agentName} onMoved={() => { setPicked(new Set()); if (c && libIds.includes(c.id)) setSel(null); }} onClose={() => setLibIds(null)} />}
       {dialog === 'delete' && c && <RemoveDialog d={d} ids={[c.id]} agentName={agentName} onClose={() => { if (!d.byId.has(c.id)) setSel(null); setDialog(null); }} />}

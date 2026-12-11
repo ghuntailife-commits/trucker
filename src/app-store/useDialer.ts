@@ -10,7 +10,7 @@ import { learnFreshScores } from '../rules/score';
 import { realPresentations } from '../reports/presented';
 import { realBookings } from '../reports/results';
 import { buildToday, buildAppointments, joinOrder, type TodayRow, type ApptRow } from '../rules/today';
-import { TAGS, tagKind } from '../rules/tags';
+import { TAGS, tagKind, tagShort } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
 import { addNote } from '../rules/engine';
@@ -25,6 +25,7 @@ import { applyInbox, diffState, isEmpty, mergeInbox, type Inbox as InboxT } from
 import { withZone } from '../contacts/zones';
 import { carryMoved } from '../library/carry';
 import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/hold';
+import { whyLabel } from '../rules/schedule';
 import { startOfDay } from '../rules/time';
 import { returnToLibrary } from './libraryReturns';
 import { REST_REASON, toRest } from '../library/resting';
@@ -67,6 +68,8 @@ interface Saved {
   goal?: number;
   /** Contacts the agent added to Today by hand, for that day, in order (first = call next). */
   pins?: { id: string; day: number; at: number }[];
+  /** A custom dialing list Today runs instead of the rules' list, for the day it was started (George, 2026-12-10). */
+  dialList?: { name: string; ids: string[]; at: number; day: number } | null;
   /** The agent's own Today settings, on top of the team rules. */
   prefs?: TodayPrefs;
 }
@@ -87,6 +90,13 @@ const feeds = (s: Saved) => {
 };
 
 type Inbox = InboxT<Sale, NoSale>;
+/** The reason chip for a dialing-list row, so its call brief still fits (callback, follow-up, no-show, fresh). */
+const listWhy = (c: Contact, now: number, cfg: Config) => {
+  const k = tagKind(c.tag);
+  if (k === 'presented') return 'Follow-up';
+  if (k === 'none' && !c.dials) return 'Fresh';
+  return whyLabel(c, now, cfg) || 'Retry';
+};
 const fromInbox = (s: Saved, box: Inbox): Saved => applyInbox(s, box, c => carryMoved(withZone(c)));
 
 function fresh(now: number, agent: AgentId, tz: string): Saved {
@@ -228,6 +238,16 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const skips = new Set(s.skips);
     const rows = buildToday(feeds(s).filter(c => !skips.has(c.id)), ctx, withPrefs(CFG, s.prefs));
     const day = startOfDay(now, CFG.tz);
+    const dl = s.dialList;
+    if (dl && dl.day === day) {
+      const out: TodayRow[] = [];
+      for (const id of dl.ids) {
+        const c = byId.get(id); if (!c || isHeld(c, now) || skips.has(c.id)) continue;
+        const done = c.lastDialed != null && c.lastDialed >= dl.at;
+        out.push({ contact: c, why: done ? `DONE TODAY - ${tagShort(c.tag)}` : listWhy(c, now, CFG), done, nextAction: c.callAt, category: 1 });
+      }
+      return [...out.filter(r => !r.done), ...out.filter(r => r.done)];
+    }
     const pins = (s.pins ?? []).filter(p => p.day === day);
     if (!pins.length) return rows;
     const pinned: TodayRow[] = [];
@@ -416,6 +436,13 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     });
     say(first ? `${c.first} ${c.last} is next up.` : `${c.first} ${c.last} added to Today.`);
   }, [byId, commit, say]);
+  /** Today dials this list (in this order) until the agent ends it or the day ends. */
+  const startList = useCallback((name: string, ids: string[]) => {
+    const t = Date.now();
+    setS(p => (p ? { ...p, dialList: { name, ids, at: t, day: startOfDay(t, CFG.tz) } } : p));
+    say(`Dialing list started: ${ids.length} contacts.`);
+  }, [say]);
+  const endList = useCallback(() => { setS(p => (p ? { ...p, dialList: null } : p)); say('Back to your Today list.'); }, [say]);
   const unpin = useCallback((id: string) => { setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p)); }, []);
   /** Pause (until resumed) or rest for 75 days: off Today and out of the automatic list. */
   const hold = useCallback((id: string, kind: 'pause' | 'rest') => {
@@ -561,6 +588,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     }).slice(0, 25);
   }, [s?.contacts]);
 
-  return { ready: !!s, now, today, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
+  return { ready: !!s, now, today, dialList, startList, endList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
