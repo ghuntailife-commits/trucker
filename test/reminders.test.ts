@@ -109,4 +109,10 @@ describe("each agent's own reminders", () => {
     expect(ok[0].kind).toBe('g-1h-yes');
     expect(ok[0].body).toMatch(/at 3pm CT/);
   });
+  it('a text sent by hand in the last 2 hours holds the next reminder unless they confirmed', () => {
+    const rules = georgeSet().rules, c = booked(appt, { id: 'z1', phone: '(615) 555-0100' });
+    const base = { contacts: [c], now: et(20, 15, 2), rules, agentName: 'George', firstRun: true };
+    expect(dueReminders({ ...base, state: st(), lastOut: { '6155550100': et(20, 14) } })).toEqual([]);
+    expect(dueReminders({ ...base, state: st(), lastOut: { '6155550100': et(20, 12) } }).length).toBe(1);
+  });
 });
