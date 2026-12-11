@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import { tagKind } from '../../src/rules/tags';
+import { SwipeAway } from './shared';
 
 const SEEN = 'dispatch-reminders-seen';
 const APPT_EARLY = 10 * 60_000, CB_LATE = 2 * 3_600_000;
@@ -69,14 +70,14 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial, apptAlerts, ev
   const close = (key: string) => setOpen(o => o.filter(x => x.key !== key));
   if (!open.length) return null;
   return <div className="reminders" role="region" aria-label="Reminders">
-    {open.slice(-4).map(r => <div key={r.key} className={`reminder ${r.kind}`} role="alert">
+    {open.slice(-4).map(r => <SwipeAway key={r.key} onGone={() => close(r.key)} className={`reminder ${r.kind}`} role="alert">
       <button className="rbody" onClick={() => { close(r.key); if (r.kind === 'appt') onAppt(r.id, r.at); else if (r.kind === 'event') onAppt('', r.at); else onDial(r.id); }}>
         <span className="rkind">{r.kind === 'appt' ? `Appointment · ${timeOf(r.at)}` : r.kind === 'event' ? `My event · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}{r.early && r.early >= 60 && r.at > now ? ` · ${r.early >= 1440 ? 'tomorrow' : 'in ' + (r.early / 60) + ' hr'}` : ''}</span>
         <b>{r.name}</b>{r.company && <small>{r.company}</small>}
         <span className="rgo">{r.kind === 'appt' ? 'Open the appointment ›' : r.kind === 'event' ? 'Open my calendar ›' : 'Call now ›'}</span>
       </button>
       <button className="rx" aria-label="Dismiss" onClick={() => close(r.key)}>×</button>
-    </div>)}
+    </SwipeAway>)}
     {'Notification' in globalThis && typeof Notification !== 'undefined' && Notification.permission === 'default' &&
       <button className="linkish rperm" onClick={() => { void Notification.requestPermission(); }}>Also remind me when Dispatch is in the background</button>}
   </div>;
