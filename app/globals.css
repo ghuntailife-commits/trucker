@@ -2412,3 +2412,10 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px
 .savef { display: inline-flex; gap: 6px; align-items: center; } .savef input { width: 180px; }
 .besttime { font-size: 13px; margin: 6px 0; } .besttime .pill.good { margin-left: 6px; }
 .pill.good { background: color-mix(in oklab, var(--s-sold, #2a7) 18%, var(--panel)); }
+.dldock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 12px; padding: 8px 12px; border: 1.5px dashed var(--line); border-radius: 8px; font-size: 13px; transition: background .15s, border-color .15s; }
+.dldock.hot { border-color: var(--s-sched); background: color-mix(in oklab, var(--s-sched) 6%, var(--panel)); }
+.dldock.over { border-style: solid; background: color-mix(in oklab, var(--s-sched) 16%, var(--panel)); }
+.dlpeek { position: relative; } .dlpeek summary { cursor: pointer; color: var(--muted); }
+.dlpeek > div { position: absolute; z-index: 30; right: 0; top: 22px; width: 300px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.dlpeek .chip { display: flex; justify-content: space-between; align-items: center; }
+.kcard.picked { outline: 2px solid var(--s-sched); background: color-mix(in oklab, var(--s-sched) 10%, var(--panel)); }

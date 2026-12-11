@@ -20,7 +20,7 @@ import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
 import { DialListBuilder, useSavedFilters } from './dialList';
 import { bestTime, goodNow, lastReached, pickupByLocalHour, dialable } from '../../src/contacts/dialList';
-import { Board, RecordPanel, VIEWS, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
+import { Board, boardOrder, RecordPanel, VIEWS, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
 
 type D = ReturnType<typeof useDialer>;
 type Group = 'all' | 'working' | 'callback' | 'appt' | 'notint' | 'bad' | 'needs' | 'dnc' | 'sold' | 'held';
@@ -129,6 +129,22 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   useEffect(() => setShown(PAGE), [group, list, q, deck, view, st]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
+  const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
+  const boardPick = useRangePick(setPicked, bOrder);
+  // the dialing list drop zone (George, 2026-12-10): drag ticked rows or picked board cards in, then Start dialing
+  const [tray, setTray] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [trayOver, setTrayOver] = useState(false);
+  useEffect(() => { const on = () => setDragging(true), off = () => { setDragging(false); setTrayOver(false); };
+    window.addEventListener('dragstart', on); window.addEventListener('dragend', off); window.addEventListener('drop', off);
+    return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); }; }, []);
+  const toTray = (ids: string[]) => {
+    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && dialable(x, d.now); });
+    const add = ok.filter(id => !tray.includes(id));
+    setTray(t => [...t, ...add.filter(id => !t.includes(id))]); setPicked(new Set());
+    const skipped = ids.length - ok.length;
+    d.say(`${add.length} added to the dialing list${skipped ? ` · ${skipped} left out (no number, paused, booked, sold or do not call)` : ''}.`);
+  };
   useEffect(() => { const have = new Set(d.contacts.map(c => c.id)); setPicked(p => { const n = new Set([...p].filter(id => have.has(id))); return n.size === p.size ? p : n; }); }, [d.contacts]);
 
   const c = sel ? d.byId.get(sel) : undefined;
@@ -255,6 +271,18 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 {picked.size > 0 && <button className="linkish" onClick={() => setPicked(new Set())}>Clear</button>}
               </div>
             </div>
+            <div className={`dldock${dragging ? ' hot' : ''}${trayOver ? ' over' : ''}`} aria-label="Dialing list drop zone"
+              onDragOver={e => { if (e.dataTransfer.types.includes(DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setTrayOver(true); } }}
+              onDragLeave={() => setTrayOver(false)}
+              onDrop={e => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(Boolean); setTrayOver(false); if (ids.length) { e.preventDefault(); toTray(ids); } }}>
+              <span><b>Dialing list</b> {tray.length ? `· ${tray.length} contact${tray.length === 1 ? '' : 's'}` : <span className="muted">· drag contacts here. Tick rows, or Shift/Ctrl-click cards on the board, then drag them in.</span>}</span>
+              {tray.length > 0 && <span className="tbtns">
+                <details className="dlpeek"><summary>See list</summary><div>{tray.map((id, i) => { const x = d.byId.get(id); return x && <span key={id} className="chip">{i + 1}. {x.first} {x.last}
+                  <button className="bkx" aria-label={`Take ${x.first} ${x.last} off the list`} onClick={() => setTray(t => t.filter(y => y !== id))}>✕</button></span>; })}</div></details>
+                <button className="linkish" onClick={() => setTray([])}>Clear</button>
+                <button className="btn primary" onClick={() => { const ids = tray.filter(id => d.byId.has(id)); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
+              {picked.size > 0 && <button className="btn" onClick={() => toTray(rows.map(x => x.id).filter(id => picked.has(id)))}>Add {picked.size} ticked</button>}
+            </div>
             {holdAsk && <div className="toolbar sub holdask" role="alertdialog" aria-label="Pause or rest">
               <span><b>{holdAsk.length} contact{holdAsk.length === 1 ? '' : 's'}</b> to Paused · resting:</span>
               <div className="tbtns">
@@ -264,7 +292,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <button className="linkish" onClick={() => setHoldAsk(null)}>Cancel</button>
               </div>
             </div>}
-            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} /> : <div className="tscroll">
+            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} picked={picked} onPick={boardPick} dragType={DRAG} /> : <div className="tscroll">
               {next && (layout === 'record' || view === 'lost') ? compact : <table className="qt">
                 <thead><tr>
                   <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}

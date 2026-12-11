@@ -201,13 +201,24 @@ const STAGES: [string, string, (c: Contact, lost: Map<string, Lost>) => boolean]
   ['sold', 'Sold', c => tagKind(c.tag) === 'sold'], ['lost', 'Lost deals', (c, l) => l.has(c.id)]];
 
 /** The same contacts as columns by stage; click a card to open it. */
-export function Board({ rows, lost, sel, onOpen, now }: { rows: Contact[]; lost: Map<string, Lost>; sel: string | null; onOpen: (id: string) => void; now: number }) {
+/** The board's cards in reading order (column by column), for shift-click ranges. */
+export function boardOrder(rows: Contact[], lost: Map<string, Lost>): string[] {
+  return STAGES.flatMap(([, , f]) => rows.filter(c => f(c, lost)).slice(0, 60).map(c => c.id));
+}
+
+/** Click opens a card; Shift-click picks a range, Ctrl/Cmd-click picks one more; drag the picked cards to the dialing list or Paused (George, 2026-12-10). */
+export function Board({ rows, lost, sel, onOpen, now, picked, onPick, dragType }: { rows: Contact[]; lost: Map<string, Lost>; sel: string | null; onOpen: (id: string) => void; now: number;
+  picked?: Set<string>; onPick?: (id: string, on: boolean) => void; dragType?: string }) {
   return (
     <div className="board2">
       {STAGES.map(([k, label, f]) => { const cs = rows.filter(c => f(c, lost));
         return <div className="kcol" key={k}><div className="bh"><span>{label}</span><span>{cs.length}</span></div>
-          {cs.slice(0, 60).map(c => <button key={c.id} className={`kcard ${c.id === sel ? 'cur' : ''}`} onClick={() => onOpen(c.id)}>
-            <b>{c.first} {c.last}</b><small>{nextStep(c, lost.get(c.id), now)}</small></button>)}
+          {cs.slice(0, 60).map(c => { const on = !!picked?.has(c.id);
+            return <button key={c.id} className={`kcard ${c.id === sel ? 'cur' : ''} ${on ? 'picked' : ''}`} aria-pressed={on}
+              onClick={e => { if (onPick && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); onPick(c.id, e.shiftKey ? true : !on); } else onOpen(c.id); }}
+              draggable={!!dragType} onDragStart={e => { if (!dragType) return; const ids = on && picked ? [...picked] : [c.id];
+                e.dataTransfer.setData(dragType, ids.join(',')); e.dataTransfer.effectAllowed = 'copyMove'; }}>
+              <b>{c.first} {c.last}</b><small>{nextStep(c, lost.get(c.id), now)}</small></button>; })}
           {cs.length > 60 && <span className="hint">+ {cs.length - 60} more</span>}</div>; })}
     </div>
   );
