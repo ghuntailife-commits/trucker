@@ -2440,3 +2440,10 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px
 .qsend { display: grid; gap: 8px; } .qsend textarea { resize: vertical; }
 p.err { color: var(--red); font-size: 13px; }
 @media (max-width: 640px) { .qcommon { grid-template-columns: 1fr; } }
+
+/* Results > Sales side sheet: one sale at a glance + its notes (2026-12-11) */
+.drill .saledl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:6px 0 10px;font-size:13px}
+.drill .saledl dt{color:var(--muted);font-size:12px}
+.drill .saledl dd{margin:0}
+.drill .salenotes{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.drill .salenotes .blast{font-size:13px;margin:0 0 10px}
