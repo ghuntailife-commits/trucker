@@ -38,7 +38,9 @@ export const DEFAULT_TEXTS: Record<TextKey, string> = {
   missed: 'Hi {first}, this is {agent} about the benefits for {company} members. Sorry I missed you. When is a good time to call back?',
   followUp: 'Hi {first}, this is {agent}. Following up on our talk. Is now still a good time to finish getting you set up?',
 };
-export const TEXT_FIELDS = ['first', 'last', 'agent', 'company', 'time', 'day', 'when', 'tz'] as const;
+export const TEXT_FIELDS = ['first', 'last', 'agent', 'company', 'union', 'at', 'dayat', 'time', 'day', 'when', 'tz'] as const;
+/** "7:00 PM" -> "7pm", "7:30 PM" -> "7:30pm" (George's texts say "12pm ET"). */
+export const shortTime = (t: string) => t.replace(/:00(?=\s*[AP]M)/i, '').replace(/\s*([AP])M$/i, (_, a: string) => `${a.toLowerCase()}m`);
 export interface CustomText { id: string; name: string; body: string }
 /** An agent's own texts: rewritten defaults and templates they made. */
 export interface MyTexts { edits?: Partial<Record<TextKey, string>>; custom?: CustomText[]; reminders?: import('../reminders/plan').RemSetup }
@@ -47,7 +49,10 @@ export interface TextFill { agent: string; when?: string; time?: string; day?: s
 /** Fills a template's {fields}. Empty fields drop out cleanly ("for {company} members" with no company reads "for members"). */
 export function renderText(tpl: string, c: Partial<Pick<Contact, 'first' | 'last' | 'company'>>, f: TextFill): string {
   const v: Record<string, string> = { first: c.first || 'there', last: c.last ?? '', agent: f.agent, company: c.company ?? '',
-    time: f.time ?? '', day: f.day ?? '', when: f.when ?? '', tz: f.tz ?? 'ET' };
+    time: f.time ?? '', day: f.day ?? '', when: f.when ?? '', tz: f.tz ?? 'ET', union: c.company ?? '' };
+  // {at} = "12pm ET", {dayat} = "Friday at 12pm ET"
+  v.at = f.time ? `${shortTime(f.time)} ${v.tz}` : '';
+  v.dayat = v.at && f.day ? `${f.day} at ${v.at}` : v.at;
   return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (k.toLowerCase() in v ? v[k.toLowerCase()] : m))
     .replace(/[ \t]{2,}/g, ' ').replace(/ ([.,!?])/g, '$1').trim();
 }
