@@ -369,7 +369,7 @@ export function AppointmentsPage({ agent, agentName = '', d, cal, onDial, onCall
               : sel?.startsWith('t') ? (() => { const tb = teamBlocks.find(b => b.key === sel); return tb ? <div className="pad16"><div className="eyebrow">Team calendar</div><h2 className="dn">{tb.name}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(tb.at)} {TZ_ABBR}</dd>{tb.company && <><dt>Company</dt><dd>{tb.company}</dd></>}<dt>What</dt><dd>{tb.label}</dd></dl>
                 <p className="hint">To change it, use View as to open their Dispatch.</p></div> : null; })()
-              : picked && c ? <Detail agentName={agentName} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
+              : picked && c ? <Detail agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
@@ -479,7 +479,7 @@ function MineDetail({ e, onEdit, onDelete, onCopy, color, kindHex, onColor }: { 
   </div>;
 }
 
-function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor }: { agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
+function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
   color?: string; kindHex: string; onColor: (c: string | undefined) => void }) {
   const phone = c.phone || c.backup;
   const open = tagKind(c.tag) === 'scheduled' && it.kind === 'appt';
@@ -527,10 +527,15 @@ function Detail({ agentName, it, c, d, onDial, onCall, onResult, onQuoText, onTe
           {it.at <= d.now && <button className="btn" onClick={() => d.outcome(c.id, 'noshow')}>No-show</button>}
         </div>
       )}
+      {/* after a sale: the underwriting questionnaires and the policy summary, right on the appointment (George, 2026-12-11) */}
+      {onMail && d.byId.has(c.id) && (tagKind(c.tag) === 'sold' || d.sales.some(x => x.contactId === c.id)) && <div className="dacts">
+        <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
+        <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button></div>}
       {target && <ChangeResult at={it.at} target={target} c={c} d={d} onResult={onResult} />}
       {(it.kind === 'appt' || it.kind === 'callback') && it.at >= d.now - 3_600_000 && d.byId.has(c.id) && <Prep c={c} kind={it.kind === 'appt' ? 'appt' : 'callback'} agentName={agentName} now={d.now} />}
       <div className="dacts sub2">
         {d.byId.has(c.id) && <button className="linkish" onClick={() => onDial(c.id)}>Open in dialer</button>}
+        {onMail && d.byId.has(c.id) && it.at <= d.now && !(tagKind(c.tag) === 'sold' || d.sales.some(x => x.contactId === c.id)) && <button className="linkish" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>}
         {(it.kind === 'appt' || it.kind === 'callback') && it.at >= d.now && <button className="linkish" onClick={ics}>Add to my calendar</button>}
         {onCancel && <ConfirmDelete label={it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback'} onYes={onCancel} />}
       </div>
