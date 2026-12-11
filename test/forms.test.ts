@@ -51,3 +51,15 @@ describe('questionnaire email subject', () => {
     expect(QFORMS.every(f => formsSubject('A', [f], '1').split(' - ')[1].length > 2)).toBe(true);
   });
 });
+
+describe('questionnaire email body', () => {
+  it("George's wording, greeting by time of day", async () => {
+    const { formsBody, formsPhrase, greeting } = await import('../src/forms/fill');
+    const f = (id: string) => QFORMS.find(x => x.id === id)!;
+    const body = formsBody([f('diabetic')], 'John Overton', '21508808', Date.UTC(2026, 11, 11, 19), 'America/New_York');
+    expect(body).toBe("Good afternoon,\n\nHope all is well with y'all! I am attaching the diabetic questionnaire for my client, please let me know if you have any questions.\n\nINSURED NAME: JOHN OVERTON\nPOLICY NUMBER: 21508808\n\nThank you for all of your hard work!");
+    expect(greeting(Date.UTC(2026, 11, 11, 14), 'America/New_York')).toBe('Good morning');
+    expect(greeting(Date.UTC(2026, 11, 11, 23), 'America/New_York')).toBe('Good evening');
+    expect(formsPhrase([f('medical'), f('drug'), f('bp')])).toBe('the drug and high blood pressure questionnaires and the medical info sheet');
+  });
+});
