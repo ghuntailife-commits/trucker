@@ -1639,7 +1639,7 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .tmsg small { align-self: center; color: var(--faint); font-size: 11px; margin: 4px 0 2px; }
 .tmsg span { padding: 7px 11px; border-radius: 16px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tmsg.them { align-self: flex-start; } .tmsg.them span { background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
-.tmsg.me { align-self: flex-end; } .tmsg.me span { background: #2a9257; color: #fff; border-bottom-right-radius: 5px; }
+.tmsg.me { align-self: flex-end; } .tmsg.me span { background: #0a7cff; color: #fff; border-bottom-right-radius: 5px; }
 .tmsg.me small { align-self: center; }
 .textin { position: fixed; right: 20px; bottom: 60px; z-index: 55; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px));
   background: var(--panel); color: var(--text); border: 1px solid var(--line); border-left: 4px solid #2a9257; border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 30px -8px rgba(0,0,0,.3); }
@@ -2442,8 +2442,33 @@ p.err { color: var(--red); font-size: 13px; }
 @media (max-width: 640px) { .qcommon { grid-template-columns: 1fr; } }
 
 /* Results > Sales side sheet: one sale at a glance + its notes (2026-12-11) */
-.drill .saledl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:6px 0 10px;font-size:13px}
-.drill .saledl dt{color:var(--muted);font-size:12px}
-.drill .saledl dd{margin:0}
-.drill .salenotes{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-.drill .salenotes .blast{font-size:13px;margin:0 0 10px}
+.drill .saledl,.salepanel .saledl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:6px 0 10px;font-size:13px}
+.drill .saledl dt,.salepanel .saledl dt{color:var(--muted);font-size:12px}
+.drill .saledl dd,.salepanel .saledl dd{margin:0}
+.drill .salenotes,.salepanel .salenotes{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.drill .salenotes .blast,.salepanel .salenotes .blast{font-size:13px;margin:0 0 10px}
+
+/* Results > Sales layout A (George, 2026-12-11) */
+.kgrid.k2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rgrid>.span4{grid-column:1/-1}
+.ledgerwrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:14px;align-items:start}
+.ledgerwrap>.panel{min-width:0}
+.salepanel{padding:16px 18px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.salepanel .spn{font:600 24px/1.15 var(--serif);margin:2px 0}
+.salepanel .hint{margin:0 0 4px}
+.salepanel .chg{margin-top:12px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+.salepanel .chg summary{cursor:pointer;color:var(--muted)}
+.rt.ledger{font-size:13.5px}
+.rt.ledger td{vertical-align:middle;padding-top:9px;padding-bottom:9px}
+.rt.ledger td.who small{display:block;color:var(--muted);font-size:12px;font-weight:400;white-space:normal}
+.rt.ledger tr.sel td{background:var(--panel2)}
+.rt.ledger td:first-child,.rt.ledger th:first-child{padding-left:10px}
+.rt.ledger tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.tpill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 8px}
+.tpill.s{color:var(--t-sold);background:color-mix(in srgb,var(--t-sold) 12%,transparent)}
+.tpill.t{color:var(--t-trial);background:color-mix(in srgb,var(--t-trial) 12%,transparent)}
+.meter.split{display:flex}
+.meter.split i{border-radius:0}
+.goalp .mrow .linkish{font-size:inherit;padding:0}
+.goalp .mrow .linkish:disabled{cursor:default;text-decoration:none}
+@media (max-width:1100px){.ledgerwrap{grid-template-columns:minmax(0,1fr)}.salepanel{position:static;max-height:none}}
