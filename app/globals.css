@@ -2419,3 +2419,24 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px
 .dlpeek > div { position: absolute; z-index: 30; right: 0; top: 22px; width: 300px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
 .dlpeek .chip { display: flex; justify-content: space-between; align-items: center; }
 .kcard.picked { outline: 2px solid var(--s-sched); background: color-mix(in oklab, var(--s-sched) 10%, var(--panel)); }
+
+/* Underwriting questionnaires (2026-12-11) */
+.qcommon { display: grid; grid-template-columns: 2fr 1.4fr 1fr; gap: 10px; } .qcommon label, .qsend label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.qpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin: 8px 0; }
+.qpick label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; cursor: pointer; }
+.qpick label.on { border-color: var(--s-sched); background: color-mix(in oklab, var(--s-sched) 8%, var(--panel)); } .qpick input { width: auto; }
+.qtabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; } .qtabs button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.qtabs button.on { background: var(--s-sched); color: #fff; border-color: var(--s-sched); }
+.qtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12.5px; } .qtools .btn.on { background: var(--s-sched); color: #fff; }
+.qpages { display: grid; gap: 12px; max-height: 62vh; overflow: auto; padding: 4px; background: var(--bg); border-radius: 8px; }
+.qpage { position: relative; width: 100%; max-width: 860px; margin: 0 auto; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .15); user-select: none; }
+.qpage .qimg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qpage .qin, .qpage .qbox { position: absolute; padding: 0 2px; border: 0; border-radius: 2px; background: rgb(66 133 244 / .07); color: #0d1a66; font-family: Helvetica, Arial, sans-serif; line-height: 1; min-width: 0; }
+.qpage .qin:focus, .qpage .qbox:focus { outline: 1.5px solid #4285f4; background: rgb(66 133 244 / .12); }
+.qpage .qin.k-sig { font-style: italic; } .qpage .qbox { resize: none; line-height: 1.15; padding: 1px 2px; }
+.qpage .qasig { position: absolute; display: flex; align-items: flex-end; pointer-events: none; color: #8a93b8; font-style: italic; }
+.qpage .qasig img { max-height: 100%; max-width: 100%; }
+.qpage .qmark { position: absolute; padding: 0; border: 0; background: transparent; color: #0d1a66; font-weight: 700; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.qsend { display: grid; gap: 8px; } .qsend textarea { resize: vertical; }
+p.err { color: var(--red); font-size: 13px; }
+@media (max-width: 640px) { .qcommon { grid-template-columns: 1fr; } }

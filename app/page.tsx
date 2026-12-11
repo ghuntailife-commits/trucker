@@ -92,6 +92,7 @@ import { IntroEmailDialog } from './ui/introEmail';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { AddToToday } from './ui/contactsNext';
+import { QuestionnaireDialog } from './ui/questionnaires';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
@@ -279,13 +280,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const cellPref = useCellPref(agent);
   const [meetMail, setMeetMail] = useState<Contact | null>(null);
   const [introMail, setIntroMail] = useState<Contact | null>(null);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
+  const [formsFor, setFormsFor] = useState<Contact | null>(null);   // underwriting questionnaires (George, 2026-12-11)
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
                    spouse?: { first: string; sale: { monthly: number; wholeLife: number; alpType: string } }) => {
     // from the contact menu: the latest sale and its spouse policy fill the email (George, 2026-12-10)
     const last = kind === 'sale' && !sale ? [...d.sales].reverse().find(x => x.contactId === c.id && !x.spouse) : undefined;
     const sp0 = last ? d.sales.find(x => x.spouse && x.contactId === c.id && x.at === last.at) : undefined;
     const s = sale ?? last;
     const sp = spouse ?? (sp0 ? { first: sp0.who?.first ?? '', sale: sp0 } : undefined);
+    if (kind === 'forms') { setFormsFor(c); return; }
     if (kind === 'intro') setIntroMail(c); else if (kind === 'meeting') setMeetMail(c);
     else setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: s?.email || c.email || '', company: c.company,
       monthly: s?.monthly, wholeLife: s?.wholeLife, trial: s?.alpType === 'Trial',
@@ -1237,6 +1240,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onSent={(body, _k, pic) => { d.noteFacts(quo.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${[pic ? '[a picture]' : '', body.slice(0, 300)].filter(Boolean).join(' ')}"`, [], Date.now()); }} />}
       {fuMail && <FollowUpEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} start={fuMail} contact={d.byId.get(fuMail.contactId)}
         onClose={() => setFuMail(null)} onSent={(note) => { if (d.byId.has(fuMail.contactId)) d.noteFacts(fuMail.contactId, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
+      {formsFor && <QuestionnaireDialog agent={agent} agentName={me.name} contact={d.byId.get(formsFor.id) ?? formsFor} onClose={() => setFormsFor(null)} say={d.say} />}
       {introMail && <IntroEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(introMail.id) ?? introMail}
         onClose={() => setIntroMail(null)} onSent={(note) => { if (d.byId.has(introMail.id)) d.noteFacts(introMail.id, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {meetMail && <MeetingEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} contact={d.byId.get(meetMail.id) ?? meetMail}
