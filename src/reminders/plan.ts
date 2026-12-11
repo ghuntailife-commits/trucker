@@ -4,7 +4,7 @@
 import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { contactTz, parts, zoned, addDays } from '../rules/time';
-import { textFor, type MyTexts } from '../quo/quo';
+import { DEFAULT_TEXTS, renderText, type MyTexts, type TextFill } from '../quo/quo';
 
 export type RemKind = 'confirmTomorrow' | 'confirmToday' | 'hour';
 export const REM_KINDS: RemKind[] = ['confirmTomorrow', 'confirmToday', 'hour'];
@@ -21,10 +21,10 @@ const FRESH_MS = 3 * 60 * MIN;
 
 /** What the server remembers per agent: reminders sent, and when each appointment was first seen (≈ booked). */
 export interface RemState { sent: Record<string, number>; seen: Record<string, number> }
-export const remKey = (c: Pick<Contact, 'id' | 'callAt'>, k: RemKind) => `${c.id}|${c.callAt}|${k}`;
+export const remKey = (c: Pick<Contact, 'id' | 'callAt'>, k: string) => `${c.id}|${c.callAt}|${k}`;
 const apptKey = (c: Pick<Contact, 'id' | 'callAt'>) => `${c.id}|${c.callAt}`;
 
-/** When this reminder is due, or null when it doesn't apply to this appointment. */
+/** When this reminder is due, or null when it doesn't apply to this appointment (the team's three kinds). */
 export function dueAt(k: RemKind, appt: number, tz: string): number | null {
   const p = parts(appt, tz);
   if (k === 'hour') return appt - 60 * MIN;
@@ -32,16 +32,98 @@ export function dueAt(k: RemKind, appt: number, tz: string): number | null {
   const prev = parts(addDays(zoned(p.y, p.m, p.d, 12, 0, tz), -1, tz), tz);
   return zoned(prev.y, prev.m, prev.d, NIGHT_HOUR, 0, tz);
 }
-/** How late a reminder may still go out (the night one until 9 PM, the others within 30 minutes). */
-const lateBy = (k: RemKind) => (k === 'confirmTomorrow' ? 3 * 60 * MIN : 30 * MIN);
 
-export interface DueText { c: Contact; kind: RemKind; key: string; to: string; body: string }
+export interface DueText { c: Contact; kind: string; key: string; to: string; body: string; rule?: string }
+
+// ---------- each agent's own reminders (George, 2026-12-11: "each agent should be able to choose exactly how their
+// auto reminders work and what they say", "add variations so its not always the same text", "ones specific for
+// truckers and ones specific for hardcards"). Set up once in My reminders, editable any time. ----------
+/** When a reminder goes out: the day before at a time, the same day at a time, or a set time before. Times are minutes after midnight on the contact's clock. */
+export type RemWhen = { kind: 'dayBefore'; at: number } | { kind: 'sameDay'; at: number; ifAfter?: number } | { kind: 'before'; mins: number };
+/** Who gets it: everyone, truckers (every state list), Hardcards, or one list. */
+export type RemFor = 'all' | 'truckers' | 'hardcards' | `list:${string}`;
+export interface RemRule { id: string; name: string; on: boolean; when: RemWhen; for: RemFor; texts: string[]; skipConfirmed?: boolean }
+export interface RemSetup { paused?: boolean; rules: RemRule[] }
+
+const NIGHT_AT = NIGHT_HOUR * 60, MORNING_AT = MORNING_HOUR * 60;
+/** The starting setup: the team's three reminders with the agent's My texts wording. Rule ids match the old kinds so nothing is sent twice. */
+export function defaultSetup(on: Partial<RemSettings> = {}, mine?: MyTexts | null): RemSetup {
+  const o = { ...DEFAULT_REMINDERS, ...on };
+  const t = (k: RemKind) => [mine?.edits?.[k]?.trim() || DEFAULT_TEXTS[k]];
+  return { rules: [
+    { id: 'confirmTomorrow', name: 'Night before', on: o.confirmTomorrow, when: { kind: 'dayBefore', at: NIGHT_AT }, for: 'all', texts: t('confirmTomorrow'), skipConfirmed: true },
+    { id: 'confirmToday', name: 'Morning of', on: o.confirmToday, when: { kind: 'sameDay', at: MORNING_AT, ifAfter: 12 * 60 }, for: 'all', texts: t('confirmToday'), skipConfirmed: true },
+    { id: 'hour', name: '1 hour before', on: o.hour, when: { kind: 'before', mins: 60 }, for: 'all', texts: t('hour') },
+  ] };
+}
+/** The agent's rules: their own setup once they saved one, else the team's defaults. */
+export function rulesFor(mine: (MyTexts & { reminders?: RemSetup }) | null | undefined, on?: Partial<RemSettings>): RemRule[] {
+  const s = mine?.reminders;
+  if (s) return s.paused ? [] : s.rules;
+  return defaultSetup(on, mine).rules;
+}
+
+export function forsContact(f: RemFor, c: Pick<Contact, 'list'>): boolean {
+  if (f === 'all') return true;
+  if (f === 'hardcards') return c.list === 'Hardcards';
+  if (f === 'truckers') return c.list !== 'Hardcards';
+  return c.list === f.slice(5);
+}
+export const FOR_LABEL = (f: RemFor) => (f === 'all' ? 'Everyone' : f === 'truckers' ? 'Truckers' : f === 'hardcards' ? 'Hardcards' : f.slice(5));
+
+/** When a rule's reminder is due for this appointment, or null when it doesn't apply. */
+export function ruleDue(w: RemWhen, appt: number, tz: string): number | null {
+  const p = parts(appt, tz);
+  if (w.kind === 'before') return appt - w.mins * MIN;
+  if (w.kind === 'sameDay') {
+    if (w.ifAfter != null && p.h * 60 + p.mi < w.ifAfter) return null;
+    const at = zoned(p.y, p.m, p.d, Math.floor(w.at / 60), w.at % 60, tz);
+    return at < appt - 30 * MIN ? at : null;
+  }
+  const prev = parts(addDays(zoned(p.y, p.m, p.d, 12, 0, tz), -1, tz), tz);
+  return zoned(prev.y, prev.m, prev.d, Math.floor(w.at / 60), w.at % 60, tz);
+}
+const ruleLate = (w: RemWhen) => (w.kind === 'dayBefore' ? 3 * 60 * MIN : w.kind === 'before' && w.mins >= 180 ? 60 * MIN : 30 * MIN);
+
+/** Which variation a contact gets: the same one every time for this appointment, spread across contacts. */
+export function pickText(texts: string[], seed: string): string {
+  const list = texts.filter(t => t.trim());
+  if (!list.length) return '';
+  let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return list[Math.abs(h) % list.length];
+}
+
+export function fillFor(c: Contact, tz: string, agentName: string): TextFill {
+  return { agent: agentName, tz: zoneAbbr(tz),
+    time: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(c.callAt!),
+    day: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(c.callAt!),
+    when: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(c.callAt!) };
+}
+
+/** What a booked contact will get and when (shown on the appointment). */
+export interface PlannedText { rule: RemRule; at: number; body: string; key: string; skip?: string }
+export function planFor(c: Contact, rules: RemRule[], agentName: string): PlannedText[] {
+  if (c.callAt == null) return [];
+  const tz = contactTz(c), out: PlannedText[] = [];
+  for (const r of rules) {
+    if (!r.on || !forsContact(r.for, c)) continue;
+    const at = ruleDue(r.when, c.callAt, tz);
+    if (at == null) continue;
+    const h = parts(at, tz).h;
+    const body = renderText(pickText(r.texts, `${c.id}|${c.callAt}|${r.id}`), c, fillFor(c, tz, agentName));
+    out.push({ rule: r, at, body, key: remKey(c, r.id),
+      skip: h < QUIET_START || h >= QUIET_END ? 'outside 8 AM to 9 PM their time' : !body ? 'no text written' : undefined });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
 
 /** The reminders to send now. `seen` is updated in place with appointments seen for the first time. */
-export function dueReminders(o: { contacts: Contact[]; now: number; on: RemSettings; state: RemState; agentName: string; mine?: MyTexts | null; firstRun?: boolean }): DueText[] {
-  const { now, on, state } = o, out: DueText[] = [];
+export function dueReminders(o: { contacts: Contact[]; now: number; on?: RemSettings; rules?: RemRule[]; state: RemState; agentName: string; mine?: MyTexts | null; firstRun?: boolean }): DueText[] {
+  const { now, state } = o, out: DueText[] = [];
+  const rules = o.rules ?? rulesFor(o.mine, o.on);
   for (const c of o.contacts) {
     if (tagKind(c.tag) !== 'scheduled' || c.callAt == null || c.callAt <= now) continue;
+    if (c.remOffAt != null && c.remOffAt === c.callAt) continue;     // turned off for this appointment
     const to = (c.phone || c.backup || '').trim();
     if (to.replace(/\D/g, '').length < 10) continue;
     const ak = apptKey(c);
@@ -49,19 +131,17 @@ export function dueReminders(o: { contacts: Contact[]; now: number; on: RemSetti
     const tz = contactTz(c), h = parts(now, tz).h;
     if (h < QUIET_START || h >= QUIET_END) continue;
     // one text a run per contact: the latest one that is due
-    for (const k of [...REM_KINDS].reverse()) {
-      if (!on[k] || state.sent[remKey(c, k)]) continue;
-      const due = dueAt(k, c.callAt, tz);
-      if (due == null || now < due || now - due > lateBy(k)) continue;
+    const cands = rules.filter(r => r.on && forsContact(r.for, c))
+      .map(r => ({ r, due: ruleDue(r.when, c.callAt!, tz) })).filter((x): x is { r: RemRule; due: number } => x.due != null)
+      .sort((a, b) => b.due - a.due);
+    for (const { r, due } of cands) {
+      if (state.sent[remKey(c, r.id)] || now < due || now - due > ruleLate(r.when)) continue;
       if (state.seen[ak] > due - FRESH_MS) continue;
-      if (k !== 'hour' && c.confirmedAt && c.confirmedAt > due - 24 * 60 * MIN) continue;   // already confirmed
-      if (k === 'hour' && c.callAt - now < 20 * MIN) continue;
-      const za = zoneAbbr(tz);
-      const time = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(c.callAt);
-      const body = textFor(k, c, { agent: o.agentName, tz: za, time,
-        day: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(c.callAt),
-        when: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(c.callAt) }, o.mine);
-      out.push({ c, kind: k, key: remKey(c, k), to, body });
+      if (r.skipConfirmed && c.confirmedAt && c.confirmedAt > due - 24 * 60 * MIN) continue;   // already confirmed
+      if (r.when.kind === 'before' && c.callAt - now < Math.min(20, r.when.mins / 3) * MIN) continue;
+      const body = renderText(pickText(r.texts, `${c.id}|${c.callAt}|${r.id}`), c, fillFor(c, tz, o.agentName));
+      if (!body) continue;
+      out.push({ c, kind: r.id, rule: r.name, key: remKey(c, r.id), to, body });
       break;
     }
   }

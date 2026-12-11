@@ -41,7 +41,7 @@ export const DEFAULT_TEXTS: Record<TextKey, string> = {
 export const TEXT_FIELDS = ['first', 'last', 'agent', 'company', 'time', 'day', 'when', 'tz'] as const;
 export interface CustomText { id: string; name: string; body: string }
 /** An agent's own texts: rewritten defaults and templates they made. */
-export interface MyTexts { edits?: Partial<Record<TextKey, string>>; custom?: CustomText[] }
+export interface MyTexts { edits?: Partial<Record<TextKey, string>>; custom?: CustomText[]; reminders?: import('../reminders/plan').RemSetup }
 export interface TextFill { agent: string; when?: string; time?: string; day?: string; tz?: string }
 
 /** Fills a template's {fields}. Empty fields drop out cleanly ("for {company} members" with no company reads "for members"). */

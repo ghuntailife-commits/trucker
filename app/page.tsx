@@ -101,6 +101,9 @@ import { useIncomingCall } from '../src/live/useIncomingCall';
 import { useTwilio, type CallEnd } from '../src/live/useTwilio';
 import { useTelnyx } from '../src/live/useTelnyx';
 import { MyTextsDialog } from './ui/myTexts';
+import { MyRemindersDialog } from './ui/myReminders';
+import { useReminderLog } from '../src/app-store/useReminderLog';
+import { rulesFor } from '../src/reminders/plan';
 import { LIVE, signOut, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
 import { useOneTab } from '../src/live/oneTab';
@@ -275,7 +278,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [quo, setQuo] = useState<QuoModal>(null);
   const [textIn, setTextIn] = useState<{ id: string; name: string; text: string } | null>(null);
   const [textsOpen, setTextsOpen] = useState(false);
+  const [remOpen, setRemOpen] = useState(false);
   const myTexts = useMyTexts(agent);
+  const remLive = (LIVE ? !!me.autoRemind && !!me.twilioText : true) && !myTexts.texts.reminders?.paused;   // the demo shows them on
+  const remSent = useReminderLog(agent, remLive);
+  const remProps = me.twilioText || !LIVE ? { rules: rulesFor(myTexts.texts, t.team.autoReminders), sent: remSent, live: remLive, onSetup: () => setRemOpen(true) } : undefined;
   // follow-up emails after a sale or no-sale, and the signature they end with (George, 2026-11-27)
   const [fuMail, setFuMail] = useState<EmailStart | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
@@ -852,6 +859,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
+            { group: 'My setup', key: 'reminders', label: 'My reminders', sub: me.autoRemind ? 'Your automatic appointment reminder texts' : 'Set up automatic appointment reminder texts', onClick: () => setRemOpen(true), hidden: !me.twilioText && !isAdmin },
             { group: 'My setup', key: 'headset', label: 'My headset', sub: 'Which speaker and microphone calls use', onClick: () => setHeadsetOpen(true), hidden: !me.twilio },
             { group: 'My setup', key: 'vm', label: 'My voicemail greeting', sub: 'What callers hear when you miss a call', onClick: () => setVmOpen(true), hidden: !me.twilio },
             { group: 'My setup', key: 'sig', label: 'My email signature', sub: 'Ends your policy summary and benefits emails', onClick: () => setSigOpen(true) },
@@ -892,7 +900,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'settings' && <SettingsPage t={t} />}
       {page === 'status' && <StatusPage t={t} />}
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
-      {page === 'appts' && <AppointmentsPage agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {page === 'today' && <>
       <section className="hero">
@@ -1267,6 +1275,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {addOpen && <MyAddDialog agent={agent} name={me.name} onClose={() => setAddOpen(false)} onSaved={m => d0.say(m)} />}
       {cellOpen && <RingCellDialog pref={cellPref.pref} onSave={p => { cellPref.save(p); d0.say(p.on ? `Dispatch calls will ring ${p.cell}.` : 'Dispatch calls ring the computer again.'); }} onClose={() => setCellOpen(false)} />}
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
+      {remOpen && <MyRemindersDialog agentName={me.name} texts={myTexts.texts} teamOn={t.team.autoReminders} turnedOn={!!me.autoRemind && !!me.twilioText}
+        lists={[...new Set(d.contacts.map(c => c.list))].sort()} onSave={x => { myTexts.save(x); d0.say('Your reminders are saved.'); }} onClose={() => setRemOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
       {allOpen !== null && <AllSearch agents={t.team.agents.map(a => ({ id: a.id, name: a.name }))} start={allOpen} onClose={() => setAllOpen(null)}

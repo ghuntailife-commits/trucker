@@ -62,6 +62,8 @@ export interface Contact {
   priorDials?: number;
   /** Spouse on the same household (George, 2026-12-10). */
   spouse?: Spouse | null;
+  /** Automatic reminders turned off for this appointment: the appointment time they were turned off for (a new time turns them back on). */
+  remOffAt?: number | null;
 }
 
 export type EventKind = 'Dial' | 'Tag' | 'Swap' | 'Note' | 'Import';
