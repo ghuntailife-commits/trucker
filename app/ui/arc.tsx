@@ -10,6 +10,7 @@ import { smartSearch, contactFields } from '../../src/search/smart';
 import { contactForClaude } from '../../src/brief/text';
 import type { ArcAsk } from '../../src/arc/asks';
 import { TZ } from './shared';
+import { ObjectionsPick } from './objections';
 
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
@@ -74,6 +75,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Src | null>(null);
   const [meta, setMeta] = useState<{ count: number; updatedAt: number } | null>(null);
+  const [tab, setTab] = useState<'ask' | 'obj'>('ask');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
   useEffect(() => { if (LIVE) void call<{ meta: { count: number; updatedAt: number } | null }>('GET', '/api/arc/kb').then(r => setMeta(r.meta ?? null)); }, []);
@@ -106,6 +108,11 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
     </aside>
     <main className="cchatmain">
+      <div className="arctabs"><span className="seg mini" role="tablist">
+        <button role="tab" aria-selected={tab === 'ask'} className={tab === 'ask' ? 'on' : ''} onClick={() => setTab('ask')}>Ask</button>
+        <button role="tab" aria-selected={tab === 'obj'} className={tab === 'obj' ? 'on' : ''} onClick={() => setTab('obj')}>Objections</button></span>
+      </div>
+      {tab === 'obj' ? <ObjectionsPick onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       <div className="arcabout">
         {client ? <><span>About <b>{client.first} {client.last}</b>{client.state ? ` · ${client.state}` : ''}: {BOT} reads their notes, what they said on calls and their presentations.</span>
           <button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></>
@@ -129,6 +136,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         <button className="btn primary" disabled={busy || !q.trim()}>Ask</button>
         {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); }}>New chat</button>}
       </form>
+      </>}
     </main>
   </div>;
 }

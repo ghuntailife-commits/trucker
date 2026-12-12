@@ -28,7 +28,6 @@ import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { AllSearch } from './ui/allSearch';
 import { ArcPage } from './ui/arc';
-import { ObjectionsButton } from './ui/objections';
 import { realPresentations } from '../src/reports/presented';
 import { StatusPage } from './ui/status';
 import { useUpdateCheck } from '../src/live/useUpdateCheck';
@@ -843,7 +842,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               </div>
             )}
           </div>
-          {pages.includes('arc') && <ObjectionsButton onAsk={q => { setArcAsk(q); setPage('arc'); }} />}
           {isAdmin && <button className="btn allbtn" onClick={() => setAllOpen('')} title="Search every agent's contacts (only you can)">All agents</button>}
           {canViewAs && <label className="viewas" title="See any agent's Dispatch as they see it">
             <select aria-label="View as" value={t.viewer} onChange={e => t.setViewer(e.target.value as ViewerId)}>
