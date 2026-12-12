@@ -3,7 +3,8 @@
 // see what will happen, send. Only agents licensed in a contact's state can get it.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { smartSearch, contactFields } from '../../src/search/smart';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
@@ -56,13 +57,19 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
   const open = lib.lib.filter(c => !c.givenTo && !isResting(c, now)).length;
   const restingN = lib.lib.filter(c => isResting(c, now)).length;
+  // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
+  // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
+  const qLate = useDeferredValue(q);
+  const found = useMemo(() => (qLate.trim() ? smartSearch(lib.lib, qLate, contactFields) : null), [lib.lib, qLate]);
   const rows = useMemo(() => {
-    const n = q.toLowerCase().trim();
-    return lib.lib.filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo))
-      && (!n || `${c.first} ${c.last} ${c.company} ${c.city} ${c.givenTo}`.toLowerCase().includes(n)));
-  }, [lib.lib, state, show, q, now]);
-  const { sorted: sortedRows, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
+    const out = (found ? found.hits : lib.lib).filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo)));
+    return out;
+  }, [lib.lib, state, show, found, now]);
+  const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
     phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
+  const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
+  useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   const canPick = (c: typeof rows[number]) => !c.givenTo && !isResting(c, now) && (!agent || licensed(agent.states, c.state));
   const pickable = sortedRows.filter(canPick);
   const shownRows = sortedRows.slice(0, limit);
@@ -196,7 +203,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               <option value="all">All states</option>
               {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
             </select>
-            <input className="libq" placeholder="Search name, company, city" value={q} onChange={e => setQ(e.target.value)} />
+            <input className="libq" placeholder="Search name, phone, last 4, company, job, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
+            {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
             <div className="tbtns">
               <label className="sendto">Send to
                 <select value={to} onChange={e => choose(e.target.value as AgentId | '')}>

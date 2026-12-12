@@ -1,7 +1,8 @@
 'use client';
 // Contacts: every contact on every list, with search, filters, details, edits, add, import and delete.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { smartSearch, contactFields } from '../../src/search/smart';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
@@ -114,18 +115,24 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   }, [d.contacts, list, inDeck]);
   const vcount = useMemo(() => { const m = {} as Record<View, number>; for (const [v] of VIEWS) m[v] = 0;
     for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
+  // Smart search (George, 2026-12-12): any words in any field, last 4 digits, best matches first; typing never waits on the list
+  const qLate = useDeferredValue(q);
+  const found = useMemo(() => (qLate.trim() ? smartSearch(d.contacts, qLate, contactFields) : null), [d.contacts, qLate]);
   const filtered = useMemo(() => {
-    const n = q.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(), dg = q.replace(/\D/g, '');
-    const out = d.contacts.filter(c => inDeck(c) && (!list || c.list === list) && (!st || (c.state || '').toUpperCase() === st) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)) && (!n
-      || `${c.first} ${c.last}`.toLowerCase().includes(n) || c.company.toLowerCase().includes(n) || c.city.toLowerCase().includes(n)
-      || (dg.length >= 4 && (c.phone + c.backup).replace(/\D/g, '').includes(dg))));
-    return out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, q, inDeck, next, view, vctx, layout, board, st]);
-  const { sorted: rows, th } = useSort<Contact>(filtered, {
+    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && (!list || c.list === list) && (!st || (c.state || '').toUpperCase() === st)
+      && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
+    return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
+      : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
+  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, st]);
+  const { sorted, sort, th } = useSort<Contact>(filtered, {
     name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`,
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
-  useEffect(() => setShown(PAGE), [group, list, q, deck, view, st]);
+  // while searching, best matches first, until a column header is clicked
+  const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
+  useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = found && sort === sortAtSearch ? filtered : sorted;
+  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
@@ -232,7 +239,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
             </div>}
             <div className="toolbar sub">
               <div className="filters">
-                <input className="filter" placeholder="Filter by name, company, city or phone" value={q} onChange={e => setQ(e.target.value)} />
+                <input className="filter" placeholder="Search name, phone, last 4, company, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
+                {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 <select value={list} onChange={e => setList(e.target.value)} aria-label="List">
                   <option value="">All lists</option>
                   {lists.map(l => <option key={l}>{l}</option>)}

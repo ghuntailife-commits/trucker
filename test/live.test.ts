@@ -1,6 +1,6 @@
 // Live storage parts and the switch-over's sheet reading. All rows are made up.
 import { describe, it, expect } from 'vitest';
-import { split, join, ownerOf } from '../src/live/parts';
+import { split, join, ownerOf, slicesFor, LIBRARY_KEY } from '../src/live/parts';
 import { mergeCells } from '../src/live/sheets';
 import { buildAgentData, isListHeader } from '../src/migrate/agentSheet';
 
@@ -19,6 +19,32 @@ describe('parts', () => {
     expect(back.contacts.map(c => c.id).sort()).toEqual(['a', 'b', 'c']);
   });
   it('keeps other values whole', () => { expect(join(split({ v: 1, agents: [] }))).toEqual({ v: 1, agents: [] }); });
+  it('cuts a big list into slices, and one edit changes one slice', () => {
+    const big = Array.from({ length: 32000 }, (_, i) => ({ id: `t${i}`, list: 'Texas', seq: i, first: 'Made', last: `Up${i}` }));
+    const st = { v: 1, contacts: [...big, { id: 'o1', list: 'Ohio', seq: 0 }], log: [] };
+    const p = split(st);
+    expect(slicesFor(32000)).toBe(32);
+    expect(Object.keys(p).filter(k => k.startsWith('c:Texas~~')).length).toBe(32);
+    expect(p['c:Ohio']).toBeTruthy();
+    const back = join(JSON.parse(JSON.stringify(p))) as typeof st;
+    expect(back.contacts.map(c => c.id)).toEqual(st.contacts.map(c => c.id));
+    const edited = { ...st, contacts: st.contacts.map(c => (c.id === 't77' ? { ...c, first: 'Changed' } : c)) };
+    const q = split(edited);
+    const diff = Object.keys(q).filter(k => JSON.stringify(q[k]) !== JSON.stringify(p[k]));
+    expect(diff.length).toBe(1);   // just its slice
+    // adding a contact leaves every other slice alone
+    const added = split({ ...st, contacts: [...st.contacts, { id: 'new1', list: 'Texas', seq: 32001, first: 'X', last: 'Y' }] });
+    expect(Object.keys(added).filter(k => JSON.stringify(added[k]) !== JSON.stringify(p[k])).length).toBe(1);
+  });
+  it('keeps the contact library in slices with no log', () => {
+    const lib = { v: 1, handouts: [{ id: 'h' }], contacts: Array.from({ length: 5000 }, (_, i) => ({ id: `lib-${i}`, first: 'A', addedAt: 1 })) };
+    const p = split(lib, LIBRARY_KEY);
+    expect(Object.keys(p).length).toBeGreaterThan(2);
+    expect(join(JSON.parse(JSON.stringify(p)))).toEqual(lib);
+    expect(split({ contacts: [], removed: [] }, 'dispatch-inbox-x')).toEqual({ all: { contacts: [], removed: [] } });
+    // an old single row still loads
+    expect(join({ all: lib })).toEqual(lib);
+  });
   it('knows whose data a key is', () => {
     expect(ownerOf('dispatch-agent-austin')).toBe('austin');
     expect(ownerOf('dispatch-inbox-braga')).toBe('braga');

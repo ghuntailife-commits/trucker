@@ -1,6 +1,6 @@
 'use client';
 // Admin only: search every agent's contacts at once (George, 2026-11-27). Click a row to open that agent's Dispatch on the contact.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, TZ } from './shared';
 import { searchAll, type SlimContact } from '../../src/admin/allSearch';
 import { loadAllContacts } from '../../src/live/allContacts';
@@ -18,7 +18,8 @@ export function AllSearch({ agents, start, onClose, onOpen }: { agents: { id: st
   const load = (fresh = false) => { setErr(''); loadAllContacts(agents.map(a => a.id), fresh).then(setRows, e => setErr((e as Error).message)); };
   useEffect(() => { load(); box.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const name = useMemo(() => new Map(agents.map(a => [a.id, a.name])), [agents]);
-  const res = useMemo(() => (rows ? searchAll(rows, q, who || undefined) : { hits: [], total: 0 }), [rows, q, who]);
+  const qLate = useDeferredValue(q);
+  const res = useMemo(() => (rows ? searchAll(rows, qLate, who || undefined) : { hits: [], total: 0, close: false }), [rows, qLate, who]);
   const ph = (s: string) => (s ? fmtPhone(s) ?? s : '');
   return (
     <Dialog title="Search every agent" onClose={onClose} wide="x">
@@ -34,8 +35,8 @@ export function AllSearch({ agents, start, onClose, onOpen }: { agents: { id: st
       </div>
       {err && <p className="preview err">{err}</p>}
       {!rows && !err && <p className="muted">Loading everyone&rsquo;s contacts&hellip;</p>}
-      {rows && <p className="muted small">{res.total ? `${res.total.toLocaleString('en-US')} match${res.total === 1 ? '' : 'es'}${res.total > res.hits.length ? `, showing the first ${res.hits.length}` : ''}`
-        : q.trim().length < 2 ? `${rows.length.toLocaleString('en-US')} contacts across ${new Set(rows.map(r => r.a)).size} agents. Type at least 2 letters or 4 digits.` : 'No matches.'}</p>}
+      {rows && <p className="muted small">{res.total ? `${res.total.toLocaleString('en-US')} match${res.total === 1 ? '' : 'es'}${res.total > res.hits.length ? `, showing the best ${res.hits.length}` : ''}${res.close ? ' (close matches: nothing had every word)' : ''}`
+        : q.trim().length < 2 ? `${rows.length.toLocaleString('en-US')} contacts across ${new Set(rows.map(r => r.a)).size} agents. Type a name, company, city, state or any part of a phone number (3+ digits).` : 'No matches.'}</p>}
       {res.hits.length > 0 && <div className="tscroll allsearch">
         <table className="rt">
           <thead><tr><th>Agent</th><th>Contact</th><th>Phone</th><th>Backup</th><th>Company &mdash; job</th><th>Location</th><th>List</th><th>Status</th><th>Dials</th><th>Last dialed</th></tr></thead>

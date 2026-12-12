@@ -1,6 +1,7 @@
 'use client';
 // Contacts, the new layouts George is trying out (2026-12-10): smart views, a record panel like the dialer's
 // On the line card (details behind Edit), a board by stage and Lost deals (presented, no sale, follow-ups over).
+import { smartSearch, contactFields } from '../../src/search/smart';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
@@ -236,9 +237,7 @@ export function AddToToday({ d }: { d: D }) {
   const [q, setQ] = useState('');
   const on = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
   const hits = useMemo(() => {
-    const n = q.toLowerCase().trim(), dg = q.replace(/\D/g, '');
-    if (!n) return [];
-    return d.contacts.filter(c => `${c.first} ${c.last} ${c.company}`.toLowerCase().includes(n) || (dg.length >= 3 && `${c.phone}${c.backup}`.replace(/\D/g, '').includes(dg))).slice(0, 8);
+    return smartSearch(d.contacts, q, contactFields, 8).hits;
   }, [q, d.contacts]);
   return (
     <span className="addtoday">
