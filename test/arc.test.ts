@@ -61,3 +61,13 @@ describe('answerParts', () => {
     expect(answerParts('VERDICT: **Need more info**\nask').verdict).toBe('Need more info');
   });
 });
+
+import { splitNext } from '../src/arc/kb';
+describe('splitNext', () => {
+  it('takes the follow-up questions off the end', () => {
+    const r = splitNext('VERDICT: Trial\nInsulin is a trial [1].\nNEXT: Which questionnaire? | What about metformin? | Can I add riders?');
+    expect(r.text).toBe('VERDICT: Trial\nInsulin is a trial [1].');
+    expect(r.next).toEqual(['Which questionnaire?', 'What about metformin?', 'Can I add riders?']);
+  });
+  it('leaves answers without one alone', () => { expect(splitNext('Plain answer').next).toEqual([]); });
+});

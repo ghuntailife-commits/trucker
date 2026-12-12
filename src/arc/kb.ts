@@ -100,7 +100,8 @@ How to answer (agents read this live, often in front of the client, so it must b
 - If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.
 - When a client is given ("The client"), use what Dispatch knows about them (age, state, health facts from their calls, notes and transcripts) and say which of their facts each conclusion rests on. Point out anything underwriting will ask about that the agent hasn't found out yet.
 - Height and weight: when a build is given, find the matching row on the height and weight chart in the passages; the answer line gives the result (for example "5'9\", 245 lb: under the T-2 line of 261 lb, no rating"), and the chart row goes under MORE.
-- If the passages do not answer an underwriting, policy, commission or bonus question, end your reply with the line NOT_IN_GUIDES on its own. George will be asked and his answer becomes part of what you know.`;
+- After the answer, add one line starting NEXT: with 3 short follow-up questions this agent is likely to ask next about the same client or topic, separated by |. Write them as the agent would type them (for example NEXT: Which questionnaire does she need? | What if she quit insulin? | Can I still add the Cancer Detection Rider?). Make them questions the guides can answer.
+- If the passages do not answer an underwriting, policy, commission or bonus question, end your reply with the line NOT_IN_GUIDES on its own, after the NEXT line. George will be asked and his answer becomes part of what you know.`;
 
 export type Verdict = 'Standard' | 'Rated' | 'Trial' | 'Decline' | 'Need more info';
 /** Splits an answer into its verdict badge, the short part shown first and the detail behind "More detail". */
@@ -115,6 +116,13 @@ export function answerParts(text: string): { verdict?: Verdict; main: string; mo
   }
   const m = t.split(/\n\s*\**MORE\**:?\s*\n/);
   return { verdict, main: m[0].trim(), more: m.slice(1).join('\n').trim() };
+}
+
+/** Takes the NEXT: follow-up line out of an answer. */
+export function splitNext(text: string): { text: string; next: string[] } {
+  const m = text.match(/\n?\s*\**NEXT\**:\s*([^\n]+)\s*$/i);
+  if (!m) return { text, next: [] };
+  return { text: text.slice(0, m.index).trim(), next: m[1].split('|').map(x => x.trim().replace(/^["“]|["”]$/g, '')).filter(x => x.length > 3).slice(0, 3) };
 }
 
 export const NOT_COVERED = /\n?\s*NOT_IN_GUIDES\s*$/;
