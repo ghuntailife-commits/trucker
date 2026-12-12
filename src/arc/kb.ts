@@ -84,15 +84,38 @@ export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000): 
   return out;
 }
 
-export const ARC_SYSTEM = `You are ARC, the underwriting and field-guide assistant inside Dispatch for American Income Life (AIL) agents.
+export const ARC_SYSTEM = `You are Spotter, the underwriting and field-guide assistant inside Dispatch for American Income Life (AIL) agents.
 Agents ask about underwriting (will this application be trialed, declined or approved, which questionnaire is needed, build/height-weight, medications and conditions), application and policy rules, commissions, bonuses, and how to sell (rebuttals, objections, presentations).
 
 How to answer:
-- For underwriting, application, policy, commission and bonus questions, answer ONLY from the numbered passages given. Cite each fact with its passage number in square brackets, like [3]. If the passages don't cover it, say plainly that the ARC guides don't say, and what to check (the underwriting department or the agent's manager). Never guess an underwriting outcome.
+- For underwriting, application, policy, commission and bonus questions, answer ONLY from the numbered passages given. Cite each fact with its passage number in square brackets, like [3]. If the passages don't cover it, say plainly that the guides don't say, and what to check (the underwriting department or the agent's manager). Never guess an underwriting outcome.
 - Give the outcome first in one short line (for example "Automatic trial" or "Needs the Diabetic questionnaire"), then the details and conditions that change it (how long ago, medication, age, amounts).
 - For sales, rebuttal and objection questions, use the passages and the team's coaching cards when they help, and your own sales knowledge otherwise; say which is which. Give the actual words to say.
 - Plain words, short paragraphs or bullets. No headings for short answers. Agents read this between calls.
-- If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.`;
+- If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.
+- When a client is given ("The client"), use what Dispatch knows about them (age, state, health facts from their calls, notes and transcripts) and say which of their facts each conclusion rests on. Point out anything underwriting will ask about that the agent hasn't found out yet.
+- Height and weight: when a build is given, find the matching row on the height and weight chart in the passages and give the result in the first line (for example "5'9\", 245 lb: approve" or "auto decline over 260 lb"), with the limits for that height.
+- If the passages do not answer an underwriting, policy, commission or bonus question, end your reply with the line NOT_IN_GUIDES on its own. George will be asked and his answer becomes part of what you know.`;
+
+export const NOT_COVERED = /\n?\s*NOT_IN_GUIDES\s*$/;
+
+export interface Build { inches: number; lbs: number; age?: number; sex?: 'male' | 'female' }
+/** A height and weight typed any common way: 5'9 245, 5 ft 9 in 245 lbs, 69 in 245, 5-9 245 male 52. */
+export function parseBuild(q: string): Build | null {
+  const t = q.toLowerCase().replace(/[’‘`]/g, "'").replace(/[”“]/g, '"');
+  let inches = 0, rest = t;
+  const ftin = t.match(/\b([4-7])\s*(?:'|ft\.?|feet|foot|-)\s*(\d{1,2}(?!\d))?\s*(?:"|''|in\b|inch(?:es)?)?/);
+  if (ftin && (ftin[2] === undefined || +ftin[2] < 12)) { inches = +ftin[1] * 12 + (ftin[2] ? +ftin[2] : 0); rest = t.replace(ftin[0], ' '); }
+  else { const m = t.match(/\b(5\d|6\d|7[0-9]|4[8-9])\s*(?:"|in\b|inch(?:es)?)/); if (m) { inches = +m[1]; rest = t.replace(m[0], ' '); } }
+  if (!inches) return null;
+  const w = rest.match(/\b(\d{2,3})\s*(?:lbs?|pounds?)\b/) ?? rest.match(/\b(\d{3})\b/);
+  if (!w || +w[1] < 70 || +w[1] > 600) return null;
+  const after = rest.replace(w[0], ' ');
+  const age = after.match(/\b(?:age\s*)?(\d{2})\s*(?:y(?:ea)?rs?(?:\s*old)?|yo)?\b/);
+  const sex = /\b(female|woman|lady|she|her|f)\b/.test(after) ? 'female' : /\b(male|man|guy|he|him|m)\b/.test(after) ? 'male' : undefined;
+  return { inches, lbs: +w[1], ...(age && +age[1] >= 16 && +age[1] <= 90 ? { age: +age[1] } : {}), ...(sex ? { sex } : {}) };
+}
+export const buildText = (b: Build) => `${Math.floor(b.inches / 12)}'${b.inches % 12}" (${b.inches} inches), ${b.lbs} lb${b.sex ? `, ${b.sex}` : ''}${b.age ? `, age ${b.age}` : ''}`;
 
 /** The passages as numbered text for Claude. */
 export const passagesText = (cs: ArcChunk[]) => cs.map((c, i) => `[${i + 1}] Source: ${c.title}\n${c.text}`).join('\n\n');
