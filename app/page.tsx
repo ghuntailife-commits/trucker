@@ -1,12 +1,12 @@
 'use client';
 import { ColumnResizer } from './ui/colResize';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
-import { digits10 } from '../src/contacts/phones';
+import { digits10, fmtPhone } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay } from '../src/rules/time';
 import { parseWhenFor } from '../src/rules/parseWhen';
 import { callContext } from '../src/brief/callContext';
@@ -630,7 +630,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const results = useMemo(() => (q.trim().length >= 2 ? d.find(q) : []), [q, d]);
+  const qLate = useDeferredValue(q);   // typing stays smooth on a big list; results follow a moment later
+  const results = useMemo(() => (qLate.trim().length >= 2 ? d.find(qLate) : []), [qLate, d.find]); // eslint-disable-line react-hooks/exhaustive-deps
   const hourKey = Math.floor(d.now / 3_600_000);
   const findings = useMemo(() => (d.ready ? healthCheck({ contacts: d.contacts, sales: d.sales, noSales: d.noSales, now: d.now, tz: TZ }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -823,14 +824,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <div className="tools">
           <div className="search">
             <Ico d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" size={15} />
-            <input ref={searchRef} placeholder="Name, phone or company" value={q} onChange={e => setQ(e.target.value)}
+            <input ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
                    onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
             <span className="kc">/</span>
             {(results.length > 0 || (isAdmin && q.trim().length >= 2)) && (
               <div className="results">
                 {results.map(c => (
                   <button key={c.id} onClick={() => { setPicked(c.id); setQ(''); setPage('today'); }}>
-                    <b>{c.first} {c.last}</b> <span className="hint">· {c.company} · {c.list}{c.tag ? ' · ' + tagShort(c.tag) : ''}</span>
+                    <b>{c.first} {c.last}</b> <span className="hint">{c.phone ? ` · ${fmtPhone(c.phone) ?? c.phone}` : ''}{c.company ? ` · ${c.company}` : ''}{c.city || c.state ? ` · ${[c.city, c.state].filter(Boolean).join(', ')}` : ''} · {c.list}{c.tag ? ' · ' + tagShort(c.tag) : ''}</span>
                   </button>
                 ))}
                 {isAdmin && <button className="allrow" onClick={() => { setAllOpen(q); setQ(''); }}>Search every agent for &ldquo;{q.trim()}&rdquo;</button>}

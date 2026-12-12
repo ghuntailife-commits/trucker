@@ -1,6 +1,7 @@
 'use client';
 // New event on the Appointments calendar (George, 2026-11-26): book a contact's appointment or callback at a
 // time, or block time for yourself (lunch, team meeting). Opens from a click on open time or the New event button.
+import { smartSearch, contactFields } from '../../src/search/smart';
 import { useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { MyEvent } from '../../src/calendar/myEvents';
@@ -51,10 +52,7 @@ export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, on
   const addGuest = () => { const g = guest.trim().replace(/[,;]$/, ''); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g) && !guests.includes(g)) setGuests([...guests, g]); setGuest(''); };
   const lengths = EVENT_LENGTHS.includes(mins) ? EVENT_LENGTHS : [...EVENT_LENGTHS, mins].sort((a, b) => a - b);
   const found = useMemo(() => {
-    const n = q.toLowerCase().trim(), digits = n.replace(/\D/g, '');
-    if (n.length < 2) return [];
-    return contacts.filter(c => `${c.first} ${c.last} ${c.company}`.toLowerCase().includes(n)
-      || (digits.length >= 3 && `${c.phone}${c.backup}`.replace(/\D/g, '').includes(digits))).slice(0, 8);
+    return smartSearch(contacts, q, contactFields, 8).hits;
   }, [q, contacts]);
   const times = TIMES.includes(min) ? TIMES : [...TIMES, min].sort((a, b) => a - b);
   const ok = !Number.isNaN(when) && (kind === 'mine' ? true : !!who);

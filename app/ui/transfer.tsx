@@ -1,6 +1,7 @@
 'use client';
 // Move contacts between agents (George, 2026-11-26): open an agent's contacts, tick some (shift-click for a range),
 // pick who gets them, review, move. Opened from the Contact library (admin only).
+import { smartSearch, contactFields } from '../../src/search/smart';
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentId } from '../../src/team/agents';
@@ -41,9 +42,8 @@ export function MoveContacts({ t, lib, now, onClose, say, presetFrom, presetPick
 
   const states = useMemo(() => [...new Set((list ?? []).map(c => c.state).filter(Boolean))].sort(), [list]);
   const rows = useMemo(() => {
-    const n = q.toLowerCase().trim();
-    return (list ?? []).filter(c => (st === 'all' || c.state === st)
-      && (!n || `${c.first} ${c.last} ${c.company} ${c.city} ${c.phone}`.toLowerCase().includes(n)));
+    const pool = q.trim() ? smartSearch(list ?? [], q, contactFields).hits : (list ?? []);
+    return pool.filter(c => st === 'all' || c.state === st);
   }, [list, q, st]);
   const { sorted, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, city: c => c.city,
     phone: c => c.phone, status: c => status(c), dials: c => c.dials });

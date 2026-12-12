@@ -28,7 +28,7 @@ export async function liveLoad<T>(key: string): Promise<T | null> {
 
 /** Writes now and reports how it went. `owner` defaults to the person the key belongs to. */
 export async function writeNow(key: string, value: unknown, owner = ownerOf(key)): Promise<{ sent: number; removed: number }> {
-  const parts = split(value);
+  const parts = split(value, key);
   const before = lastSaved.get(key) ?? new Map<string, string>();
   const now = new Map(Object.entries(parts).map(([p, v]) => [p, JSON.stringify(v)]));
   const changed = [...now].filter(([p, j]) => before.get(p) !== j);
