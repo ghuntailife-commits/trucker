@@ -45,3 +45,19 @@ describe('objection library', () => {
     expect(objectionDocs(t).find(d => d.title.includes('spouse'))!.text).toContain('Is she home?');
   });
 });
+
+import { answerParts } from '../src/arc/kb';
+describe('answerParts', () => {
+  it('splits verdict, main and more', () => {
+    const p = answerParts('VERDICT: Auto-Trial\nInsulin is a trial [1].\n- Reason [1]\nMORE\nExtra detail');
+    expect(p.verdict).toBe('Trial'); expect(p.main).toBe('Insulin is a trial [1].\n- Reason [1]'); expect(p.more).toBe('Extra detail');
+  });
+  it('leaves plain answers alone', () => {
+    const p = answerParts('"Say this."\n- why');
+    expect(p.verdict).toBeUndefined(); expect(p.more).toBe(''); expect(p.main).toBe('"Say this."\n- why');
+  });
+  it('reads Standard and Need more info', () => {
+    expect(answerParts('VERDICT: Standard\nok').verdict).toBe('Standard');
+    expect(answerParts('VERDICT: **Need more info**\nask').verdict).toBe('Need more info');
+  });
+});

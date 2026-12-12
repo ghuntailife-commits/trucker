@@ -9,6 +9,7 @@ import type { Contact } from '../../src/rules/types';
 import { smartSearch, contactFields } from '../../src/search/smart';
 import { contactForClaude } from '../../src/brief/text';
 import type { ArcAsk } from '../../src/arc/asks';
+import { answerParts } from '../../src/arc/kb';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
 
@@ -43,23 +44,31 @@ function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCi
   const cite = (s: string, k: string) => s.split(/(\[\d+(?:\s*,\s*\d+)*\]|\*\*[^*]+\*\*)/g).map((p, i) => {
     const m = p.match(/^\[(\d+(?:\s*,\s*\d+)*)\]$/);
     if (m) return <Fragment key={k + i}>{m[1].split(',').map(x => parseInt(x, 10)).map(n => { const src = sources?.find(z => z.n === n);
-      return src ? <button key={n} className="arccite" title={src.title} onClick={() => onCite(src)}>{n}</button> : null; })}</Fragment>;
+      return src ? <sup key={n}><a href="#" className="arccite" title={src.title} onClick={e => { e.preventDefault(); onCite(src); }}>{n}</a></sup> : null; })}</Fragment>;
     if (/^\*\*[^*]+\*\*$/.test(p)) return <b key={k + i}>{p.slice(2, -2)}</b>;
     return <Fragment key={k + i}>{p}</Fragment>;
   });
-  const lines = text.split('\n');
-  const out: React.ReactNode[] = [];
-  let list: string[] = [];
-  const flush = (k: number) => { if (list.length) out.push(<ul key={`u${k}`}>{list.map((l, i) => <li key={i}>{cite(l, `l${k}-${i}-`)}</li>)}</ul>); list = []; };
-  lines.forEach((l, i) => {
-    const b = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
-    if (b) { list.push(b[1]); return; }
-    flush(i);
-    const h = l.match(/^#+\s*(.*)$/);
-    if (l.trim()) out.push(<p key={i}>{h ? <b>{h[1]}</b> : cite(l, `p${i}-`)}</p>);
-  });
-  flush(lines.length);
-  return <div className="arcans">{out}</div>;
+  const block = (txt: string, pre: string) => {
+    const lines = txt.split('\n');
+    const out: React.ReactNode[] = [];
+    let list: string[] = [];
+    const flush = (k: number) => { if (list.length) out.push(<ul key={`${pre}u${k}`}>{list.map((l, i) => <li key={i}>{cite(l, `${pre}l${k}-${i}-`)}</li>)}</ul>); list = []; };
+    lines.forEach((l, i) => {
+      const b = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+      if (b) { list.push(b[1]); return; }
+      flush(i);
+      const h = l.match(/^#+\s*(.*)$/);
+      if (l.trim()) out.push(<p key={pre + i} className={i === 0 && pre === 'm' ? 'arclead' : /^ask the client:?\s*$/i.test(l.trim()) ? 'arcaskc' : undefined}>{h ? <b>{h[1]}</b> : cite(l, `${pre}p${i}-`)}</p>);
+    });
+    flush(lines.length);
+    return out;
+  };
+  const { verdict, main, more } = answerParts(text);
+  return <div className="arcans">
+    {verdict && <span className={`arcverdict v-${verdict.split(' ')[0].toLowerCase()}`}>{verdict}</span>}
+    {block(main, 'm')}
+    {more && <details className="arcmore"><summary>More detail</summary>{block(more, 'x')}</details>}
+  </div>;
 }
 
 export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
@@ -85,7 +94,8 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const send = async (text = q) => {
     const t = text.trim(); if (!t || busy) return;
     setQ(''); add({ from: 'me', text: t });
-    if (!LIVE) { add({ from: 'arc', text: `**Demo.** In the live app ${BOT} answers here from the ARCbot sources, with the source under each answer [1].`, sources: [{ n: 1, title: 'Example source', text: 'The passage the answer came from shows here.' }] }); return; }
+    if (!LIVE) { add({ from: 'arc', text: `VERDICT: Trial\nInsulin is an automatic trial [1].\n- Insulin-dependent diabetes is on the automatic trial list [1].\n- Don't pick up money; upload the eApp as a trial [2].\nAsk the client:\n- Any stroke, heart disease or kidney problems?\nMORE\nType 2 with 1,500 mg+ of diabetes medication, or diagnosed within 6 months, is also a trial [1].`,
+      sources: [{ n: 1, title: 'Life Insurance Underwriting: Automatic Trial List', text: 'Demo passage.' }, { n: 2, title: 'CWA Collection Guidelines', text: 'Demo passage.' }] }); return; }
     setBusy(true);
     const r = await call<{ answer?: string; sources?: Src[]; asked?: string }>('POST', '/api/arc/ask', { q: t, history: history(),
       ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
@@ -124,7 +134,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
           {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={setOpen} /> : <p>{m.text}</p>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
-          {!!m.sources?.length && <div className="arcsrcs">{m.sources.map(s => <button key={s.n} className="arcsrc" onClick={() => setOpen(s)}><b>{s.n}</b> {s.title}</button>)}</div>}
+          {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
