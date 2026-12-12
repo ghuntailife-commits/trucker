@@ -18,7 +18,7 @@ import { ObjectionsPick } from './objections';
 export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[] };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
@@ -95,13 +95,13 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const send = async (text = q) => {
     const t = text.trim(); if (!t || busy) return;
     setQ(''); add({ from: 'me', text: t });
-    if (!LIVE) { add({ from: 'arc', text: `VERDICT: Trial\nInsulin is an automatic trial [1].\n- Insulin-dependent diabetes is on the automatic trial list [1].\n- Don't pick up money; upload the eApp as a trial [2].\nAsk the client:\n- Any stroke, heart disease or kidney problems?\nMORE\nType 2 with 1,500 mg+ of diabetes medication, or diagnosed within 6 months, is also a trial [1].`,
+    if (!LIVE) { add({ from: 'arc', text: `VERDICT: Trial\nInsulin is an automatic trial [1].\n- Insulin-dependent diabetes is on the automatic trial list [1].\n- Don't pick up money; upload the eApp as a trial [2].\nAsk the client:\n- Any stroke, heart disease or kidney problems?\nMORE\nType 2 with 1,500 mg+ of diabetes medication, or diagnosed within 6 months, is also a trial [1].`, next: ['Which questionnaire does a diabetic need?', 'What if they only take metformin?', 'Can I still add the Cancer Detection Rider?'],
       sources: [{ n: 1, title: 'Life Insurance Underwriting: Automatic Trial List', text: 'Demo passage.' }, { n: 2, title: 'CWA Collection Guidelines', text: 'Demo passage.' }] }); return; }
     setBusy(true);
-    const r = await call<{ answer?: string; sources?: Src[]; asked?: string }>('POST', '/api/arc/ask', { q: t, history: history(),
+    const r = await call<{ answer?: string; sources?: Src[]; asked?: string; next?: string[] }>('POST', '/api/arc/ask', { q: t, history: history(),
       ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
     setBusy(false);
-    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t });
+    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t, next: r.next });
     if (r.asked) loadAsks();
   };
 
@@ -144,6 +144,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
           {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={setOpen} /> : <p>{m.text}</p>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
+          {m.from === 'arc' && i === msgs.length - 1 && !busy && !!m.next?.length && <div className="arcnext">{m.next.map(n => <button key={n} className="chip" onClick={() => void send(n)}>{n}</button>)}</div>}
           {m.from === 'arc' && m.q && <div className="arcrate">{m.rated === undefined ? <>Helpful?
             <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></>
             : <span>{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>}</div>}

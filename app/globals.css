@@ -2529,3 +2529,4 @@ p.err { color: var(--red); font-size: 13px; }
 .arcrate{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;margin-top:2px}.arcrate .linkish{font-size:14px;padding:0 3px;text-decoration:none}
 .arcvid{border-top:1px solid var(--line);padding:6px 0;display:flex;flex-direction:column;gap:2px}
 .arcreport summary{cursor:pointer}.arcreport ul{margin:4px 0 8px;padding-left:18px}
+.arcnext{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.arcnext .chip{font-size:13px;text-align:left}
