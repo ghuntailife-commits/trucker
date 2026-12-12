@@ -2,6 +2,7 @@
 // and the details and actions for the one picked. Replaces the APPOINTMENTS calendar check and the sync menu.
 'use client';
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import type { DialerKey } from '../../src/rules/engine';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind } from '../../src/rules/tags';
@@ -525,16 +526,8 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
       )}
       {rem && open && it.at > d.now && d.byId.has(c.id) && <ApptReminders c={c} rules={rem.rules} agentName={agentName} sent={rem.sent} live={rem.live} now={d.now}
         onOff={off => d.remindersOff(c.id, off)} onSetup={rem.onSetup} />}
-      {it.kind === 'callback' && tagKind(c.tag) === 'callback' && (
-        <div className="dacts">
-          <button className="btn go" onClick={() => onResult('sold', c.id)}>Sold</button>
-          <button className="btn" onClick={() => onResult('presented', c.id)}>Presented</button>
-          <button className="btn" onClick={() => onResult('reschedule', c.id)}>Book appointment</button>
-          {/* a callback whose time has passed: they didn't pick up, or it was a set call they missed (George, 2026-11-27) */}
-          {it.at <= d.now && <button className="btn" onClick={() => d.press(c.id, 'noanswer')}>No answer</button>}
-          {it.at <= d.now && <button className="btn" onClick={() => d.outcome(c.id, 'noshow')}>No-show</button>}
-        </div>
-      )}
+      {/* a callback is a call like any first call (George, 2026-12-11): the dialer's results, not Sold / Presented */}
+      {it.kind === 'callback' && tagKind(c.tag) === 'callback' && <CallbackKeys c={c} d={d} onBook={() => onResult('reschedule', c.id)} />}
       {/* after a sale: the underwriting questionnaires and the policy summary, right on the appointment (George, 2026-12-11) */}
       {onMail && d.byId.has(c.id) && (tagKind(c.tag) === 'sold' || d.sales.some(x => x.contactId === c.id)) && <div className="dacts">
         <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
@@ -551,6 +544,21 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
         {notes.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/); return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })}</div>}
     </div>
   );
+}
+
+function CallbackKeys({ c, d, onBook }: { c: Contact; d: D; onBook: () => void }) {
+  const [when, setWhen] = useState<string | null>(null);
+  const keys: [DialerKey, string][] = [['noanswer', 'No answer'], ['voicemail', 'Voicemail'], ['notint', 'Not interested'], ['hungup', 'Hung up'], ['bad', 'Bad number'], ['dnc', 'Do not call']];
+  return <>
+    <div className="dacts">
+      <button className="btn go" onClick={onBook}>Appointment</button>
+      <button className="btn" onClick={() => setWhen(w => (w == null ? '' : null))}>Callback</button>
+      {keys.map(([k, l]) => <button key={k} className="btn" onClick={() => d.press(c.id, k)}>{l}</button>)}
+    </div>
+    {when != null && <form className="dacts" onSubmit={e => { e.preventDefault(); if (when.trim()) { d.press(c.id, 'callback', { when }); setWhen(null); } }}>
+      <input autoFocus value={when} onChange={e => setWhen(e.target.value)} placeholder="When? e.g. tomorrow 3pm" aria-label="Call back when" />
+      <button className="btn primary" disabled={!when.trim()}>Set callback</button></form>}
+  </>;
 }
 
 /** Prep for a booked appointment or callback (George, 2026-11-27): Claude's brief, the last call's AI notes and
