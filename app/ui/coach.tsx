@@ -1,6 +1,7 @@
 'use client';
 // Coaching (George, 2026-11-26): what each agent's Quo calls say, from Claude's notes and tags. Agents see only
 // their own calls (the database enforces it); George sees everyone and can pick an agent.
+import { ObjectionLibrary } from './objections';
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
@@ -109,7 +110,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {err && <p className="warnline coachdemo">{err}</p>}
       {tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
         : tab === 'chat' ? <CoachChat me={me} who={who} />
-        : tab === 'book' ? <LibraryView agent={me.id} admin={admin} now={now} />
+        : tab === 'book' ? <><ObjectionLibrary /><LibraryView agent={me.id} admin={admin} now={now} /></>
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
         : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} cal={cal} />
         : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (

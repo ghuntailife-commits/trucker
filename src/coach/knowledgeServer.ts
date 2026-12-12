@@ -3,6 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type Anthropic from '@anthropic-ai/sdk';
 import { PRES_TYPE, type PresTags } from '../meet/present';
+import { teamObjections, objectionsBrief } from './teamRebuttals';
 import { KNOWLEDGE_KEY, KNOW_PROMPT, KNOW_TOOL, allCards, applyKnow, emptyKnowledge, knowInput, knowledgeText, teamStats, type Knowledge, type PresRow } from './knowledge';
 
 const DAY = 86_400_000;
@@ -14,8 +15,9 @@ export async function loadKnowledge(db: SupabaseClient): Promise<Knowledge> {
 
 /** Every card George hasn't hidden, as text for a prompt. Falls back to the research cards if kv can't be read. */
 export async function knowledgeBlock(db: SupabaseClient): Promise<string> {
-  const k = await loadKnowledge(db).catch(() => null);
-  return knowledgeText(allCards(k, Date.now()));
+  const [k, team] = await Promise.all([loadKnowledge(db).catch(() => null), teamObjections(db).catch(() => [])]);
+  // the objection library and what closed for our team (George, 2026-12-12)
+  return `${knowledgeText(allCards(k, Date.now()))}\n\nObjection library (expert methods, AIL presentations):\n${objectionsBrief(team)}`;
 }
 
 /** The weekly run: count the last 120 days of presentations, then let Claude write or refresh the team cards. */

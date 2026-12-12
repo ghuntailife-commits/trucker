@@ -25,3 +25,23 @@ describe('height and weight', () => {
     expect(parseBuild('Is an application trialed if they take insulin?')).toBeNull();
   });
 });
+import { rankTeam, objectionDocs } from '../src/coach/teamRebuttals';
+import { OBJECTIONS_LIBRARY, objectionFor, METHODS } from '../src/coach/objections';
+describe('objection library', () => {
+  it('every response names a known method', () => { for (const o of OBJECTIONS_LIBRARY) for (const r of o.responses) expect(METHODS[r.method]).toBeTruthy(); });
+  it('maps transcript labels and words to an objection', () => {
+    expect(objectionFor('Need to talk to spouse')?.id).toBe('spouse');
+    expect(objectionFor('Other', 'I have to ask my wife')?.id).toBe('spouse');
+    expect(objectionFor('Money is tight')?.id).toBe('price');
+  });
+  it('ranks what closed for the team first', () => {
+    const ex = (said: string, result: 'saved' | 'lost') => ({ objection: 'Need to talk to spouse', contactSaid: 'my wife', agentSaid: said, result });
+    const t = rankTeam([
+      { agent: 'a', at: 1, tags: { presOutcome: 'No sale', exchanges: [ex('Okay, call me back', 'lost')] } as never },
+      { agent: 'b', at: 2, tags: { presOutcome: 'Sold', exchanges: [ex('Is she home? Let us bring her in', 'saved')] } as never },
+    ]);
+    const s = t.find(x => x.id === 'spouse')!;
+    expect(s.heard).toBe(2); expect(s.best[0].agent).toBe('b'); expect(s.best.length).toBe(1);
+    expect(objectionDocs(t).find(d => d.title.includes('spouse'))!.text).toContain('Is she home?');
+  });
+});

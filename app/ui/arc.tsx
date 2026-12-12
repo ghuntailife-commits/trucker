@@ -61,7 +61,8 @@ function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCi
   return <div className="arcans">{out}</div>;
 }
 
-export function ArcPage({ admin, agent, contacts, now, about, onAbout }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void }) {
+export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+  start?: string | null; onStarted?: () => void }) {
   const client = about ? contacts.find(c => c.id === about) ?? null : null;
   const [pick, setPick] = useState('');
   const hits = useMemo(() => (pick.trim() ? smartSearch(contacts, pick, contactFields, 6).hits : []), [contacts, pick]);
@@ -91,6 +92,9 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout }: { admin
     if (r.asked) loadAsks();
   };
 
+  // a question handed over from the Objections button
+  useEffect(() => { if (start) { onStarted?.(); void send(start); } }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return <div className="cchat arc">
     <aside className="cchatside">
       <div className="cheye">Try asking</div>
@@ -98,6 +102,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout }: { admin
       <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}
         {' '}Always double-check anything you put on an application.</p>
       {admin && LIVE && <ArcImport onDone={m => setMeta(m)} />}
+      {admin && <Teach />}
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
     </aside>
     <main className="cchatmain">
@@ -184,5 +189,32 @@ function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onCha
       {asks.slice(0, 10).map(a => <div key={a.id} className="arcask"><p>{a.q}</p>{a.answer ? <p><b>George:</b> {a.answer}</p> : <p className="muted small">Waiting for George.</p>}</div>)}
     </>}
     {admin && done.length > 0 && <details><summary className="muted small">Answered ({done.length})</summary>{done.map(a => <div key={a.id} className="arcask"><p>{a.q}</p><p><b>You:</b> {a.answer}</p></div>)}</details>}
+  </div>;
+}
+
+/** Admin: "Add to Spotter": paste a script, notes or a transcript; Spotter uses it from then on, credited. */
+function Teach() {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ title: '', from: '', text: '' });
+  const [items, setItems] = useState<{ id: string; title: string; text: string; at: number }[]>([]);
+  const [msg, setMsg] = useState('');
+  const load = () => { if (LIVE) void call<{ items?: typeof items }>('GET', '/api/arc/teach').then(r => setItems(r.items ?? [])); };
+  useEffect(load, []);
+  const save = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app this is saved for Spotter.'); return; }
+    setMsg('Saving…');
+    const r = await call('POST', '/api/arc/teach', f);
+    setMsg(r.error ?? 'Saved. Spotter knows it now.'); if (!r.error) { setF({ title: '', from: '', text: '' }); load(); }
+  };
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Add to {BOT} (scripts, rebuttals, notes)</button>
+    {open && <div className="arcask">
+      <input className="input" placeholder="Title, e.g. Spouse rebuttals" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+      <input className="input" placeholder="From (credited), e.g. Marshall" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} />
+      <textarea className="input" rows={6} placeholder="Paste the script, notes or transcript" value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
+      <span className="bar"><button className="btn primary" disabled={!f.title.trim() || f.text.trim().length < 20} onClick={() => void save()}>Add</button><span className="muted small">{msg}</span></span>
+      {items.map(t => <div key={t.id} className="small" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{t.title}</span>
+        <button className="linkish" onClick={() => { if (window.confirm(`Remove "${t.title}" from ${BOT}?`)) void call('POST', '/api/arc/teach', { remove: t.id }).then(load); }}>Remove</button></div>)}
+    </div>}
   </div>;
 }
