@@ -101,6 +101,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     }
     if (c.state === 'active') {
       stopRing();
+      setSt(s => (s.error ? { ...s, error: '' } : s));   // a call connected, so calling works again
       if (!info.current.answered) { info.current.answered = true; if (info.current.ref) void listenForMachine(c, info.current.ref); }
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
     } else if (c.state === 'ringing' || c.state === 'early') {
@@ -127,7 +128,9 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
         c.remoteElement = audio;
         cli.current = c;
         c.on('telnyx.ready', () => { if (!stop) setSt(s => ({ ...s, status: 'ready', error: '' })); });
-        c.on('telnyx.error', (e) => { if (!stop) setSt(s => ({ ...s, error: callErrorText(e, 'Dispatch calling had a problem') })); });
+        // Telnyx wraps the real problem: { error, sessionId }. Most are a dropped connection the SDK fixes itself, so
+        // say what happened and clear it once calling works again (Jovani, 2026-12-12: a stuck "had a problem" banner).
+        c.on('telnyx.error', (e) => { if (!stop) { setSt(s => ({ ...s, error: telnyxErrorText(e) })); reportTelnyx(e); } });
         // a dropped connection: say so and sign in again by itself, between calls
         c.on('telnyx.socket.close', () => {
           if (stop || cli.current !== c) return;
@@ -194,4 +197,31 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   }, []);
   const decline = useCallback(() => { const c = ring.current; ring.current = null; if (c) declined.current.add(c.id); void c?.hangup().catch(() => {}); setSt(s => ({ ...s, incoming: null })); }, []);
   return { ...st, level, ready: st.status === 'ready', onCall: () => !!call.current, start, hangup, mute, digits, answer, decline };
+}
+
+/** Plain words for a Telnyx error event ({ error, sessionId }, or a bare error). */
+export function telnyxErrorText(e: unknown): string {
+  const inner = (e as { error?: unknown } | null)?.error ?? e;
+  const msg = String((inner as { message?: string; description?: string } | null)?.message ?? (inner as { description?: string } | null)?.description ?? (typeof inner === 'string' ? inner : '')).trim();
+  if (/websocket|socket|offline|network|connection/i.test(msg) || (typeof Event !== 'undefined' && inner instanceof Event))
+    return 'The internet connection dropped for a moment. Dispatch is reconnecting; if calls don\'t work in a minute, reload the page.';
+  if (/token|login|auth|credential/i.test(msg)) return 'The Dispatch calling sign-in expired. Reload the page to sign in again.';
+  return callErrorText(inner, msg ? `Dispatch calling had a problem: ${msg}` : 'Dispatch calling had a problem. If calls stop working, reload the page.');
+}
+
+/** Sends the raw error to the admin's status page (at most once a minute), so the real cause can be found. */
+let lastReport = 0;
+function reportTelnyx(e: unknown) {
+  if (Date.now() - lastReport < 60_000) return;
+  lastReport = Date.now();
+  const inner = (e as { error?: unknown } | null)?.error ?? e;
+  let raw = '';
+  try { raw = inner instanceof Event ? `Event ${inner.type}` : JSON.stringify(inner, Object.getOwnPropertyNames(inner ?? {})).slice(0, 1500); } catch { raw = String(inner); }
+  void (async () => {
+    try {
+      const { data } = await db().auth.getSession();
+      await fetch('/api/status/error', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+        body: JSON.stringify({ message: `Telnyx: ${telnyxErrorText(e)}`, stack: raw, page: 'telnyx' }) });
+    } catch { /* shown on screen anyway */ }
+  })();
 }
