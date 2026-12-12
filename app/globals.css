@@ -2514,8 +2514,8 @@ p.err { color: var(--red); font-size: 13px; }
 .arcask{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);font-size:13px}.arcask p{margin:0 0 4px}
 .arcask textarea{width:100%;margin:4px 0}.arcask .bar{display:flex;gap:10px;align-items:center}
 /* Objections button (app/ui/objections.tsx) */
-.objpanel{position:fixed;right:16px;top:64px;z-index:60;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 90px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:14px 16px}
-.objhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.arctabs{padding:10px 20px 0}.arctabs .seg.mini button{font-size:13.5px;padding:5px 14px}
+.objinline{padding:16px 20px;overflow:auto;flex:1;max-width:760px}.objinline h3{margin:0 0 4px;font-family:var(--serif)}.objinline .objchips .chip{font-size:14px;padding:8px 12px}
 .objchips{display:flex;flex-wrap:wrap;gap:6px}.objchips .chip{text-align:left}
 .objbody h3{margin:0 0 4px;font-family:var(--serif)}.objbody p{margin:4px 0 8px;line-height:1.45}
 .objsay{margin:6px 0 10px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg);border-radius:6px;line-height:1.45;display:flex;flex-direction:column;gap:4px}
