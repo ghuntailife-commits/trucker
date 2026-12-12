@@ -124,6 +124,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {admin && <Teach />}
       {admin && <Videos />}
       {admin && <Folders />}
+      {admin && <Links />}
       {admin && <Report asks={asks} />}
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
     </aside>
@@ -335,6 +336,44 @@ function Folders() {
         <span className="bar"><button className="linkish" onClick={() => void call('POST', '/api/arc/folders', { sync: r.id }).then(load)}>Check now</button>
           <button className="linkish" onClick={() => { if (window.confirm(`Unlink "${r.name}" and remove its files from ${BOT}? Nothing in Drive changes.`)) void call('POST', '/api/arc/folders', { remove: r.id }).then(load); }}>Unlink</button></span>
       </div>)}
+    </div>}
+  </div>;
+}
+
+type LinkRow = { id: string; title: string; kind?: string; url?: string; chars: number };
+/** Admin: "Add from links": one link per line ("Title | link" or just the link); PDFs, PowerPoints, Word, text, Zoom clips, web pages. */
+function Links() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [from, setFrom] = useState('');
+  const [rows, setRows] = useState<LinkRow[]>([]);
+  const [msg, setMsg] = useState('');
+  const [fails, setFails] = useState<{ title: string; why?: string }[]>([]);
+  const load = () => { if (LIVE) void call<{ links?: LinkRow[] }>('GET', '/api/arc/links').then(r => setRows(r.links ?? [])); };
+  useEffect(load, []);
+  const add = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app each link is read into Spotter.'); return; }
+    let items = text.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*\|\s*(https?:\/\/\S+)$/); return m ? { title: m[1], url: m[2], from } : { title: l, url: l, from }; });
+    const total = items.length; let ok = 0; const bad: { title: string; why?: string }[] = [];
+    while (items.length) {
+      setMsg(`Reading ${total - items.length + 1} of ${total}…`);
+      const r = await call<{ done?: { ok: boolean; title: string; why?: string }[]; left?: typeof items }>('POST', '/api/arc/links', { items });
+      if (r.error) { setMsg(r.error); break; }
+      ok += (r.done ?? []).filter(d => d.ok).length; bad.push(...(r.done ?? []).filter(d => !d.ok));
+      if ((r.left ?? []).length >= items.length) break;
+      items = r.left ?? [];
+    }
+    setFails(bad); setMsg(`${ok} added to ${BOT}${bad.length ? `, ${bad.length} couldn't be read` : ''}.`); setText(''); load();
+  };
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Add from links{rows.length ? ` (${rows.length})` : ''}</button>
+    {open && <div className="arcask">
+      <textarea className="input" rows={5} placeholder={'One per line: Title | link (or just the link)\nPDFs, PowerPoints, Word, text files, Zoom clips, web pages'} value={text} onChange={e => setText(e.target.value)} />
+      <input className="input" placeholder="Credit, e.g. 50 Mil God's Way" value={from} onChange={e => setFrom(e.target.value)} />
+      <span className="bar"><button className="btn primary" disabled={!text.trim()} onClick={() => void add()}>Read links</button><span className="muted small">{msg}</span></span>
+      {fails.map((f, i) => <div key={i} className="small c-red">{f.title}: {f.why}</div>)}
+      {rows.map(r => <div key={r.id} className="small" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{r.title} <span className="muted">· {r.kind}</span></span>
+        <button className="linkish" onClick={() => { if (window.confirm(`Remove "${r.title}" from ${BOT}?`)) void call('POST', '/api/arc/links', { remove: r.id }).then(load); }}>Remove</button></div>)}
     </div>}
   </div>;
 }
