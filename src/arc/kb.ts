@@ -1,0 +1,105 @@
+// Ask ARC (George, 2026-12-12): the team's underwriting bot (the "ARCbot" Gemini notebook: AIL underwriting guides,
+// the automatic trial list, policy and agent guidelines, bonus and commission reports) inside Dispatch. Agents type a
+// question; Dispatch finds the passages that answer it and Claude replies from them, naming the source.
+// The sources are kept in kv 'dispatch-arc-kb', one part per source. Pure parts here, tested in test/arc.test.ts.
+
+export const ARC_KEY = 'dispatch-arc-kb';
+export interface ArcDoc { title: string; text: string; guide?: string }
+export interface ArcChunk { doc: number; title: string; text: string }
+
+const STOP = new Set(('a an and are as at be but by can do does for from has have how i if in into is it its me my of on or our so than that the their them ' +
+  'then there these they this to was we what when where which who why will with would you your about any could should get got if more most much need ' +
+  'tell know want go goes one also just like only other some such no not yes').split(' '));
+
+/** Lower-case words with simple endings taken off, so "trialed", "trials" and "trial" meet. */
+export function terms(s: string): string[] {
+  return s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').split(' ')
+    .filter(w => w.length > 1 && !STOP.has(w)).map(stem);
+}
+function stem(w: string): string {
+  if (/^\d+$/.test(w) || w.length <= 4) return w;
+  return w.replace(/(ings?|edly|ed|es|s)$/, '') || w;
+}
+
+/** Cuts each source into passages of about `size` characters at paragraph breaks; the source guide is its own passage. */
+export function chunk(docs: ArcDoc[], size = 1800): ArcChunk[] {
+  const out: ArcChunk[] = [];
+  docs.forEach((d, i) => {
+    if (d.guide?.trim()) out.push({ doc: i, title: d.title, text: `Summary: ${d.guide.trim()}` });
+    let cur = '';
+    for (const para of d.text.split(/\n+/)) {
+      const p = para.trim();
+      if (!p) continue;
+      if (cur && cur.length + p.length > size) { out.push({ doc: i, title: d.title, text: cur }); cur = ''; }
+      if (p.length > size * 1.5) { for (let k = 0; k < p.length; k += size) out.push({ doc: i, title: d.title, text: p.slice(k, k + size) }); continue; }
+      cur = cur ? `${cur}\n${p}` : p;
+    }
+    if (cur) out.push({ doc: i, title: d.title, text: cur });
+  });
+  return out;
+}
+
+export interface ArcIndex { chunks: ArcChunk[]; tf: Map<string, number>[]; df: Map<string, number>; len: number[]; avg: number; titleTerms: Set<string>[] }
+
+export function buildIndex(docs: ArcDoc[]): ArcIndex {
+  const chunks = chunk(docs);
+  const df = new Map<string, number>();
+  const tf = chunks.map(c => {
+    const m = new Map<string, number>();
+    for (const t of terms(c.text)) m.set(t, (m.get(t) ?? 0) + 1);
+    for (const t of m.keys()) df.set(t, (df.get(t) ?? 0) + 1);
+    return m;
+  });
+  const len = tf.map(m => [...m.values()].reduce((a, b) => a + b, 0));
+  return { chunks, tf, df, len, avg: len.reduce((a, b) => a + b, 0) / Math.max(1, len.length), titleTerms: chunks.map(c => new Set(terms(c.title))) };
+}
+
+/** The passages that best answer the question (BM25, with the source's title counting too), best first. */
+export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000): ArcChunk[] {
+  const qs = [...new Set(terms(q))];
+  if (!qs.length) return [];
+  const N = ix.chunks.length, k1 = 1.3, b = 0.7;
+  const scored: [number, number][] = [];
+  ix.tf.forEach((m, i) => {
+    let s = 0;
+    for (const t of qs) {
+      const f = m.get(t) ?? 0, n = ix.df.get(t) ?? 0;
+      const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
+      if (f) s += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * ix.len[i] / ix.avg));
+      if (ix.titleTerms[i].has(t)) s += idf * 0.8;
+    }
+    if (s > 0) scored.push([i, s]);
+  });
+  scored.sort((x, y) => y[1] - x[1]);
+  const out: ArcChunk[] = [];
+  let chars = 0;
+  const perDoc = new Map<number, number>();
+  for (const [i] of scored) {
+    const c = ix.chunks[i];
+    if ((perDoc.get(c.doc) ?? 0) >= 4) continue;
+    if (chars + c.text.length > maxChars) continue;
+    out.push(c); chars += c.text.length; perDoc.set(c.doc, (perDoc.get(c.doc) ?? 0) + 1);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export const ARC_SYSTEM = `You are ARC, the underwriting and field-guide assistant inside Dispatch for American Income Life (AIL) agents.
+Agents ask about underwriting (will this application be trialed, declined or approved, which questionnaire is needed, build/height-weight, medications and conditions), application and policy rules, commissions, bonuses, and how to sell (rebuttals, objections, presentations).
+
+How to answer:
+- For underwriting, application, policy, commission and bonus questions, answer ONLY from the numbered passages given. Cite each fact with its passage number in square brackets, like [3]. If the passages don't cover it, say plainly that the ARC guides don't say, and what to check (the underwriting department or the agent's manager). Never guess an underwriting outcome.
+- Give the outcome first in one short line (for example "Automatic trial" or "Needs the Diabetic questionnaire"), then the details and conditions that change it (how long ago, medication, age, amounts).
+- For sales, rebuttal and objection questions, use the passages and the team's coaching cards when they help, and your own sales knowledge otherwise; say which is which. Give the actual words to say.
+- Plain words, short paragraphs or bullets. No headings for short answers. Agents read this between calls.
+- If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.`;
+
+/** The passages as numbered text for Claude. */
+export const passagesText = (cs: ArcChunk[]) => cs.map((c, i) => `[${i + 1}] Source: ${c.title}\n${c.text}`).join('\n\n');
+
+/** The passage numbers an answer cites, in order of first use. */
+export function citedIn(answer: string, n: number): number[] {
+  const out: number[] = [];
+  for (const m of answer.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) for (const x of m[1].split(',').map(s => parseInt(s, 10))) if (x >= 1 && x <= n && !out.includes(x)) out.push(x);
+  return out;
+}
