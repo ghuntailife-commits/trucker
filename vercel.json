@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/reminders",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/arc-folders",
+      "schedule": "30 9 * * *"
     }
   ]
 }
