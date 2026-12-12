@@ -13,7 +13,7 @@ export async function loadArc(db: SupabaseClient): Promise<{ docs: ArcDoc[]; ix:
   if (cache && cache.stamp === stamp && Date.now() - cache.at < 600_000) return { docs: cache.docs, ix: cache.ix, meta };
   const docs: ArcDoc[] = [];
   for (let from = 0; ; from += 200) {
-    const { data, error } = await db.from('kv').select('part,value').eq('key', ARC_KEY).or('part.like.d:%,part.like.g:%,part.like.u:%').order('part').range(from, from + 199);
+    const { data, error } = await db.from('kv').select('part,value').eq('key', ARC_KEY).or('part.like.d:%,part.like.g:%,part.like.u:%,part.like.f:%').order('part').range(from, from + 199);
     if (error) throw new Error(error.message);
     for (const r of data ?? []) { const v = r.value as ArcDoc; if (v?.title) docs.push(v); }
     if (!data || data.length < 200) break;

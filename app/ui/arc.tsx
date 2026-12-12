@@ -10,6 +10,7 @@ import { smartSearch, contactFields } from '../../src/search/smart';
 import { contactForClaude } from '../../src/brief/text';
 import type { ArcAsk } from '../../src/arc/asks';
 import { answerParts } from '../../src/arc/kb';
+import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
 
@@ -17,7 +18,7 @@ import { ObjectionsPick } from './objections';
 export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
@@ -100,8 +101,14 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
     const r = await call<{ answer?: string; sources?: Src[]; asked?: string }>('POST', '/api/arc/ask', { q: t, history: history(),
       ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
     setBusy(false);
-    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked });
+    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t });
     if (r.asked) loadAsks();
+  };
+
+  const rate = (i: number, good: boolean) => {
+    const m = msgs[i]; if (!m?.q) return;
+    setMsgs(x => x.map((y, j) => (j === i ? { ...y, rated: good } : y)));
+    if (LIVE) void call('POST', '/api/arc/feedback', { q: m.q, a: m.text, good });
   };
 
   // a question handed over from the Objections button
@@ -115,6 +122,9 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         {' '}Always double-check anything you put on an application.</p>
       {admin && LIVE && <ArcImport onDone={m => setMeta(m)} />}
       {admin && <Teach />}
+      {admin && <Videos />}
+      {admin && <Folders />}
+      {admin && <Report asks={asks} />}
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
     </aside>
     <main className="cchatmain">
@@ -134,6 +144,9 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
           {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={setOpen} /> : <p>{m.text}</p>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
+          {m.from === 'arc' && m.q && <div className="arcrate">{m.rated === undefined ? <>Helpful?
+            <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></>
+            : <span>{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>}</div>}
           {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
@@ -233,6 +246,94 @@ function Teach() {
       <span className="bar"><button className="btn primary" disabled={!f.title.trim() || f.text.trim().length < 20} onClick={() => void save()}>Add</button><span className="muted small">{msg}</span></span>
       {items.map(t => <div key={t.id} className="small" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{t.title}</span>
         <button className="linkish" onClick={() => { if (window.confirm(`Remove "${t.title}" from ${BOT}?`)) void call('POST', '/api/arc/teach', { remove: t.id }).then(load); }}>Remove</button></div>)}
+    </div>}
+  </div>;
+}
+
+const VSTATUS: Record<ArcVideo['status'], string> = { queued: 'Starting…', audio: 'Taking the sound out of the video…', transcribing: 'Twilio is writing the transcript (about a third of the video’s length)…',
+  writing: 'Writing the notes…', done: 'In Spotter', failed: 'Failed' };
+
+/** Admin: "Add a training video": a Drive link becomes a transcript and field notes Spotter quotes from. */
+function Videos() {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ link: '', title: '', from: '' });
+  const [vids, setVids] = useState<ArcVideo[]>([]);
+  const [msg, setMsg] = useState('');
+  const load = () => { if (LIVE) void call<{ videos?: ArcVideo[] }>('GET', '/api/arc/video').then(r => setVids(r.videos ?? [])); };
+  useEffect(load, []);
+  const busy = vids.some(v => !['done', 'failed'].includes(v.status));
+  useEffect(() => { if (!busy) return; const t = setInterval(load, 20_000); return () => clearInterval(t); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app the video is transcribed and added to Spotter.'); return; }
+    setMsg('Starting…');
+    const r = await call('POST', '/api/arc/video', f);
+    setMsg(r.error ?? 'Started. This takes a while for a long workshop; you can leave the page.'); if (!r.error) { setF({ link: '', title: '', from: '' }); load(); }
+  };
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Add a training video{vids.length ? ` (${vids.filter(v => v.status === 'done').length} in)` : ''}</button>
+    {open && <div className="arcask">
+      <input className="input" placeholder="Google Drive link to the video" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} />
+      <input className="input" placeholder="Workshop name, e.g. POS workshop part 1" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+      <input className="input" placeholder="Who gave it (credited), e.g. Mario" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} />
+      <span className="bar"><button className="btn primary" disabled={!f.link.trim() || !f.title.trim()} onClick={() => void add()}>Add video</button><span className="muted small">{msg}</span></span>
+      {vids.map(v => <div key={v.id} className="arcvid small">
+        <b>{v.title}</b>{v.from ? ` · ${v.from}` : ''}{v.minutes ? ` · ${v.minutes} min` : ''}
+        <div className={v.status === 'failed' ? 'c-red' : v.status === 'done' ? 'c-green' : 'muted'}>{VSTATUS[v.status]}{v.error ? `: ${v.error}` : ''}</div>
+        <span className="bar">{v.status === 'failed' && <button className="linkish" onClick={() => void call('POST', '/api/arc/video', { retry: v.id }).then(load)}>Try again</button>}
+          <button className="linkish" onClick={() => { if (window.confirm(`Remove "${v.title}" and its notes from ${BOT}?`)) void call('POST', '/api/arc/video', { remove: v.id }).then(load); }}>Remove</button></span>
+      </div>)}
+    </div>}
+  </div>;
+}
+
+type Rating = { q: string; a: string; good: boolean; agent: string; at: number };
+/** Admin: what agents asked that Spotter couldn't answer, and the answers they marked unhelpful, this week. */
+function Report({ asks }: { asks: ArcAsk[] }) {
+  const [rs, setRs] = useState<Rating[]>([]);
+  useEffect(() => { if (LIVE) void call<{ ratings?: Rating[] }>('GET', '/api/arc/feedback').then(r => setRs(r.ratings ?? [])); }, []);
+  const week = Date.now() - 7 * 86400_000;
+  const r7 = rs.filter(r => r.at >= week), up = r7.filter(r => r.good).length, down = r7.filter(r => !r.good);
+  const gaps = asks.filter(a => a.at >= week);
+  if (!r7.length && !gaps.length) return null;
+  return <details className="arcasks arcreport">
+    <summary className="cheye">This week in {BOT}</summary>
+    <p className="small">{up} helpful &middot; {down.length} not helpful &middot; {gaps.length} the guides didn&rsquo;t cover</p>
+    {!!gaps.length && <><div className="muted small">Not in the guides (record or write these next)</div><ul className="small">{gaps.slice(0, 15).map(a => <li key={a.id}>{a.q}</li>)}</ul></>}
+    {!!down.length && <><div className="muted small">Marked not helpful</div><ul className="small">{down.slice(0, 15).map((r, i) => <li key={i} title={r.a}>{r.q} <span className="muted">({r.agent})</span></li>)}</ul></>}
+  </details>;
+}
+
+type FolderRow = { id: string; name: string; from: string; count: number; syncedAt?: number; error?: string; pending?: number };
+/** Admin: Drive folders Spotter reads and keeps up to date every morning (new transcripts and notes come in by themselves). */
+function Folders() {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ link: '', from: '' });
+  const [rows, setRows] = useState<FolderRow[]>([]);
+  const [msg, setMsg] = useState('');
+  const load = () => { if (LIVE) void call<{ folders?: FolderRow[] }>('GET', '/api/arc/folders').then(r => setRows(r.folders ?? [])); };
+  useEffect(load, []);
+  const reading = rows.some(r => !r.syncedAt || (r.pending ?? 0) > 0);
+  useEffect(() => { if (!reading) return; const t = setInterval(load, 15_000); return () => clearInterval(t); }, [reading]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app the folder is read into Spotter.'); return; }
+    setMsg('Linking…');
+    const r = await call('POST', '/api/arc/folders', f);
+    setMsg(r.error ?? 'Linked. Reading the files now; new ones come in every morning.'); if (!r.error) { setF({ link: '', from: '' }); load(); }
+  };
+  const when = (t?: number) => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Linked Drive folders{rows.length ? ` (${rows.length})` : ''}</button>
+    {open && <div className="arcask">
+      <p className="muted small">Google Docs and text files in the folder (and its subfolders) go into {BOT}. It checks for new and changed files every morning.</p>
+      <input className="input" placeholder="Google Drive folder link" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} />
+      <input className="input" placeholder="Credit, e.g. Simon Arias" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} />
+      <span className="bar"><button className="btn primary" disabled={!f.link.trim()} onClick={() => void add()}>Link folder</button><span className="muted small">{msg}</span></span>
+      {rows.map(r => <div key={r.id} className="arcvid small">
+        <b>{r.name}</b>{r.from ? ` · ${r.from}` : ''}
+        <div className={r.error ? 'c-red' : 'muted'}>{r.error ? r.error : !r.syncedAt ? 'Reading…' : `${r.count} files${r.pending ? `, ${r.pending} still to read` : ''} · checked ${when(r.syncedAt)}`}</div>
+        <span className="bar"><button className="linkish" onClick={() => void call('POST', '/api/arc/folders', { sync: r.id }).then(load)}>Check now</button>
+          <button className="linkish" onClick={() => { if (window.confirm(`Unlink "${r.name}" and remove its files from ${BOT}? Nothing in Drive changes.`)) void call('POST', '/api/arc/folders', { remove: r.id }).then(load); }}>Unlink</button></span>
+      </div>)}
     </div>}
   </div>;
 }

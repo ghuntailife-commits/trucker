@@ -45,11 +45,11 @@ export function dialogueFrom(sentences: Sentence[], voicemail: boolean): { userI
     .map(s => (!voicemail && s.media_channel === 1 ? { userId: 'agent', identifier: 'agent', content: s.transcript.trim() } : { identifier: 'contact', content: s.transcript.trim() }));
 }
 
-export async function readTranscript(sid: string): Promise<{ key: string; status: string; sentences: Sentence[] }> {
+export async function readTranscript(sid: string, maxPages = 10): Promise<{ key: string; status: string; sentences: Sentence[] }> {
   const t = await twilioApi<{ customer_key?: string; status?: string }>(`${INTEL}/Transcripts/${sid}`);
   const sentences: Sentence[] = [];
   let url: string | null = `${INTEL}/Transcripts/${sid}/Sentences?PageSize=500`;
-  for (let i = 0; url && i < 10; i++) {
+  for (let i = 0; url && i < maxPages; i++) {
     const page: { sentences?: Sentence[]; meta?: { next_page_url?: string | null } } = await twilioApi(url);
     sentences.push(...(page.sentences ?? []));
     url = page.meta?.next_page_url ?? null;

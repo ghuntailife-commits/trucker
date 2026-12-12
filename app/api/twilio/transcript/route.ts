@@ -1,15 +1,16 @@
 // Twilio Voice Intelligence says a Dispatch call's transcript is ready (George, 2026-11-27). We read it back from
 // Twilio with the team's key (so only a transcript that really exists in our account is used), then Claude writes
 // the call notes and coaching tags, stored like a Quo transcript.
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb } from '../../../../src/live/server';
 import { dialogueFrom, parseKey, readTranscript } from '../../../../src/twilio/intel';
 import { transcriptText } from '../../../../src/quo/events';
 import { tagTranscript } from '../../../../src/quo/tagCall';
 import { aiClient } from '../../../../src/ai/spend';
+import { finishVideo } from '../../../../src/arc/videoServer';
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   if (!/^GT[0-9a-f]{32}$/i.test(sid)) return NextResponse.json({ ok: true, ignored: true });
   try {
     const t = await readTranscript(sid);
+    // a training video for Spotter (src/arc/videos.ts): its own path, after Twilio has its answer
+    if (t.key.startsWith('train|')) { const id = t.key.slice(6); after(() => finishVideo(sid, id)); return NextResponse.json({ ok: true, training: true }); }
     if (t.status && t.status !== 'completed') return NextResponse.json({ ok: true, status: t.status });
     const k = parseKey(t.key);
     const dialogue = dialogueFrom(t.sentences, k.voicemail);

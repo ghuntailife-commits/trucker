@@ -1,0 +1,28 @@
+// Spotter's training videos and linked folders: link parsing and transcript layout. Made-up data.
+import { describe, it, expect } from 'vitest';
+import { driveId, timedTranscript, clock, videoDocTitle } from '../src/arc/videos';
+import { folderId, fileTitle } from '../src/arc/folders';
+
+describe('training videos', () => {
+  it('reads Drive file links', () => {
+    expect(driveId('https://drive.google.com/file/d/1abcdefghijklmnopqrstuvwxyz/view?usp=drivesdk')).toBe('1abcdefghijklmnopqrstuvwxyz');
+    expect(driveId('https://drive.google.com/open?id=1abcdefghijklmnopqrstuvwxyz')).toBe('1abcdefghijklmnopqrstuvwxyz');
+    expect(driveId('not a link')).toBeNull();
+  });
+  it('lays out a timed transcript with a mark about every minute', () => {
+    const t = timedTranscript([{ transcript: 'Hello team.', start_time: 0 }, { transcript: 'Ask for referrals.', start_time: 30 }, { transcript: 'Next part.', start_time: 75 }]);
+    expect(t).toBe('[0:00] Hello team. Ask for referrals.\n\n[1:15] Next part.');
+    expect(clock(3725)).toBe('1:02:05');
+  });
+  it('titles the two sources', () => {
+    expect(videoDocTitle({ title: 'POS workshop', from: 'Pat' })).toBe('Workshop: POS workshop (Pat)');
+    expect(videoDocTitle({ title: 'POS workshop', from: '' }, true)).toBe('Transcript: POS workshop');
+  });
+});
+
+describe('linked folders', () => {
+  it('reads folder links and cleans file names', () => {
+    expect(folderId('https://drive.google.com/drive/folders/1abcdefghijklmnopqrstuvwxyz?usp=sharing')).toBe('1abcdefghijklmnopqrstuvwxyz');
+    expect(fileTitle('2026-01-30 — Weekly show - Vision [YdCY02-LvM8].txt')).toBe('2026-01-30 — Weekly show - Vision');
+  });
+});

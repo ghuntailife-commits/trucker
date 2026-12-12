@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { data, error } = await db.from('kv').select('part,value').eq('key', ARC_KEY).like('part', 'u:%').limit(500);
     if (error) throw new Error(error.message);
-    const items = (data ?? []).map(r => r.value as Taught & { text: string }).sort((a, b) => b.at - a.at).map(t => ({ ...t, text: t.text.slice(0, 400) }));
+    const items = (data ?? []).filter(r => !r.part.endsWith('-t')).map(r => r.value as Taught & { text: string }).sort((a, b) => b.at - a.at).map(t => ({ ...t, text: t.text.slice(0, 400) }));
     return NextResponse.json({ items });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     if (me.role !== 'admin') return NextResponse.json({ error: 'Only George can add to Spotter.' }, { status: 403 });
     const b = await req.json() as { title?: string; from?: string; text?: string; remove?: string };
     if (b.remove) {
-      const { error } = await db.from('kv').delete().eq('key', ARC_KEY).eq('part', `u:${b.remove}`);
+      const { error } = await db.from('kv').delete().eq('key', ARC_KEY).in('part', [`u:${b.remove}`, `u:${b.remove}-t`]);
       if (error) throw new Error(error.message);
       await bump(db); return NextResponse.json({ ok: true });
     }
