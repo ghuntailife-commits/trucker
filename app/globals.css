@@ -2506,3 +2506,10 @@ p.err { color: var(--red); font-size: 13px; }
 .arcsrc{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:3px 8px;font:inherit;font-size:12px;color:inherit;cursor:pointer;text-align:left}
 .arcpass{border-top:1px solid var(--line);padding:12px 20px;max-height:220px;overflow:auto;background:var(--bg)}
 .arcpasshead{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}.arcpass p{margin:0;white-space:pre-wrap;line-height:1.5;font-size:13px}
+.arcabout{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line);font-size:13px}
+.arcpick{position:relative;flex:1;min-width:220px}.arcpick .input{width:100%}
+.archits{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;flex-direction:column}
+.archits button{border:0;background:none;text-align:left;padding:7px 10px;font:inherit;color:inherit;cursor:pointer}.archits button:hover{background:var(--bg)}
+.arcasks{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.arcask{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);font-size:13px}.arcask p{margin:0 0 4px}
+.arcask textarea{width:100%;margin:4px 0}.arcask .bar{display:flex;gap:10px;align-items:center}

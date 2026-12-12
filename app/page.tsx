@@ -121,7 +121,7 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 /** Auto-dial: a contact who hangs up on you within this many seconds is marked Hung up by itself (George, 2026-12-01). */
 const AUTO_HANGUP_SECS = 15;
 
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask ARC', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -302,8 +302,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [introMail, setIntroMail] = useState<Contact | null>(null);
   const [formsFor, setFormsFor] = useState<Contact | null>(null);   // underwriting questionnaires (George, 2026-12-11)
   const [trFor, setTrFor] = useState<Contact | null>(null);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
                    spouse?: { first: string; sale: { monthly: number; wholeLife: number; alpType: string } }) => {
+    if (kind === 'arc') { setArcFor(c.id); setPage('arc'); return; }   // Ask ARC about this client (George, 2026-12-12)
     // from the contact menu: the latest sale and its spouse policy fill the email (George, 2026-12-10)
     const last = kind === 'sale' && !sale ? [...d.sales].reverse().find(x => x.contactId === c.id && !x.spouse) : undefined;
     const sp0 = last ? d.sales.find(x => x.spouse && x.contactId === c.id && x.at === last.at) : undefined;
@@ -437,6 +438,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const viewKey = `dispatch-today-view:${agent}`;
   const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
   const [page, setPage0] = useState<Page>('home');
+  const [arcFor, setArcFor] = useState<string | null>(null);
   infoRef.current = { viewing: agent, page };
   const setPage = (p: Page) => { setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
   const sb = useSidebar();
@@ -902,7 +904,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
       {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
-      {page === 'arc' && <ArcPage admin={t.role === 'admin'} />}
+      {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} zoom={zoom} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}

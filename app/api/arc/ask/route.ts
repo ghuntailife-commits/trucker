@@ -1,8 +1,14 @@
 // Ask ARC (src/arc/kb.ts): any agent asks; the best passages from ARC's sources plus the team's coaching cards go to
-// Claude, which answers from them and cites [n]. Body: { q, history?: [{ q, a }] }.
+// Claude, which answers from them and cites [n]. Body: { q, history?: [{ q, a }], about?: { agent, contactId, text } } (about = the client the question is about:
+// Dispatch's write-up of them, and their transcripts are read here). A height and weight in the question pulls the
+// build chart in. Underwriting questions the guides don't answer are saved for George (src/arc/asks.ts).
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
-import { ARC_SYSTEM, citedIn, passagesText, retrieve } from '../../../../src/arc/kb';
+import { ARC_SYSTEM, NOT_COVERED, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
+import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
+import { gatherSources } from '../../../../src/coach/askSources';
+import { sourcesForClaude } from '../../../../src/coach/ask';
+import type { Contact } from '../../../../src/rules/types';
 import { loadArc } from '../../../../src/arc/server';
 import { knowledgeBlock } from '../../../../src/coach/knowledgeServer';
 import { aiClient } from '../../../../src/ai/spend';
@@ -15,25 +21,66 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
-    const { q: rawQ, history: rawH } = await req.json() as { q: string; history?: { q: string; a: string }[] };
+    const { q: rawQ, history: rawH, about } = await req.json() as { q: string; history?: { q: string; a: string }[]; about?: { agent: string; contactId: string; text: string } };
+    if (about && about.agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 1500);
     if (q.length < 3) return NextResponse.json({ error: 'Type a question first.' }, { status: 400 });
     const history = (Array.isArray(rawH) ? rawH : []).slice(-4).map(h => ({ q: String(h.q ?? '').slice(0, 1500), a: String(h.a ?? '').slice(0, 4000) }));
     const { ix, docs } = await loadArc(db);
-    if (!docs.length) return NextResponse.json({ error: 'ARC has no sources yet. George adds them from the ARCbot notebook.' }, { status: 409 });
+    if (!docs.length) return NextResponse.json({ error: 'Spotter has no sources yet. George adds them from the ARCbot notebook.' }, { status: 409 });
     // follow-up questions ("what about if it was 3 years ago?") search with the earlier question too
-    const found = retrieve(ix, [history.at(-1)?.q ?? '', q].join(' '));
+    const build = parseBuild(q);
+    let client = '';
+    if (about?.contactId) {
+      // what the client said on calls and presentations, newest first, up to ~24k characters
+      const c = await findContact(db, about.agent, about.contactId);
+      const heard = c ? await gatherSources(db, about.agent, c).catch(() => []) : [];
+      let room = 24_000;
+      const keep = heard.filter(h => h.kind !== 'notes').filter(h => { const ok = room > 2000; room -= Math.min(h.text.length, 12_000); return ok; })
+        .map(h => ({ ...h, text: h.text.slice(0, 12_000) }));
+      client = `The client (what Dispatch knows):\n${String(about.text ?? '').slice(0, 8000)}${keep.length ? `\n\nTheir calls and presentations:\n${sourcesForClaude(keep)}` : ''}`;
+    }
+    const lookFor = [history.at(-1)?.q ?? '', q, client ? healthWords(client) : '', build ? 'height weight build chart decline' : ''].join(' ');
+    let found = retrieve(ix, lookFor);
+    if (build) {
+      // the whole height and weight chart, whatever the search found
+      const chart = ix.chunks.filter(ch => /height|weight|build/i.test(ch.title) && !found.includes(ch));
+      found = [...chart.slice(0, 8), ...found].slice(0, 18) as ArcChunk[];
+    }
     const sales = /rebut|objection|close|closing|script|say|pitch|present|spouse|think about it|afford|price|referral|no.?show|book/i.test(q);
     const cards = sales ? await knowledgeBlock(db).catch(() => '') : '';
-    const client = aiClient('ARC', me.agentId);
+    const ai = aiClient('ARC', me.agentId);
     const messages = [
       ...history.flatMap(h => [{ role: 'user' as const, content: h.q }, { role: 'assistant' as const, content: h.a }]),
-      { role: 'user' as const, content: `Passages from ARC's sources (${docs.length} sources in all):\n\n${found.length ? passagesText(found) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
+      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}Passages from ARC's sources (${docs.length} sources in all):\n\n${found.length ? passagesText(found) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
     ];
-    const msg = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system: ARC_SYSTEM, messages });
-    const answer = msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
-    if (!answer) return NextResponse.json({ error: 'ARC did not answer. Try asking again.' }, { status: 502 });
+    const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system: ARC_SYSTEM, messages });
+    const raw = msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
+    const notCovered = NOT_COVERED.test(raw);
+    const answer = raw.replace(NOT_COVERED, '').trim();
+    if (!answer) return NextResponse.json({ error: 'Spotter did not answer. Try asking again.' }, { status: 502 });
+    let asked: string | undefined;
+    if (notCovered) {
+      asked = `${me.agentId}-${Date.now().toString(36)}`;
+      const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft: answer.slice(0, 3000) };
+      await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    }
     const cited = citedIn(answer, found.length);
-    return NextResponse.json({ answer, sources: cited.map(n => ({ n, title: found[n - 1].title, text: found[n - 1].text.slice(0, 1200) })) });
+    return NextResponse.json({ answer, asked, sources: cited.map(n => ({ n, title: found[n - 1].title, text: found[n - 1].text.slice(0, 1200) })) });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
+}
+
+async function findContact(db: ReturnType<typeof adminDb>, agent: string, id: string): Promise<Contact | null> {
+  for (let from = 0; ; from += 50) {
+    const { data, error } = await db.from('kv').select('value').eq('key', `dispatch-agent-${agent}`).like('part', 'c:%').range(from, from + 49);
+    if (error) return null;
+    for (const r of data ?? []) { const c = (Array.isArray(r.value) ? r.value as Contact[] : []).find(x => x.id === id); if (c) return c; }
+    if (!data || data.length < 50) return null;
+  }
+}
+
+/** Health words from the client write-up, so the search also finds the guides on their conditions and medications. */
+function healthWords(t: string): string {
+  const m = t.match(/(health|medic|condition|diagnos|pill|takes|doctor|surgery|smok|tobacco|diabet|blood|heart|cancer|stroke|weight|height)[^\n]{0,200}/gi);
+  return (m ?? []).join(' ').slice(0, 1500);
 }

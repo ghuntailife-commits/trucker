@@ -105,7 +105,7 @@ export function recordBriefKind(c: Contact, why: string | undefined, lost: boole
 
 export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
   agentName?: string; best?: BestTime | null; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
-  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
+  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
   const [note, setNote] = useState('');

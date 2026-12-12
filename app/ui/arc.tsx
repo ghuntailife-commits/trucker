@@ -3,15 +3,23 @@
 // ARCbot notebook: underwriting guides, trial list, policy and agent guidelines, bonus and commission reports) with the
 // source named under each answer; sales and rebuttal questions also use the team's coaching cards.
 // George updates the sources from the notebook: Dispatch opened with ?arcImport=1 from the notebook page receives them.
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
+import type { Contact } from '../../src/rules/types';
+import { smartSearch, contactFields } from '../../src/search/smart';
+import { contactForClaude } from '../../src/brief/text';
+import type { ArcAsk } from '../../src/arc/asks';
+import { TZ } from './shared';
+
+/** The bot's name in the app (George picks it; one place to change). */
+export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[] };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
-  'Height and weight limits for a 5’9” man?',
+  '5’9 245 lb man, age 52: approve, trial or decline?',
   'Best rebuttal for “I need to think about it”?',
   'How do chargebacks hit my ledger?',
   'What does the Cancer Detection Rider pay?',
@@ -25,7 +33,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   try {
     const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const j = await r.json().catch(() => ({}));
-    return r.ok ? j : { ...j, error: j.error ?? `ARC could not be reached (${r.status})` };
+    return r.ok ? j : { ...j, error: j.error ?? `${BOT} could not be reached (${r.status})` };
   } catch (e) { return { error: (e as Error).message } as T & { error?: string }; }
 }
 
@@ -53,7 +61,13 @@ function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCi
   return <div className="arcans">{out}</div>;
 }
 
-export function ArcPage({ admin }: { admin: boolean }) {
+export function ArcPage({ admin, agent, contacts, now, about, onAbout }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void }) {
+  const client = about ? contacts.find(c => c.id === about) ?? null : null;
+  const [pick, setPick] = useState('');
+  const hits = useMemo(() => (pick.trim() ? smartSearch(contacts, pick, contactFields, 6).hits : []), [contacts, pick]);
+  const [asks, setAsks] = useState<ArcAsk[]>([]);
+  const loadAsks = () => { if (LIVE) void call<{ asks?: ArcAsk[] }>('GET', '/api/arc/asks').then(r => setAsks(r.asks ?? [])); };
+  useEffect(loadAsks, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,11 +82,13 @@ export function ArcPage({ admin }: { admin: boolean }) {
   const send = async (text = q) => {
     const t = text.trim(); if (!t || busy) return;
     setQ(''); add({ from: 'me', text: t });
-    if (!LIVE) { add({ from: 'arc', text: '**Demo.** In the live app ARC answers here from the ARCbot sources, with the source under each answer [1].', sources: [{ n: 1, title: 'Example source', text: 'The passage the answer came from shows here.' }] }); return; }
+    if (!LIVE) { add({ from: 'arc', text: `**Demo.** In the live app ${BOT} answers here from the ARCbot sources, with the source under each answer [1].`, sources: [{ n: 1, title: 'Example source', text: 'The passage the answer came from shows here.' }] }); return; }
     setBusy(true);
-    const r = await call<{ answer?: string; sources?: Src[] }>('POST', '/api/arc/ask', { q: t, history: history() });
+    const r = await call<{ answer?: string; sources?: Src[]; asked?: string }>('POST', '/api/arc/ask', { q: t, history: history(),
+      ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
     setBusy(false);
-    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources });
+    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked });
+    if (r.asked) loadAsks();
   };
 
   return <div className="cchat arc">
@@ -82,12 +98,20 @@ export function ArcPage({ admin }: { admin: boolean }) {
       <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}
         {' '}Always double-check anything you put on an application.</p>
       {admin && LIVE && <ArcImport onDone={m => setMeta(m)} />}
+      <Asks asks={asks} admin={admin} onChange={loadAsks} />
     </aside>
     <main className="cchatmain">
+      <div className="arcabout">
+        {client ? <><span>About <b>{client.first} {client.last}</b>{client.state ? ` · ${client.state}` : ''}: {BOT} reads their notes, what they said on calls and their presentations.</span>
+          <button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></>
+          : <span className="arcpick"><input className="input" placeholder="About a client? Type a name or phone (optional)" value={pick} onChange={e => setPick(e.target.value)} />
+            {hits.length > 0 && <span className="archits">{hits.map(c => <button key={c.id} onClick={() => { onAbout(c.id); setPick(''); }}><b>{c.first} {c.last}</b> <span className="muted">{[c.city, c.state].filter(Boolean).join(', ')}</span></button>)}</span>}</span>}
+      </div>
       <div className="cchatlog" aria-live="polite">
-        {!msgs.length && <div className="cchatempty"><h3>Ask ARC</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager. Each answer shows the guide it came from.</p></div>}
+        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client above and {BOT} already knows what they told you. Each answer shows the guide it came from; anything the guides don&rsquo;t cover goes to George.</p></div>}
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
           {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={setOpen} /> : <p>{m.text}</p>}
+          {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
           {!!m.sources?.length && <div className="arcsrcs">{m.sources.map(s => <button key={s.n} className="arcsrc" onClick={() => setOpen(s)}><b>{s.n}</b> {s.title}</button>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
@@ -95,8 +119,8 @@ export function ArcPage({ admin }: { admin: boolean }) {
       </div>
       {open && <div className="arcpass"><div className="arcpasshead"><b>{open.n}. {open.title}</b><button className="linkish" onClick={() => setOpen(null)}>Close</button></div><p>{open.text}{open.text.length >= 1200 ? '…' : ''}</p></div>}
       <form className="cchatform" onSubmit={e => { e.preventDefault(); void send(); }}>
-        <label htmlFor="arcq" className="sr">Ask ARC</label>
-        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="e.g. Client had a stroke 3 years ago, takes Plavix. Trialed?" autoComplete="off" />
+        <label htmlFor="arcq" className="sr">Ask {BOT}</label>
+        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'e.g. Client had a stroke 3 years ago, takes Plavix. Trialed?'} autoComplete="off" />
         <button className="btn primary" disabled={busy || !q.trim()}>Ask</button>
         {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); }}>New chat</button>}
       </form>
@@ -122,7 +146,7 @@ function ArcImport({ onDone }: { onDone: (m: { count: number; updatedAt: number 
       }
       if (d.type === 'arc-end') {
         const r = await call('POST', '/api/arc/kb', { action: 'end', count: got });
-        setSt(r.error ?? `Done: ${got} sources saved. Agents can ask ARC now.`); reply(r.error ? { type: 'arc-error', error: r.error } : { type: 'arc-ack', step: 'end', count: got });
+        setSt(r.error ?? `Done: ${got} sources saved. Agents can ask ${BOT} now.`); reply(r.error ? { type: 'arc-error', error: r.error } : { type: 'arc-ack', step: 'end', count: got });
         if (!r.error) onDone({ count: got, updatedAt: Date.now() });
       }
     };
@@ -132,4 +156,33 @@ function ArcImport({ onDone }: { onDone: (m: { count: number; updatedAt: number 
     return () => window.removeEventListener('message', on);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return st ? <p className="preview small">{st}</p> : null;
+}
+
+/** Questions the guides didn't cover. Agents see theirs with George's answer; George answers them here. */
+function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onChange: () => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState('');
+  const open = asks.filter(a => !a.answer), done = asks.filter(a => a.answer).slice(0, 10);
+  if (!asks.length) return null;
+  const save = async (a: ArcAsk, dismiss = false) => {
+    setBusy(a.id);
+    const r = await call('POST', '/api/arc/asks', dismiss ? { id: a.id, dismiss: true } : { id: a.id, answer: draft[a.id] ?? '' });
+    setBusy(''); if (!r.error) onChange();
+  };
+  return <div className="arcasks">
+    {admin ? <>
+      <div className="cheye">Questions for you{open.length ? ` (${open.length})` : ''}</div>
+      {!open.length && <p className="muted small">None waiting.</p>}
+      {open.map(a => <div key={a.id} className="arcask">
+        <p><b>{a.agent}</b> <span className="muted small">{new Date(a.at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })}</span><br />{a.q}</p>
+        <textarea rows={3} className="input" placeholder={`Your answer. ${BOT} will use it from now on.`} value={draft[a.id] ?? ''} onChange={e => setDraft({ ...draft, [a.id]: e.target.value })} />
+        <span className="bar"><button className="btn primary" disabled={busy === a.id || !(draft[a.id] ?? '').trim()} onClick={() => void save(a)}>Answer</button>
+          <button className="linkish" disabled={busy === a.id} onClick={() => void save(a, true)}>No answer needed</button></span>
+      </div>)}
+    </> : <>
+      <div className="cheye">Your questions to George</div>
+      {asks.slice(0, 10).map(a => <div key={a.id} className="arcask"><p>{a.q}</p>{a.answer ? <p><b>George:</b> {a.answer}</p> : <p className="muted small">Waiting for George.</p>}</div>)}
+    </>}
+    {admin && done.length > 0 && <details><summary className="muted small">Answered ({done.length})</summary>{done.map(a => <div key={a.id} className="arcask"><p>{a.q}</p><p><b>You:</b> {a.answer}</p></div>)}</details>}
+  </div>;
 }

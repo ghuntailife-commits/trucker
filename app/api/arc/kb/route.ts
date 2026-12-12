@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    if (me.role !== 'admin') return NextResponse.json({ error: 'Only the admin can change ARC’s sources.' }, { status: 403 });
+    if (me.role !== 'admin') return NextResponse.json({ error: 'Only the admin can change Spotter’s sources.' }, { status: 403 });
     const body = await req.json() as { action: 'begin' | 'add' | 'end'; docs?: ArcDoc[]; from?: number; count?: number };
     const stamp = new Date().toISOString();
     if (body.action === 'begin') {

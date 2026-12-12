@@ -15,3 +15,13 @@ describe('ARC search', () => {
   it('reads citations', () => { expect(citedIn('Trial [1]. Needs the form [1, 3] [9]', 3)).toEqual([1, 3]); });
   it('cuts long text into passages', () => { expect(chunk([{ title: 't', text: Array(50).fill('x'.repeat(100)).join('\n') }]).length).toBeGreaterThan(2); });
 });
+import { parseBuild } from '../src/arc/kb';
+describe('height and weight', () => {
+  it('reads common ways of typing a build', () => {
+    expect(parseBuild("5'9 245 male 52")).toEqual({ inches: 69, lbs: 245, age: 52, sex: 'male' });
+    expect(parseBuild('5 ft 4 in 190 lbs female')).toEqual({ inches: 64, lbs: 190, sex: 'female' });
+    expect(parseBuild('6’ 210')).toEqual({ inches: 72, lbs: 210 });
+    expect(parseBuild('is 5-11 and 300 pounds ok?')).toEqual({ inches: 71, lbs: 300 });
+    expect(parseBuild('Is an application trialed if they take insulin?')).toBeNull();
+  });
+});
