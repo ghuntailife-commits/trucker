@@ -38,6 +38,10 @@ const REFERRAL_TTU = { name: 'Texas Tech, Advisor Impact and Schwab: why clients
 const CIALDINI = { name: 'Robert Cialdini, Influence at Work: the principles of persuasion', url: 'https://www.influenceatwork.com/6-principles-of-persuasion/' };
 const OPTIMISM = { name: 'Learned optimism: Schulman (Wharton) study of insurance sales agents', url: 'https://en.wikipedia.org/wiki/Learned_optimism' };
 const LIMRA_WORK = { name: 'LIMRA Buyer-Nonbuyer study: shopping for life insurance at work (2012)', url: 'https://limra.com/en/newsroom/news-releases/2012/limra-nearly-one-in-five-americans-who-shopped-for-life-insurance-went-through-their-place-of-work' };
+const GRANT = { name: 'Adam Grant (Wharton): the ambivert advantage, 300+ salespeople (Psychological Science, 2013)', url: 'https://www.psychologicalscience.org/news/releases/in-sales-confidence-and-charisma-may-not-seal-the-deal.html' };
+const TOWELS = { name: 'Goldstein, Cialdini & Griskevicius: hotel towel social-norms study (2008)', url: 'https://www.sciencedaily.com/releases/2008/08/080822160338.htm' };
+const LABELS = { name: 'The Black Swan Group (Chris Voss): how to use labels to defuse negative emotions', url: 'https://www.blackswanltd.com/newsletter/how-to-use-labels-to-neutralize-negative-emotions-in-a-negotiation' };
+const LIMRA_2026 = { name: 'LIMRA / Life Happens: 2026 Insurance Barometer, understanding the life insurance consumer', url: 'https://www.limra.com/en/newsroom/industry-trends/2026/limra-understanding-the-elusive-life-insurance-consumer/' };
 const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://knowledge.wharton.upenn.edu/article/how-speaking-slower-influences-consumer-behavior/' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -148,6 +152,23 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In LIMRA\'s buyer study, 75% of people who shopped for life insurance through work bought it, and 30% shopped just because it was offered there. But nearly half said the agent never followed up, 4 in 10 said the agent ignored what they could afford, and a third of non-buyers weren\'t done shopping yet.',
     try: 'Before you hang up with a "let me think about it," set the next call: "I\'ll call you Thursday at 6 to finish this. What monthly amount would feel comfortable so I bring the right plan?"',
     sources: [LIMRA_WORK], group: 'after', added: '2026-12-09' },
+  // ---------------- Added 2026-12-12
+  { id: 'ambivert', topic: 'Be a bit of both', number: 'Ambiverts sold 24% more',
+    what: 'In Adam Grant\'s study of 300+ salespeople over three months, those in the middle of the outgoing scale brought in about 24% more revenue than introverts and 32% more than strong extroverts. They talk enough to lead, then listen enough to learn what the person needs.',
+    try: 'Lead with energy for the first minute, then switch to asking and listening: "Tell me about your route. Who\'s at home counting on that paycheck?" Then let them talk.',
+    sources: [GRANT], group: 'call', added: '2026-12-12' },
+  { id: 'socialproof', topic: 'Others like them did it', number: '35% to 44% with "most guests"',
+    what: 'Hotel cards asking guests to reuse towels "to help the environment" got 35% to do it. Cards saying most other guests reuse their towels got 44%, and naming people in the same room did even better. People follow what others like them are doing.',
+    try: 'Make it about people like them: "A lot of the drivers I sit down with set this up for their families. Let me show you what they usually pick." Only say what is true for your clients.',
+    sources: [TOWELS, CIALDINI], group: 'call', added: '2026-12-12' },
+  { id: 'label', topic: 'Name the worry', number: '"It seems like…"',
+    what: 'Chris Voss\'s team teaches labeling: say out loud the feeling or worry you hear, starting with "It seems like" or "It sounds like," with an upward tone. Naming a fear calmly takes the heat out of it, and people open up when they feel understood. Label what they feel, not a criticism of them.',
+    try: 'Client sounds tense about money: "It sounds like things have been tight lately and you don\'t want one more bill." Then stop and let them answer.',
+    sources: [LABELS], group: 'call', added: '2026-12-12' },
+  { id: 'livingbenefits', topic: 'Benefits while living', number: 'Half want living benefits',
+    what: 'LIMRA\'s 2026 Insurance Barometer found half of consumers would be interested in a policy that also helps while they are alive, like retirement income, long-term care, critical illness costs or emergency money, and a majority look to life insurance to cover final expenses. People also say they want an expert to walk them through it.',
+    try: 'Ask what it should do for them, not just their family: "Besides taking care of the funeral and the family, what would you want this to do for you while you\'re living?"',
+    sources: [LIMRA_2026], group: 'call', added: '2026-12-12' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
