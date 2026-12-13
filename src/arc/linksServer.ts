@@ -1,6 +1,7 @@
 // Reads links for Spotter on the server (see src/arc/links.ts).
 import { adminDb } from '../live/server';
 import { ARC_KEY } from './kb';
+import { aiClient } from '../ai/spend';
 import { htmlText, linkId, officeText, tidy, zoomClipId, zoomText, type LinkDone, type LinkItem } from './links';
 
 type Db = ReturnType<typeof adminDb>;
@@ -13,8 +14,19 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
   return (Array.isArray(text) ? text : [text]).map((p, i) => `Page ${i + 1}:\n${String(p).trim()}`).filter(p => p.length > 10).join('\n\n');
 }
 
+/** A scanned PDF (pictures of pages, no text layer): Claude reads the pages and writes out the text. */
+async function scannedPdfText(bytes: Uint8Array, agent?: string): Promise<string> {
+  if (!process.env.ANTHROPIC_API_KEY || bytes.length > 30 * 1024 * 1024) return '';
+  const msg = await aiClient('ARC', agent).messages.stream({ model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'low' },
+    messages: [{ role: 'user', content: [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(bytes).toString('base64') } },
+      { type: 'text', text: 'Write out all the text in this document, page by page, starting each page with "Page N:". Keep tables as simple rows separated by " | ". Describe a chart or diagram in one line in brackets. Write nothing else.' },
+    ] }] }).finalMessage();
+  return msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
+}
+
 /** The text behind one link, or why there is none. */
-export async function readLink(url: string): Promise<{ text: string; kind: string } | { why: string }> {
+export async function readLink(url: string, agent?: string): Promise<{ text: string; kind: string } | { why: string }> {
   const clip = zoomClipId(url);
   if (clip) {
     const r = await fetch(`https://zoomclips.zoom.us/nws/marvel/2.0/clips/share/${clip}/transcript?pageType=web`, { headers: UA });
@@ -29,7 +41,9 @@ export async function readLink(url: string): Promise<{ text: string; kind: strin
   if (bytes.length > 60 * 1024 * 1024) return { why: 'the file is over 60 MB' };
   if (type.includes('pdf') || path.endsWith('.pdf')) {
     const t = await pdfText(bytes);
-    return t.replace(/Page \d+:\s*/g, '').trim().length > 15 ? { text: t, kind: 'PDF' } : { why: 'the PDF is a scan with no text in it' };
+    if (t.replace(/Page \d+:\s*/g, '').trim().length > 15) return { text: t, kind: 'PDF' };
+    const read = await scannedPdfText(bytes, agent).catch(e => { console.error('arc links: scan read failed', (e as Error).message); return ''; });
+    return read.length > 15 ? { text: read, kind: 'PDF (scanned, read by Claude)' } : { why: 'the PDF is a scan and could not be read' };
   }
   if (/\.(pptx|docx)$/.test(path) || type.includes('officedocument')) return { text: officeText(bytes), kind: path.endsWith('.docx') ? 'Word document' : 'PowerPoint' };
   if (type.startsWith('text/plain') || /\.(txt|md|csv)$/.test(path)) return { text: new TextDecoder().decode(bytes), kind: 'Text file' };
@@ -44,7 +58,7 @@ export async function addLinks(db: Db, items: LinkItem[], by: string, ms = 240_0
   for (; i < items.length && Date.now() - start < ms; i++) {
     const it = items[i];
     try {
-      const got = await readLink(it.url);
+      const got = await readLink(it.url, by);
       if ('why' in got) { done.push({ url: it.url, title: it.title, ok: false, why: got.why }); continue; }
       const text = tidy(got.text);
       if (text.length < 15) { done.push({ url: it.url, title: it.title, ok: false, why: 'no readable text' }); continue; }
