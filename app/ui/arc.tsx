@@ -149,7 +149,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
           {m.from === 'arc' && m.q && <div className="arcrate">{m.rated === undefined ? <>Helpful?
             <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></>
             : <span>{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>}</div>}
-          {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
+          {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, i, all) => all.findIndex(x => x.title === s.title) === i).map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
