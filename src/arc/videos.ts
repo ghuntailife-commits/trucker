@@ -8,6 +8,7 @@ export type VideoStatus = 'queued' | 'audio' | 'transcribing' | 'writing' | 'don
 export interface ArcVideo {
   id: string; fileId: string; title: string; from: string; name?: string; bytes?: number;
   status: VideoStatus; at: number; by: string; transcript?: string; minutes?: number; error?: string; doneAt?: number;
+  pieces?: number; piecesDone?: number; owner?: string;
 }
 
 /** The Drive file id from a link (…/file/d/<id>/view, ?id=<id>, open?id=) or a bare id. */

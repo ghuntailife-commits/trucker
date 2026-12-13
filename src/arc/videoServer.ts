@@ -1,5 +1,6 @@
 // Server side of training videos into Spotter (see src/arc/videos.ts).
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { readFile, unlink } from 'node:fs/promises';
 import { adminDb } from '../live/server';
 import { googleToken } from '../coach/filmServer';
@@ -37,25 +38,45 @@ function ffmpegPath(): string {
   return p;
 }
 
-/** Pulls the sound out of a Drive video as a small mono MP3 (about 11 MB an hour), reading the file straight from Drive. */
-function extractAudio(fileId: string, token: string, out: string): Promise<void> {
+const CHUNK = 15 * 60;   // seconds of video per server run, so a long workshop never runs past the time limit
+const stepKey = (id: string, i: number) => createHmac('sha256', process.env.SUPABASE_SECRET_KEY ?? process.env.GOOGLE_CLIENT_SECRET ?? '').update(`arc-video:${id}:${i}`).digest('hex').slice(0, 32);
+export const stepOk = (id: string, i: number, k: string) => !!(process.env.SUPABASE_SECRET_KEY ?? process.env.GOOGLE_CLIENT_SECRET) && k === stepKey(id, i);
+const driveUrl = (fileId: string) => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
+
+function ffmpeg(args: string[]): Promise<{ code: number; err: string }> {
   return new Promise((ok, bad) => {
-    const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
-    const p = spawn(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-headers', `Authorization: Bearer ${token}\r\n`, '-i', url,
-      '-vn', '-ac', '1', '-ar', '16000', '-b:a', '24k', '-f', 'mp3', '-y', out], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
-    p.stderr.on('data', d => { err = (err + String(d)).slice(-600); });
+    p.stderr.on('data', d => { err = (err + String(d)).slice(-4000); });
     p.on('error', bad);
-    p.on('close', code => (code === 0 ? ok() : bad(new Error(`Could not read the video's sound (${code}): ${err.replace(/Bearer \S+/g, '').trim().slice(0, 300)}`))));
+    p.on('close', code => ok({ code: code ?? 1, err: err.replace(/Bearer \S+/g, '') }));
   });
 }
+/** The video's length in seconds, read from its header only. */
+async function duration(fileId: string, token: string): Promise<number> {
+  const r = await ffmpeg(['-hide_banner', '-headers', `Authorization: Bearer ${token}\r\n`, '-i', driveUrl(fileId)]);
+  const m = r.err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (!m) throw new Error(`Could not read the video's length: ${r.err.trim().slice(-200)}`);
+  return +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]);
+}
+/** One piece of the sound as a small mono MP3 (about 11 MB an hour), read straight from Drive. */
+async function extractPiece(fileId: string, token: string, start: number, len: number, out: string) {
+  const r = await ffmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(start), '-headers', `Authorization: Bearer ${token}\r\n`, '-i', driveUrl(fileId),
+    '-t', String(len), '-vn', '-ac', '1', '-ar', '16000', '-b:a', '24k', '-f', 'mp3', '-y', out]);
+  if (r.code !== 0) throw new Error(`Could not read the video's sound (${r.code}): ${r.err.trim().slice(-300)}`);
+}
 
-/** Step 1 and 2: audio out of the video, then ask Twilio for the transcript. Runs after the POST answers. */
+/** Starts the next server run for piece i (each run gets its own time limit). */
+async function kick(base: string, id: string, i: number) {
+  await fetch(`${base}/api/arc/video/step`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, i, k: stepKey(id, i) }) })
+    .catch(e => console.error('arc video: next step not started', id, i, (e as Error).message));
+}
+
+/** Step 1: check the file and measure it, then start on the first piece. Runs after the POST answers. */
 export async function startVideo(base: string, id: string, owner: string) {
   const db = adminDb();
   const v = await loadVideo(db, id);
   if (!v) return;
-  const fail = (e: unknown) => saveVideo(db, { ...v, status: 'failed', error: (e as Error).message.slice(0, 400) });
   try {
     const token = await googleToken(db, owner);
     if (!token) throw new Error('Google is not connected for your account. Connect it on Appointments, then try again.');
@@ -63,22 +84,48 @@ export async function startVideo(base: string, id: string, owner: string) {
       { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json() as Promise<{ name?: string; size?: string; mimeType?: string; error?: { message?: string } }>);
     if (meta.error || !meta.name) throw new Error(`Drive would not open that file: ${meta.error?.message ?? 'not found'}. It must be shared with your Google account.`);
     if (!/^(video|audio)\//.test(meta.mimeType ?? '')) throw new Error(`That file is not a video or audio file (${meta.mimeType}).`);
-    await saveVideo(db, { ...v, status: 'audio', name: meta.name, bytes: Number(meta.size ?? 0), error: undefined });
-    const out = `/tmp/arc-${id}.mp3`;
-    await extractAudio(v.fileId, token, out);
-    const audio = await readFile(out); await unlink(out).catch(() => {});
+    const secs = await duration(v.fileId, token);
+    const pieces = Math.max(1, Math.ceil(secs / CHUNK));
     await db.storage.createBucket(BUCKET, { public: false }).catch(() => {});
-    const path = `${id}.mp3`;
-    const up = await db.storage.from(BUCKET).upload(path, audio, { contentType: 'audio/mpeg', upsert: true });
+    await saveVideo(db, { ...v, status: 'audio', name: meta.name, bytes: Number(meta.size ?? 0), minutes: Math.round(secs / 60), pieces, piecesDone: 0, owner, error: undefined, at: v.at });
+    await kick(base, id, 0);
+  } catch (e) { console.error('arc video:', id, (e as Error).message); await saveVideo(db, { ...v, status: 'failed', error: (e as Error).message.slice(0, 400) }); }
+}
+
+/** Step 2, once per piece: that piece's sound into storage; after the last, join them and ask Twilio for the transcript. */
+export async function stepVideo(base: string, id: string, i: number) {
+  const db = adminDb();
+  const v = await loadVideo(db, id);
+  if (!v || v.status !== 'audio' || !v.pieces || !v.owner) return;
+  try {
+    const token = await googleToken(db, v.owner);
+    if (!token) throw new Error('Google is not connected for your account.');
+    const out = `/tmp/arc-${id}-${i}.mp3`;
+    await extractPiece(v.fileId, token, i * CHUNK, CHUNK, out);
+    const audio = await readFile(out); await unlink(out).catch(() => {});
+    const up = await db.storage.from(BUCKET).upload(`${id}/${String(i).padStart(3, '0')}.mp3`, audio, { contentType: 'audio/mpeg', upsert: true });
     if (up.error) throw new Error(`Could not store the sound: ${up.error.message}`);
-    const signed = await db.storage.from(BUCKET).createSignedUrl(path, 24 * 3600);
+    await saveVideo(db, { ...v, piecesDone: i + 1 });
+    if (i + 1 < v.pieces) { await kick(base, id, i + 1); return; }
+    // all pieces in: one MP3 (MP3 frames join end to end), shared with Twilio for a day
+    const parts: Uint8Array[] = [];
+    for (let j = 0; j < v.pieces; j++) {
+      const d = await db.storage.from(BUCKET).download(`${id}/${String(j).padStart(3, '0')}.mp3`);
+      if (d.error || !d.data) throw new Error(`Lost piece ${j + 1} of the sound.`);
+      parts.push(new Uint8Array(await d.data.arrayBuffer()));
+    }
+    const whole = Buffer.concat(parts);
+    const up2 = await db.storage.from(BUCKET).upload(`${id}.mp3`, whole, { contentType: 'audio/mpeg', upsert: true });
+    if (up2.error) throw new Error(`Could not store the sound: ${up2.error.message}`);
+    await db.storage.from(BUCKET).remove(Array.from({ length: v.pieces }, (_, j) => `${id}/${String(j).padStart(3, '0')}.mp3`)).catch(() => {});
+    const signed = await db.storage.from(BUCKET).createSignedUrl(`${id}.mp3`, 24 * 3600);
     if (signed.error || !signed.data?.signedUrl) throw new Error(`Could not share the sound with Twilio: ${signed.error?.message ?? ''}`);
     const service = await intelService(base);
     const t = await twilioApi<{ sid: string }>(`${INTEL}/Transcripts`, { form: { ServiceSid: service,
       Channel: JSON.stringify({ media_properties: { media_url: signed.data.signedUrl }, participants: [{ channel_participant: 1, role: 'Agent', user_id: 'trainer' }] }),
       CustomerKey: `train|${id}` } });
-    await saveVideo(db, { ...v, status: 'transcribing', name: meta.name, bytes: Number(meta.size ?? 0), transcript: t.sid, error: undefined });
-  } catch (e) { console.error('arc video:', id, (e as Error).message); await fail(e); }
+    await saveVideo(db, { ...v, piecesDone: v.pieces, status: 'transcribing', transcript: t.sid, error: undefined });
+  } catch (e) { console.error('arc video step:', id, i, (e as Error).message); await saveVideo(db, { ...v, status: 'failed', error: (e as Error).message.slice(0, 400) }); }
 }
 
 /** Step 3: Twilio says the transcript is ready. Claude writes the notes; both go into Spotter's sources. */

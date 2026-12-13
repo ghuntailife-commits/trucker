@@ -280,8 +280,8 @@ function Videos() {
       <span className="bar"><button className="btn primary" disabled={!f.link.trim() || !f.title.trim()} onClick={() => void add()}>Add video</button><span className="muted small">{msg}</span></span>
       {vids.map(v => <div key={v.id} className="arcvid small">
         <b>{v.title}</b>{v.from ? ` · ${v.from}` : ''}{v.minutes ? ` · ${v.minutes} min` : ''}
-        <div className={v.status === 'failed' ? 'c-red' : v.status === 'done' ? 'c-green' : 'muted'}>{VSTATUS[v.status]}{v.error ? `: ${v.error}` : ''}</div>
-        <span className="bar">{v.status === 'failed' && <button className="linkish" onClick={() => void call('POST', '/api/arc/video', { retry: v.id }).then(load)}>Try again</button>}
+        <div className={v.status === 'failed' ? 'c-red' : v.status === 'done' ? 'c-green' : 'muted'}>{VSTATUS[v.status]}{v.status === 'audio' && v.pieces ? ` (${v.piecesDone ?? 0} of ${v.pieces} pieces)` : ''}{v.error ? `: ${v.error}` : ''}</div>
+        <span className="bar">{v.status !== 'done' && <button className="linkish" onClick={() => void call('POST', '/api/arc/video', { retry: v.id }).then(load)}>{v.status === 'failed' ? 'Try again' : 'Start over'}</button>}
           <button className="linkish" onClick={() => { if (window.confirm(`Remove "${v.title}" and its notes from ${BOT}?`)) void call('POST', '/api/arc/video', { remove: v.id }).then(load); }}>Remove</button></span>
       </div>)}
     </div>}
