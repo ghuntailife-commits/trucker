@@ -2530,3 +2530,27 @@ p.err { color: var(--red); font-size: 13px; }
 .arcvid{border-top:1px solid var(--line);padding:6px 0;display:flex;flex-direction:column;gap:2px}
 .arcreport summary{cursor:pointer}.arcreport ul{margin:4px 0 8px;padding-left:18px}
 .arcnext{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.arcnext .chip{font-size:13px;text-align:left}
+
+/* Spotter extras (2026-12-12): call-screen drawer, voice, quiz, FAQ */
+.spotdock { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; z-index: 60;
+  padding: 12px 6px; border: 1px solid var(--line); border-right: 0; border-radius: 0 8px 8px 0; background: var(--card, #fff); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.spotdock.on { right: min(460px, 100vw); }
+.spotdrawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 59; background: var(--bg, #fff); border-left: 1px solid var(--line);
+  box-shadow: -6px 0 20px rgba(0,0,0,.1); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; visibility: hidden; }
+.spotdrawer.open { transform: none; visibility: visible; }
+.spotdrawerhead { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line2); }
+.spotdrawer .cchat.arc.compact { display: flex; flex: 1; min-height: 0; grid-template-columns: 1fr; height: auto; }
+.spotdrawer .cchat.arc.compact .cchatmain { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.spotdrawer .cchat.arc.compact .cchatlog { flex: 1; min-height: 0; overflow-y: auto; }
+.arcmic.on { color: #c62828; border-color: #c62828; animation: arcpulse 1.2s ease-in-out infinite; }
+@keyframes arcpulse { 50% { opacity: .55; } }
+.arcquiz { padding: 12px 4px; overflow-y: auto; }
+.quizlist { padding-left: 20px; display: grid; gap: 14px; }
+.quizopts { display: grid; gap: 6px; margin: 6px 0; }
+.quizopt { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.quizopt:disabled { cursor: default; opacity: 1; color: inherit; }
+.arcquiz > .bar { display: flex; justify-content: flex-start; gap: 12px; align-items: baseline; }
+.arcquiz { padding: 12px 16px; }
+.quizopt.right { border-color: #2e7d32; background: rgba(46,125,50,.1); }
+.quizopt.wrong { border-color: #c62828; background: rgba(198,40,40,.08); }
+.arcfaqtext { white-space: pre-wrap; max-height: 320px; overflow-y: auto; }

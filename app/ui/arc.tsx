@@ -13,6 +13,7 @@ import { answerParts } from '../../src/arc/kb';
 import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
+import { QUIZ_TOPICS, type ArcConflict, type QuizQ, type QuizScore } from '../../src/arc/extras';
 
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
@@ -72,8 +73,8 @@ function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCi
   </div>;
 }
 
-export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
-  start?: string | null; onStarted?: () => void }) {
+export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+  start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean }) {
   const client = about ? contacts.find(c => c.id === about) ?? null : null;
   const [pick, setPick] = useState('');
   const hits = useMemo(() => (pick.trim() ? smartSearch(contacts, pick, contactFields, 6).hits : []), [contacts, pick]);
@@ -85,7 +86,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Src | null>(null);
   const [meta, setMeta] = useState<{ count: number; updatedAt: number } | null>(null);
-  const [tab, setTab] = useState<'ask' | 'obj'>('ask');
+  const [tab, setTab] = useState<'ask' | 'obj' | 'quiz'>('ask');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
   useEffect(() => { if (LIVE) void call<{ meta: { count: number; updatedAt: number } | null }>('GET', '/api/arc/kb').then(r => setMeta(r.meta ?? null)); }, []);
@@ -114,8 +115,8 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   // a question handed over from the Objections button
   useEffect(() => { if (start) { onStarted?.(); void send(start); } }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div className="cchat arc">
-    <aside className="cchatside">
+  return <div className={`cchat arc${compact ? ' compact' : ''}`}>
+    {!compact && <aside className="cchatside">
       <div className="cheye">Try asking</div>
       {STARTERS.map(s => <button key={s} className="cchatpick" disabled={busy} onClick={() => void send(s)}>{s}</button>)}
       <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}
@@ -125,15 +126,19 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {admin && <Videos />}
       {admin && <Folders />}
       {admin && <Links />}
+      {admin && <Conflicts />}
+      {admin && <Faq />}
       {admin && <Report asks={asks} />}
+      {admin && <QuizScores />}
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
-    </aside>
+    </aside>}
     <main className="cchatmain">
       <div className="arctabs"><span className="seg mini" role="tablist">
         <button role="tab" aria-selected={tab === 'ask'} className={tab === 'ask' ? 'on' : ''} onClick={() => setTab('ask')}>Ask</button>
-        <button role="tab" aria-selected={tab === 'obj'} className={tab === 'obj' ? 'on' : ''} onClick={() => setTab('obj')}>Objections</button></span>
+        <button role="tab" aria-selected={tab === 'obj'} className={tab === 'obj' ? 'on' : ''} onClick={() => setTab('obj')}>Objections</button>
+        {!compact && <button role="tab" aria-selected={tab === 'quiz'} className={tab === 'quiz' ? 'on' : ''} onClick={() => setTab('quiz')}>Quiz</button>}</span>
       </div>
-      {tab === 'obj' ? <ObjectionsPick onAsk={t => { setTab('ask'); void send(t); }} /> : <>
+      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       <div className="arcabout">
         {client ? <><span>About <b>{client.first} {client.last}</b>{client.state ? ` · ${client.state}` : ''}: {BOT} reads their notes, what they said on calls and their presentations.</span>
           <button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></>
@@ -158,6 +163,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       <form className="cchatform" onSubmit={e => { e.preventDefault(); void send(); }}>
         <label htmlFor="arcq" className="sr">Ask {BOT}</label>
         <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'e.g. Client had a stroke 3 years ago, takes Plavix. Trialed?'} autoComplete="off" />
+        <Mic onText={t => setQ(t)} onDone={t => void send(t)} />
         <button className="btn primary" disabled={busy || !q.trim()}>Ask</button>
         {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); }}>New chat</button>}
       </form>
@@ -374,6 +380,160 @@ function Links() {
       {fails.map((f, i) => <div key={i} className="small c-red">{f.title}: {f.why}</div>)}
       {rows.map(r => <div key={r.id} className="small" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{r.title} <span className="muted">· {r.kind}</span></span>
         <button className="linkish" onClick={() => { if (window.confirm(`Remove "${r.title}" from ${BOT}?`)) void call('POST', '/api/arc/links', { remove: r.id }).then(load); }}>Remove</button></div>)}
+    </div>}
+  </div>;
+}
+
+// ---------- voice (George, 2026-12-12, idea 3) ----------
+type Rec = { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
+const recClass = () => (typeof window === 'undefined' ? null : ((window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }).SpeechRecognition
+  ?? (window as unknown as { webkitSpeechRecognition?: new () => Rec }).webkitSpeechRecognition ?? null));
+
+/** Hold-free mic: tap, talk, and the question is asked when you stop talking. Chrome, Edge and Safari. */
+function Mic({ onText, onDone }: { onText: (t: string) => void; onDone: (t: string) => void }) {
+  const [on, setOn] = useState(false);
+  const [ok, setOk] = useState(false);
+  const rec = useRef<Rec | null>(null);
+  useEffect(() => { setOk(!!recClass()); }, []);
+  if (!ok) return null;
+  const go = () => {
+    if (on) { rec.current?.stop(); return; }
+    const R = recClass(); if (!R) return;
+    const r = new R(); rec.current = r;
+    r.lang = 'en-US'; r.interimResults = true; r.continuous = false;
+    let said = '';
+    r.onresult = e => { said = Array.from(e.results).map(x => x[0].transcript).join(' ').trim(); onText(said); };
+    r.onerror = () => setOn(false);
+    r.onend = () => { setOn(false); if (said.trim().length >= 3) onDone(said); };
+    setOn(true); r.start();
+  };
+  return <button type="button" className={`btn arcmic${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Stop listening' : 'Ask by voice'} title={on ? 'Listening… tap to stop' : 'Ask by voice'} onClick={go}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+  </button>;
+}
+
+// ---------- quiz (idea 5) ----------
+function Quiz() {
+  const [topic, setTopic] = useState('');
+  const [qs, setQs] = useState<QuizQ[]>([]);
+  const [picks, setPicks] = useState<(number | null)[]>([]);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<QuizScore[]>([]);
+  const loadMine = () => { if (LIVE) void call<{ scores?: QuizScore[] }>('GET', '/api/arc/quiz').then(r => setMine(r.scores ?? [])); };
+  useEffect(loadMine, []);
+  const start = async (t: string) => {
+    setTopic(t); setQs([]); setPicks([]); setMsg('');
+    if (!LIVE) { const demo: QuizQ[] = [{ q: 'A client takes insulin. What happens to the application?', options: ['Standard', 'Automatic trial', 'Decline', 'Needs a questionnaire only'], answer: 1, why: 'Insulin use is on the automatic trial list.', source: 'Automatic Trial List' }];
+      setQs(demo); setPicks(demo.map(() => null)); return; }
+    setBusy(true);
+    const r = await call<{ questions?: QuizQ[] }>('POST', '/api/arc/quiz', { topic: t });
+    setBusy(false);
+    if (r.error || !r.questions?.length) { setMsg(r.error ?? 'No quiz came back. Try again.'); return; }
+    setQs(r.questions); setPicks(r.questions.map(() => null));
+  };
+  const done = qs.length > 0 && picks.every(p => p !== null);
+  const score = qs.filter((x, i) => picks[i] === x.answer).length;
+  useEffect(() => {
+    if (!done || !LIVE) return;
+    void call('POST', '/api/arc/quiz', { result: { topic, score, of: qs.length, missed: qs.filter((x, i) => picks[i] !== x.answer).map(x => x.q) } }).then(loadMine);
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="arcquiz">
+    {!qs.length && <>
+      <p className="muted">Five quick questions from the guides. Pick a topic{mine.length ? `. Your last ${Math.min(mine.length, 5)}: ${mine.slice(0, 5).map(s => `${s.score}/${s.of}`).join(', ')}` : ''}.</p>
+      <div className="arcnext">{QUIZ_TOPICS.map(t => <button key={t} className="chip" disabled={busy} onClick={() => void start(t)}>{t}</button>)}</div>
+      {busy && <p className="muted">Writing your quiz on {topic.toLowerCase()}…</p>}
+      {msg && <p className="c-red small">{msg}</p>}
+    </>}
+    {qs.length > 0 && <>
+      <div className="bar"><b>{topic}</b><button className="linkish" onClick={() => { setQs([]); setPicks([]); }}>Pick another topic</button></div>
+      <ol className="quizlist">{qs.map((x, i) => <li key={i}>
+        <p>{x.q}</p>
+        <div className="quizopts">{x.options.map((o, j) => {
+          const p = picks[i], shown = p !== null;
+          const cls = shown ? (j === x.answer ? 'right' : j === p ? 'wrong' : '') : '';
+          return <button key={j} className={`quizopt ${cls}`} disabled={shown} onClick={() => setPicks(ps => ps.map((v, k) => (k === i ? j : v)))}>{o}</button>;
+        })}</div>
+        {picks[i] !== null && <p className="small muted">{picks[i] === x.answer ? 'Right. ' : 'Not quite. '}{x.why}{x.source ? ` (${x.source})` : ''}</p>}
+      </li>)}</ol>
+      {done && <p><b>{score} of {qs.length}</b>{score === qs.length ? '. Perfect.' : '. Try another round or ask Spotter about the ones you missed.'} <button className="linkish" onClick={() => void start(topic)}>New questions on this</button></p>}
+    </>}
+  </div>;
+}
+
+/** Admin: the team's quiz scores, last 30 days. */
+function QuizScores() {
+  const [rs, setRs] = useState<QuizScore[]>([]);
+  useEffect(() => { if (LIVE) void call<{ scores?: QuizScore[] }>('GET', '/api/arc/quiz').then(r => setRs(r.scores ?? [])); }, []);
+  if (!rs.length) return null;
+  const by = new Map<string, QuizScore[]>();
+  for (const r of rs) (by.get(r.agent) ?? by.set(r.agent, []).get(r.agent)!).push(r);
+  return <details className="arcasks arcreport">
+    <summary className="cheye">Quiz scores (30 days)</summary>
+    <ul className="small">{[...by].map(([a, xs]) => {
+      const right = xs.reduce((n, x) => n + x.score, 0), of = xs.reduce((n, x) => n + x.of, 0);
+      return <li key={a}><b>{a}</b>: {xs.length} quizzes, {Math.round((100 * right) / Math.max(1, of))}% right <span className="muted">(weakest: {[...xs].sort((p, q) => p.score / p.of - q.score / q.of)[0].topic})</span></li>;
+    })}</ul>
+  </details>;
+}
+
+// ---------- conflicting sources (idea 6) ----------
+function Conflicts() {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<ArcConflict[]>([]);
+  const [msg, setMsg] = useState('');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const load = () => { if (LIVE) void call<{ conflicts?: ArcConflict[] }>('GET', '/api/arc/conflicts').then(r => setRows(r.conflicts ?? [])); };
+  useEffect(load, []);
+  const run = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app Spotter compares the guides topic by topic.'); return; }
+    let from = 0, found = 0;
+    while (from >= 0) {
+      setMsg(`Comparing the guides… (${from} topics checked, ${found} disagreements so far)`);
+      const r = await call<{ next?: number; found?: number }>('POST', '/api/arc/conflicts', { from });
+      if (r.error) { setMsg(r.error); return; }
+      found += r.found ?? 0; from = r.next ?? -1; load();
+    }
+    setMsg(`Done. ${found} new disagreement${found === 1 ? '' : 's'} found.`);
+  };
+  const open_ = rows.filter(r => !r.settled);
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Where the guides disagree{open_.length ? ` (${open_.length})` : ''}</button>
+    {open && <div className="arcask">
+      <p className="muted small">{BOT} compares what each source says on about 30 underwriting topics. Settle each one and {BOT} uses your answer from then on.</p>
+      <span className="bar"><button className="btn" onClick={() => void run()}>Check the guides now</button><span className="muted small">{msg}</span></span>
+      {rows.map(c => <div key={c.id} className="arcvid small">
+        <b>{c.claim}</b> <span className="muted">· {c.topic}</span>
+        <ul>{c.sides.map((x, i) => <li key={i}><i>{x.source}</i>: {x.says}</li>)}</ul>
+        {c.settled ? <div className="muted">Settled: {c.settled.answer}</div> : <>
+          <textarea className="input" rows={2} placeholder="The right answer" value={draft[c.id] ?? ''} onChange={e => setDraft({ ...draft, [c.id]: e.target.value })} />
+          <span className="bar"><button className="btn sm primary" disabled={!draft[c.id]?.trim()} onClick={() => void call('POST', '/api/arc/conflicts', { settle: c.id, answer: draft[c.id] }).then(load)}>Settle</button>
+            <button className="linkish" onClick={() => void call('POST', '/api/arc/conflicts', { dismiss: c.id }).then(load)}>Not a real conflict</button></span></>}
+      </div>)}
+    </div>}
+  </div>;
+}
+
+// ---------- FAQ from recorded presentations (idea 7) ----------
+function Faq() {
+  const [open, setOpen] = useState(false);
+  const [st, setSt] = useState<{ at: number | null; questions: number; text?: string } | null>(null);
+  const [msg, setMsg] = useState('');
+  const load = () => { if (LIVE) void call<{ at: number | null; questions: number; text?: string }>('GET', '/api/arc/faq').then(r => { if (!r.error) setSt(r); }); };
+  useEffect(load, []);
+  const rebuild = async () => {
+    if (!LIVE) { setMsg('Demo: in the live app this reads the recorded presentations.'); return; }
+    setMsg('Reading the last 180 days of presentations… (a minute or two)');
+    const r = await call<{ questions?: number; presentations?: number }>('POST', '/api/arc/faq', {});
+    setMsg(r.error ?? (r.questions ? `Built: ${r.questions} questions from ${r.presentations} presentations.` : `Not enough yet (${r.presentations ?? 0} presentations).`)); load();
+  };
+  return <div className="arcasks">
+    <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} FAQ from our presentations{st?.questions ? ` (${st.questions})` : ''}</button>
+    {open && <div className="arcask">
+      <p className="muted small">What clients ask on recorded presentations and the answers that worked. Rebuilt every Monday; no names.{st?.at ? ` Last built ${new Date(st.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : ''}</p>
+      <span className="bar"><button className="btn" onClick={() => void rebuild()}>Rebuild now</button><span className="muted small">{msg}</span></span>
+      {st?.text && <details><summary className="small">Read it</summary><div className="arcfaqtext small">{st.text}</div></details>}
     </div>}
   </div>;
 }

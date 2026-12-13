@@ -12,6 +12,7 @@ import type { Contact } from '../../../../src/rules/types';
 import { loadArc } from '../../../../src/arc/server';
 import { knowledgeBlock } from '../../../../src/coach/knowledgeServer';
 import { aiClient } from '../../../../src/ai/spend';
+import { medsIn, medNotes } from '../../../../src/arc/meds';
 
 export const maxDuration = 120;
 
@@ -40,7 +41,9 @@ export async function POST(req: Request) {
         .map(h => ({ ...h, text: h.text.slice(0, 12_000) }));
       client = `The client (what Dispatch knows):\n${String(about.text ?? '').slice(0, 8000)}${keep.length ? `\n\nTheir calls and presentations:\n${sourcesForClaude(keep)}` : ''}`;
     }
-    const lookFor = [history.at(-1)?.q ?? '', q, client ? healthWords(client) : '', build ? 'height weight build chart decline' : ''].join(' ');
+    // medications by any name (brand, generic, kind): src/arc/meds.ts
+    const meds = medNotes(medsIn(`${history.at(-1)?.q ?? ''} ${q} ${client.slice(0, 30_000)}`));
+    const lookFor = [history.at(-1)?.q ?? '', q, client ? healthWords(client) : '', build ? 'height weight build chart decline' : '', meds.words].join(' ');
     let found = retrieve(ix, lookFor);
     if (build) {
       // the whole height and weight chart, whatever the search found
@@ -52,7 +55,7 @@ export async function POST(req: Request) {
     const ai = aiClient('ARC', me.agentId);
     const messages = [
       ...history.flatMap(h => [{ role: 'user' as const, content: h.q }, { role: 'assistant' as const, content: h.a }]),
-      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}Passages from ARC's sources (${docs.length} sources in all):\n\n${found.length ? passagesText(found) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
+      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}Passages from ARC's sources (${docs.length} sources in all):\n\n${found.length ? passagesText(found) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
     ];
     const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system: ARC_SYSTEM, messages });
     const raw = msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
