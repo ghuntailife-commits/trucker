@@ -42,8 +42,9 @@ export async function readLink(url: string, agent?: string): Promise<{ text: str
   if (type.includes('pdf') || path.endsWith('.pdf')) {
     const t = await pdfText(bytes);
     if (t.replace(/Page \d+:\s*/g, '').trim().length > 15) return { text: t, kind: 'PDF' };
-    const read = await scannedPdfText(bytes, agent).catch(e => { console.error('arc links: scan read failed', (e as Error).message); return ''; });
-    return read.length > 15 ? { text: read, kind: 'PDF (scanned, read by Claude)' } : { why: 'the PDF is a scan and could not be read' };
+    let err = '';
+    const read = await scannedPdfText(bytes, agent).catch(e => { err = (e as Error).message; console.error('arc links: scan read failed', err); return ''; });
+    return read.length > 15 ? { text: read, kind: 'PDF (scanned, read by Claude)' } : { why: `the PDF is a scan and could not be read${err ? ` (${err.slice(0, 160)})` : ''}` };
   }
   if (/\.(pptx|docx)$/.test(path) || type.includes('officedocument')) return { text: officeText(bytes), kind: path.endsWith('.docx') ? 'Word document' : 'PowerPoint' };
   if (type.startsWith('text/plain') || /\.(txt|md|csv)$/.test(path)) return { text: new TextDecoder().decode(bytes), kind: 'Text file' };
