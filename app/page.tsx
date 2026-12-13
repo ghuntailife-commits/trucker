@@ -440,6 +440,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [page, setPage0] = useState<Page>('home');
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
+  // Spotter on the call screen (George, 2026-12-12): a side drawer on Today and Phone, about the contact on screen
+  const [spotOpen, setSpotOpen] = useState(false);
+  const [spotAbout, setSpotAbout] = useState<string | null>(null);
   infoRef.current = { viewing: agent, page };
   const setPage = (p: Page) => { setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
   const sb = useSidebar();
@@ -508,6 +511,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? line[0]?.contact;
   const currentRef = useRef(current); currentRef.current = current;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
+  useEffect(() => { if (page === 'today' && current?.id) setSpotAbout(current.id); }, [page, current?.id]);
   const why = currentRow?.why ?? (current ? tagShort(current.tag) : '');
   // George 2026-11-26: a follow-up after a presentation only has three outcomes
   const isFollowUp = !!current && /^Follow-up/.test(why);
@@ -916,6 +920,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
+      {(page === 'today' || page === 'phone') && <>
+        <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
+        <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
+          <div className="spotdrawerhead"><b>Spotter</b><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
+          <ArcPage compact admin={false} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} />
+        </aside>
+      </>}
       {page === 'today' && <>
       <section className="hero">
         <div className="title">
