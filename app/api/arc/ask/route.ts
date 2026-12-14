@@ -4,7 +4,7 @@
 // build chart in. Underwriting questions the guides don't answer are saved for George (src/arc/asks.ts).
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
-import { ARC_SYSTEM, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
+import { ARC_SYSTEM, coreChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
 import { gatherSources } from '../../../../src/coach/askSources';
 import { sourcesForClaude } from '../../../../src/coach/ask';
@@ -55,7 +55,10 @@ export async function POST(req: Request) {
     // medications by any name (brand, generic, kind): src/arc/meds.ts
     const meds = medNotes(medsIn(`${history.at(-1)?.q ?? ''} ${q} ${client.slice(0, 30_000)}`));
     const lookFor = [history.at(-1)?.q ?? '', q, client ? healthWords(client) : '', build ? 'height weight build chart decline' : '', meds.words].join(' ');
-    let found = retrieve(ix, lookFor);
+    const sales = /rebut|objection|close|closing|script|say|pitch|present|spouse|think about it|afford|price|referral|no.?show|book/i.test(q);
+    // underwriting questions: the core sheets go in whole (src/arc/kb.ts coreChunks), the search fills the rest
+    const core = sales ? [] : coreChunks(ix);
+    let found = retrieve(ix, lookFor, core.length ? 24 : 14).filter(c => !core.includes(c)).slice(0, 14);
     // trial / decline questions also search the decline sheets and trial lists for the same words
     if (/trial|declin|approv|qualif|accept|standard|rated|cover/i.test(q)) {
       const extra = retrieve(ix, `${lookFor} auto decline sheet automatic trial list`, 6, 12_000).filter(c => !found.includes(c) && /declin|trial/i.test(c.title));
@@ -66,14 +69,18 @@ export async function POST(req: Request) {
       const chart = ix.chunks.filter(ch => /height|weight|build/i.test(ch.title) && !found.includes(ch));
       found = [...chart.slice(0, 8), ...found].slice(0, 18) as ArcChunk[];
     }
-    const sales = /rebut|objection|close|closing|script|say|pitch|present|spouse|think about it|afford|price|referral|no.?show|book/i.test(q);
+
     const cards = sales ? await knowledgeBlock(db).catch(() => '') : '';
     const ai = aiClient('ARC', me.agentId);
     const messages = [
       ...history.flatMap(h => [{ role: 'user' as const, content: h.q }, { role: 'assistant' as const, content: h.a }]),
-      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}Passages from ARC's sources (${docs.length} sources in all):\n\n${found.length ? passagesText(found) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
+      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}${core.length ? 'More passages, from a search of the other sources' : 'Passages from the sources'} (${docs.length} sources in all):\n\n${found.length ? passagesText(found, core.length + 1) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\nThe agent asks: ${q}` },
     ];
-    const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system: ARC_SYSTEM, messages });
+    const system = core.length
+      ? [{ type: 'text' as const, text: ARC_SYSTEM }, { type: 'text' as const, text: `The core underwriting sheets, in full (check these first for any trial or decline question):\n\n${passagesText(core)}`, cache_control: { type: 'ephemeral' as const, ttl: '1h' as const } }]
+      : ARC_SYSTEM;
+    const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system, messages });
+    const all = [...core, ...found];
     const raw = msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
     const notCovered = /^\s*NOT_IN_GUIDES\s*$/m.test(raw);
     const { text: answer, next } = splitNext(raw.replace(/^\s*NOT_IN_GUIDES\s*$/gm, '').trim());
@@ -84,8 +91,8 @@ export async function POST(req: Request) {
       const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft: answer.slice(0, 3000) };
       await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     }
-    const cited = citedIn(answer, found.length);
-    return NextResponse.json({ answer, asked, next, sources: cited.map(n => ({ n, title: found[n - 1].title, text: found[n - 1].text.slice(0, 1200) })) });
+    const cited = citedIn(answer, all.length);
+    return NextResponse.json({ answer, asked, next, sources: cited.map(n => ({ n, title: all[n - 1].title, text: all[n - 1].text.slice(0, 1200) })) });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 

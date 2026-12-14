@@ -71,3 +71,21 @@ describe('splitNext', () => {
   });
   it('leaves answers without one alone', () => { expect(splitNext('Plain answer').next).toEqual([]); });
 });
+
+import { buildIndex as bi2, coreChunks as cc2, retrieve as rt2 } from '../src/arc/kb';
+describe('core sheets and rare words', () => {
+  const docs = [
+    { title: 'Height & Weight _Auto Decline Sheet', text: 'Asthma X X X\nHIV/AIDS – positive test X X X' },
+    { title: 'Simon Arias: decline the excuses', text: 'trial and error' },
+    ...Array.from({ length: 40 }, (_, i) => ({ title: `Auto Trial List part ${i}`, text: `trial trial trial medication list ${i} insulin trial` })),
+  ];
+  const ix = bi2(docs);
+  it('picks the decline and trial sheets, not Simon Arias', () => {
+    const titles = cc2(ix).map(c => c.title);
+    expect(titles).toContain('Height & Weight _Auto Decline Sheet');
+    expect(titles.some(t => t.startsWith('Simon'))).toBe(false);
+  });
+  it('a rare word brings its passage first', () => {
+    expect(rt2(ix, 'is hiv a trial', 3)[0].text).toContain('HIV');
+  });
+});
