@@ -14,7 +14,7 @@ describe('agent sign-up', () => {
     expect(cleanSignup({ ...ok, name: 'Pat' }, 'u', 'e@x.co', ['george'], 1)).toHaveProperty('error');
     expect(cleanSignup({ ...ok, phone: '123' }, 'u', 'e@x.co', ['george'], 1)).toHaveProperty('error');
     expect(cleanSignup({ ...ok, states: 'zz' }, 'u', 'e@x.co', ['george'], 1)).toHaveProperty('error');
-    expect(cleanSignup({ ...ok, lead: 'nobody' }, 'u', 'e@x.co', ['george'], 1)).toHaveProperty('error');
+    expect(cleanSignup({ ...ok, lead: undefined }, 'u', 'e@x.co', ['george'], 1)).toHaveProperty('lead', 'george');
   });
   it('makes a free id and a Telnyx-calling agent', () => {
     expect(newAgentId('Pat Testerman', ['pat', 'pat2'])).toBe('pat3');

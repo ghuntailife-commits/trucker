@@ -17,14 +17,16 @@ const phone = (p: string) => p.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3');
 export function Signups({ onApproved }: { onApproved?: (a: AgentSetting) => void }) {
   const [list, setList] = useState<Signup[]>([]);
   const [busy, setBusy] = useState(''), [err, setErr] = useState('');
-  const load = async () => { const { ok, j } = await api('GET'); if (ok) setList(j.signups ?? []); };
+  const [leads, setLeads] = useState<{ agent_id: string; name: string }[]>([]), [under, setUnder] = useState<Record<string, string>>({});
+  const load = async () => { const { ok, j } = await api('GET'); if (ok) { setList(j.signups ?? []); setLeads(j.leads ?? []); } };
   useEffect(() => { void load(); const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, []);
   const act = async (s: Signup, action: 'approve' | 'decline') => {
     setBusy(s.uid); setErr('');
-    const { ok, j } = await api('POST', { uid: s.uid, action });
+    const lead = under[s.uid] || 'george';
+    const { ok, j } = await api('POST', { uid: s.uid, action, lead });
     setBusy('');
     if (!ok) { setErr(j.error ?? 'Could not save.'); return; }
-    if (action === 'approve' && j.agentId) onApproved?.(agentFor(s, j.agentId));
+    if (action === 'approve' && j.agentId) onApproved?.(agentFor({ ...s, lead }, j.agentId));
     void load();
   };
   const pending = list.filter(s => s.status === 'pending'), done = list.filter(s => s.status !== 'pending').slice(0, 5);
@@ -34,8 +36,9 @@ export function Signups({ onApproved }: { onApproved?: (a: AgentSetting) => void
       {pending.map(s => (
         <div key={s.uid} className="signupreq">
           <div><b>{s.name}</b> <span className="muted">{s.email} · {phone(s.phone)}</span>
-            <div className="muted">Licensed in {s.states.join(', ')} · under {s.lead} · {s.team}</div></div>
-          <div className="bar"><button className="btn primary sm" disabled={!!busy} onClick={() => void act(s, 'approve')}>{busy === s.uid ? 'Saving…' : 'Approve'}</button>
+            <div className="muted">Licensed in {s.states.join(', ')} · {s.team}</div></div>
+          <div className="bar"><select aria-label={`Who ${s.name} is under`} value={under[s.uid] || 'george'} onChange={e => setUnder(u => ({ ...u, [s.uid]: e.target.value }))}>
+            {leads.map(l => <option key={l.agent_id} value={l.agent_id}>Under {l.name}</option>)}</select><button className="btn primary sm" disabled={!!busy} onClick={() => void act(s, 'approve')}>{busy === s.uid ? 'Saving…' : 'Approve'}</button>
             <button className="btn sm" disabled={!!busy} onClick={() => void act(s, 'decline')}>Decline</button></div>
         </div>))}
       {done.length > 0 && <p className="hint">{done.map(s => `${s.name}: ${s.status}`).join(' · ')}</p>}
