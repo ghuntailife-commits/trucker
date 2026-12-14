@@ -118,3 +118,28 @@ describe('source kinds', () => {
     expect(ch3([{ title: 'A', text: 'b', from: 'f' }])[0].from).toBe('f');
   });
 });
+
+import { answerCard, cardOutcome } from '../src/arc/kb';
+describe('answer card', () => {
+  const t = `VERDICT: Need more info\nLIKELY: Standard\nOzempic alone doesn't trial him [1].\nLIMITS: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]\n- A bullet\nDECIDE: What is the pill? || Metoprolol => Standard || Nadolol => Trial || Doesn't know => ?\nDECIDE: Heart attack when? || Never => Standard || Last 6 months => Decline\nTRIAL IF:\n- Nadolol [1]\nDECLINE IF:\n- Angina in 6 months [4]\nMORE\nmore text`;
+  it('splits the pieces', () => {
+    const c = answerCard(t);
+    expect(c.verdict).toBe('Need more info'); expect(c.likely).toBe('Standard');
+    expect(c.lead).toBe("Ozempic alone doesn't trial him [1].");
+    expect(c.limits).toEqual(['$20,000 face amount max [2]', 'No ADB, WOP or GIO riders [2]']);
+    expect(c.decide[0]).toEqual({ q: 'What is the pill?', opts: [{ t: 'Metoprolol', v: 'Standard' }, { t: 'Nadolol', v: 'Trial' }, { t: "Doesn't know", v: null }] });
+    expect(c.rules.trial).toEqual(['Nadolol [1]']); expect(c.rules.decline).toEqual(['Angina in 6 months [4]']);
+    expect(c.body).toBe('- A bullet'); expect(c.more).toBe('more text');
+  });
+  it('moves the meter with the picks', () => {
+    const c = answerCard(t);
+    expect(cardOutcome(c, {})).toEqual({ at: 'Standard', settled: false });
+    expect(cardOutcome(c, { 0: 1 })).toEqual({ at: 'Trial', settled: false });
+    expect(cardOutcome(c, { 0: 0, 1: 0 })).toEqual({ at: 'Standard', settled: true });
+    expect(cardOutcome(c, { 1: 1 })).toEqual({ at: 'Decline', settled: true });
+  });
+  it('old answers still read', () => {
+    const c = answerCard('VERDICT: Trial\nInsulin is a trial [1].\n- why');
+    expect(c.lead).toBe('Insulin is a trial [1].'); expect(cardOutcome(c, {})).toEqual({ at: 'Trial', settled: true });
+  });
+});

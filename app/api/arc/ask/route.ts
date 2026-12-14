@@ -4,7 +4,7 @@
 // build chart in. Underwriting questions the guides don't answer are saved for George (src/arc/asks.ts).
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
-import { ARC_SYSTEM, coreChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
+import { ARC_SYSTEM, FROM_LABEL, coreChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
 import { gatherSources } from '../../../../src/coach/askSources';
 import { sourcesForClaude } from '../../../../src/coach/ask';
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     }
     const cited = citedIn(answer, all.length);
-    return NextResponse.json({ answer, asked, next, sources: cited.map(n => ({ n, title: all[n - 1].title, text: all[n - 1].text.slice(0, 1200) })) });
+    return NextResponse.json({ answer, asked, next, sources: cited.map(n => ({ n, title: all[n - 1].title, text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 

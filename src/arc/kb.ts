@@ -119,9 +119,14 @@ How to answer (agents read this live, often in front of the client, so it must b
 - Use exactly this shape:
   1. When the question is whether an application or client gets approved, rated, trialed or declined, the first line is VERDICT: followed by one of Standard, Rated, Trial, Decline, Need more info. Leave this line out for any other question.
   2. One short line with the answer, 15 words at most (for example "Insulin is an automatic trial [1]" or "Needs the High Blood Pressure questionnaire [2]").
-  3. At most 3 bullets, each one short sentence: the reason and the facts that would change it (how long ago, medication, age, amounts).
-  4. If a fact you don't have would change the outcome, a line "Ask the client:" and at most 2 short questions as bullets.
-  5. Then a line with only MORE on it, and below it any further detail worth having (other conditions on the same list, the exact chart row, what to do next, the trial process). Keep it short too. Leave out MORE when there is nothing more.
+  3. At most 3 bullets, each one short sentence: the reason and the facts that would change it (how long ago, medication, age, amounts). Skip a bullet that only repeats a DECIDE line or a rule below.
+  4. If the condition or its medication carries face amount or rider limits in the passages, one line LIMITS: with each limit separated by | and cited (for example LIMITS: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]). Leave it out when there are none.
+  5. When the verdict is Need more info, a line LIKELY: with the most likely outcome (Standard, Rated, Trial or Decline) given what is known.
+  6. If facts you don't have would change the outcome, up to 4 lines, one per question the agent asks the client, each with the answers that decide it:
+     DECIDE: What is the heart pill called? || Metoprolol or another blood pressure pill => Standard || Nadolol or Imdur => Trial || Doesn't know => ?
+     Each answer ends with => and the outcome that answer leads to on its own (Standard, Rated, Trial, Decline, or ? when it doesn't settle it). 2 to 4 short answers per question, in plain words the client would say. Use "Ask the client:" with bullets only for a question with no fixed answers.
+  7. For trial or decline questions, the rules by outcome, each heading on its own line followed by at most 4 short cited bullets: STANDARD IF:, TRIAL IF:, DECLINE IF:. Leave out a heading with nothing under it.
+  8. Then a line with only MORE on it, and below it any further detail worth having (other conditions on the same list, the exact chart row, what to do next, the trial process). Keep it short too. Leave out MORE when there is nothing more.
 - For sales, rebuttal and objection questions: the first line is the words to say, in quotes. Then at most 2 bullets on when and why it works, then MORE and other options. Use what our own trainers and leaders said in the passages first (workshops, training videos, 50 Mil God's Way, Simon Arias, the team's coaching cards), quoting their exact words and naming who said it or which training it's from. Only when the passages have nothing on it, use your own sales knowledge and say so in a few words.
 - Plain words. No headings, no bold labels like "Why:" or "Condition:", no repeated warnings. Never repeat the question back.
 - If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.
@@ -143,6 +148,54 @@ export function answerParts(text: string): { verdict?: Verdict; main: string; mo
   }
   const m = t.split(/\n\s*\**MORE\**:?\s*\n/);
   return { verdict, main: m[0].trim(), more: m.slice(1).join('\n').trim() };
+}
+
+export type Outcome = 'Standard' | 'Rated' | 'Trial' | 'Decline';
+export const OUTCOME_LEVEL: Record<Outcome, number> = { Standard: 0, Rated: 1, Trial: 2, Decline: 3 };
+const outcomeOf = (s: string): Outcome | null => { const w = s.trim().toLowerCase();
+  return w.startsWith('standard') ? 'Standard' : w.startsWith('rated') ? 'Rated' : w.includes('trial') ? 'Trial' : w.includes('declin') ? 'Decline' : null; };
+export interface DecideQ { q: string; opts: { t: string; v: Outcome | null }[] }
+export interface AnswerCard { verdict?: Verdict; likely?: Outcome; lead: string; body: string; limits: string[]; decide: DecideQ[];
+  rules: { standard: string[]; trial: string[]; decline: string[] }; more: string }
+/** Splits an answer into the pieces of the answer card (George, 2026-12-14 redesign): verdict, likely outcome, the answer
+ *  line, limits, the questions that decide it (each answer with its outcome), the rules by outcome, and the rest. */
+export function answerCard(text: string): AnswerCard {
+  const { verdict, main, more } = answerParts(text);
+  const out: AnswerCard = { verdict, lead: '', body: '', limits: [], decide: [], rules: { standard: [], trial: [], decline: [] }, more };
+  const rest: string[] = [];
+  let sec: 'standard' | 'trial' | 'decline' | null = null;
+  for (const raw of main.split('\n')) {
+    const l = raw.replace(/\*\*/g, '').trim();
+    let m: RegExpMatchArray | null;
+    if ((m = l.match(/^LIKELY:\s*(.+)$/i))) { out.likely = outcomeOf(m[1]) ?? undefined; sec = null; continue; }
+    if ((m = l.match(/^LIMITS?:\s*(.+)$/i))) { out.limits.push(...m[1].split('|').map(x => x.trim()).filter(Boolean)); sec = null; continue; }
+    if ((m = l.match(/^DECIDE:\s*(.+)$/i))) {
+      const [q, ...opts] = m[1].split('||').map(x => x.trim());
+      const o = opts.map(x => { const k = x.lastIndexOf('=>'); return k < 0 ? { t: x, v: null } : { t: x.slice(0, k).trim(), v: outcomeOf(x.slice(k + 2)) }; }).filter(x => x.t);
+      if (q && o.length) out.decide.push({ q, opts: o.slice(0, 5) });
+      sec = null; continue;
+    }
+    if ((m = l.match(/^(STANDARD|TRIAL|DECLINE)\s+IF:?\s*(.*)$/i))) { sec = m[1].toLowerCase() as 'standard'; if (m[2]) out.rules[sec].push(m[2]); continue; }
+    const b = l.match(/^(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (sec && b) { out.rules[sec].push(b[1]); continue; }
+    if (sec && !l) continue;
+    sec = null;
+    rest.push(raw);
+  }
+  const body = rest.join('\n').trim().split('\n');
+  out.lead = (body.shift() ?? '').trim();
+  out.body = body.join('\n').trim();
+  return out;
+}
+/** The outcome shown on the meter: the worst of the picked answers, else the verdict, else the likely one. */
+export function cardOutcome(c: Pick<AnswerCard, 'verdict' | 'likely' | 'decide'>, picks: Record<number, number>): { at: Outcome | null; settled: boolean } {
+  const fixed = c.verdict && c.verdict !== 'Need more info' ? c.verdict as Outcome : null;
+  let lvl = fixed ? OUTCOME_LEVEL[fixed] : -1, open = 0;
+  c.decide.forEach((d, i) => { const o = picks[i] === undefined ? null : d.opts[picks[i]]?.v ?? null; if (o) lvl = Math.max(lvl, OUTCOME_LEVEL[o]); else open++; });
+  const names = Object.keys(OUTCOME_LEVEL) as Outcome[];
+  if (lvl < 0) return { at: c.likely ?? null, settled: false };
+  const at = names[lvl];
+  return { at, settled: at === 'Decline' || open === 0 || (!!fixed && !Object.keys(picks).length) };
 }
 
 /** Takes the NEXT: follow-up line out of an answer. */
