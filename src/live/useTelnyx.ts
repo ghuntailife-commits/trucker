@@ -37,6 +37,9 @@ export const AUTO_RING_LIMIT_MS = 25_000;
 const ENDED = new Set(['hangup', 'destroy', 'purge']);
 const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
 
+/** A call that ends this fast without ringing never went out (a real no-answer rings about 20 seconds). */
+const FAIL_MS = 4000;
+
 export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachine?: () => void, agent = '') {
   const [st, setSt] = useState<TwState>({ status: 'off', error: '', live: null, incoming: null });
   const cli = useRef<TxClient | null>(null);
@@ -45,7 +48,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const muted = useRef(false);
   const ended = useRef(onEnded); ended.current = onEnded;
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
-  const info = useRef({ answered: false, byMe: false, machine: false, ref: '' });
+  const info = useRef({ answered: false, byMe: false, machine: false, ref: '', at: 0, rang: false });
   const level = useRef({ i: 0, o: 0 });
   // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
   const ringStop = useRef<(() => void) | null>(null);
@@ -96,7 +99,10 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       stopRing();
       call.current = null; muted.current = false;
       setSt(s => ({ ...s, live: null }));
-      const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref });
+      const n = info.current;
+      const failed = !n.answered && !n.byMe && !n.rang && Date.now() - n.at < FAIL_MS;
+      if (failed) setSt(s => ({ ...s, error: s.error || 'The call didn’t go out. Dispatch calling may have lost its connection: reload the page, then try one call.' }));
+      ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, failed });
       return;
     }
     if (c.state === 'active') {
@@ -105,6 +111,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       if (!info.current.answered) { info.current.answered = true; if (info.current.ref) void listenForMachine(c, info.current.ref); }
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
     } else if (c.state === 'ringing' || c.state === 'early') {
+      info.current.rang = true;
       setSt(s => (s.live && s.live.state !== 'open' ? { ...s, live: { ...s.live, state: 'ringing' } } : s));
     }
   }, []);
@@ -170,7 +177,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
       ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, ref ? AUTO_RING_LIMIT_MS : RING_LIMIT_MS);
-      info.current = { answered: false, byMe: false, machine: false, ref };
+      info.current = { answered: false, byMe: false, machine: false, ref, at: Date.now(), rang: false };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
     } catch (e) { setSt(s => ({ ...s, error: callErrorText(e) })); return false; }
@@ -191,7 +198,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const answer = useCallback(() => {
     const c = ring.current; if (!c) return;
     ring.current = null; call.current = c; muted.current = false;
-    info.current = { answered: true, byMe: false, machine: false, ref: '' };
+    info.current = { answered: true, byMe: false, machine: false, ref: '', at: Date.now(), rang: true };
     setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
     void c.answer().catch(e => setSt(s => ({ ...s, error: callErrorText(e, 'Could not answer') })));
   }, []);

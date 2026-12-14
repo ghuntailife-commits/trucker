@@ -30,7 +30,9 @@ async function getToken(): Promise<string> {
 }
 
 /** How a call ended, for auto-dial: did anyone pick up, did the agent hang up, and was it a voicemail machine. */
-export interface CallEnd { answered: boolean; byMe: boolean; machine: boolean; auto: boolean }
+/** failed: the call ended within a few seconds without ringing or being answered, so it never really went out
+ *  (George, 2026-12-14: Jovanni's auto-dial raced through his whole list marking every contact dialed). */
+export interface CallEnd { answered: boolean; byMe: boolean; machine: boolean; auto: boolean; failed?: boolean }
 
 /** onEnded: the call hung up (either side), so the screen can stop the timer and log it. */
 /** onMachine: an auto-dial call reached a voicemail machine (Twilio's background check, a few seconds in). */
