@@ -249,8 +249,6 @@ function JoinForm({ email, onIn }: { email: string; onIn: () => void }) {
     <label className="field"><span>Cell number</span><input inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} autoComplete="tel" placeholder="(555) 555-0123" /></label>
     <label className="field"><span>States you&rsquo;re licensed in</span><input value={f.states} onChange={e => setF({ ...f, states: e.target.value })} placeholder="TN, FL, GA" />
       {parsed.length > 0 && <small className="hint">{parsed.join(', ')}</small>}</label>
-    <label className="field"><span>Who you&rsquo;re under</span><select value={f.lead} onChange={e => setF({ ...f, lead: e.target.value })}>
-      <option value="">Pick one</option>{info.leads.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
     <label className="field"><span>Team</span><select value={f.team} onChange={e => setF({ ...f, team: e.target.value })}><option>Direct</option><option>Greater</option></select></label>
     <button className="btn primary wide" disabled={busy} onClick={() => void send()}>{busy ? 'Sending…' : 'Ask to join'}</button>
     {err && <p className="warnline">{err}</p>}

@@ -21,8 +21,9 @@ export async function listSignups(db: Db): Promise<Signup[]> {
 }
 
 /** Puts the agent on the sign-in list and the team. Safe to call twice. */
-export async function approveSignup(db: Db, uid: string, by: string): Promise<{ ok: true; agentId: string } | { error: string }> {
-  const s = await getSignup(db, uid);
+export async function approveSignup(db: Db, uid: string, by: string, lead?: string): Promise<{ ok: true; agentId: string } | { error: string }> {
+  const s0 = await getSignup(db, uid);
+  const s = s0 && lead ? { ...s0, lead } : s0;
   if (!s) return { error: 'That request is gone.' };
   if (s.status === 'approved' && s.agentId) return { ok: true, agentId: s.agentId };
   const { data: have } = await db.from('people').select('agent_id,email');
@@ -59,7 +60,7 @@ export async function emailGeorge(db: Db, s: Signup, leadName: string): Promise<
     if (!token || !to) return false;
     const exp = Math.floor(Date.now() / 1000) + 14 * 86_400;
     const link = `${SITE}/api/signup/approve?uid=${encodeURIComponent(s.uid)}&exp=${exp}&k=${approveKey(s.uid, exp)}`;
-    const rows: [string, string][] = [['Name', s.name], ['Email', s.email], ['Cell', s.phone.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3')], ['Licensed in', s.states.join(', ')], ['Under', leadName], ['Team', s.team]];
+    const rows: [string, string][] = [['Name', s.name], ['Email', s.email], ['Cell', s.phone.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3')], ['Licensed in', s.states.join(', ')], ['Team', s.team]];
     const html = `<p>${esc(s.name)} asked to join Dispatch.</p><table cellpadding="4">${rows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>
 <p><a href="${link}" style="display:inline-block;background:#1240e0;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600">Review and approve</a></p>
 <p style="color:#666">Or approve in Dispatch: Settings &gt; Agents. Approving turns on Dispatch calling (Telnyx) for them.</p>`;

@@ -19,8 +19,8 @@ export function cleanSignup(b: Record<string, unknown>, uid: string, email: stri
   if (phone.length !== 10) return { error: 'Type your cell number (10 digits).' };
   const states = [...new Set((Array.isArray(b.states) ? b.states : String(b.states ?? '').split(/[,\s]+/)).map(s => parseState(String(s))?.name).filter((x): x is string => !!x))];
   if (!states.length) return { error: 'Pick at least one state you are licensed in.' };
-  const lead = leads.includes(String(b.lead)) ? String(b.lead) : '';
-  if (!lead) return { error: 'Pick who you are under.' };
+  // who they're under is set by whoever approves (George, 2026-12-14: agents don't pick it); George by default
+  const lead = leads.includes(String(b.lead)) ? String(b.lead) : 'george';
   const team = b.team === 'Greater' ? 'Greater' : 'Direct';
   return { uid, email: email.toLowerCase(), name, phone, states, lead, team, at: now, status: 'pending' };
 }
