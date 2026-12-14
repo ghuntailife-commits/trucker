@@ -40,7 +40,7 @@ export async function readLink(url: string, agent?: string): Promise<{ text: str
   const bytes = new Uint8Array(await r.arrayBuffer());
   if (bytes.length > 60 * 1024 * 1024) return { why: 'the file is over 60 MB' };
   if (type.includes('pdf') || path.endsWith('.pdf')) {
-    const t = await pdfText(bytes);
+    const t = await pdfText(bytes.slice()); // a copy: the PDF reader empties the buffer it is given, and Claude needs the bytes after it
     if (t.replace(/Page \d+:\s*/g, '').trim().length > 15) return { text: t, kind: 'PDF' };
     let err = '';
     const read = await scannedPdfText(bytes, agent).catch(e => { err = (e as Error).message; console.error('arc links: scan read failed', err); return ''; });
