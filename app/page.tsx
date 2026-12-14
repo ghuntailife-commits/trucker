@@ -41,6 +41,7 @@ import { pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId }
 import { TeamPage, HealthList } from './ui/team';
 import { SettingsPage } from './ui/settings';
 import { AddAgentDialog } from './ui/addAgent';
+import { Signups } from './ui/signups';
 import { QuoText } from './ui/quo';
 import { pickFrom } from '../src/quo/localMatch';
 import { recentEvents, ago, type Recent } from '../src/home/recent';
@@ -184,6 +185,7 @@ function Main({ person }: { person?: Person }) {
           <ProfileMenu t={t} theme={theme} setTheme={setTheme} items={[]} />
         </div>
       </header>
+      <div className="rgrid" style={{ padding: '12px 0 0' }}><Signups onApproved={a => t.addAgent(a)} /></div>
       <TeamPage t={t} now={now} onViewAs={id => t.setViewer(id)} />
       {addingAgent && <AddAgentDialog agents={t.team.agents} onClose={() => setAddingAgent(false)} onAdded={a => t.addAgent(a)} />}
     </div>
