@@ -21,10 +21,10 @@ const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 
 const fromDataUrl = (u: string) => Uint8Array.from(atob(u.split(',')[1] ?? ''), c => c.charCodeAt(0));
 const blank = (): Answers => ({ lines: {}, boxes: {}, marks: [] });
 
-export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '', onClose, say }: {
-  agent: string; agentName: string; contact: Contact; appNumber?: string; onClose: () => void; say: (s: string) => void }) {
+export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '', preset, onClose, say }: {
+  agent: string; agentName: string; contact: Contact; appNumber?: string; preset?: string[]; onClose: () => void; say: (s: string) => void }) {
   const [step, setStep] = useState<'pick' | 'fill' | 'send'>('pick');
-  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [pick, setPick] = useState<Set<string>>(() => new Set(preset ?? []));   // the health panel's picks (2026-12-14)
   const [common, setCommon] = useState({ name: `${contact.first} ${contact.last}`.trim(), app: appNumber, date: today() });
   const [ans, setAns] = useState<Record<string, Answers>>({});
   const [cur, setCur] = useState('');
