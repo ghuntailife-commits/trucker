@@ -11,6 +11,7 @@ import { rosterAgent } from '../../src/team/agents';
 import { storageKey } from '../../src/app-store/agentSeeds';
 import { tagKind } from '../../src/rules/tags';
 import { Mark, Wordmark } from './sidebar';
+import { parseState } from '../../src/contacts/states';
 
 /** Shows the sign-in screen until someone on the team is signed in, then renders the app as them. */
 export function LiveGate({ children }: { children: (p: Person) => ReactNode }) {
@@ -37,11 +38,7 @@ export function LiveGate({ children }: { children: (p: Person) => ReactNode }) {
         <div className="signbrand"><Mark size={40} /><Wordmark height={30} /></div>
         {st.kind === 'loading' && <p className="hint">Loading…</p>}
         {st.kind === 'error' && <p className="warnline">Could not reach the database: {st.msg}</p>}
-        {st.kind === 'stranger' && <>
-          <p><b>{st.email}</b> is not on the team yet.</p>
-          <p className="hint">Ask George to add this email, then sign in again.</p>
-          <button className="btn" onClick={() => signOut()}>Use a different email</button>
-        </>}
+        {st.kind === 'stranger' && <JoinForm email={st.email} onIn={() => location.reload()} />}
         {st.kind === 'out' && <SignIn />}
       </div>
     </div>
@@ -211,4 +208,52 @@ export function SwitchPage({ onDone }: { onDone: () => void }) {
       </table></div>
     </section>
   );
+}
+
+// New agents ask to join (George, 2026-12-14): who they are, licensed states, who they're under. George approves
+// in Settings > Agents or from his email; this screen checks every 20 seconds and opens Dispatch once approved.
+function JoinForm({ email, onIn }: { email: string; onIn: () => void }) {
+  type Info = { request: { status: string; name: string } | null; leads: { id: string; name: string }[]; name: string };
+  const [info, setInfo] = useState<Info | null>(null);
+  const [f, setF] = useState({ name: '', phone: '', states: '', lead: '', team: 'Direct' });
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const api = async (method: 'GET' | 'POST', body?: unknown) => {
+    const { data } = await db().auth.getSession();
+    const r = await fetch('/api/signup', { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+  };
+  const load = async () => { const { ok, j } = await api('GET'); if (ok) { setInfo(j); setF(x => (x.name ? x : { ...x, name: j.name ?? '' })); } else setErr(j.error ?? 'Could not load.'); };
+  useEffect(() => { void load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = info?.request?.status === 'pending';
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(async () => { if (await whoAmI()) onIn(); }, 20_000);
+    return () => clearInterval(t);
+  }, [pending, onIn]);
+  const send = async () => {
+    setBusy(true); setErr('');
+    const { ok, j } = await api('POST', { ...f, states: f.states });
+    setBusy(false);
+    if (!ok) { setErr(j.error ?? 'Could not send.'); return; }
+    void load();
+  };
+  if (!info) return <p className="hint">{err || 'Loading…'}</p>;
+  if (info.request?.status === 'declined') return <><p>Your request to join wasn&rsquo;t approved. Talk to your upline.</p><button className="btn" onClick={() => signOut()}>Use a different email</button></>;
+  if (pending) return <><h2>Waiting for approval</h2><p>Thanks, {info.request!.name.split(' ')[0]}. George has your request. This page opens Dispatch by itself once you&rsquo;re approved.</p>
+    <p className="hint">Signed in as {email}.</p><button className="linkish" onClick={() => signOut()}>Use a different email</button></>;
+  const parsed = f.states.split(/[,\s]+/).filter(Boolean).map(x => parseState(x)?.abbr).filter(Boolean);
+  return <>
+    <h2>Join Dispatch</h2>
+    <p className="hint"><b>{email}</b> isn&rsquo;t on the team yet. Fill this in and George will approve you.</p>
+    <label className="field"><span>First and last name</span><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoComplete="name" /></label>
+    <label className="field"><span>Cell number</span><input inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} autoComplete="tel" placeholder="(555) 555-0123" /></label>
+    <label className="field"><span>States you&rsquo;re licensed in</span><input value={f.states} onChange={e => setF({ ...f, states: e.target.value })} placeholder="TN, FL, GA" />
+      {parsed.length > 0 && <small className="hint">{parsed.join(', ')}</small>}</label>
+    <label className="field"><span>Who you&rsquo;re under</span><select value={f.lead} onChange={e => setF({ ...f, lead: e.target.value })}>
+      <option value="">Pick one</option>{info.leads.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+    <label className="field"><span>Team</span><select value={f.team} onChange={e => setF({ ...f, team: e.target.value })}><option>Direct</option><option>Greater</option></select></label>
+    <button className="btn primary wide" disabled={busy} onClick={() => void send()}>{busy ? 'Sending…' : 'Ask to join'}</button>
+    {err && <p className="warnline">{err}</p>}
+    <button className="linkish" onClick={() => signOut()}>Use a different email</button>
+  </>;
 }
