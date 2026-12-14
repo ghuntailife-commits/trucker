@@ -71,6 +71,17 @@ export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000): 
     if (s > 0) scored.push([i, s]);
   });
   scored.sort((x, y) => y[1] - x[1]);
+  // A rare word in the question (HIV, Truvada, lupus) must reach Claude even when common words like "trial" fill the
+  // top of the list (George, 2026-12-14: the auto decline sheet's HIV row was missed). The best 3 passages with each
+  // rare word go first.
+  const rare = qs.filter(t => { const n = ix.df.get(t) ?? 0; return n > 0 && n <= Math.max(6, N * 0.01); });
+  if (rare.length) {
+    const first: [number, number][] = [];
+    for (const t of rare) first.push(...scored.filter(([i]) => ix.tf[i].has(t)).slice(0, 3));
+    const seen = new Set<number>();
+    const lead = first.filter(([i]) => !seen.has(i) && seen.add(i));
+    scored.splice(0, scored.length, ...lead, ...scored.filter(([i]) => !seen.has(i)));
+  }
   const out: ArcChunk[] = [];
   let chars = 0;
   const perDoc = new Map<number, number>();
@@ -88,6 +99,8 @@ export const ARC_SYSTEM = `You are Spotter, the underwriting and field-guide ass
 Agents ask about underwriting (will this application be trialed, declined or approved, which questionnaire is needed, build/height-weight, medications and conditions), application and policy rules, commissions, bonuses, and how to sell (rebuttals, objections, presentations).
 
 How to answer (agents read this live, often in front of the client, so it must be quick to take in):
+- George's rulings, answers and corrections (sources titled "George's ...") win over everything else when they differ.
+- For trial or decline questions, check every decline sheet and trial list passage given: a condition on an auto decline sheet is a Decline, even when a related medication is on a trial list.
 - For underwriting, application, policy, commission and bonus questions, answer ONLY from the numbered passages given. Cite each fact with its passage number in square brackets, like [3]. If the passages don't cover it, say plainly that the guides don't say, and what to check (the underwriting department or the agent's manager). Never guess an underwriting outcome.
 - Use exactly this shape:
   1. When the question is whether an application or client gets approved, rated, trialed or declined, the first line is VERDICT: followed by one of Standard, Rated, Trial, Decline, Need more info. Leave this line out for any other question.

@@ -154,6 +154,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
           {m.from === 'arc' && m.q && <div className="arcrate">{m.rated === undefined ? <>Helpful?
             <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></>
             : <span>{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>}</div>}
+          {admin && m.from === 'arc' && m.q && <Correct q={m.q} onSaved={t => add({ from: 'note', text: `Saved. ${BOT} will use this from now on: ${t}` })} />}
           {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, i, all) => all.findIndex(x => x.title === s.title) === i).map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
@@ -535,5 +536,24 @@ function Faq() {
       <span className="bar"><button className="btn" onClick={() => void rebuild()}>Rebuild now</button><span className="muted small">{msg}</span></span>
       {st?.text && <details><summary className="small">Read it</summary><div className="arcfaqtext small">{st.text}</div></details>}
     </div>}
+  </div>;
+}
+
+// George corrects an answer (2026-12-14): saved as "George's correction", which wins over the guides from then on.
+function Correct({ q, onSaved }: { q: string; onSaved: (t: string) => void }) {
+  const [open, setOpen] = useState(false), [t, setT] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  if (!open) return <button className="linkish small" onClick={() => setOpen(true)}>Correct {BOT}</button>;
+  const save = async () => {
+    setBusy(true); setErr('');
+    const r = await call<{ answer?: string }>('POST', '/api/arc/ask', { q: `Remember: When asked "${q.slice(0, 200)}": ${t.trim()}` });
+    setBusy(false);
+    if (r.error) { setErr(r.error); return; }
+    setOpen(false); onSaved(t.trim()); setT('');
+  };
+  return <div className="arccorrect">
+    <textarea rows={2} value={t} onChange={e => setT(e.target.value)} placeholder="The right answer, e.g. HIV/AIDS is an auto decline (Auto Decline Sheet)" autoFocus />
+    <div className="bar"><button className="btn sm primary" disabled={busy || t.trim().length < 5} onClick={() => void save()}>{busy ? 'Saving…' : 'Save correction'}</button>
+      <button className="btn sm" onClick={() => setOpen(false)}>Cancel</button></div>
+    {err && <p className="preview err">{err}</p>}
   </div>;
 }
