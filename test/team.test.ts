@@ -168,3 +168,13 @@ describe('Quo', () => {
     expect(await verifySignature(null, body, key)).toBe(false);
   });
 });
+
+describe('manager role (George, 2026-12-14)', () => {
+  it('sees every active agent but the admin, and no library or settings', () => {
+    const team = defaultTeam();
+    const seen = visibleAgents({ id: 'victor' as never, role: 'manager' }, team);
+    expect(seen.length).toBe(team.agents.filter(a => a.active).length);   // George's results too
+    expect(pagesFor('manager')).not.toContain('library');
+    expect(pagesFor('manager')).not.toContain('settings');
+  });
+});

@@ -2,7 +2,7 @@
 // appointment and callback it has; the server adds, changes and removes calendar events, and returns appointments
 // that were moved in Google Calendar so Dispatch can move them too. At most 40 writes per call; the browser calls again.
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { accessToken, adoptOriginals, deleteEvent, strayCopies, hashOf, listOthers, listOurs, planSync, putEvent, type Row, type WantedEvent } from '../../../../src/calendar/google';
 
 export const maxDuration = 60;
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, events } = await req.json() as { agent: string; events: WantedEvent[] };
     agentForStatus = agent;
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const { data: tok } = await db.from('google_tokens').select('refresh_token').eq('agent_id', agent).maybeSingle();
     if (!tok) return NextResponse.json({ connected: false });
     let token: string;

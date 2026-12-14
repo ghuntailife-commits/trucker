@@ -3,7 +3,7 @@
 // (Wrong contact?), else the appointment closest in time (within 45 minutes), else the name said on the call.
 // Meetings Claude reads as "not a presentation" (team calls, trainings) are remembered and not read again.
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { apptNear, transcriptFile, zoomAccess, zoomDownload, zoomEventId, zoomReady, zoomRecordings } from '../../../../src/zoom/zoom';
 import { readAndSave } from '../../../../src/meet/readPres';
 import { transcriptText } from '../../../../src/meet/transcriptFile';
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, people, appts, days } = await req.json() as { agent: string; people?: Person[]; appts?: (Person & { at: number })[]; days?: number };
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     if (!zoomReady()) return NextResponse.json({ connected: false, setup: true });
     let token: string | null;
     try { token = await zoomAccess(db, agent); } catch (e) { return NextResponse.json((e as Error).message === 'RECONNECT' ? { connected: false, reconnect: true } : { error: (e as Error).message }); }

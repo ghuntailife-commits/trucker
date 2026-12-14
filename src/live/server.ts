@@ -37,3 +37,11 @@ export async function whoIsCalling(db: SupabaseClient, auth: string | null): Pro
   const p = (rows ?? []).find((r: { email: string | null }) => r.email?.toLowerCase() === email);
   return p ? { agentId: p.agent_id, role: p.role } : { error: `${email} is not on the team list.` };
 }
+
+/** May this person act on this agent's data? Their own; the admin anyone's; a manager anyone's but an admin's (George, 2026-12-14). */
+export async function mayActFor(db: SupabaseClient, me: { agentId: string; role: string }, agent: string): Promise<boolean> {
+  if (agent === me.agentId || me.role === 'admin') return true;
+  if (me.role !== 'manager') return false;
+  const { data } = await db.from('people').select('role').eq('agent_id', agent).maybeSingle();
+  return !!data && data.role !== 'admin';
+}

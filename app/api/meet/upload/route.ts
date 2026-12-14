@@ -3,7 +3,7 @@
 // Google Meet transcript. A contact picked by the agent is kept (pinned), like "Wrong contact?".
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { readAndSave } from '../../../../src/meet/readPres';
 import type { Person } from '../../../../src/meet/present';
 
@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, contact, at, title, text, people } = await req.json() as { agent: string; contact?: Person | null; at: number; title: string; text: string; people?: Person[] };
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     if (typeof text !== 'string' || !text.trim()) return NextResponse.json({ error: 'That file has no transcript text in it.' }, { status: 400 });
     if (text.length > 600_000) return NextResponse.json({ error: 'That transcript is too long to read (over 600,000 characters).' }, { status: 400 });
     const eventId = `upload-${createHash('sha1').update(`${agent}|${text.trim()}`).digest('hex').slice(0, 16)}`;

@@ -1,6 +1,6 @@
 // Saves an agent's Google Calendar connection (the refresh token from their Google sign-in) or reports it.
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { googleKeys, calMsg } from '../../../../src/calendar/google';
 
 export async function GET(req: Request) {
@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const agent = new URL(req.url).searchParams.get('agent') || me.agentId;
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const { data, error } = await db.from('google_tokens').select('email,updated_at').eq('agent_id', agent).maybeSingle();
     if (error) return NextResponse.json({ connected: false, setup: calMsg(error.message) });
     return NextResponse.json({ connected: !!data, email: data?.email ?? null, keys: (() => { const k = googleKeys(); return !!(k.id && k.secret); })() });

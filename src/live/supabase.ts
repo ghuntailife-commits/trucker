@@ -13,7 +13,7 @@ export function db(): SupabaseClient {
   return client;
 }
 
-export interface Person { agent_id: string; name: string; email: string | null; role: 'admin' | 'lead' | 'agent' | 'boss'; lead_id: string | null }
+export interface Person { agent_id: string; name: string; email: string | null; role: 'admin' | 'lead' | 'agent' | 'boss' | 'manager'; lead_id: string | null }
 
 /** Google sign-in. `sheets` also asks to read Google Sheets (read only), for the switch-over. */
 export async function signInGoogle(sheets = false) {

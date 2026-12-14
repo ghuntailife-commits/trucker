@@ -1,7 +1,7 @@
 // The team feed (George, 2026-11-27): an agent's screen posts its own news here; everyone on the team reads it
 // (kv dispatch-team-feed, one part per agent, owner "shared" so every signed-in agent can read it).
 import { NextResponse } from 'next/server';
-import { adminDb, teamSettings, whoIsCalling } from '../../../src/live/server';
+import { adminDb, teamSettings, whoIsCalling, mayActFor } from '../../../src/live/server';
 import { trimFeed, type FeedItem } from '../../../src/team/feed';
 
 const KEY = 'dispatch-team-feed';
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { items, agent: forAgent } = await req.json() as { items: FeedItem[]; agent?: string };
     // your own news; the admin also posts for the agent they are viewing (e.g. leads they just imported for them)
-    const agent = forAgent && me.role === 'admin' ? forAgent : me.agentId;
+    const agent = forAgent && (await mayActFor(db, me, forAgent)) ? forAgent : me.agentId;
     const name = (await teamSettings(db))?.agents.find(a => a.id === agent)?.name ?? agent;
     const now = Date.now();
     // only your own news, with your own name; nothing but the known fields

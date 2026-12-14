@@ -5,7 +5,7 @@
 // Needs the Google permission to read Meet files (drive.meet.readonly): agents connected before it reconnect once.
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
 import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, people, days, assign } = await req.json() as { agent: string; people: Person[]; days?: number; assign?: { eventId: string; contact: Person | 'skip' } };
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     // the agent's own choices of which contact an event is for ("skip" = not a presentation), by Google event id
     const PINS = `dispatch-meet-pins-${agent}`;
     const { data: pinRow } = await db.from('kv').select('value').eq('key', PINS).eq('part', 'all').maybeSingle();
