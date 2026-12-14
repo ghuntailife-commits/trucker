@@ -104,3 +104,17 @@ describe('meaning search parts', () => {
     expect(rt2(ix, 'my sugar is high', 1, 30000, unit([1, 0]))[0].title).toBe('Diabetes');
   });
 });
+
+import { passagesText as pt3, chunk as ch3, buildIndex as bi3, coreChunks as cc3 } from '../src/arc/kb';
+describe('source kinds', () => {
+  it('labels each passage with where it came from', () => {
+    const t = pt3([{ doc: 0, title: 'Automatic Trial List', text: 'Insulin', from: 'd' }, { doc: 1, title: 'Trials video', text: 'x', from: 'w' }]);
+    expect(t).toContain('[1] Source: Automatic Trial List (ARCbot underwriting library)');
+    expect(t).toContain("[2] Source: Trials video (50 Mil God's Way training)");
+  });
+  it('core sheets come only from ARCbot and George', () => {
+    const ix = bi3([{ title: 'Automatic Trial List', text: 'Insulin is a trial.', from: 'd' }, { title: 'Automatic trial cheat sheet', text: 'HBP and diabetes trial.', from: 'w' }]);
+    expect(cc3(ix).map(c => c.from)).toEqual(['d']);
+    expect(ch3([{ title: 'A', text: 'b', from: 'f' }])[0].from).toBe('f');
+  });
+});
