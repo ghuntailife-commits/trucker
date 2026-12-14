@@ -3,7 +3,9 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
 import { listFolders, syncFolder } from '../../../../src/arc/folders';
-import { buildFaq } from '../../../../src/arc/extrasServer';
+import { buildFaq, bumpArc } from '../../../../src/arc/extrasServer';
+import { loadArc } from '../../../../src/arc/server';
+import { syncVecs, vectorsOn } from '../../../../src/arc/vectorServer';
 
 export const maxDuration = 300;
 
@@ -20,5 +22,13 @@ export async function GET(req: Request) {
     const n = await syncFolder(db, f, left - 15_000);
     out.push({ name: n.name, count: Object.keys(n.files).length, pending: n.pending, error: n.error });
   }
-  return NextResponse.json({ ok: true, folders: out, faq: faq ? await faq : undefined });
+  // meaning fingerprints for new and changed sources (src/arc/vectors.ts), with the time that's left
+  let vec: unknown;
+  const left = 270_000 - (Date.now() - start);
+  if (vectorsOn() && left > 30_000) {
+    const { docs } = await loadArc(db);
+    vec = await syncVecs(db, docs, left - 20_000).catch(e => ({ error: (e as Error).message }));
+    if ((vec as { done?: number }).done) await bumpArc(db);
+  }
+  return NextResponse.json({ ok: true, folders: out, faq: faq ? await faq : undefined, vec });
 }

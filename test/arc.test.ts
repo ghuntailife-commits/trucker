@@ -89,3 +89,18 @@ describe('core sheets and rare words', () => {
     expect(rt2(ix, 'is hiv a trial', 3)[0].text).toContain('HIV');
   });
 });
+
+import { pack, unpack, closeness, unit, fuse } from '../src/arc/vectors';
+describe('meaning search parts', () => {
+  it('packs and compares fingerprints', () => {
+    const a = pack([1, 0, 0]), b = pack([0.9, 0.1, 0]);
+    expect(closeness(unit([1, 0, 0]), unpack(a))).toBeCloseTo(1, 1);
+    expect(closeness(unit([0, 1, 0]), unpack(b))).toBeLessThan(0.3);
+  });
+  it('fuses two rankings', () => { expect(fuse([[1, 2, 3], [3, 1, 4]])[0]).toBe(1); });
+  it('meaning finds a passage with no shared words', () => {
+    const ix = bi2([{ title: 'Diabetes', text: 'diabetes mellitus rules' }, { title: 'Other', text: 'commission bonus' }]);
+    ix.vecs = [unpack(pack([1, 0])), unpack(pack([0, 1]))];
+    expect(rt2(ix, 'my sugar is high', 1, 30000, unit([1, 0]))[0].title).toBe('Diabetes');
+  });
+});

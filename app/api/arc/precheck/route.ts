@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { coreChunks, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { loadArc } from '../../../../src/arc/server';
+import { queryVecs } from '../../../../src/arc/vectorServer';
 import { aiClient } from '../../../../src/ai/spend';
 import { medsIn, medNotes } from '../../../../src/arc/meds';
 import { PRECHECK_SYSTEM, blankHealth, formsList, hasAnswers, healthSearches, healthText, parsePrecheck, type HealthAnswers } from '../../../../src/arc/precheck';
@@ -31,7 +32,9 @@ export async function POST(req: Request) {
     // George's rulings first, then each search
     add(ix.chunks.filter(c => /^George's ruling/.test(c.title) && healthSearches(a, '').some(s => s.split(' ').some(w => w.length > 4 && c.text.toLowerCase().includes(w.toLowerCase())))).slice(0, 4));
     if (a.lb) add(ix.chunks.filter(c => /height|weight|build/i.test(c.title)).slice(0, 4));
-    for (const s of healthSearches(a, meds.words)) add(retrieve(ix, s, 4, 9000));
+    const searches = healthSearches(a, meds.words);
+    const qv = await queryVecs(searches);
+    searches.forEach((s, i) => add(retrieve(ix, s, 4, 9000, qv[i])));
     const ai = aiClient('ARC', me.agentId);
     const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2000, output_config: { effort: 'low' }, system: [{ type: 'text', text: PRECHECK_SYSTEM.replace('{FORMS}', formsList()) }, { type: 'text', text: `The core underwriting sheets, in full:\n\n${passagesText(core)}`, cache_control: { type: 'ephemeral', ttl: '1h' } }],
       messages: [{ role: 'user', content: `What the client told the agent:\n${text}\n\n${meds.lines ? `Medications named (what each one is):\n${meds.lines}\n\n` : ''}More passages from a search:\n\n${found.length ? passagesText(found, core.length + 1) : '(none matched)'}` }] });

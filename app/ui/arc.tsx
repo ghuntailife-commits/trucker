@@ -128,6 +128,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {admin && <Links />}
       {admin && <Conflicts />}
       {admin && <Faq />}
+      {admin && <MeaningSearch />}
       {admin && <Report asks={asks} />}
       {admin && <QuizScores />}
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
@@ -555,5 +556,32 @@ function Correct({ q, onSaved }: { q: string; onSaved: (t: string) => void }) {
     <div className="bar"><button className="btn sm primary" disabled={busy || t.trim().length < 5} onClick={() => void save()}>{busy ? 'Saving…' : 'Save correction'}</button>
       <button className="btn sm" onClick={() => setOpen(false)}>Cancel</button></div>
     {err && <p className="preview err">{err}</p>}
+  </div>;
+}
+
+// Meaning-based search (George, 2026-12-14): how many sources Voyage has read, and Update to read new ones.
+function MeaningSearch() {
+  const [st, setSt] = useState<{ on: boolean; have: number; total: number } | null>(null);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const load = () => { if (LIVE) void call<{ on: boolean; have: number; total: number }>('GET', '/api/arc/vectors').then(r => { if (!r.error) setSt(r); }); };
+  useEffect(load, []);
+  const run = async () => {
+    setBusy(true); setMsg('');
+    for (let i = 0; i < 40; i++) {
+      const r = await call<{ done: number; left: number }>('POST', '/api/arc/vectors');
+      if (r.error) { setMsg(r.error); break; }
+      load();
+      if (!r.left) { setMsg('All sources are read.'); break; }
+      setMsg(`${r.left} sources left…`);
+    }
+    setBusy(false);
+  };
+  if (!st) return null;
+  return <div className="cchatpick static">
+    <b>Meaning search</b>{' '}
+    {!st.on ? <span className="muted small">Off: add VOYAGE_API_KEY on Vercel to turn it on.</span>
+      : <><span className="muted small">{Math.min(st.have, st.total)} of {st.total} sources read</span>{' '}
+        <button className="linkish" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : 'Update'}</button></>}
+    {msg && <div className="muted small">{msg}</div>}
   </div>;
 }

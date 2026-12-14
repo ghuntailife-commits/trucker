@@ -3,6 +3,8 @@
 // question; Dispatch finds the passages that answer it and Claude replies from them, naming the source.
 // The sources are kept in kv 'dispatch-arc-kb', one part per source. Pure parts here, tested in test/arc.test.ts.
 
+import { closeness, fuse } from './vectors';
+
 export const ARC_KEY = 'dispatch-arc-kb';
 export interface ArcDoc { title: string; text: string; guide?: string }
 export interface ArcChunk { doc: number; title: string; text: string }
@@ -39,7 +41,8 @@ export function chunk(docs: ArcDoc[], size = 1800): ArcChunk[] {
   return out;
 }
 
-export interface ArcIndex { chunks: ArcChunk[]; tf: Map<string, number>[]; df: Map<string, number>; len: number[]; avg: number; titleTerms: Set<string>[] }
+export interface ArcIndex { chunks: ArcChunk[]; tf: Map<string, number>[]; df: Map<string, number>; len: number[]; avg: number; titleTerms: Set<string>[];
+  /** meaning fingerprints, one per passage when Voyage has read it (src/arc/vectors.ts) */ vecs?: (Int8Array | null)[] }
 
 export function buildIndex(docs: ArcDoc[]): ArcIndex {
   const chunks = chunk(docs);
@@ -55,9 +58,9 @@ export function buildIndex(docs: ArcDoc[]): ArcIndex {
 }
 
 /** The passages that best answer the question (BM25, with the source's title counting too), best first. */
-export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000): ArcChunk[] {
+export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000, qvec?: Float32Array | null): ArcChunk[] {
   const qs = [...new Set(terms(q))];
-  if (!qs.length) return [];
+  if (!qs.length && !qvec) return [];
   const N = ix.chunks.length, k1 = 1.3, b = 0.7;
   const scored: [number, number][] = [];
   ix.tf.forEach((m, i) => {
@@ -71,6 +74,14 @@ export function retrieve(ix: ArcIndex, q: string, max = 14, maxChars = 30_000): 
     if (s > 0) scored.push([i, s]);
   });
   scored.sort((x, y) => y[1] - x[1]);
+  // meaning matches mixed in (George, 2026-12-14): the 60 closest passages by meaning and the word ranking, fused
+  if (qvec && ix.vecs?.some(Boolean)) {
+    const near: [number, number][] = [];
+    ix.vecs.forEach((v, i) => { if (v) near.push([i, closeness(qvec, v)]); });
+    near.sort((x, y) => y[1] - x[1]);
+    const order = fuse([scored.slice(0, 80).map(([i]) => i), near.slice(0, 60).map(([i]) => i)]);
+    scored.splice(0, scored.length, ...order.map((i, r): [number, number] => [i, order.length - r]));
+  }
   // A rare word in the question (HIV, Truvada, lupus) must reach Claude even when common words like "trial" fill the
   // top of the list (George, 2026-12-14: the auto decline sheet's HIV row was missed). The best 3 passages with each
   // rare word go first.
