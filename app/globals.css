@@ -2594,3 +2594,4 @@ p.err { color: var(--red); font-size: 13px; }
 .hqforms span{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:13px}
 @media(max-width:760px){.hq{grid-template-columns:minmax(0,1fr)}.hqout{position:static;order:-1;max-height:none}}
 .signupreq{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.arccorrect{margin-top:6px;display:grid;gap:6px;max-width:640px}.arccorrect textarea{width:100%}

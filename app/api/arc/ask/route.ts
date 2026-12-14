@@ -13,6 +13,8 @@ import { loadArc } from '../../../../src/arc/server';
 import { knowledgeBlock } from '../../../../src/coach/knowledgeServer';
 import { aiClient } from '../../../../src/ai/spend';
 import { medsIn, medNotes } from '../../../../src/arc/meds';
+import { ARC_KEY } from '../../../../src/arc/kb';
+import { bumpArc } from '../../../../src/arc/extrasServer';
 
 export const maxDuration = 120;
 
@@ -26,6 +28,15 @@ export async function POST(req: Request) {
     if (about && !(await mayActFor(db, me, about.agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 1500);
     if (q.length < 3) return NextResponse.json({ error: 'Type a question first.' }, { status: 400 });
+    // George teaches Spotter by chatting (2026-12-14): "Remember: HIV is an auto decline" is saved as his correction
+    const teach = q.match(/^\s*(remember|teach|correction|rule|note to spotter)\s*[:,\-]\s*([\s\S]{5,})$/i);
+    if (teach && me.role === 'admin') {
+      const text = teach[2].trim();
+      const id = `corr-${Date.now().toString(36)}`;
+      await db.from('kv').upsert({ key: ARC_KEY, part: `g:${id}`, owner: 'shared', value: { title: `George's correction: ${text.slice(0, 80)}`, text: `George says (this wins over the guides): ${text}`, at: Date.now(), by: me.agentId }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+      await bumpArc(db);
+      return NextResponse.json({ answer: `Got it. I'll use this from now on:\n- ${text}`, taught: id, sources: [], next: [] });
+    }
     const history = (Array.isArray(rawH) ? rawH : []).slice(-4).map(h => ({ q: String(h.q ?? '').slice(0, 1500), a: String(h.a ?? '').slice(0, 4000) }));
     const { ix, docs } = await loadArc(db);
     if (!docs.length) return NextResponse.json({ error: 'Spotter has no sources yet. George adds them from the ARCbot notebook.' }, { status: 409 });
@@ -45,6 +56,11 @@ export async function POST(req: Request) {
     const meds = medNotes(medsIn(`${history.at(-1)?.q ?? ''} ${q} ${client.slice(0, 30_000)}`));
     const lookFor = [history.at(-1)?.q ?? '', q, client ? healthWords(client) : '', build ? 'height weight build chart decline' : '', meds.words].join(' ');
     let found = retrieve(ix, lookFor);
+    // trial / decline questions also search the decline sheets and trial lists for the same words
+    if (/trial|declin|approv|qualif|accept|standard|rated|cover/i.test(q)) {
+      const extra = retrieve(ix, `${lookFor} auto decline sheet automatic trial list`, 6, 12_000).filter(c => !found.includes(c) && /declin|trial/i.test(c.title));
+      found = [...found.slice(0, 12), ...extra.slice(0, 4), ...found.slice(12)].slice(0, 18) as ArcChunk[];
+    }
     if (build) {
       // the whole height and weight chart, whatever the search found
       const chart = ix.chunks.filter(ch => /height|weight|build/i.test(ch.title) && !found.includes(ch));
