@@ -118,7 +118,7 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
-const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only' } as const;
+const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
 // survives the screen reloading when Search every agent switches to another agent's Dispatch
@@ -158,6 +158,25 @@ function Main({ person }: { person?: Person }) {
         <div className="tools"><ProfileMenu t={t} theme={theme} setTheme={setTheme} items={[]} /></div>
       </header>
       <TeamPage t={t} now={now} />
+    </div>
+  );
+  // a manager (George, 2026-12-14: Victor) has no lists of their own: the Team page, and View as to open any agent but George
+  if (person?.role === 'manager' && t.viewer === person.agent_id && !t.me) return (
+    <div className="shell">
+      <header className="top">
+        <div className="brand"><Mark size={28} /><Wordmark height={22} /><span className="who">{person.name} · manager</span></div>
+        <nav className="nav"><button className="on" aria-current="page">Team</button></nav>
+        <div className="tools">
+          <label className="viewas" title="See any agent's Dispatch as they see it">
+            <select aria-label="View as" value={t.viewer} onChange={e => t.setViewer(e.target.value as ViewerId)}>
+              <option value={person.agent_id}>View as: pick an agent</option>
+              {t.team.agents.filter(a => a.active && a.role !== 'admin').map(a => <option key={a.id} value={a.id}>View as: {a.name}</option>)}
+            </select>
+          </label>
+          <ProfileMenu t={t} theme={theme} setTheme={setTheme} items={[]} />
+        </div>
+      </header>
+      <TeamPage t={t} now={now} onViewAs={id => t.setViewer(id)} />
     </div>
   );
   const agent = t.viewer as AgentId;
@@ -241,8 +260,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   } }), [cal]);
   // admin "View as" (George, 2026-11-26): any agent's Dispatch, from the top bar
   const selfId = (t.person?.agent_id ?? 'george') as AgentId;
-  const canViewAs = !LIVE || t.person?.role === 'admin';
-  const isAdmin = canViewAs;   // search every agent: admin only
+  const canViewAs = !LIVE || t.person?.role === 'admin' || t.person?.role === 'manager';
+  const isAdmin = !LIVE || t.person?.role === 'admin';   // search every agent: admin only
   // team calendar on Appointments (George, 2026-12-01): the admin sees every agent, a team lead their own agents
   const myRole = LIVE ? t.person?.role : t.role;
   const teamCal = agent !== selfId ? undefined : myRole === 'admin' ? t.team.agents.filter(a => a.active && a.id !== selfId).map(a => ({ id: a.id, name: a.name }))
@@ -849,7 +868,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           {isAdmin && <button className="btn allbtn" onClick={() => setAllOpen('')} title="Search every agent's contacts (only you can)">All agents</button>}
           {canViewAs && <label className="viewas" title="See any agent's Dispatch as they see it">
             <select aria-label="View as" value={t.viewer} onChange={e => t.setViewer(e.target.value as ViewerId)}>
-              {viewers(t.team).filter(v => !LIVE || v.id !== 'boss').map(v => <option key={v.id} value={v.id}>{v.id === selfId ? `View as: ${v.name} (me)` : `View as: ${v.name}`}</option>)}
+              {[...viewers(t.team), ...(t.person?.role === 'manager' && !t.team.agents.some(a => a.id === selfId) ? [{ id: selfId as ViewerId, name: t.person.name, role: 'manager' as const }] : [])].filter(v => (!LIVE || v.id !== 'boss') && (t.person?.role !== 'manager' || v.id === selfId || v.role !== 'admin')).map(v => <option key={v.id} value={v.id}>{v.id === selfId ? `View as: ${v.name} (me)` : `View as: ${v.name}`}</option>)}
             </select>
           </label>}
           <button className={`healthbtn ${hc.fix ? 'h-fix' : hc.check ? 'h-check' : 'h-ok'}`} onClick={() => setHealthOpen(true)}

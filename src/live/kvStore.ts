@@ -73,14 +73,17 @@ export async function writeNow(key: string, value: unknown, owner = ownerOf(key)
   return { sent: changed.length, removed: gone.length };
 }
 
-let me: { id: string; admin: boolean } | null = null;
+let me: { id: string; admin: boolean; manager?: boolean } | null = null;
 /** Who is signed in: saves to someone else's data are skipped unless the admin is signed in. */
-export function setMe(id: string, admin: boolean) { me = { id, admin }; }
+export function setMe(id: string, admin: boolean, manager = false) { me = { id, admin, manager }; }
 /** The signed-in person's agent id (live), or null in the demo. */
 export const signedInAs = () => me?.id ?? null;
 
 export function liveSave(key: string, value: unknown) {
-  if (!me || (!me.admin && ownerOf(key) !== me.id)) return;
+  if (!me) return;
+  const owner = ownerOf(key);
+  // a manager saves any agent's lists, never George's or the team's shared settings
+  if (!me.admin && owner !== me.id && !(me.manager && owner !== 'george' && owner !== 'shared')) return;
   pending.set(key, value);
   if (timers.has(key)) return;
   setStatus({ state: 'saving', at: Date.now() });

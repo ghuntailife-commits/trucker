@@ -3,7 +3,7 @@
 // dispatch-meet-film-<agent>, part = the presentation id). Also looks for the Meet recording in the agent's Drive and
 // returns a link that plays it. note: adds a manager note on moment i. An agent sees only their own; the admin anyone's.
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { PRES_TYPE, docStart } from '../../../../src/meet/present';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
 import { FILM_PROMPT, FILM_TOOL, pickRecording, readFilm, stageSpans, type Film } from '../../../../src/coach/film';
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, id, action = 'load', i, text: noteText } = await req.json() as { agent: string; id: string; action?: 'load' | 'redo' | 'note'; i?: number; text?: string };
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const { data: row } = await db.from('quo_events').select('id,at,payload').eq('id', id).eq('agent_id', agent).eq('type', PRES_TYPE).maybeSingle();
     if (!row) return NextResponse.json({ error: 'That presentation is gone.' }, { status: 404 });
     const at = Date.parse(row.at), title = String((row.payload as { title?: string } | null)?.title ?? '');

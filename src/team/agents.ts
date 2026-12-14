@@ -4,7 +4,9 @@ import { parseState } from '../contacts/states';
 // a few cells per agent). In the database these are the agents and agent_settings tables (migration 0003).
 import { DEFAULT_CONFIG, type Config } from '../rules/config';
 
-export type Role = 'admin' | 'lead' | 'agent' | 'boss';
+/** manager (George, 2026-12-14, Victor): sees everyone's results on the Team page, George's too; opens and works every agent's
+ *  screen except George's; no contact library, Settings or costs. */
+export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
 export type AgentId = string;
 export type ViewerId = AgentId | 'boss';
@@ -115,6 +117,8 @@ export function configFor(rules: Partial<RuleSettings> | undefined): Config {
 /** What each role can open. The boss sees results and totals only, never contact details. */
 export function pagesFor(role: Role): Page[] {
   if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'team', 'library', 'settings', 'status'];
+  // a manager has no list of their own: they start on the Team page and open agents with View as
+  if (role === 'manager') return ['team', 'arc'];
   if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'team'];
   if (role === 'agent') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   return ['team'];
@@ -129,6 +133,8 @@ export function visibleAgents(viewer: { id: ViewerId; role: Role }, team: TeamSe
 }
 
 export interface Viewer { id: ViewerId; name: string; role: Role }
+/** Whom a manager may open: every active agent except the admin. */
+export const managerMayView = (team: TeamSettings, id: string) => team.agents.some(a => a.id === id && a.role !== 'admin');
 export function viewers(team: TeamSettings): Viewer[] {
   return [...team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.name, role: a.role })), { id: 'boss' as const, name: 'Boss', role: 'boss' as const }];
 }

@@ -2,7 +2,7 @@
 // The team settings (agents, goals, Quo, coaching, rules) and who is signed in. In the demo there is no sign-in:
 // a "Viewing as" switch shows each person's screen. With the database connected, the role comes from Google sign-in.
 import { useCallback, useEffect, useState } from 'react';
-import { defaultTeam, withRoster, type TeamSettings, type ViewerId, type AgentId, type AgentSetting, type RuleSettings, configFor } from '../team/agents';
+import { defaultTeam, withRoster, managerMayView, type TeamSettings, type ViewerId, type AgentId, type AgentSetting, type RuleSettings, configFor } from '../team/agents';
 import { loadState, saveState } from './store';
 import { LIVE, db, type Person } from '../live/supabase';
 import { agentSeed, storageKey } from './agentSeeds';
@@ -34,7 +34,11 @@ export function useTeam(person?: Person) {
   useEffect(() => { if (team) saveState(KEY, team); }, [team]);
 
   // live: only the admin can look at someone else's screen
-  const setViewer = useCallback((v: ViewerId) => { if (person && person.role !== 'admin') return; setViewerState(v); if (!person) try { localStorage.setItem(VIEW, v); } catch { /* */ } }, [person]);
+  // a manager may look at anyone but the admin (George, 2026-12-14)
+  const setViewer = useCallback((v: ViewerId) => {
+    if (person && person.role !== 'admin' && !(person.role === 'manager' && (v === person.agent_id || (team && managerMayView(team, v))))) return;
+    setViewerState(v); if (!person) try { localStorage.setItem(VIEW, v); } catch { /* */ }
+  }, [person, team]);
   const setAgent = useCallback((id: AgentId, change: Partial<AgentSetting>) => {
     if (LIVE && change.states) saveState(`dispatch-lic-${id}`, change.states);
     setTeam(t => (t ? { ...t, agents: t.agents.map(a => (a.id === id ? { ...a, ...change } : a)) } : t));
@@ -46,7 +50,7 @@ export function useTeam(person?: Person) {
   const reset = useCallback(() => setTeam(defaultTeam()), []);
 
   const me = team?.agents.find(a => a.id === viewer);
-  const role = viewer === 'boss' ? 'boss' : me?.role ?? 'agent';
+  const role = viewer === 'boss' ? 'boss' : me?.role ?? (person?.agent_id === viewer ? person.role : 'agent');
   return { ready: !!team, team: team ?? defaultTeam(), viewer, role, me, person, setViewer, setAgent, addAgent, setRules, setTeamField, reset,
     cfg: configFor(team?.rules) } as const;
 }

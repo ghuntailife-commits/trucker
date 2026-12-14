@@ -22,7 +22,7 @@ export function LiveGate({ children }: { children: (p: Person) => ReactNode }) {
         if (!data.session) return setSt({ kind: 'out' });
         const p = await whoAmI();
         if (!p) return setSt({ kind: 'stranger', email: data.session.user.email ?? '' });
-        setMe(p.agent_id, p.role === 'admin');
+        setMe(p.agent_id, p.role === 'admin', p.role === 'manager');
         setSt({ kind: 'in', p });
       } catch (e) { setSt({ kind: 'error', msg: (e as Error).message }); }
     };

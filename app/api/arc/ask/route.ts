@@ -3,7 +3,7 @@
 // Dispatch's write-up of them, and their transcripts are read here). A height and weight in the question pulls the
 // build chart in. Underwriting questions the guides don't answer are saved for George (src/arc/asks.ts).
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { ARC_SYSTEM, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
 import { gatherSources } from '../../../../src/coach/askSources';
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
     const { q: rawQ, history: rawH, about } = await req.json() as { q: string; history?: { q: string; a: string }[]; about?: { agent: string; contactId: string; text: string } };
-    if (about && about.agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (about && !(await mayActFor(db, me, about.agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 1500);
     if (q.length < 3) return NextResponse.json({ error: 'Type a question first.' }, { status: 400 });
     const history = (Array.isArray(rawH) ? rawH : []).slice(-4).map(h => ({ q: String(h.q ?? '').slice(0, 1500), a: String(h.a ?? '').slice(0, 4000) }));

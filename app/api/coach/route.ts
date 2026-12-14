@@ -6,7 +6,7 @@
 //   returns the facts by phone so the agent's Dispatch can add them to the contacts. Called again while `more`.
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { adminDb, whoIsCalling } from '../../../src/live/server';
+import { adminDb, whoIsCalling, mayActFor } from '../../../src/live/server';
 import { WEEKLY_PROMPT, weekForClaude, coachSums, type CallTags, type CoachCall } from '../../../src/quo/coach';
 import { transcriptText } from '../../../src/quo/events';
 import { tagTranscript } from '../../../src/quo/tagCall';
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     const { agent, action, question, history } = await req.json() as { agent: string; action: 'week' | 'tag' | 'ask' | 'profile'; question?: string; history?: { q: string; a: string }[] };
-    if (agent !== me.agentId && me.role !== 'admin') return NextResponse.json({ error: 'You can only see your own coaching.' }, { status: 403 });
+    if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'You can only see your own coaching.' }, { status: 403 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
     const client = aiClient('Coaching', agent);
 

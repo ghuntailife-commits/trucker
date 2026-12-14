@@ -11,7 +11,7 @@ import { Dialog } from './shared';
 import type { Profile } from '../../src/team/profile';
 import { squarePhoto } from './followUpEmail';
 
-const ROLE = { admin: 'Admin', lead: 'Team lead', agent: 'Agent', boss: 'Results only' } as const;
+const ROLE = { admin: 'Admin', lead: 'Team lead', agent: 'Agent', boss: 'Results only', manager: 'Manager' } as const;
 
 export interface MenuItem { key: string; label: string; sub?: string; onClick: () => void; hidden?: boolean; disabled?: boolean; group?: string }
 
