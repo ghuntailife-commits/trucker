@@ -31,7 +31,7 @@ const STARTERS = [
 const NOTEBOOK = 'https://notebook.google.com';
 
 async function token() { const { data } = await db().auth.getSession(); return data.session?.access_token ?? ''; }
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T & { error?: string }> {
+export async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T & { error?: string }> {
   const t = await token();
   if (!t) return { error: 'Your sign-in ran out. Sign out and back in, then try again.' } as T & { error?: string };
   try {
