@@ -421,6 +421,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const autoHung = useRef<(id: string, talk: number) => void>(() => {});
   const onCallEnded = (end?: CallEnd) => {
     const c = callNow.current; if (!c) return;
+    // the call never went out: no dial is logged, and auto-dial stops instead of racing down the list (George, 2026-12-14, Jovanni)
+    if (end?.failed) {
+      callNow.current = null; setCall(null);
+      if (autoRef.current) { autoRef.current = false; setAuto(false); setCountdown(null); }
+      d0.say('That call didn’t go out, so it wasn’t counted. Auto-dial is off. Reload the page, then try one call.', 'warn');
+      return;
+    }
     endRef.current(c.id); callNow.current = null;
     if (end?.auto && autoRef.current && !end.byMe && (!end.answered || end.machine)) autoLog.current(c.id, end.machine);
     // they picked up and hung up on you fast: Hung up (under 3 s: a drop, No answer), and on to the next one.
