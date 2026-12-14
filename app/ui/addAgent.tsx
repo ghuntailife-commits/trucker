@@ -22,13 +22,14 @@ export function AddAgentDialog({ agents, onAdded, onClose }: { agents: AgentSett
   const save = async () => {
     setBusy(true); setErr('');
     const id = newAgentId(name, agents.map(a => a.id));
+    const g = { team, states: parsed, goal: Math.round(Number(goal.replace(/[$,\s]/g, ''))) || 10000 };
     const { data } = await db().auth.getSession();
     const r = await fetch('/api/admin/agent', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
-      body: JSON.stringify({ id, name: name.trim(), email: email.trim(), lead: lead || null }) });
+      body: JSON.stringify({ id, name: name.trim(), email: email.trim(), lead: lead || null, agent: g }) });
     const j = await r.json().catch(() => ({})) as { error?: string };
     setBusy(false);
     if (!r.ok) { setErr(j.error ?? `Could not add (${r.status})`); return; }
-    const a: AgentSetting = { id, name: name.trim(), team, role: 'agent', leadId: lead || null, states: parsed, goal: Math.round(Number(goal.replace(/[$,\s]/g, ''))) || 10000,
+    const a: AgentSetting = { id, name: name.trim(), team, role: 'agent', leadId: lead || null, states: g.states, goal: g.goal,
       quo: false, quoNumber: '', coaching: true, active: true };
     onAdded(a); setDone(a);
   };

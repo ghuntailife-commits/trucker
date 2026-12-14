@@ -40,6 +40,7 @@ import { occurrencesBetween } from '../src/calendar/myEvents';
 import { pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
 import { SettingsPage } from './ui/settings';
+import { AddAgentDialog } from './ui/addAgent';
 import { QuoText } from './ui/quo';
 import { pickFrom } from '../src/quo/localMatch';
 import { recentEvents, ago, type Recent } from '../src/home/recent';
@@ -147,6 +148,7 @@ function Main({ person }: { person?: Person }) {
   const t = useTeam(person);
   const [theme, setTheme] = useTheme();
   const [now] = useState(() => Date.now());
+  const [addingAgent, setAddingAgent] = useState(false);
   const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
   if (!t.ready) return <div className="empty">Loading…</div>;
   if (t.viewer === 'boss') return (
@@ -173,10 +175,12 @@ function Main({ person }: { person?: Person }) {
               {t.team.agents.filter(a => a.active && a.role !== 'admin').map(a => <option key={a.id} value={a.id}>View as: {a.name}</option>)}
             </select>
           </label>
+          <button className="btn sm" onClick={() => setAddingAgent(true)}>Add agent</button>
           <ProfileMenu t={t} theme={theme} setTheme={setTheme} items={[]} />
         </div>
       </header>
       <TeamPage t={t} now={now} onViewAs={id => t.setViewer(id)} />
+      {addingAgent && <AddAgentDialog agents={t.team.agents} onClose={() => setAddingAgent(false)} onAdded={a => t.addAgent(a)} />}
     </div>
   );
   const agent = t.viewer as AgentId;
