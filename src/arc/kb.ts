@@ -6,8 +6,9 @@
 import { closeness, fuse } from './vectors';
 
 export const ARC_KEY = 'dispatch-arc-kb';
-export interface ArcDoc { title: string; text: string; guide?: string }
-export interface ArcChunk { doc: number; title: string; text: string }
+export interface ArcDoc { title: string; text: string; guide?: string; from?: string }
+/** `from`: where a source came from, by its kv part ('d' ARCbot, 'w' 50 Mil God's Way, 'f' Simon Arias, 'u' workshop, 'g' George) */
+export interface ArcChunk { doc: number; title: string; text: string; from?: string }
 
 const STOP = new Set(('a an and are as at be but by can do does for from has have how i if in into is it its me my of on or our so than that the their them ' +
   'then there these they this to was we what when where which who why will with would you your about any could should get got if more most much need ' +
@@ -27,16 +28,16 @@ function stem(w: string): string {
 export function chunk(docs: ArcDoc[], size = 1800): ArcChunk[] {
   const out: ArcChunk[] = [];
   docs.forEach((d, i) => {
-    if (d.guide?.trim()) out.push({ doc: i, title: d.title, text: `Summary: ${d.guide.trim()}` });
+    if (d.guide?.trim()) out.push({ doc: i, title: d.title, from: d.from, text: `Summary: ${d.guide.trim()}` });
     let cur = '';
     for (const para of d.text.split(/\n+/)) {
       const p = para.trim();
       if (!p) continue;
-      if (cur && cur.length + p.length > size) { out.push({ doc: i, title: d.title, text: cur }); cur = ''; }
-      if (p.length > size * 1.5) { for (let k = 0; k < p.length; k += size) out.push({ doc: i, title: d.title, text: p.slice(k, k + size) }); continue; }
+      if (cur && cur.length + p.length > size) { out.push({ doc: i, title: d.title, from: d.from, text: cur }); cur = ''; }
+      if (p.length > size * 1.5) { for (let k = 0; k < p.length; k += size) out.push({ doc: i, title: d.title, from: d.from, text: p.slice(k, k + size) }); continue; }
       cur = cur ? `${cur}\n${p}` : p;
     }
-    if (cur) out.push({ doc: i, title: d.title, text: cur });
+    if (cur) out.push({ doc: i, title: d.title, from: d.from, text: cur });
   });
   return out;
 }
@@ -111,6 +112,8 @@ Agents ask about underwriting (will this application be trialed, declined or app
 
 How to answer (agents read this live, often in front of the client, so it must be quick to take in):
 - George's rulings, answers and corrections (sources titled "George's ...") win over everything else when they differ.
+- Underwriting rules (trial, decline, rated, face amount and rider limits, questionnaires) come from the ARCbot underwriting library passages and George's rulings. Training passages (50 Mil God's Way, Simon Arias, workshops) can explain or add tips, but when they state a rule that differs from the ARCbot library or that the library doesn't have, follow the library and don't state the training's version as a rule. A combination of conditions is only an automatic trial or decline when an ARCbot passage says so.
+- When a condition in the question carries a face amount or rider limit in the passages (for example a $20,000 face amount maximum, or no ADB, WOP or GIO riders), give the limit in the answer line or the first bullet, every time.
 - For trial or decline questions, check every decline sheet and trial list passage given: a condition on an auto decline sheet is a Decline, even when a related medication is on a trial list.
 - For underwriting, application, policy, commission and bonus questions, answer ONLY from the numbered passages given. Cite each fact with its passage number in square brackets, like [3]. If the passages don't cover it, say plainly that the guides don't say, and what to check (the underwriting department or the agent's manager). Never guess an underwriting outcome.
 - Use exactly this shape:
@@ -170,7 +173,9 @@ export function parseBuild(q: string): Build | null {
 export const buildText = (b: Build) => `${Math.floor(b.inches / 12)}'${b.inches % 12}" (${b.inches} inches), ${b.lbs} lb${b.sex ? `, ${b.sex}` : ''}${b.age ? `, age ${b.age}` : ''}`;
 
 /** The passages as numbered text for Claude. */
-export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i + from}] Source: ${c.title}\n${c.text}`).join('\n\n');
+/** What each kind of source is, shown with every passage so Claude knows which one rules on underwriting. */
+export const FROM_LABEL: Record<string, string> = { d: 'ARCbot underwriting library', g: "George's ruling", w: "50 Mil God's Way training", f: 'Simon Arias training', u: 'workshop' };
+export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i + from}] Source: ${c.title}${c.from && FROM_LABEL[c.from] ? ` (${FROM_LABEL[c.from]})` : ''}\n${c.text}`).join('\n\n');
 
 /** The core underwriting sheets (George, 2026-12-14): the auto decline sheets, the automatic trial lists and trial
  *  medications. Short (about 18,000 tokens), and nearly every trial or decline answer comes from them, so every
@@ -178,7 +183,7 @@ export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i
 export const CORE_SHEET = /auto(matic)?\s*trial|declin|trial medications/i;
 export function coreChunks(ix: ArcIndex): ArcChunk[] {
   let room = 90_000;
-  return ix.chunks.filter(c => CORE_SHEET.test(c.title) && !/^(Simon Arias|Transcript)/i.test(c.title)).filter(c => (room -= c.text.length) >= 0);
+  return ix.chunks.filter(c => CORE_SHEET.test(c.title) && !/^(Simon Arias|Transcript)/i.test(c.title) && (!c.from || c.from === 'd' || c.from === 'g')).filter(c => (room -= c.text.length) >= 0);
 }
 
 /** The passage numbers an answer cites, in order of first use. */

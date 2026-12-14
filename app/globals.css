@@ -2501,7 +2501,7 @@ p.err { color: var(--red); font-size: 13px; }
 /* Ask ARC (app/ui/arc.tsx) */
 .arc .cmsg.coach{max-width:92%}
 .arcans p{margin:0 0 6px;line-height:1.55;white-space:normal}.arcans ul{margin:2px 0 8px;padding-left:20px}.arcans li{margin:2px 0;line-height:1.5}
-.arccite{font-size:10px;line-height:0;margin-left:1px;color:var(--accent);text-decoration:none;font-weight:600}.arccite:hover{text-decoration:underline}.arcans sup{line-height:0}
+.arccite{display:inline-block;font-size:10px;line-height:14px;min-width:14px;text-align:center;margin-left:3px;padding:0 3px;border:1px solid var(--line);border-radius:4px;color:var(--accent);text-decoration:none;font-weight:700;vertical-align:1px}.arccite:hover{background:var(--accent);color:#fff;border-color:var(--accent)}.arcans sup{line-height:0}
 .arcans{font-size:15px}.arcans .arclead{font-size:16px;font-weight:600;margin-bottom:8px}
 .arcverdict{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:6px;margin-bottom:8px;color:#fff;background:#6b7386}.arcverdict.v-standard{background:#1f8a4c}.arcverdict.v-rated{background:#b7791f}.arcverdict.v-trial{background:#c05621}.arcverdict.v-decline{background:#c53030}
 .arcans .arcaskc{font-weight:600;margin:10px 0 2px}.arcmore{margin-top:6px}.arcmore summary{cursor:pointer;color:var(--muted);font-size:13px}.arcmore[open] summary{margin-bottom:6px}.arcmore p,.arcmore li{font-size:14px}
