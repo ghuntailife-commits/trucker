@@ -159,7 +159,16 @@ export function parseBuild(q: string): Build | null {
 export const buildText = (b: Build) => `${Math.floor(b.inches / 12)}'${b.inches % 12}" (${b.inches} inches), ${b.lbs} lb${b.sex ? `, ${b.sex}` : ''}${b.age ? `, age ${b.age}` : ''}`;
 
 /** The passages as numbered text for Claude. */
-export const passagesText = (cs: ArcChunk[]) => cs.map((c, i) => `[${i + 1}] Source: ${c.title}\n${c.text}`).join('\n\n');
+export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i + from}] Source: ${c.title}\n${c.text}`).join('\n\n');
+
+/** The core underwriting sheets (George, 2026-12-14): the auto decline sheets, the automatic trial lists and trial
+ *  medications. Short (about 18,000 tokens), and nearly every trial or decline answer comes from them, so every
+ *  underwriting question gets them whole, ahead of the search (kept in Claude's cache for an hour). */
+export const CORE_SHEET = /auto(matic)?\s*trial|declin|trial medications/i;
+export function coreChunks(ix: ArcIndex): ArcChunk[] {
+  let room = 90_000;
+  return ix.chunks.filter(c => CORE_SHEET.test(c.title) && !/^(Simon Arias|Transcript)/i.test(c.title)).filter(c => (room -= c.text.length) >= 0);
+}
 
 /** The passage numbers an answer cites, in order of first use. */
 export function citedIn(answer: string, n: number): number[] {
