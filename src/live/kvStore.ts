@@ -35,6 +35,12 @@ export async function writeNow(key: string, value: unknown, owner = ownerOf(key)
   let gone = [...before.keys()].filter(p => !now.has(p));
   // what the database has now for the parts we are about to write: if someone else wrote one since we last did,
   // merge instead of saving over them
+  // agents added on the server (a sign-up approved from George's email, a manager's Add agent) since this screen loaded
+  // the team settings are kept, not saved over (George, 2026-12-14)
+  if (key === 'trucker-team-v1' && changed.some(([p]) => p === 'all')) {
+    const { data } = await db().from('kv').select('value').eq('key', key).eq('part', 'all').maybeSingle();
+    parts.all = keepNewAgents(before.has('all') ? JSON.parse(before.get('all')!) : null, parts.all, data?.value);
+  }
   const touch = [...changed.map(([p]) => p), ...gone].filter(p => p.startsWith('c:') || p.startsWith('l:'));
   if (touch.length) {
     const server = new Map<string, string>();
@@ -120,4 +126,14 @@ if (typeof window !== 'undefined') {
     if (a && EXTERNAL.test(a.getAttribute('href') ?? '')) externalAt = Date.now();
   }, true);
   window.addEventListener('beforeunload', e => { if (unsaved() && Date.now() - externalAt > 3000) e.preventDefault(); });
+}
+
+type TeamLike = { agents?: { id: string }[] } | null | undefined;
+/** Agents on the server's copy that this screen neither has nor had when it last saved: someone else added them. */
+export function keepNewAgents(base: TeamLike, mine: unknown, theirs: TeamLike): unknown {
+  const m = mine as TeamLike;
+  if (!m?.agents || !theirs?.agents) return mine;
+  const had = new Set([...(base?.agents ?? []).map(a => a.id), ...m.agents.map(a => a.id)]);
+  const extra = theirs.agents.filter(a => !had.has(a.id));
+  return extra.length ? { ...m, agents: [...m.agents, ...extra] } : mine;
 }

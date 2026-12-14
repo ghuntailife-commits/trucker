@@ -12,6 +12,7 @@ import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
 import { TelnyxSetup } from './telnyxSetup';
 import { AddAgentDialog } from './addAgent';
+import { Signups } from './signups';
 import { ClaudeConnector } from './claudeConnector';
 import { quoNumbers } from '../../src/team/agents';
 
@@ -87,6 +88,7 @@ export function SettingsPage({ t }: { t: Team }) {
           {([['team', 'Team'], ['phone', 'Calling & texting'], ['rules', 'Dialing rules']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {tab === 'team' && <>
+        {LIVE && <Signups onApproved={a => { t.addAgent(a); setAgents(xs => (xs.some(x => x.id === a.id) ? xs : [...xs, a])); setGoalText(g => ({ ...g, [a.id]: String(a.goal) })); }} />}
         <Panel span={4} title="Agents" meta={<button className="btn sm" disabled={!LIVE} onClick={() => setAdding(true)}>Add agent</button>}>
           <div className="tscroll">
             <table className="rt settable">
