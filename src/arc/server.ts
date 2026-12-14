@@ -2,6 +2,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { objectionDocs, teamObjections } from '../coach/teamRebuttals';
 import { ARC_KEY, buildIndex, type ArcDoc, type ArcIndex } from './kb';
+import { loadVecs } from './vectorServer';
+import { docSig, unpack } from './vectors';
 
 export interface ArcMeta { count: number; updatedAt: number; by?: string }
 let cache: { at: number; stamp: number; docs: ArcDoc[]; ix: ArcIndex } | null = null;
@@ -21,6 +23,18 @@ export async function loadArc(db: SupabaseClient): Promise<{ docs: ArcDoc[]; ix:
   docs.sort((a, b) => a.title.localeCompare(b.title));
   // the objection library with our team's answers that closed (src/coach/teamRebuttals.ts)
   docs.push(...objectionDocs(await teamObjections(db).catch(() => [])));
-  cache = { at: Date.now(), stamp, docs, ix: buildIndex(docs) };
+  const ix = buildIndex(docs);
+  // meaning fingerprints for the passages Voyage has read (src/arc/vectors.ts)
+  const vecs = await loadVecs(db).catch(() => new Map());
+  if (vecs.size) {
+    const byDoc = new Map<number, number[]>();
+    ix.chunks.forEach((c, i) => { const l = byDoc.get(c.doc) ?? []; l.push(i); byDoc.set(c.doc, l); });
+    ix.vecs = ix.chunks.map(() => null);
+    for (const [, idx] of byDoc) {
+      const got = vecs.get(`s:${docSig(idx.map(i => ix.chunks[i].text))}`);
+      if (got && got.v.length === idx.length) idx.forEach((i, k) => { ix.vecs![i] = unpack(got.v[k]); });
+    }
+  }
+  cache = { at: Date.now(), stamp, docs, ix };
   return { docs, ix: cache.ix, meta };
 }

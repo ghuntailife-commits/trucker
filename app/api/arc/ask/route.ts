@@ -15,6 +15,7 @@ import { aiClient } from '../../../../src/ai/spend';
 import { medsIn, medNotes } from '../../../../src/arc/meds';
 import { ARC_KEY } from '../../../../src/arc/kb';
 import { bumpArc } from '../../../../src/arc/extrasServer';
+import { queryVec } from '../../../../src/arc/vectorServer';
 
 export const maxDuration = 120;
 
@@ -58,7 +59,8 @@ export async function POST(req: Request) {
     const sales = /rebut|objection|close|closing|script|say|pitch|present|spouse|think about it|afford|price|referral|no.?show|book/i.test(q);
     // underwriting questions: the core sheets go in whole (src/arc/kb.ts coreChunks), the search fills the rest
     const core = sales ? [] : coreChunks(ix);
-    let found = retrieve(ix, lookFor, core.length ? 24 : 14).filter(c => !core.includes(c)).slice(0, 14);
+    const qvec = await queryVec([history.at(-1)?.q ?? '', q].join('\n').trim());
+    let found = retrieve(ix, lookFor, core.length ? 24 : 14, 30_000, qvec).filter(c => !core.includes(c)).slice(0, 14);
     // trial / decline questions also search the decline sheets and trial lists for the same words
     if (/trial|declin|approv|qualif|accept|standard|rated|cover/i.test(q)) {
       const extra = retrieve(ix, `${lookFor} auto decline sheet automatic trial list`, 6, 12_000).filter(c => !found.includes(c) && /declin|trial/i.test(c.title));
