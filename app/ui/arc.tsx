@@ -9,7 +9,7 @@ import type { Contact } from '../../src/rules/types';
 import { smartSearch, contactFields } from '../../src/search/smart';
 import { contactForClaude } from '../../src/brief/text';
 import type { ArcAsk } from '../../src/arc/asks';
-import { answerParts } from '../../src/arc/kb';
+import { answerCard, cardOutcome, type Outcome } from '../../src/arc/kb';
 import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
@@ -18,7 +18,7 @@ import { QUIZ_TOPICS, type ArcConflict, type QuizQ, type QuizScore } from '../..
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
 
-type Src = { n: number; title: string; text: string };
+type Src = { n: number; title: string; text: string; kind?: string };
 type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[] };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
@@ -41,8 +41,12 @@ export async function call<T>(method: 'GET' | 'POST', path: string, body?: unkno
   } catch (e) { return { error: (e as Error).message } as T & { error?: string }; }
 }
 
-/** **bold**, bullets and [n] citations, nothing else. */
-function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCite: (s: Src) => void }) {
+const LEVELS: Outcome[] = ['Standard', 'Trial', 'Decline'];
+/** The answer card (George, 2026-12-14 redesign): outcome meter, verdict, the answer line, limits, the questions that
+ *  decide it (tap what the client says and the meter moves), the rules by outcome, then **bold**, bullets and [n] cites. */
+function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]; onCite: (s: Src) => void; foot?: React.ReactNode }) {
+  const card = useMemo(() => answerCard(text), [text]);
+  const [picks, setPicks] = useState<Record<number, number>>({});
   const cite = (s: string, k: string) => s.split(/(\[\d+(?:\s*,\s*\d+)*\]|\*\*[^*]+\*\*)/g).map((p, i) => {
     const m = p.match(/^\[(\d+(?:\s*,\s*\d+)*)\]$/);
     if (m) return <Fragment key={k + i}>{m[1].split(',').map(x => parseInt(x, 10)).map(n => { const src = sources?.find(z => z.n === n);
@@ -60,21 +64,41 @@ function Answer({ text, sources, onCite }: { text: string; sources?: Src[]; onCi
       if (b) { list.push(b[1]); return; }
       flush(i);
       const h = l.match(/^#+\s*(.*)$/);
-      if (l.trim()) out.push(<p key={pre + i} className={i === 0 && pre === 'm' ? 'arclead' : /^ask the client:?\s*$/i.test(l.trim()) ? 'arcaskc' : undefined}>{h ? <b>{h[1]}</b> : cite(l, `${pre}p${i}-`)}</p>);
+      if (l.trim()) out.push(<p key={pre + i} className={/^ask the client:?\s*$/i.test(l.trim()) ? 'arcaskc' : undefined}>{h ? <b>{h[1]}</b> : cite(l, `${pre}p${i}-`)}</p>);
     });
     flush(lines.length);
     return out;
   };
-  const { verdict, main, more } = answerParts(text);
-  return <div className="arcans">
-    {verdict && <span className={`arcverdict v-${verdict.split(' ')[0].toLowerCase()}`}>{verdict}</span>}
-    {block(main, 'm')}
-    {more && <details className="arcmore"><summary>More detail</summary>{block(more, 'x')}</details>}
-  </div>;
+  const uw = !!card.verdict;
+  const { at, settled } = cardOutcome(card, picks);
+  const seg = at === 'Rated' ? 'Trial' : at;
+  const cls = (o: Outcome | null) => (o === 'Standard' ? 'o-ok' : o === 'Decline' ? 'o-no' : o ? 'o-tr' : 'o-na');
+  const picked = Object.keys(picks).length > 0;
+  const cols = ([['standard', 'Standard if', 'o-ok'], ['trial', 'Trial if', 'o-tr'], ['decline', 'Decline if', 'o-no']] as const).filter(([k]) => card.rules[k].length);
+  return <article className={`arcans${uw ? ' arccard' : ''}`}>
+    {uw && <div className="arcmeter" aria-label={`Outcome: ${at ?? 'depends'}`}>{LEVELS.map(n => <div key={n} className={seg === n ? `on ${cls(n)}` : ''}>
+      <span>{n === 'Trial' && at === 'Rated' ? 'Rated' : n}</span><span>{seg === n ? (settled ? '✓' : 'likely') : ''}</span></div>)}</div>}
+    <div className="arcbody">
+      {uw && <h3 className={`arcv ${cls(at)}`}>{at && settled ? <span>{at}</span> : at ? <>Depends: likely <span>{at}</span></> : 'Depends on a few answers'}</h3>}
+      {uw && picked && <p className="arcpicked">From what the client said{settled ? '' : ' so far'}.</p>}
+      {card.lead && <p className="arclead">{cite(card.lead, 'ld')}</p>}
+      {card.limits.length > 0 && <div className="arclims">{card.limits.map((l, i) => <span key={i} className="arclim">{cite(l, `lm${i}-`)}</span>)}</div>}
+      {card.body && block(card.body, 'm')}
+    </div>
+    {card.decide.length > 0 && <section className="arcsec">
+      <div className="arcsech"><span>Decide it now: tap what the client says</span>{picked && <button className="linkish" onClick={() => setPicks({})}>Reset</button>}</div>
+      {card.decide.map((d, i) => <div key={i} className="arcdq"><b>{d.q}</b><div className="arcopts">{d.opts.map((o, j) =>
+        <button key={j} className="arcopt" aria-pressed={picks[i] === j} onClick={() => setPicks(p => { const n = { ...p }; if (n[i] === j) delete n[i]; else n[i] = j; return n; })}>{o.t}</button>)}</div></div>)}
+    </section>}
+    {cols.length > 0 && <section className="arcsec"><div className="arcsech"><span>The rules, by outcome</span></div>
+      <div className="arccols">{cols.map(([k, h, c]) => <div key={k} className={`arccol ${c}`}><h4>{h}</h4><ul>{card.rules[k].map((r, i) => <li key={i}>{cite(r, `${k}${i}-`)}</li>)}</ul></div>)}</div></section>}
+    {card.more && <details className="arcmore"><summary>More detail</summary>{block(card.more, 'x')}</details>}
+    {foot && <div className="arcfoot">{foot}</div>}
+  </article>;
 }
 
-export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
-  start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean }) {
+export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact, onHealth }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+  start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean; /** opens the health questions panel */ onHealth?: () => void }) {
   const client = about ? contacts.find(c => c.id === about) ?? null : null;
   const [pick, setPick] = useState('');
   const hits = useMemo(() => (pick.trim() ? smartSearch(contacts, pick, contactFields, 6).hits : []), [contacts, pick]);
@@ -85,6 +109,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Src | null>(null);
+  const [srcMsg, setSrcMsg] = useState<number | null>(null);
   const [meta, setMeta] = useState<{ count: number; updatedAt: number } | null>(null);
   const [tab, setTab] = useState<'ask' | 'obj' | 'quiz'>('ask');
   const end = useRef<HTMLDivElement>(null);
@@ -96,8 +121,9 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const send = async (text = q) => {
     const t = text.trim(); if (!t || busy) return;
     setQ(''); add({ from: 'me', text: t });
-    if (!LIVE) { add({ from: 'arc', text: `VERDICT: Trial\nInsulin is an automatic trial [1].\n- Insulin-dependent diabetes is on the automatic trial list [1].\n- Don't pick up money; upload the eApp as a trial [2].\nAsk the client:\n- Any stroke, heart disease or kidney problems?\nMORE\nType 2 with 1,500 mg+ of diabetes medication, or diagnosed within 6 months, is also a trial [1].`, next: ['Which questionnaire does a diabetic need?', 'What if they only take metformin?', 'Can I still add the Cancer Detection Rider?'],
-      sources: [{ n: 1, title: 'Life Insurance Underwriting: Automatic Trial List', text: 'Demo passage.' }, { n: 2, title: 'CWA Collection Guidelines', text: 'Demo passage.' }] }); return; }
+    if (!LIVE) { add({ from: 'arc', q: t, text: `VERDICT: Need more info\nLIKELY: Standard\nOzempic alone doesn't trial him; the heart pill and why he takes it decide it [1].\nLIMITS: Diabetes: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]\nDECIDE: What is the heart pill called? || Metoprolol or another blood pressure pill => Standard || Nadolol or Imdur => Trial || Doesn't know => ?\nDECIDE: What is it for? || Blood pressure => Standard || AFib or fast heartbeat => Trial || After a heart attack or stent => Trial\nDECIDE: Any heart attack, stent or angina, and when? || Never => Standard || Over 6 months ago => Trial || In the last 6 months => Decline\nSTANDARD IF:\n- Heart pill is for blood pressure only, controlled\n- Ozempic or pills under 1,500 mg a day, no insulin [2]\nTRIAL IF:\n- Pill is Nadolol or Imdur [1]\n- AFib, tachycardia, WPW or cardiomyopathy [3]\n- Heart attack, stent or stroke within 5 years [3]\nDECLINE IF:\n- Heart attack, angioplasty or angina in the last 6 months [4]\n- Diabetes with kidney disease [4]\nMORE\nIf it goes trial, upload the eApp as an automatic trial and collect no money [5].`, next: ['Which questionnaire does he need?', 'What if he takes insulin too?', 'Can I add the Cancer Detection Rider?'],
+      sources: [{ n: 1, title: 'Automatic trial medications', kind: 'ARCbot underwriting library', text: 'Demo passage: Nadolol, Imdur…' }, { n: 2, title: 'Life Insurance Underwriting: Automatic Trial List', kind: 'ARCbot underwriting library', text: 'Demo passage: diabetes rules, $20,000 face max, no ADB, WOP, GIO.' },
+        { n: 3, title: 'Automatic Trial List: Heart', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 4, title: 'Height & Weight Auto Decline Sheet', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 5, title: 'Trials & Declines', kind: "50 Mil God's Way training", text: 'Demo passage.' }] }); return; }
     setBusy(true);
     const r = await call<{ answer?: string; sources?: Src[]; asked?: string; next?: string[] }>('POST', '/api/arc/ask', { q: t, history: history(),
       ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
@@ -115,48 +141,57 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   // a question handed over from the Objections button
   useEffect(() => { if (start) { onStarted?.(); void send(start); } }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div className={`cchat arc${compact ? ' compact' : ''}`}>
-    {!compact && <aside className="cchatside">
-      <div className="cheye">Try asking</div>
-      {STARTERS.map(s => <button key={s} className="cchatpick" disabled={busy} onClick={() => void send(s)}>{s}</button>)}
-      <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}
-        {' '}Always double-check anything you put on an application.</p>
-      {admin && LIVE && <ArcImport onDone={m => setMeta(m)} />}
-      {admin && <Teach />}
-      {admin && <Videos />}
-      {admin && <Folders />}
-      {admin && <Links />}
-      {admin && <Conflicts />}
-      {admin && <Faq />}
-      {admin && <MeaningSearch />}
-      {admin && <Report asks={asks} />}
-      {admin && <QuizScores />}
+  const lastArc = msgs.map((m, i) => (m.from === 'arc' && m.sources?.length ? i : -1)).filter(i => i >= 0).pop() ?? -1;
+  const srcAt = srcMsg !== null && msgs[srcMsg]?.sources?.length ? srcMsg : lastArc;
+  const shownSrcs = srcAt >= 0 ? (msgs[srcAt].sources ?? []) : [];
+  const cite = (i: number) => (s: Src) => { setOpen(s); setSrcMsg(i); };
+  const tabs = ([['ask', 'Ask'], ['obj', 'Objections'], ...(compact ? [] : [['quiz', 'Quiz']])] as [typeof tab, string][]);
+  const clientBox = client
+    ? <div className="arcclient"><b>{client.first} {client.last}</b><span className="muted">{[client.city, client.state].filter(Boolean).join(' · ')}</span>
+      <span className="muted small">{BOT} reads their notes, calls and presentations.</span><button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></div>
+    : <span className="arcpick"><input className="input" placeholder={compact ? 'About a client? Type a name or phone (optional)' : 'Pick a client (optional)'} value={pick} onChange={e => setPick(e.target.value)} />
+      {hits.length > 0 && <span className="archits">{hits.map(c => <button key={c.id} onClick={() => { onAbout(c.id); setPick(''); }}><b>{c.first} {c.last}</b> <span className="muted">{[c.city, c.state].filter(Boolean).join(', ')}</span></button>)}</span>}</span>;
+  const waiting = asks.filter(a => !a.answer).length;
+
+  return <div className={`cchat arc${compact ? ' compact' : ' arc2'}`}>
+    {!compact && <nav className="arcrail" aria-label={BOT}>
+      <div className="arcbrand"><span className="arclogo" aria-hidden>S</span>{BOT}</div>
+      {tabs.map(([k, l]) => <button key={k} className={`arctab${tab === k ? ' on' : ''}`} aria-current={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      {onHealth && <button className="arctab" onClick={onHealth}>Health check</button>}
+      <div className="arcrailh">About this client</div>
+      {clientBox}
+      <div className="arcrailh">Your questions to George{waiting ? <span className="arcbadge">{waiting}</span> : null}</div>
       <Asks asks={asks} admin={admin} onChange={loadAsks} />
-    </aside>}
+      {admin && <details className="arcgeorge"><summary>For George: sources and tools</summary>
+        <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}</p>
+        {LIVE && <ArcImport onDone={m => setMeta(m)} />}
+        <Teach /><Videos /><Folders /><Links /><Conflicts /><Faq /><MeaningSearch /><Report asks={asks} /><QuizScores />
+      </details>}
+      <p className="muted small">Always double-check anything you put on an application.</p>
+    </nav>}
     <main className="cchatmain">
-      <div className="arctabs"><span className="seg mini" role="tablist">
-        <button role="tab" aria-selected={tab === 'ask'} className={tab === 'ask' ? 'on' : ''} onClick={() => setTab('ask')}>Ask</button>
-        <button role="tab" aria-selected={tab === 'obj'} className={tab === 'obj' ? 'on' : ''} onClick={() => setTab('obj')}>Objections</button>
-        {!compact && <button role="tab" aria-selected={tab === 'quiz'} className={tab === 'quiz' ? 'on' : ''} onClick={() => setTab('quiz')}>Quiz</button>}</span>
-      </div>
+      {compact && <div className="arctabs"><span className="seg mini" role="tablist">
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</span>
+      </div>}
       {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick onAsk={t => { setTab('ask'); void send(t); }} /> : <>
-      <div className="arcabout">
-        {client ? <><span>About <b>{client.first} {client.last}</b>{client.state ? ` · ${client.state}` : ''}: {BOT} reads their notes, what they said on calls and their presentations.</span>
-          <button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></>
-          : <span className="arcpick"><input className="input" placeholder="About a client? Type a name or phone (optional)" value={pick} onChange={e => setPick(e.target.value)} />
-            {hits.length > 0 && <span className="archits">{hits.map(c => <button key={c.id} onClick={() => { onAbout(c.id); setPick(''); }}><b>{c.first} {c.last}</b> <span className="muted">{[c.city, c.state].filter(Boolean).join(', ')}</span></button>)}</span>}</span>}
-      </div>
+      {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
-        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client above and {BOT} already knows what they told you. Each answer shows the guide it came from; anything the guides don&rsquo;t cover goes to George.</p></div>}
+        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to George.</p>
+          <div className="arcnext">{STARTERS.map(t => <button key={t} className="chip" disabled={busy} onClick={() => void send(t)}>{t}</button>)}</div></div>}
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
-          {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={setOpen} /> : <p>{m.text}</p>}
+          {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={cite(i)} foot={<>
+            {i === msgs.length - 1 && !busy && !!m.next?.length && <div className="arcnext">{m.next.map(n => <button key={n} className="chip" onClick={() => void send(n)}>{n}</button>)}</div>}
+            <div className="arcfootrow">
+              {onHealth && /^\s*VERDICT:/i.test(m.text) && <button className="chip" onClick={onHealth}>Open health check</button>}
+              <span className="arcsp" />
+              {m.q && (m.rated === undefined ? <span className="arcrate">Helpful?
+                <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></span>
+                : <span className="arcrate">{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>)}
+            </div>
+            {admin && m.q && <Correct q={m.q} onSaved={t => add({ from: 'note', text: `Saved. ${BOT} will use this from now on: ${t}` })} />}
+            {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, k, all) => all.findIndex(x => x.title === s.title) === k).map((s, k) => <Fragment key={s.n}>{k > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); cite(i)(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
+          </>} /> : <p>{m.text}</p>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
-          {m.from === 'arc' && i === msgs.length - 1 && !busy && !!m.next?.length && <div className="arcnext">{m.next.map(n => <button key={n} className="chip" onClick={() => void send(n)}>{n}</button>)}</div>}
-          {m.from === 'arc' && m.q && <div className="arcrate">{m.rated === undefined ? <>Helpful?
-            <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></>
-            : <span>{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>}</div>}
-          {admin && m.from === 'arc' && m.q && <Correct q={m.q} onSaved={t => add({ from: 'note', text: `Saved. ${BOT} will use this from now on: ${t}` })} />}
-          {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, i, all) => all.findIndex(x => x.title === s.title) === i).map((s, i) => <Fragment key={s.n}>{i > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); setOpen(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
@@ -164,17 +199,23 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {open && <div className="arcpass"><div className="arcpasshead"><b>{open.n}. {open.title}</b><button className="linkish" onClick={() => setOpen(null)}>Close</button></div><p>{open.text}{open.text.length >= 1200 ? '…' : ''}</p></div>}
       <form className="cchatform" onSubmit={e => { e.preventDefault(); void send(); }}>
         <label htmlFor="arcq" className="sr">Ask {BOT}</label>
-        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'e.g. Client had a stroke 3 years ago, takes Plavix. Trialed?'} autoComplete="off" />
+        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'Ask about a condition, a medication, a rebuttal…'} autoComplete="off" />
         <Mic onText={t => setQ(t)} onDone={t => void send(t)} />
         <button className="btn primary" disabled={busy || !q.trim()}>Ask</button>
-        {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); }}>New chat</button>}
+        {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); setSrcMsg(null); }}>New chat</button>}
       </form>
       </>}
     </main>
+    {!compact && tab === 'ask' && <aside className="arcsources" aria-label="Sources">
+      <h3>Sources for this answer</h3>
+      {!shownSrcs.length && <p className="muted small">Each answer&rsquo;s sources show here. Click a number in an answer to open that source.</p>}
+      {shownSrcs.filter((s, k, all) => all.findIndex(x => x.n === s.n) === k).map(s => <button key={s.n} className={`arcscard${open?.n === s.n && srcAt === srcMsg ? ' on' : ''}`} onClick={() => { setOpen(open?.n === s.n ? null : s); setSrcMsg(srcAt); }}>
+        <span className="arcsk">{s.n}{s.kind ? ` · ${s.kind}` : ''}</span><b>{s.title}</b>
+        <span className="arcssnip">{open?.n === s.n ? s.text : `${s.text.slice(0, 180)}${s.text.length > 180 ? '…' : ''}`}</span></button>)}
+    </aside>}
   </div>;
 }
 
-/** Admin: receives the sources from the ARCbot notebook page, which opened this page with ?arcImport=1. */
 function ArcImport({ onDone }: { onDone: (m: { count: number; updatedAt: number }) => void }) {
   const [st, setSt] = useState('');
   useEffect(() => {
