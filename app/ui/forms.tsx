@@ -15,12 +15,13 @@ export type ResultSave = { sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledI
 /** Values to start from when changing a result that was already saved. */
 export type ResultInitial = { sale?: SaleRecord; noSale?: NoSaleRecord; title?: string; /** this sale already has the spouse's policy */ hasSpouse?: boolean };
 
-export function ResultForm({ kind, contact, now, onClose, onSave, initial }: {
+export function ResultForm({ kind, contact, now, onClose, onSave, initial, prior }: {
+  /** sales already saved for this contact (not spouse records): a new sale asks first, so one sale isn't saved twice */ prior?: SaleRecord[];
   kind: ResultKind; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; initial?: ResultInitial;
 }) {
   const who = contact ? `${contact.first} ${contact.last}` : '';
   const sub = contact ? [contact.phone || contact.backup, [contact.company, contact.job].filter(Boolean).join(' - ')].filter(Boolean).join(' · ') : '';
-  if (kind === 'sold') return <SoldForm who={who} sub={sub} email={contact?.email ?? ''} now={now} onClose={onClose} onSave={onSave} init={initial?.sale} title={initial?.title} canSpouse={!initial?.sale?.spouse && !initial?.hasSpouse} last={contact?.last ?? ''} household={contact?.spouse ?? null} />;
+  if (kind === 'sold') return <SoldForm who={who} sub={sub} email={contact?.email ?? ''} now={now} onClose={onClose} onSave={onSave} init={initial?.sale} title={initial?.title} canSpouse={!initial?.sale?.spouse && !initial?.hasSpouse} last={contact?.last ?? ''} household={contact?.spouse ?? null} prior={initial?.sale ? [] : prior ?? []} />;
   if (kind === 'presented') return <NoSaleForm who={who} sub={sub} now={now} onClose={onClose} onSave={onSave} init={initial?.noSale} title={initial?.title} />;
   return <MoveForm who={who} contact={contact} now={now} onClose={onClose} onSave={onSave} title={initial?.title} />;
 }
@@ -49,7 +50,9 @@ function Money({ label, value, set, hint, autoFocus }: { label: string; value: s
 }
 
 const amt = (n?: number) => (n ? String(n) : '');
-function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, canSpouse, last, household }: P & { email: string; init?: SaleRecord; title?: string; canSpouse: boolean; last: string; household: { first: string; last: string } | null }) {
+function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, canSpouse, last, household, prior = [] }: P & { email: string; init?: SaleRecord; title?: string; canSpouse: boolean; last: string; household: { first: string; last: string } | null; prior?: SaleRecord[] }) {
+  // George, 2026-12-15: Sophia's sale got saved twice; a contact who already has a sale asks before a second one
+  const [again, setAgain] = useState(false);
   const [type, setType] = useState<string>(init?.alpType ?? '');
   const [alp, setAlp] = useState(amt(init?.alp)); const [mo, setMo] = useState(amt(init?.monthly));
   const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
@@ -79,6 +82,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
   const save = () => {
     if ('error' in r) return setErr(r.error);
     if (sp && 'error' in sp) return setErr(sp.error);
+    if (prior.length && !again) { setAgain(true); return setErr(''); }
     onSave({ sale: { ...r.ok, ...(pick.natural ? {} : { prodMonth: pick.month, prodAt: pick.prodAt }) }, ...(sp ? { spouse: sp.ok } : {}) });
   };
   return (
@@ -118,7 +122,8 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
           <select value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={m.key} value={m.key}>{m.label}{m.natural ? ' (month it was sold)' : ''}</option>)}</select></label>
         <label className="fld"><span>Notes <em>optional</em></span><textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
         <div className="preview">{'ok' in r ? <>Will save: <b>{saleNote(r.ok, now, TZ)}</b>{sp && 'ok' in sp && <><br /><b>{spouseNote(sp.ok, now, TZ)}</b></>}{sp && 'error' in sp && <><br /><span className={err ? 'err' : ''}>{sp.error}</span></>}{!pick.natural && <> · counts for <b>{pick.key === 'approved' ? `today (${nowPm.label})` : pick.label.split(' ')[0]}</b> production</>}</> : <span className={err ? 'err' : ''}>{err || 'Fill in the ALP type and amounts.'}</span>}</div>
-        <div className="bar"><button type="button" className="btn" onClick={onClose}>Skip for now</button><button className="btn go">Save sale</button></div>
+        {again && <p className="formwarn" role="alert">{who || 'This client'} already has {prior.length === 1 ? 'a sale' : `${prior.length} sales`} saved: {prior.map(x => `${x.alpType} $${x.alp.toLocaleString('en-US')} on ${new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' }).format(x.at)}`).join(', ')}. Only save this if it&rsquo;s a separate policy. To fix the one already saved, use Change this result instead.</p>}
+        <div className="bar"><button type="button" className="btn" onClick={onClose}>{again ? 'Don’t save' : 'Skip for now'}</button><button className="btn go">{again ? 'Yes, save another sale' : 'Save sale'}</button></div>
       </form>
     </Dialog>
   );
