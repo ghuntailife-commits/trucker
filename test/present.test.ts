@@ -38,3 +38,21 @@ describe('presentations not on this Dispatch', () => {
     expect(guessPerson({ id: '5', summary: 'lunch' })).toBeNull();
   });
 });
+
+import { personInText } from '../src/meet/present';
+describe('personInText', () => {
+  const people = [{ id: 'a', n: 'Cameron Jonas', p: '1' }, { id: 'b', n: 'Cameron Lewis', p: '2' }, { id: 'c', n: 'Mike Austin', p: '3' }, { id: 'd', n: 'Dana Jo', p: '4' }];
+  it('finds the client from speaker labels', () => {
+    const t = 'Austin Fernandez: hey Cameron, can you hear me?\nCameron Jonas: yes\nAustin Fernandez: great\nCameron Jonas: ok\nCameron Jonas: sure';
+    expect(personInText(t, people, ['Austin Fernandez', 'austin'])?.id).toBe('a');
+  });
+  it('a first name alone is not enough', () => {
+    expect(personInText('Cameron said yes. Cameron is in.', people)).toBeNull();
+  });
+  it("skips a contact who shares the agent's name", () => {
+    expect(personInText('Austin: hi Mike. Austin: Mike, ready? Austin: ok', people, ['Austin Fernandez', 'austin'])).toBeNull();
+  });
+  it('two close candidates: no pick', () => {
+    expect(personInText('Cameron Jonas and Cameron Lewis, Jonas, Lewis', people)).toBeNull();
+  });
+});
