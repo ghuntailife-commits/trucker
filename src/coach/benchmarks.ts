@@ -43,6 +43,10 @@ const TOWELS = { name: 'Goldstein, Cialdini & Griskevicius: hotel towel social-n
 const LABELS = { name: 'The Black Swan Group (Chris Voss): how to use labels to defuse negative emotions', url: 'https://www.blackswanltd.com/newsletter/how-to-use-labels-to-neutralize-negative-emotions-in-a-negotiation' };
 const LIMRA_2026 = { name: 'LIMRA / Life Happens: 2026 Insurance Barometer, understanding the life insurance consumer', url: 'https://www.limra.com/en/newsroom/industry-trends/2026/limra-understanding-the-elusive-life-insurance-consumer/' };
 const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://knowledge.wharton.upenn.edu/article/how-speaking-slower-influences-consumer-behavior/' };
+const JAM = { name: 'Iyengar & Lepper: the jam study, 24 vs 6 flavors (summarized by Lumen / UCF)', url: 'https://pressbooks.online.ucf.edu/lumenpsychology/chapter/assignment-thinking-and-intelligence-the-paradox-of-choice/' };
+const LOSS = { name: 'Kahneman & Tversky: loss aversion (prospect theory, 1979)', url: 'https://en.wikipedia.org/wiki/Loss-averse' };
+const PEAKEND = { name: 'Kahneman et al.: peak-end rule, "When More Pain Is Preferred to Less" (1993)', url: 'https://en.wikipedia.org/wiki/Peak%E2%80%93end_rule' };
+const OWNNAME = { name: 'Carmody & Lewis: brain activation when hearing one\'s own name (Brain Research, 2006)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC1647299/' };
 
 export const BENCHMARKS: Benchmark[] = [
   { id: 'pace', topic: 'Talking speed', number: '130–170 words a minute',
@@ -169,6 +173,23 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'LIMRA\'s 2026 Insurance Barometer found half of consumers would be interested in a policy that also helps while they are alive, like retirement income, long-term care, critical illness costs or emergency money, and a majority look to life insurance to cover final expenses. People also say they want an expert to walk them through it.',
     try: 'Ask what it should do for them, not just their family: "Besides taking care of the funeral and the family, what would you want this to do for you while you\'re living?"',
     sources: [LIMRA_2026], group: 'call', added: '2026-12-12' },
+  // ---------------- Added 2026-12-15
+  { id: 'fewchoices', topic: 'Give fewer choices', number: '30% vs 3% bought',
+    what: 'In the famous jam study, a table with 24 flavors drew more shoppers, but only 3% of them bought. A table with 6 flavors drew fewer, and 30% of them bought. Too many options makes people put off deciding.',
+    try: 'Show two or three plans, not every combination: "Most families like yours pick one of these three. Which one fits your budget best?"',
+    sources: [JAM], group: 'call', added: '2026-12-15' },
+  { id: 'lossframe', topic: 'Say what they\'d lose', number: 'Losses weigh about 2x',
+    what: 'Kahneman and Tversky found people feel a loss about twice as strongly as a gain of the same size. So "what your family would lose" moves people more than "what you could get," as long as it is calm and true, not a scare tactic.',
+    try: 'Put it in their terms: "If your paycheck stopped tomorrow, your family loses about $4,000 a month. This keeps that from coming out of their pocket."',
+    sources: [LOSS], group: 'call', added: '2026-12-15' },
+  { id: 'peakend', topic: 'End on a high', number: 'Peak and end are remembered',
+    what: 'In Kahneman\'s 1993 study, people would rather repeat a longer cold-water trial that ended slightly warmer than a shorter one. We remember an experience by its best or worst moment and how it ended, not by how long it took.',
+    try: 'Finish the sale on a warm note, not paperwork: "You just made sure the kids are covered no matter what. That\'s a big deal." Then walk through next steps.',
+    sources: [PEAKEND], group: 'after', added: '2026-12-15' },
+  { id: 'usename', topic: 'Use their name', number: 'Own name lights up the brain',
+    what: 'Dale Carnegie taught that a person\'s own name is the sound they most like to hear. A small brain-scan study (4 people) found that hearing your own name sets off activity that other names don\'t. Use it naturally a few times, not in every sentence.',
+    try: 'Say their name at the moments that matter: "Mike, this is the part most drivers care about most," and again when you ask them to decide.',
+    sources: [OWNNAME], group: 'call', added: '2026-12-15' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
