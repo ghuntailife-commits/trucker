@@ -3,7 +3,7 @@
 // see what will happen, send. Only agents licensed in a contact's state can get it.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { smartSearch, contactFields } from '../../src/search/smart';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
@@ -45,7 +45,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [adding, setAdding] = useState<null | (LibraryAddPlan & { from: string })>(null);
   const [reading, setReading] = useState('');
   const [over, setOver] = useState<string | null>(null);
-  const [limit, setLimit] = useState(400);
+  const [limit, setLimit] = useState(Number.MAX_SAFE_INTEGER);   // every row: only the ones on screen are drawn (George, 2026-12-15)
   const [importing, setImporting] = useState(false);
   const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState<LibraryContact | null>(null);
@@ -55,8 +55,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
 
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
-  const open = lib.lib.filter(c => !c.givenTo && !isResting(c, now)).length;
-  const restingN = lib.lib.filter(c => isResting(c, now)).length;
+  const restingN = useMemo(() => lib.lib.filter(c => isResting(c, now)).length, [lib.lib, now]);
+  const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isResting(c, now)).length, [lib.lib, now]);
   // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
@@ -71,9 +71,28 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   const canPick = (c: typeof rows[number]) => !c.givenTo && !isResting(c, now) && (!agent || licensed(agent.states, c.state));
-  const pickable = sortedRows.filter(canPick);
-  const shownRows = sortedRows.slice(0, limit);
-  const pick = useRangePick(setPicked, shownRows.map(c => c.id), id => { const c = shownRows.find(x => x.id === id); return !!c && canPick(c); });
+  const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
+  const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
+  const byId = useMemo(() => new Map(shownRows.map(c => [c.id, c])), [shownRows]);
+  const pick = useRangePick(setPicked, shownIds, id => { const c = byId.get(id); return !!c && canPick(c); });
+  const allPicked = useMemo(() => !!pickable.length && pickable.every(c => picked.has(c.id)), [pickable, picked]);
+  // only the rows in view are drawn, so All states with every contact scrolls smoothly (George, 2026-12-15: 37,859 rows)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const firstRow = useRef<HTMLTableRowElement>(null);
+  const [win, setWin] = useState({ top: 0, h: 900 });
+  const [rowH, setRowH] = useState(39);
+  useEffect(() => {
+    const el = scrollRef.current; if (!el) return;
+    let raf = 0;
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setWin({ top: el.scrollTop, h: el.clientHeight })); };
+    on(); el.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
+    return () => { cancelAnimationFrame(raf); el.removeEventListener('scroll', on); window.removeEventListener('resize', on); };
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { const h = firstRow.current?.offsetHeight; if (h && Math.abs(h - rowH) > 1) setRowH(h); });
+  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, show, qLate, sort]);
+  const winFrom = Math.max(0, Math.floor(win.top / rowH) - 30);
+  const winTo = Math.min(shownRows.length, Math.ceil((win.top + win.h) / rowH) + 30);
   const pickFirst = () => setPicked(new Set(pickable.slice(0, firstN).map(c => c.id)));
   const choose = (id: AgentId | '') => {
     setTo(id);
@@ -220,17 +239,18 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             </div>
           </div>
           {agent && <div className="libnote">{agent.name} is licensed in {agent.states.join(', ') || 'no states yet'}. Contacts in other states can&rsquo;t be picked.</div>}
-          <div className="tscroll tall">
+          <div className="tscroll tall" ref={scrollRef}>
             <table className="qt lib">
               <thead><tr>
-                <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickable.length && pickable.every(c => picked.has(c.id))}
+                <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={allPicked}
                   onChange={e => setPicked(x => { const s = new Set(x); for (const c of pickable) { if (e.target.checked) s.add(c.id); else s.delete(c.id); } return s; })} /></th>
                 {th('name', 'Contact')}{th('up', 'Date uploaded', 'num')}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{th('given', 'Given to')}{th('at', 'Date given', 'num')}
               </tr></thead>
               <tbody>
-                {sortedRows.slice(0, limit).map(c => {
+                {winFrom > 0 && <tr aria-hidden style={{ height: winFrom * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
+                {shownRows.slice(winFrom, winTo).map((c, i) => {
                   const ok = canPick(c), noLic = !c.givenTo && agent && !licensed(agent.states, c.state);
-                  return <tr key={c.id} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
+                  return <tr key={c.id} ref={i === 0 ? firstRow : undefined} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
                     <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
@@ -244,6 +264,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
                   </tr>;
                 })}
+                {winTo < shownRows.length && <tr aria-hidden style={{ height: (shownRows.length - winTo) * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
                 {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts match.</td></tr>}
               </tbody>
             </table>
