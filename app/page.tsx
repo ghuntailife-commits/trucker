@@ -1286,7 +1286,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         </div>
         <p className="hint">Sale and No sale count as a presentation. Answer later keeps them under Needs a result on Appointments.</p>
       </Dialog>}
-      {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} onClose={() => setModal(null)}
+      {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} prior={modal.amend ? [] : d.sales.filter(x => x.contactId === modal.id && !x.spouse)} onClose={() => setModal(null)}
         onSave={(form) => {
           if (modal.amend) d.amend(modal.amend, modal.kind === 'reschedule' ? 'scheduled' : modal.kind, form);
           else d.outcome(modal.id, modal.kind, form);

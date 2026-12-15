@@ -2648,3 +2648,4 @@ p.err { color: var(--red); font-size: 13px; }
 .arccard .arcmore{border-top:1px solid var(--line);padding:10px 18px;margin:0}
 .arcfoot{padding:6px 0 0}.arccard .arcfoot{padding:8px 18px 12px;border-top:1px solid var(--line);background:var(--panel2)}
 .arcfootrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.arcsp{flex:1}
+.formwarn{background:var(--amber-bg);color:var(--text);border-radius:8px;padding:10px 12px;font-size:13.5px;margin:8px 0}
