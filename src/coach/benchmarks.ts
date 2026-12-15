@@ -46,7 +46,7 @@ const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://k
 const JAM = { name: 'Iyengar & Lepper: the jam study, 24 vs 6 flavors (summarized by Lumen / UCF)', url: 'https://pressbooks.online.ucf.edu/lumenpsychology/chapter/assignment-thinking-and-intelligence-the-paradox-of-choice/' };
 const LOSS = { name: 'Kahneman & Tversky: loss aversion (prospect theory, 1979)', url: 'https://en.wikipedia.org/wiki/Loss-averse' };
 const PEAKEND = { name: 'Kahneman et al.: peak-end rule, "When More Pain Is Preferred to Less" (1993)', url: 'https://en.wikipedia.org/wiki/Peak%E2%80%93end_rule' };
-const OWNNAME = { name: 'Carmody & Lewis: brain activation when hearing one\'s own name (Brain Research, 2006)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC1647299/' };
+const OWNNAME = { name: 'Dale Carnegie\'s name principle, explained by Michigan State University Extension', url: 'https://www.canr.msu.edu/news/using_a_persons_name_in_conversation' };
 
 export const BENCHMARKS: Benchmark[] = [
   { id: 'pace', topic: 'Talking speed', number: '130–170 words a minute',
@@ -186,8 +186,8 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In Kahneman\'s 1993 study, people would rather repeat a longer cold-water trial that ended slightly warmer than a shorter one. We remember an experience by its best or worst moment and how it ended, not by how long it took.',
     try: 'Finish the sale on a warm note, not paperwork: "You just made sure the kids are covered no matter what. That\'s a big deal." Then walk through next steps.',
     sources: [PEAKEND], group: 'after', added: '2026-12-15' },
-  { id: 'usename', topic: 'Use their name', number: 'Own name lights up the brain',
-    what: 'Dale Carnegie taught that a person\'s own name is the sound they most like to hear. A small brain-scan study (4 people) found that hearing your own name sets off activity that other names don\'t. Use it naturally a few times, not in every sentence.',
+  { id: 'usename', topic: 'Use their name', number: 'Carnegie: the sweetest sound',
+    what: 'Dale Carnegie taught that a person\'s own name is the sound they most like to hear. Using it shows respect and that you see them, not a list. Overdo it and it starts to sound like a sales trick, so use it a few times at the moments that count.',
     try: 'Say their name at the moments that matter: "Mike, this is the part most drivers care about most," and again when you ask them to decide.',
     sources: [OWNNAME], group: 'call', added: '2026-12-15' },
 ];
