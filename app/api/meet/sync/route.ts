@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
+import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, personInText, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
 
@@ -113,6 +113,30 @@ export async function POST(req: Request) {
 
     // not on this Dispatch but clearly a presentation (phone or a person's name as the title): still read it, for coaching (George, 2026-11-27)
     const found = events.filter(e => pins[e.id] !== 'skip' && !autoSkipped(e)).map(e => ({ e, who: (pins[e.id] as Person | undefined) ?? matchEvent(e, people ?? []) ?? (e.id.startsWith('doc-') ? null : guessPerson(e)) }));
+    // no contact from the calendar: look for a contact's name in the transcript itself (George, 2026-12-15), a few per run.
+    // Each file set is scanned once (kv part 'scan'); a new file on the event (Gemini's notes arriving later) scans again.
+    if (people?.length) {
+      const { data: scanRow } = await db.from('kv').select('value').eq('key', PINS).eq('part', 'scan').maybeSingle();
+      const scan = (scanRow?.value as Record<string, string[]> | undefined) ?? {};
+      const me2 = await db.from('people').select('name').eq('agent_id', agent).maybeSingle().then(r => (r.data?.name as string | undefined) ?? '', () => '');
+      let looked = 0, pinned = false;
+      for (const f of found) {
+        if (f.who || looked >= 6) continue;
+        const files = meetDocs(f.e).map(d => d.fileId ?? '').filter(Boolean);
+        if (!files.length || files.every(id => (scan[f.e.id] ?? []).includes(id))) continue;
+        looked++;
+        let text = '';
+        for (const id of files.slice(0, 3)) {
+          const rr = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/export?mimeType=text/plain`, { headers: { Authorization: `Bearer ${token}` } });
+          if (rr.ok) text += '\n' + (await rr.text());
+        }
+        scan[f.e.id] = files;
+        const hit = text ? personInText(text, people, [me2, agent]) : null;
+        if (hit) { f.who = hit; pins[f.e.id] = hit; pinned = true; }
+      }
+      if (looked) await db.from('kv').upsert({ key: PINS, part: 'scan', owner: agent, value: scan, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+      if (pinned) await db.from('kv').upsert({ key: PINS, part: 'all', owner: agent, value: pins, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    }
     const matched = found.filter(f => f.who);
     const unmatched = found.filter(f => !f.who).map(f => ({ eventId: f.e.id, title: f.e.summary ?? '(no title)', at: Date.parse(f.e.start?.dateTime ?? `${f.e.start?.date}T12:00:00Z`) }))
       .sort((a, b) => b.at - a.at).slice(0, 40);

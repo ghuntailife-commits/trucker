@@ -304,6 +304,30 @@ const close = (a: string, b: string) => {
   return miss + (a.length - i) + (b.length - j) <= 1;
 };
 /** The one contact whose name fits the name said on the call; null when none or more than one fit. */
+/** The contact a presentation is with, from the names said or shown in its transcript (George, 2026-12-15: "match them
+ *  using names in the presentation always if possible"). A contact counts when both first and last name come up (Meet
+ *  transcripts label each speaker, so the client's name is usually there many times). The best one wins only when it
+ *  clearly beats the next; a common first name with no last name never matches. */
+export function personInText(text: string, people: Person[], skip: string[] = []): Person | null {
+  const counts = new Map<string, number>();
+  for (const w of W(text)) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const no = new Set(skip.flatMap(W));
+  const scored: { p: Person; score: number }[] = [];
+  for (const p of people) {
+    const x = W(p.n); if (x.length < 2) continue;
+    const first = x[0], last = x[x.length - 1];
+    if (last.length < 3 || no.has(last)) continue;
+    const f = counts.get(first) ?? 0, l = counts.get(last) ?? 0;
+    if (!f || !l) continue;
+    scored.push({ p, score: Math.min(f, 5) + l * 2 });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const [a, b] = scored;
+  if (!a || a.score < 4) return null;
+  if (b && b.score * 1.5 > a.score) return null;   // two contacts about as likely: let the agent pick
+  return a.p;
+}
+
 export function personByName(name: string, people: Person[]): Person | null {
   const w = W(name);
   if (w.length < 2) return null;                    // a first name alone is too weak across thousands of contacts
