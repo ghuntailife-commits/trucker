@@ -2650,3 +2650,21 @@ p.err { color: var(--red); font-size: 13px; }
 .arcfoot{padding:6px 0 0}.arccard .arcfoot{padding:8px 18px 12px;border-top:1px solid var(--line);background:var(--panel2)}
 .arcfootrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.arcsp{flex:1}
 .formwarn{background:var(--amber-bg);color:var(--text);border-radius:8px;padding:10px 12px;font-size:13.5px;margin:8px 0}
+/* cash value calculator */
+.cvgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
+.cvgrid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.cvgrid label .seg.mini { align-self: flex-start; }
+.cvsum { margin: 14px 0 8px; }
+.cvtab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.cvtab th, .cvtab td { padding: 6px 8px; border-bottom: 1px solid var(--line2); text-align: right; }
+.cvtab th:first-child { text-align: left; }
+.cvtab thead th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.cvchart { margin-top: 14px; }
+.cvchart svg { width: 100%; height: auto; display: block; }
+.cvax { font-size: 11px; fill: var(--muted); }
+.cvleg { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.cvleg i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.cvleg i.dash { background: none; border-top: 2px dashed var(--faint); height: 0; }
+.cvtip { font-size: 12.5px; color: var(--muted); min-height: 18px; font-variant-numeric: tabular-nums; }
+.hint.warn { color: var(--amber); }
+@media (max-width: 700px) { .cvgrid { grid-template-columns: 1fr 1fr; } .cvtab th:nth-child(6), .cvtab td:nth-child(6) { display: none; } }

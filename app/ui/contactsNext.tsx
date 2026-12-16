@@ -105,7 +105,7 @@ export function recordBriefKind(c: Contact, why: string | undefined, lost: boole
 
 export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
   agentName?: string; best?: BestTime | null; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
-  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
+  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
   const [note, setNote] = useState('');
@@ -152,6 +152,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
         <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button></div>}
       <div className="dact">
         {onMail && !sold && <button className="btn" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>}
+        {onMail && <button className="btn" onClick={() => onMail(c, 'cv')}>Cash value</button>}
         <button className="btn" disabled={onToday} onClick={() => d.pin(c.id)}>{onToday ? 'On Today' : 'Add to Today'}</button>
         <button className="btn" onClick={() => d.pin(c.id, true)}>Call next</button>
         {!isHeld(c, d.now) && <button className="btn" onClick={() => d.hold(c.id, 'pause')}>Pause</button>}

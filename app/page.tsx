@@ -98,6 +98,8 @@ import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { AddToToday } from './ui/contactsNext';
 import { QuestionnaireDialog } from './ui/questionnaires';
+import { CashValueDialog, type CvPrefill } from './ui/cashValue';
+import { ageOf } from '../src/contacts/age';
 import { HealthPanel } from './ui/healthPanel';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
@@ -330,15 +332,17 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [formsPreset, setFormsPreset] = useState<string[] | undefined>();
   const [healthFor, setHealthFor] = useState<Contact | null | 'none'>(null);   // health questions panel (George, 2026-12-14)   // underwriting questionnaires (George, 2026-12-11)
   const [trFor, setTrFor] = useState<Contact | null>(null);
-  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
+  const [cvFor, setCvFor] = useState<CvPrefill | null>(null);   // cash value calculator (George, 2026-12-16)
+  const mailFor = (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv', sale?: { email?: string; monthly?: number; wholeLife?: number; alpType?: string },
                    spouse?: { first: string; sale: { monthly: number; wholeLife: number; alpType: string } }) => {
     if (kind === 'arc') { setArcFor(c.id); setPage('arc'); return; }   // Ask ARC about this client (George, 2026-12-12)
     // from the contact menu: the latest sale and its spouse policy fill the email (George, 2026-12-10)
-    const last = kind === 'sale' && !sale ? [...d.sales].reverse().find(x => x.contactId === c.id && !x.spouse) : undefined;
+    const last = (kind === 'sale' || kind === 'cv') && !sale ? [...d.sales].reverse().find(x => x.contactId === c.id && !x.spouse) : undefined;
     const sp0 = last ? d.sales.find(x => x.spouse && x.contactId === c.id && x.at === last.at) : undefined;
     const s = sale ?? last;
     const sp = spouse ?? (sp0 ? { first: sp0.who?.first ?? '', sale: sp0 } : undefined);
     if (kind === 'forms') { setFormsPreset(undefined); setFormsFor(c); return; }
+    if (kind === 'cv') { setCvFor({ name: `${c.first} ${c.last}`.trim(), age: ageOf(c.notes, d.now, TZ)?.years, face: s?.wholeLife || undefined }); return; }
     if (kind === 'health') { setHealthFor(c); return; }
     if (kind === 'intro') setIntroMail(c); else if (kind === 'meeting') setMeetMail(c);
     else setFuMail({ kind, contactId: c.id, first: c.first, last: c.last, email: s?.email || c.email || '', company: c.company,
@@ -925,6 +929,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'My setup', key: 'cell', label: 'Ring my cell', sub: cellPref.ready ? `On · ${cellPref.pref.cell}` : 'Take Dispatch calls on your phone', onClick: () => setCellOpen(true), hidden: true },
             { group: 'Team', key: 'settings', label: 'Settings', sub: 'Agents, calling, rules, coaching', onClick: () => setPage('settings'), hidden: !pages.includes('settings') },
             { group: 'Team', key: 'status', label: 'System status', sub: 'Is everything working for everyone', onClick: () => setPage('status'), hidden: !pages.includes('status') },
+            { group: 'More', key: 'cv', label: 'Cash value calculator', sub: 'Guaranteed values from the AIL rate book', onClick: () => setCvFor({}) },
             { group: 'More', key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
             { group: 'More', key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
             { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
@@ -1327,6 +1332,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {fuMail && <FollowUpEmailDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} start={fuMail} contact={d.byId.get(fuMail.contactId)}
         onClose={() => setFuMail(null)} onSent={(note) => { if (d.byId.has(fuMail.contactId)) d.noteFacts(fuMail.contactId, note, [], Date.now()); d0.say(`${note.replace(/^Emailed: /, 'Sent ')}.`); }} />}
       {trFor && <UploadTranscriptDialog agent={agent} contacts={d.contacts} contact={trFor} onClose={() => setTrFor(null)} onDone={m => d0.say(m)} />}
+      {cvFor && <CashValueDialog prefill={cvFor} onClose={() => setCvFor(null)} say={d.say} />}
       {formsFor && <QuestionnaireDialog agent={agent} agentName={me.name} contact={d.byId.get(formsFor.id) ?? formsFor} preset={formsPreset} onClose={() => setFormsFor(null)} say={d.say} />}
       {healthFor && <HealthPanel contact={healthFor === 'none' ? null : d.byId.get(healthFor.id) ?? healthFor} onClose={() => setHealthFor(null)}
         onForms={(c, f) => { setHealthFor(null); setFormsPreset(f); setFormsFor(c); }} onNote={(c, text) => d.note(c.id, text)} />}

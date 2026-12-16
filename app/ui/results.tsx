@@ -32,7 +32,7 @@ const wkLabel = (a: number, b: number) => { const e = parts(b - 1, TZ).d; return
 const rate = (b: { reached: number; dials: number }) => Math.min(1, R.pct(b.reached, b.dials));
 const MIN = 30;   // trust a rate once it has about 30 dials
 
-type OnMail = (c: Contact, kind: 'sale' | 'forms') => void;
+type OnMail = (c: Contact, kind: 'sale' | 'forms' | 'cv') => void;
 export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('trucker-results-tab') as Tab) || 'overview'; } catch { return 'overview'; } });
   const [rk, setRk] = useState<RangeKind>('month');
@@ -182,7 +182,8 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
     </dl>
     {c && onMail && <div className="dacts">
       <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
-      {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}</div>}
+      {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}
+      <button className="btn" onClick={() => onMail(c, 'cv')}>Cash value</button></div>}
     <div className="dacts">{sale.noProd
       ? <button className="btn" onClick={() => d.setNoProd(sale, false)}>Count it again</button>
       : <button className="btn" data-tip="The policy stays in force and the sale stays on record, but its ALP comes out of every production total." onClick={() => d.setNoProd(sale, true)}>No prod</button>}</div>
