@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const body = await req.json() as { action: 'begin' | 'add' | 'end'; docs?: ArcDoc[]; from?: number; count?: number };
     const stamp = new Date().toISOString();
     if (body.action === 'begin') {
-      const { error } = await db.from('kv').delete().eq('key', ARC_KEY).like('part', 'd:%');
+      const { error } = await db.from('kv').delete().eq('key', ARC_KEY).like('part', 'd:____'); // the notebook's numbered parts only: resource-center files ('d:r…') stay
       if (error) throw new Error(error.message);
       return NextResponse.json({ ok: true });
     }

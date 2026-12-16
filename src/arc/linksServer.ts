@@ -7,7 +7,7 @@ import { htmlText, linkId, officeText, tidy, zoomClipId, zoomText, type LinkDone
 type Db = ReturnType<typeof adminDb>;
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; Dispatch Spotter)' };
 
-async function pdfText(bytes: Uint8Array): Promise<string> {
+export async function pdfText(bytes: Uint8Array): Promise<string> {
   const { extractText, getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(bytes);
   const { text } = await extractText(pdf, { mergePages: false });
@@ -15,7 +15,7 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
 }
 
 /** A scanned PDF (pictures of pages, no text layer): Claude reads the pages and writes out the text. */
-async function scannedPdfText(bytes: Uint8Array, agent?: string): Promise<string> {
+export async function scannedPdfText(bytes: Uint8Array, agent?: string): Promise<string> {
   if (!process.env.ANTHROPIC_API_KEY || bytes.length > 30 * 1024 * 1024) return '';
   const msg = await aiClient('ARC', agent).messages.stream({ model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'low' },
     messages: [{ role: 'user', content: [
