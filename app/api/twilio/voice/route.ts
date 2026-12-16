@@ -1,11 +1,12 @@
 // Twilio asks here what to do with a call: one the agent starts in Dispatch (from "client:<agent>"), or someone
 // calling one of the team's numbers (George, 2026-11-27). Set as the TwiML App's Voice URL and each number's Voice URL.
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
+import { readGreeting, readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
 import { cellReady } from '../../../../src/twilio/cell';
-import { inboundTwiml, outboundTwiml, twilioE164 } from '../../../../src/twilio/twilio';
+import { inboundTwiml, outboundTwiml, twilioE164, voicemailTwiml, twilioEnv } from '../../../../src/twilio/twilio';
 import { pickFrom } from '../../../../src/quo/localMatch';
 import { missedRow } from '../../../../src/phone/inbox';
+import { greetingTwiml } from '../../../../src/twilio/greeting';
 
 const RING_CELL = false;
 
@@ -43,7 +44,16 @@ export async function POST(req: Request) {
   }
   // someone calling in: show it on the agent's screen, ring their Dispatch, else take a message
   const from = twilioE164(p.From ?? '') || p.From || '';
-  const agent = await within(4000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+  const owner = await within(4000, lastAgentFor(db, team, from), null);
+  const admin = team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+  // a caller nobody on the team has ever called, texted or has on a list (spam, robocalls, caller-ID callbacks) goes
+  // straight to the admin's voicemail instead of ringing him (George, 2026-12-16); it still shows as a missed call
+  if (!owner && admin && !(await within(4000, lastAgentFor(db, team, from, true), 'slow'))   /* a slow lookup rings as before */) {
+    await within(2000, db.from('quo_events').upsert(missedRow(p.CallSid ?? '', admin, from, 'unknown'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
+    const g = await within(3000, readGreeting(db, admin).catch(() => null), null);
+    return xml(`<?xml version="1.0" encoding="UTF-8"?><Response>${voicemailTwiml({ agent: admin, base, from, greeting: greetingTwiml(g, { base, secret: twilioEnv()?.apiSecret ?? '', agent: admin }) })}</Response>`);
+  }
+  const agent = owner ?? admin;
   if (agent) await within(2000, db.from('quo_events').upsert({ id: `call.ringing:${p.CallSid}`, agent_id: agent, type: 'call.ringing', call_id: p.CallSid, phone: from,
     at: new Date().toISOString(), applied: true, payload: { source: 'twilio', type: 'call.ringing', data: { object: { id: p.CallSid, direction: 'incoming' } } } }, { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
   if (!agent) await within(2000, db.from('quo_events').upsert(missedRow(p.CallSid ?? '', null, from, 'no-agent'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
