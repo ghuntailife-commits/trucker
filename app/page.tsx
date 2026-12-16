@@ -292,7 +292,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const prof = useProfiles(agent);
   const myName = shownName(me.name, prof.mine);
   const [profOpen, setProfOpen] = useState(false);
-  const feed = useTeamFeed({ id: agent, name: myName }, feedSnap, !!d0.ready, isAdmin);
+  const feed0 = useTeamFeed({ id: agent, name: myName }, feedSnap, !!d0.ready, isAdmin);
+  // a manager (Victor) never sees the admin's numbers or sales, even while viewing as an agent (George, 2026-12-16)
+  const hiddenIds = useMemo(() => new Set(t.person?.role === 'manager' ? t.team.agents.filter(a => a.role === 'admin').map(a => a.id) : []), [t.person?.role, t.team.agents]);
+  const feed = useMemo(() => hiddenIds.size ? { ...feed0, items: feed0.items.filter(f => !hiddenIds.has(f.agent)), toasts: feed0.toasts.filter(f => !hiddenIds.has(f.agent)) } : feed0, [feed0, hiddenIds]);
   const social = useFeedSocial({ id: agent, name: myName }, !!d0.ready, feed.items);   // likes and comments on sales (George, 2026-11-30)
   const quoOn = me.quo;
   /** Texts go through Dispatch's own numbers when that's on for the agent (George, 2026-11-27), else Quo. */
@@ -726,8 +729,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const moStd = useMemo(() => monthStandard(d.sales, d.now, TZ), [d.sales, dayKey(d.now, TZ)]); // eslint-disable-line react-hooks/exhaustive-deps
   const moFun = useMemo(() => { const f = funnel(d.log, d.sales, rangeFor('month', d.now, TZ)); return { msold: f.sold, mpres: f.presented, mbook: f.scheduled, mdials: f.dials }; },
     [d.log, d.sales, Math.floor(d.now / 300_000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd, ...moFun },
+  const boardRows0 = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd, ...moFun },
     dayKey(d.now, TZ), !!d.ready);
+  const boardRows = useMemo(() => (hiddenIds.size ? boardRows0.filter(r => !hiddenIds.has(r.agent)) : boardRows0), [boardRows0, hiddenIds]);
   // each contact once: tagged Called into today, or still waiting for a result (George, 2026-11-28: one tap counted 2)
   const calledInto = useMemo(() => new Set([...todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId),
     ...d.appts.filter(a => tagKind(a.contact.tag) === 'calledInto').map(a => a.contact.id)]).size, [todayLog, d.appts]);

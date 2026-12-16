@@ -4,7 +4,7 @@ import { parseState } from '../contacts/states';
 // a few cells per agent). In the database these are the agents and agent_settings tables (migration 0003).
 import { DEFAULT_CONFIG, type Config } from '../rules/config';
 
-/** manager (George, 2026-12-14, Victor): sees everyone's results on the Team page, George's too; opens and works every agent's
+/** manager (George, 2026-12-14, Victor): sees everyone's results on the Team page except George's (2026-12-16); opens and works every agent's
  *  screen except George's; no contact library, Settings or costs. */
 export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
@@ -129,6 +129,8 @@ export const canSeeContacts = (role: Role) => role !== 'boss';
 export function visibleAgents(viewer: { id: ViewerId; role: Role }, team: TeamSettings): AgentSetting[] {
   if (viewer.role === 'agent') return team.agents.filter(a => a.id === viewer.id);
   if (viewer.role === 'lead') return team.agents.filter(a => a.active && (a.id === viewer.id || a.leadId === viewer.id));
+  // a manager never sees the admin's numbers (George, 2026-12-16: "hide my dials and all of that from Victor's view")
+  if (viewer.role === 'manager') return team.agents.filter(a => a.active && a.role !== 'admin');
   return team.agents.filter(a => a.active);
 }
 
