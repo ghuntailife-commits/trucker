@@ -173,7 +173,8 @@ describe('manager role (George, 2026-12-14)', () => {
   it('sees every active agent but the admin, and no library or settings', () => {
     const team = defaultTeam();
     const seen = visibleAgents({ id: 'victor' as never, role: 'manager' }, team);
-    expect(seen.length).toBe(team.agents.filter(a => a.active).length);   // George's results too
+    expect(seen.length).toBe(team.agents.filter(a => a.active && a.role !== 'admin').length);   // never George's numbers (2026-12-16)
+    expect(seen.some(a => a.role === 'admin')).toBe(false);
     expect(pagesFor('manager')).not.toContain('library');
     expect(pagesFor('manager')).not.toContain('settings');
   });
