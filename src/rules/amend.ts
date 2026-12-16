@@ -6,7 +6,7 @@ import type { Contact, LogEvent } from './types';
 import { TAGS, tagKind } from './tags';
 import { addNote } from './engine';
 import { md, mdTime } from './time';
-import { saleNote, noSaleNote, spouseNote, spouseRecord, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
+import { saleNote, noSaleNote, spouseNote, spouseRecord, withNoProd, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
 
 export type AmendFrom = 'sold' | 'presented' | 'noshow';
 export type AmendTo = 'sold' | 'presented' | 'noshow' | 'scheduled';
@@ -43,11 +43,12 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
   let at: number, contactId: string, calledInto = false, reach = false;
   let who: SaleRecord['who'];
   let spouseRec = false;   // editing the spouse's own policy
+  let noProd: SaleRecord['noProd'];   // an edited No prod sale stays No prod
 
   // 1. take the old result out
   if (from === 'sold') {
     const s = sales[index]; if (!s) return { error: 'That sale is no longer there.' };
-    ({ at, contactId, calledInto } = s); who = s.who;
+    ({ at, contactId, calledInto } = s); who = s.who; noProd = s.noProd;
     sales.splice(index, 1);
     // a sale that is no longer a sale takes the spouse's policy with it
     if (to !== 'sold' && !s.spouse) sales = sales.filter(x => !(x.spouse && x.contactId === s.contactId && x.at === s.at));
@@ -76,7 +77,8 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
     kind: 'Tag', count: 1, tag, dials: old?.dials ?? c?.dials ?? 0, reach });
   let line = '';
   if (to === 'sold') {
-    const main: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(spouseRec ? { spouse: true } : {}) };
+    const fresh: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(spouseRec ? { spouse: true } : {}) };
+    const main = noProd ? withNoProd(fresh, true, noProd.at) : fresh;
     sales.push(main);
     if (form.spouse && !spouseRec) sales.push(spouseRecord(main, form.spouse));
     if (!spouseRec) log.push(tagRow(TAGS.sold, old?.at ?? at));
