@@ -71,7 +71,7 @@ function rangeLabel(view: CalView, anchor: number, start: number, days: number[]
 /** onQuoText: when the agent has Quo, reminders open the Quo text box instead of the computer's own texting app. */
 export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, onCall, onResult, onQuoText, onText, onMail, open, onOpened, teamAgents }: { rem?: RemProps; agent: string; agentName?: string; d: D; cal?: GoogleCal;
   /** Team calendar (George, 2026-12-01): the admin and team leads see their agents' appointments too. */ teamAgents?: { id: string; name: string }[]; onDial: (id: string) => void; /** Calls through Dispatch. */ onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void;
-  /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health') => void;
+  /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
   /** from Home: open this contact's appointment card (George, 2026-11-27) */ open?: { id: string; at: number | null } | null; onOpened?: () => void }) {
   // the day the calendar is looking at; Day/Week/Month/List all show around it (George, 2026-12-01: full calendar)
   const [anchor, setAnchor] = useState(() => startOfDay(d.now, TZ));
@@ -414,7 +414,7 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
           ...(it.kind === 'appt' && open && it.at >= d.now && it.label !== 'Confirmed' ? [['Mark confirmed', () => d.confirm(x.id)]] : []),
           ...(open ? [['Move…', () => onResult('reschedule', x.id)]] : []),
           ['Open in dialer', () => onDial(x.id)],
-          ...(onMail ? [['Email meeting introduction…', () => onMail(x, 'intro')], ['Email meeting overview…', () => onMail(x, 'meeting')], ['Email policy summary…', () => onMail(x, 'sale')], ['Email no-cost benefits…', () => onMail(x, 'nosale')], ['Health questions…', () => onMail(x, 'health')], ['Fill questionnaires…', () => onMail(x, 'forms')]] : []),
+          ...(onMail ? [['Email meeting introduction…', () => onMail(x, 'intro')], ['Email meeting overview…', () => onMail(x, 'meeting')], ['Email policy summary…', () => onMail(x, 'sale')], ['Email no-cost benefits…', () => onMail(x, 'nosale')], ['Health questions…', () => onMail(x, 'health')], ['Fill questionnaires…', () => onMail(x, 'forms')], ['Cash value…', () => onMail(x, 'cv')]] : []),
           ...(open ? [[it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback', () => cancelItem(it), 'danger']] : []),
         ] as [string, () => void, string?][];
       })()} />}
@@ -484,7 +484,7 @@ function MineDetail({ e, onEdit, onDelete, onCopy, color, kindHex, onColor }: { 
   </div>;
 }
 
-function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { rem?: RemProps; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
+function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { rem?: RemProps; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
   color?: string; kindHex: string; onColor: (c: string | undefined) => void }) {
   const phone = c.phone || c.backup;
   const open = tagKind(c.tag) === 'scheduled' && it.kind === 'appt';
