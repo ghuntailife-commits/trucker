@@ -28,6 +28,17 @@ export interface SaleRecord {
    *  his wife on Standard, one application). Its own record so ALP, Trial and Standard add up on their own; `who`
    *  holds the spouse's name. It is not a second presentation or a second close. */
   spouse?: boolean;
+  /** No prod (George, 2026-12-16): the policy is in force but the company doesn't count it toward production. The sale
+   *  stays a sale (a close); its ALP is set to 0 so no ALP total counts it, and the real ALP is kept here to restore. */
+  noProd?: { at: number; alp: number };
+}
+
+/** Marks a sale No prod (ALP 0, the real ALP kept) or counts it again. */
+export function withNoProd(s: SaleRecord, on: boolean, now: number): SaleRecord {
+  if (on) return s.noProd ? s : { ...s, alp: 0, noProd: { at: now, alp: s.alp } };
+  if (!s.noProd) return s;
+  const { noProd, ...rest } = s;
+  return { ...rest, alp: noProd.alp };
 }
 
 /** The spouse part of a Sold form: their name and their own policy. */

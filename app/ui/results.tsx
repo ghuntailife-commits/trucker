@@ -169,7 +169,9 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
   const prod = sale.prodMonth ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${sale.prodMonth}-15`)) : '';
   return <>
     <dl className="saledl">
-      <dt>ALP</dt><dd className={sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}><b>{fmt$(sale.alp)}</b> {sale.alpType}</dd>
+      {sale.noProd
+        ? <><dt>ALP</dt><dd><b>$0</b> {sale.alpType} <span className="spill mini nprod">No prod</span> <span className="hint">was {fmt$(sale.noProd.alp)}, not in production since {mdShort.format(sale.noProd.at)}</span></dd></>
+        : <><dt>ALP</dt><dd className={sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}><b>{fmt$(sale.alp)}</b> {sale.alpType}</dd></>}
       <dt>Monthly</dt><dd>${sale.monthly.toFixed(2)}</dd>
       {!!sale.wholeLife && <><dt>Whole life</dt><dd>{fmt$(sale.wholeLife)}</dd></>}
       {!!sale.adb && <><dt>ADB</dt><dd>{fmt$(sale.adb)}</dd></>}
@@ -181,6 +183,9 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
     {c && onMail && <div className="dacts">
       <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
       {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}</div>}
+    <div className="dacts">{sale.noProd
+      ? <button className="btn" onClick={() => d.setNoProd(sale, false)}>Count it again</button>
+      : <button className="btn" data-tip="The policy stays in force and the sale stays on record, but its ALP comes out of every production total." onClick={() => d.setNoProd(sale, true)}>No prod</button>}</div>
   </>;
 }
 
@@ -366,7 +371,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
                 <td className="c-dials">{mdShort.format(x.at)}</td>
                 <td className="who"><b>{x.who.first} {x.who.last}</b>{x.spouse && <span className="spill teal mini" title="Spouse on the same application: same sale, their own policy">Spouse</span>}{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}
                   <small>{[x.who.company, x.who.list].filter(Boolean).join(' · ')}</small></td>
-                <td className={`r num ${typeCls(x)}`}><b>{fmt$(x.alp)}</b></td>
+                <td className={`r num ${x.noProd ? '' : typeCls(x)}`}>{x.noProd ? <span className="nprodamt" title="No prod: not in production totals"><s>{fmt$(x.noProd.alp)}</s> <span className="spill mini nprod">No prod</span></span> : <b>{fmt$(x.alp)}</b>}</td>
                 <td><span className={`tpill ${x.alpType === 'Trial' ? 't' : 's'}`}>{x.alpType}</span></td>
                 <td className="r num muted">${x.monthly.toFixed(2)}</td></tr>
             ))}</tbody>
@@ -414,8 +419,8 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
 
 function salesCsv(list: R.SaleView[]) {
   const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-  const head = ['Date', 'First', 'Last', 'Phone', 'Union / Company', 'List', 'ALP', 'Monthly Premium', 'ALP Type', 'Whole Life', 'ADB', 'Email', 'Notes', 'Called into'];
-  return [head, ...list.map(x => [new Date(x.at).toISOString(), x.who.first, x.who.last, x.who.phone, x.who.company, x.who.list, x.alp, x.monthly, x.alpType, x.wholeLife, x.adb, x.email, x.note, x.calledInto ? 'Yes' : ''])]
+  const head = ['Date', 'First', 'Last', 'Phone', 'Union / Company', 'List', 'ALP', 'Monthly Premium', 'ALP Type', 'Whole Life', 'ADB', 'Email', 'Notes', 'Called into', 'No prod (ALP before)'];
+  return [head, ...list.map(x => [new Date(x.at).toISOString(), x.who.first, x.who.last, x.who.phone, x.who.company, x.who.list, x.alp, x.monthly, x.alpType, x.wholeLife, x.adb, x.email, x.note, x.calledInto ? 'Yes' : '', x.noProd ? x.noProd.alp : ''])]
     .map(r => r.map(q).join(',')).join('\n');
 }
 

@@ -14,7 +14,7 @@ import { TAGS, tagKind, tagShort } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
 import { addNote } from '../rules/engine';
-import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale } from '../rules/results';
+import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
 import { amendResult, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
@@ -513,6 +513,20 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     setNow(Date.now());
   }, [say]);
 
+  /** No prod a sale, or count it again (George, 2026-12-16). The sale is found by its time and contact. One Undo step. */
+  const setNoProd = useCallback((sale: { at: number; contactId: string; spouse?: boolean }, on: boolean) => {
+    setS(prev => {
+      if (!prev) return prev;
+      const i = prev.sales.findIndex(x => x.at === sale.at && x.contactId === sale.contactId && !!x.spouse === !!sale.spouse);
+      if (i < 0) return prev;
+      const sales = prev.sales.slice(); sales[i] = withNoProd(sales[i], on, Date.now());
+      return { ...prev, sales, undo: [...prev.undo.slice(-19), { label: on ? 'no prod' : 'count again', logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length,
+        lists: { log: prev.log, sales: prev.sales, noSales: prev.noSales } }] };
+    });
+    say(on ? 'Marked No prod: the sale stays, its ALP no longer counts.' : 'Counted again: its ALP is back in your totals.');
+    setNow(Date.now());
+  }, [say]);
+
   /** A sale from a company lead, referral or other source: no contact behind it, one Undo step. */
   const addOutsideSale = useCallback((rec: Sale) => {
     setS(prev => prev ? { ...prev, sales: [...prev.sales, rec].sort((a, b) => a.at - b.at),
@@ -589,6 +603,6 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
-  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
