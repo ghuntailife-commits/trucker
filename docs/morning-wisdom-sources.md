@@ -4,27 +4,27 @@ The Morning Wisdom section on Home (src/home/wisdom.ts). One entry each morning;
 
 Rules followed: the author and work are named for every entry; translated works name the translator and quote that translation as printed; scripture is the King James Version; quotes with doubtful or unverifiable attributions are left out (list below). Modern copyrighted works are quoted only in a sentence or two.
 
-## Distribution (209 entries)
+## Distribution (219 entries)
 
 | Theme | Entries |
 |---|---|
 | Discipline and consistency | 18 |
 | Gratitude and contentment | 18 |
-| Courage | 17 |
-| Self-mastery | 18 |
-| Leadership, service and integrity | 18 |
-| Faith, trust and patience | 17 |
-| Purposeful action | 17 |
-| Humility and learning | 17 |
-| Persistence and resilience | 17 |
-| Focus and presence | 17 |
-| Ambition and excellence | 17 |
-| Time and the value of life | 18 |
+| Courage | 18 |
+| Self-mastery | 19 |
+| Leadership, service and integrity | 19 |
+| Faith, trust and patience | 18 |
+| Purposeful action | 18 |
+| Humility and learning | 18 |
+| Persistence and resilience | 18 |
+| Focus and presence | 18 |
+| Ambition and excellence | 18 |
+| Time and the value of life | 19 |
 
 | Author | Entries |
 |---|---|
-| Bible (KJV) | 75 |
-| Simon Arias | 55 |
+| Bible (KJV) | 80 |
+| Simon Arias | 60 |
 | Marcus Aurelius | 9 |
 | Seneca | 8 |
 | Benjamin Franklin | 6 |
@@ -63,7 +63,7 @@ Rules followed: the author and work are named for every entry; translated works 
 | Winston Churchill | 1 |
 | Zig Ziglar | 1 |
 
-Exact English words: 123. Named translations: 31. Spoken (Simon Arias videos, from captions): 55.
+Exact English words: 128. Named translations: 31. Spoken (Simon Arias videos, from captions): 60.
 
 ## Research index
 
@@ -130,6 +130,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `co-deut-31-6`: **Deuteronomy 31:6**, "Be strong and of a good courage, fear not…" Source: King James Version. Original English.
 - `sa-sidelines`: **Simon Arias**, "Nobody succeeds sitting comfortably on the sidelines.…" Source: “Simon Arias on Taking Risks and Getting in the Game,” GRINDcast, April 24, 2026, at 4:28. Spoken on video; wording from the captions.
 - `sa-cost-comfortable`: **Simon Arias**, "The cost of staying comfortable is usually greater…" Source: “Simon Arias on Taking Risks and Getting in the Game,” GRINDcast, April 24, 2026, at 7:23–7:34. Spoken on video; wording from the captions.
+- `sa-hard-things`: **Simon Arias**, "The more you learn to do hard things,…" Source: “GRINDcast - 5 Things to go from Good to Great,” GRINDcast, December 26, 2025, at 3:43–3:52. Spoken on video; wording from the captions.
 
 ### Self-mastery
 
@@ -150,6 +151,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-mirror`: **Simon Arias**, "Yeah, I didn’t feel like doing it, but…" Source: “Discipline over Motivation,” GRINDcast, April 11, 2025, at 13:37. Spoken on video; wording from the captions.
 - `sa-self-respect`: **Simon Arias**, "When you lose your self-control, you start to lose respect…" Source: “Simon Arias on Daily Habits: You Build the Life You Repeat,” GRINDcast, May 22, 2026, at 9:35–9:47. Spoken on video; wording from the captions.
 - `sa-own-response`: **Simon Arias**, "The only thing that we own that we…" Source: “Simon Arias on Why Success Takes Longer Than You Expect,” GRINDcast, May 8, 2026, at 9:43–9:57. Spoken on video; wording from the captions.
+- `ma-prov-25-28`: **Proverbs 25:28**, "He that hath no rule over his own…" Source: King James Version. Original English.
 
 - `sa-losing-winning`: **Simon Arias**, "A lot of times your biggest wins you…" Source: “GRINDcast - What I Learned in 2025 (part 2),” GRINDcast, January 9, 2026, at 2:12–2:20. Spoken on video; wording from the captions.
 ### Leadership, service and integrity
@@ -171,6 +173,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-make-others-better`: **Simon Arias**, "Your role isn’t just to be the top…" Source: “Survival Mode. Consistency. Growth Mode.,” September 8, 2025, at 6:01–6:08. Spoken on video; wording from the captions.
 - `sa-managing`: **Simon Arias**, "The success that you’re probably looking for isn’t about…" Source: “Simon Arias on Gratitude for Answered Prayers,” GRINDcast, July 10, 2026, at 3:15–3:27. Spoken on video; wording from the captions.
 - `le-prov-11-3`: **Proverbs 11:3**, "The integrity of the upright shall guide them:…" Source: King James Version. Original English.
+- `le-prov-20-7`: **Proverbs 20:7**, "The just man walketh in his integrity: his…" Source: King James Version. Original English.
 
 - `le-prov-11-14`: **Proverbs 11:14**, "Where no counsel is, the people fall: but…" Source: King James Version. Original English.
 ### Faith, trust and patience
@@ -191,6 +194,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `fa-heb-10-36`: **Hebrews 10:36**, "For ye have need of patience, that, after…" Source: King James Version. Original English.
 - `fa-ps-55-22`: **Psalm 55:22**, "Cast thy burden upon the LORD, and he…" Source: King James Version. Original English.
 - `sa-pray-discipline`: **Simon Arias**, "After getting what you already prayed for, we got to pray…" Source: “Simon Arias on Gratitude for Answered Prayers,” GRINDcast, July 10, 2026, at 4:54–5:07. Spoken on video; wording from the captions.
+- `fa-ps-56-3`: **Psalm 56:3**, "What time I am afraid, I will trust…" Source: King James Version. Original English.
 
 - `fa-isa-26-3`: **Isaiah 26:3**, "Thou wilt keep him in perfect peace, whose…" Source: King James Version. Original English.
 ### Purposeful action
@@ -211,6 +215,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-build-life`: **Simon Arias**, "At some point you got to stop preparing…" Source: “Preparation vs Procrastination,” GRINDcast, August 14, 2026, at 8:53. Spoken on video; wording from the captions.
 - `ac-prov-10-4`: **Proverbs 10:4**, "He becometh poor that dealeth with a slack…" Source: King James Version. Original English.
 - `ac-luke-12-48`: **Luke 12:48**, "For unto whomsoever much is given, of him shall…" Source: King James Version. Original English.
+- `sa-execute-this`: **Simon Arias**, "We can’t just listen to these things and…" Source: “GRINDcast - 5 Things to go from Good to Great,” GRINDcast, December 26, 2025, at 8:16–8:23. Spoken on video; wording from the captions.
 
 - `sa-circle-hard`: **Simon Arias**, "Circle the things that you don’t want to…" Source: “GRINDcast - Blueprint vs Execution,” GRINDcast, January 16, 2026, at 4:50–5:07. Spoken on video; wording from the captions.
 ### Humility and learning
@@ -231,6 +236,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `hu-prov-12-15`: **Proverbs 12:15**, "The way of a fool is right in…" Source: King James Version. Original English.
 - `sa-welcome-accountability`: **Simon Arias**, "The greats are welcoming accountability and they’re consistent…" Source: “Is Consistency What’s Stopping You?,” GRINDcast, May 24, 2024, at 19:44–19:52. Spoken on video; wording from the captions.
 - `hu-phil-2-3`: **Philippians 2:3**, "Let nothing be done through strife or vainglory…" Source: King James Version. Original English.
+- `sa-honest-effort`: **Simon Arias**, "Most people lie to themselves about their effort,…" Source: “GRINDcast - 5 Things to go from Good to Great,” GRINDcast, December 26, 2025, at 1:28–1:34. Spoken on video; wording from the captions.
 
 - `sa-ask-help`: **Simon Arias**, "You got to be humble enough to ask…" Source: “GRINDcast - What I Learned in 2025 (part 2),” GRINDcast, January 9, 2026, at 4:25–4:32. Spoken on video; wording from the captions.
 ### Persistence and resilience
@@ -251,6 +257,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-recipe`: **Simon Arias**, "They change the recipe before giving the recipe…" Source: “How to Finish What You Start,” GRINDcast, October 16, 2026, at 2:58. Spoken on video; wording from the captions.
 - `sa-one-percent-closer`: **Simon Arias**, "So just look at it like this. 1%…" Source: “Survival Mode. Consistency. Growth Mode.,” September 8, 2025, at 1:20–1:28. Spoken on video; wording from the captions.
 - `pe-james-1-12`: **James 1:12**, "Blessed is the man that endureth temptation…" Source: King James Version. Original English.
+- `sa-rebuild`: **Simon Arias**, "Life knocks everybody down. But how you rebuild…" Source: “GRINDcast - Price of Greatness,” GRINDcast, December 19, 2025, at 5:28–5:39. Spoken on video; wording from the captions.
 
 - `sa-advantage`: **Simon Arias**, "How can I find an advantage in the…" Source: “GRINDcast - What I Learned in 2025 (part 2),” GRINDcast, January 9, 2026, at 7:47–7:54. Spoken on video; wording from the captions.
 ### Focus and presence
@@ -271,6 +278,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-attention-deserve`: **Simon Arias**, "The question isn’t how motivated am I all…" Source: “Lack of Motivation: Your Real Problem Is Focus,” GRINDcast, October 2, 2026, at 7:06. Spoken on video; wording from the captions.
 - `sa-busy`: **Simon Arias**, "Productivity isn’t measured by how busy that you…" Source: “Preparation vs Procrastination,” GRINDcast, August 14, 2026, at 4:39. Spoken on video; wording from the captions.
 - `fo-prov-4-26`: **Proverbs 4:26**, "Ponder the path of thy feet, and let all…" Source: King James Version. Original English.
+- `fo-luke-9-62`: **Luke 9:62**, "No man, having put his hand to the…" Source: King James Version. Original English.
 
 - `fo-aurelius-2-5`: **Marcus Aurelius**, "Concentrate every minute like a Roman—like a man—on…" Source: Meditations 2.5, trans. Gregory Hays. Translation, quoted as printed.
 ### Ambition and excellence
@@ -292,6 +300,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `sa-bitter-work`: **Simon Arias**, "I think when people get bitter is when…" Source: “Is Consistency What’s Stopping You?,” GRINDcast, May 24, 2024, at 3:55–4:03. Spoken on video; wording from the captions.
 - `sa-difficult-ground`: **Simon Arias**, "Respect and significance are earned on difficult ground,…" Source: “Simon Arias on Taking Risks and Getting in the Game,” GRINDcast, April 24, 2026, at 12:44–12:53. Spoken on video; wording from the captions.
 - `sa-admire-grit`: **Simon Arias**, "When you admire where a person’s at, I…" Source: “Simon Arias on Why Success Takes Longer Than You Expect,” GRINDcast, May 8, 2026, at 4:04–4:13. Spoken on video; wording from the captions.
+- `sa-price-greatness`: **Simon Arias**, "Deliberate suffering is the price of greatness.…" Source: “GRINDcast - Price of Greatness,” GRINDcast, December 19, 2025, at 6:19–6:24. Spoken on video; wording from the captions.
 
 ### Time and the value of life
 
@@ -312,6 +321,7 @@ Each line: id, author, the quote's opening words, the source to check it against
 - `ti-eph-5-16`: **Ephesians 5:16**, "Redeeming the time, because the days are evil.…" Source: King James Version. Original English.
 - `ti-ps-39-4`: **Psalm 39:4**, "LORD, make me to know mine end, and…" Source: King James Version. Original English.
 - `ti-thoreau-kill-time`: **Henry David Thoreau**, "As if you could kill time without injuring…" Source: Walden (1854), “Economy.” Original English.
+- `ti-john-9-4`: **John 9:4**, "I must work the works of him that…" Source: King James Version. Original English.
 
 
 - `sa-time-faster`: **Simon Arias**, "The older you get, the faster this time…" Source: “GRINDcast - What I Learned in 2025 (part 2),” GRINDcast, January 9, 2026, at 11:19–11:30. Spoken on video; wording from the captions.
@@ -341,7 +351,7 @@ Corrections made while checking: "We are what we repeatedly do…" is credited t
 
 ## Simon Arias entries
 
-Simon Arias entries come from his own recorded talks (GRINDcast and The GRIND Life on YouTube), found through George's "Simon Arias Knowledge Base" folder in Drive, which was read only. Each one names the video, the date and the time in the video. The wording follows the video's captions, so it should be checked against the audio before being quoted anywhere public. Captions keep his spoken phrasing ("you got to", "you know"). Lines he credited to someone else were left out, such as Ziglar's "neither does bathing", "addicted to education but allergic to execution" (something he says he saw), "comfortable getting uncomfortable" (his mentor's), and Gretzky's "100% of the shots". Also left out: "recruiting is going to beat development every time" (a business point rather than a daily lesson), and "momentum demands movement" (said while crediting John Maxwell, so it may be Maxwell's phrase). From the December 4 batch: "lazy ambitious person" (he credited it to someone else), and "before you ask for a person's hand, you have to ask for their heart" (likely Maxwell's). From the December 7 batch (Daily Habits): lines he credited to John Maxwell or Nick Saban, "Discipline is choosing what you want most over what you want now," "overestimate a day, underestimate a year," and "fall to the level of your standards" (all widely attributed to others). From the December 10 batch: every line of “Why Success Takes Longer Than You Expect” that he read out from Leila Hormozi (“every successful person you admire has survived a season you didn’t see,” “success takes longer than you expect,” “you can’t skip the struggle if you want the story,” “extraordinary results in public…”), and from “Taking Risks” “act yourself into feeling” (he says “you’ll hear us say”), “to have the easy life, you do the hard things” (a widely shared saying) and “talk is cheap.” From the December 13 batch: Nick Saban’s “you’re entitled to nothing,” “believe none of what you hear and half of what you see” (an old saying), David Goggins’s “cookie jar,” and his mentor’s teaching on the Lord’s Prayer and forgiveness.
+Simon Arias entries come from his own recorded talks (GRINDcast and The GRIND Life on YouTube), found through George's "Simon Arias Knowledge Base" folder in Drive, which was read only. Each one names the video, the date and the time in the video. The wording follows the video's captions, so it should be checked against the audio before being quoted anywhere public. Captions keep his spoken phrasing ("you got to", "you know"). Lines he credited to someone else were left out, such as Ziglar's "neither does bathing", "addicted to education but allergic to execution" (something he says he saw), "comfortable getting uncomfortable" (his mentor's), and Gretzky's "100% of the shots". Also left out: "recruiting is going to beat development every time" (a business point rather than a daily lesson), and "momentum demands movement" (said while crediting John Maxwell, so it may be Maxwell's phrase). From the December 4 batch: "lazy ambitious person" (he credited it to someone else), and "before you ask for a person's hand, you have to ask for their heart" (likely Maxwell's). From the December 7 batch (Daily Habits): lines he credited to John Maxwell or Nick Saban, "Discipline is choosing what you want most over what you want now," "overestimate a day, underestimate a year," and "fall to the level of your standards" (all widely attributed to others). From the December 10 batch: every line of “Why Success Takes Longer Than You Expect” that he read out from Leila Hormozi (“every successful person you admire has survived a season you didn’t see,” “success takes longer than you expect,” “you can’t skip the struggle if you want the story,” “extraordinary results in public…”), and from “Taking Risks” “act yourself into feeling” (he says “you’ll hear us say”), “to have the easy life, you do the hard things” (a widely shared saying) and “talk is cheap.” From the December 13 batch: Nick Saban’s “you’re entitled to nothing,” “believe none of what you hear and half of what you see” (an old saying), David Goggins’s “cookie jar,” and his mentor’s teaching on the Lord’s Prayer and forgiveness. From the December 16 batch: “when entitlement is high, gratitude is low” (he calls it a quote the team has used for a long time), his mentor’s “the test of greatness… is consistency,” “consistency beats intensity” and “fall to the level of your standard” (widely shared sayings).
 
 ## Changelog
 
@@ -354,3 +364,4 @@ Simon Arias entries come from his own recorded talks (GRINDcast and The GRIND Li
 - 2026-12-07: Added 10 entries: five Simon Arias lines from two GRINDcast episodes (Gratitude for Answered Prayers; Daily Habits: You Build the Life You Repeat) and five King James verses for courage, purposeful action, humility, persistence and focus. 189 entries in all.
 - 2026-12-10: Added 10 entries: five Simon Arias lines from two GRINDcast episodes (Taking Risks and Getting in the Game; Why Success Takes Longer Than You Expect, his own lines only) and five classics: Psalm 39:4, Hebrews 12:11, Colossians 3:15 and Proverbs 11:3 (KJV), and Thoreau’s Walden. Courage, ambition and time come up from 15 to 17. 199 entries in all.
 - 2026-12-13: Added 10 entries: six Simon Arias lines from two GRINDcast episodes (Blueprint vs Execution; What I Learned in 2025, part 2) and four classics: Isaiah 26:3 and Proverbs 11:14 (KJV), Marcus Aurelius 2.5 (Hays) and Seneca’s Letter 2 (Gummere). Every theme now has 17 or 18 entries. 209 entries in all.
+- 2026-12-16: Added 10 entries: five Simon Arias lines from two GRINDcast episodes (Price of Greatness; 5 Things to go from Good to Great) and five King James verses: Psalm 56:3, Luke 9:62, Proverbs 25:28, Proverbs 20:7 and John 9:4. Every theme now has 18 or 19 entries. 219 entries in all.
