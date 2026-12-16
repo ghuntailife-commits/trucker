@@ -114,8 +114,17 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     // in Dispatch if they call from Dispatch, else on their Quo number, else their voicemail. Nobody's contact: the admin.
     // (George, 2026-12-01: other agents' contacts calling back rang him.)
     const from = e164(str(p.from)) || str(p.from);
-    const owner = await within(4000, lastAgentFor(db, team, from, true), null);
-    const agent = owner ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+    const found = await within(4000, lastAgentFor(db, team, from, true), 'slow');   // a slow lookup rings the admin as before
+    const owner = found === 'slow' ? null : found;
+    const admin = team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+    // nobody's contact (spam, robocalls, caller-ID callbacks): straight to the admin's voicemail, logged as missed,
+    // instead of ringing or forwarding to him (George, 2026-12-16)
+    if (!found && admin) {
+      await within(2000, db.from('quo_events').upsert(missedRow(id, admin, from, 'unknown'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
+      await callAction(id, 'answer', { client_state: packState({ a: admin, p: from, k: 'vm' }) });
+      return;
+    }
+    const agent = owner ?? admin;
     const who = team?.agents.find(a => a.id === agent);
     const cred = agent && who?.twilio ? await within(3000, readCred(db, agent), null) : null;
     const fwd = who?.forwardTo ? e164(who.forwardTo) : '';   // the agent's cell, set in Settings (George, 2026-12-01)
