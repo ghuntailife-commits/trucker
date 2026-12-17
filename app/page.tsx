@@ -95,6 +95,8 @@ import { IntroEmailDialog } from './ui/introEmail';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { AddToToday } from './ui/contactsNext';
+import { DialListBuilder, ListPicker, useListCtx } from './ui/dialList';
+import type { Recipe } from '../src/contacts/dialList';
 import { QuestionnaireDialog } from './ui/questionnaires';
 import { CashValueDialog, type CvPrefill } from './ui/cashValue';
 import { ageOf } from '../src/contacts/age';
@@ -347,6 +349,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [todaySet, setTodaySet] = useState(false);
+  const [buildList, setBuildList] = useState<Recipe | 'new' | null>(null);   // make or change a dialing list from Today (George, 2026-12-17)
+  const listCtx = useListCtx(d);
   const [healthOpen, setHealthOpen] = useState(false);
   const healthBg = useBackdropClose(() => setHealthOpen(false));
   const saveSt = useSaveStatus();
@@ -993,18 +997,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     }}>{l}</button>)}
                 </div>}
                 {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {rows.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
+                <ListPicker d={d} lost={listCtx.lost} goodNow={listCtx.goodNow} onBuild={r => setBuildList(r ?? 'new')} onPick={() => { if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); }} />
                 <AddToToday d={d} />
                 <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
             </div>
-            {d.dialList && <div className="dlbanner" role="status">
-              <div className="seg mini" role="group" aria-label="Which list Today dials">
-                <button className={d.dialList.off ? 'on' : ''} aria-pressed={!!d.dialList.off} onClick={() => { if (d.dialList?.off) return; if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); d.switchList(false); }}>My Today</button>
-                <button className={!d.dialList.off ? 'on' : ''} aria-pressed={!d.dialList.off} onClick={() => { if (!d.dialList?.off) return; if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); d.switchList(true); }}>{d.dialList.name} · {d.listLeft} left</button>
-              </div>
-              <button className="linkish" onClick={() => { setAnchor(null); d.endList(); }}>End custom list</button></div>}
             <div className="tscroll" ref={tableRef}>
               <table className="qt">
                 <thead><tr>
@@ -1306,6 +1305,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           .map(([l, run, tone]) => [l, () => { run(); if (picked === rowMenu.id && /Replace|Pause|Rest|Take off/.test(l)) setPicked(null); }, tone] as [string, () => void, string?])]} />}
       {removeIds && <RemoveDialog d={d} ids={removeIds} agentName={me.name} onClose={() => { if (removeIds.includes(picked ?? '')) setPicked(null); setRemoveIds(null); }} />}
       {todaySet && <TodaySettings d={d} onClose={() => setTodaySet(false)} />}
+      {buildList && <DialListBuilder d={d} lost={listCtx.lost} goodNow={listCtx.goodNow} start={buildList === 'new' ? undefined : buildList} onClose={() => setBuildList(null)}
+        onStarted={id => { if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); setPicked(id); }} />}
       {textWin && d.byId.get(textWin) && (() => { const c = d.byId.get(textWin)!; return <PhoneWindow key={textWin} phone={c.phone || c.backup} me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={n => { setTextWin(null); phoneCall(n); }} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setTextWin(null); setPicked(id); setPage('today'); }} onClose={() => setTextWin(null)} onTemplates={() => quoFor(c)} onVia={textBoth ? pickTextVia : undefined} />; })()}

@@ -4,6 +4,7 @@
 import type { Contact, LogEvent } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { isHeld } from '../rules/hold';
+import { ageOf } from './age';
 
 export type PickKind = 'fresh' | 'worked' | 'callback' | 'noshow' | 'follow' | 'lost' | 'notint' | 'hard' | 'any';
 export const PICKS: [PickKind, string][] = [['fresh', 'Fresh (never dialed)'], ['worked', 'Dialed, not reached yet'], ['callback', 'Callbacks'],
@@ -17,8 +18,16 @@ export interface Group {
   maxDials?: number | null;
   /** How many to take from this group; empty = all that match. */
   take?: number | null;
+  /** Age range, from the birthday or age in their notes (George, 2026-12-17: "all under the age of 50", "all seniors").
+   *  Contacts with no age on file are left out when either is set. */
+  ageMin?: number | null;
+  ageMax?: number | null;
+  /** Words the company or job must have, any of them: "UPS", "FedEx, USPS" (George, 2026-12-17: "all ups"). */
+  words?: string;
+  /** Only truckers (every list but Hardcards) or only Hardcards. */
+  deck?: 'truckers' | 'hardcards' | '';
 }
-export interface Recipe { name: string; groups: Group[]; /** inside each group, contacts at a good hour for them right now go first */ bestFirst?: boolean }
+export interface Recipe { name: string; groups: Group[]; /** Dispatch's own ready-made list (not saved, can't be deleted) */ builtIn?: boolean; /** inside each group, contacts at a good hour for them right now go first */ bestFirst?: boolean }
 export interface ListCtx { now: number; lost: Set<string>; /** contact id -> true when now is a good hour to call them */ goodNow?: (c: Contact) => boolean }
 
 /** Contacts a dialing list never takes: no number, paused or resting, booked, sold, do not call, bad, given away. */
@@ -34,6 +43,13 @@ export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
   if (g.minDials != null && c.dials < g.minDials) return false;
   if (g.maxDials != null && c.dials > g.maxDials) return false;
   const k = tagKind(c.tag), lost = ctx.lost.has(c.id), hc = c.list === 'Hardcards';
+  if (g.deck === 'truckers' && hc) return false;
+  if (g.deck === 'hardcards' && !hc) return false;
+  if (g.ageMin != null || g.ageMax != null) {
+    const a = ageOf(c.notes, ctx.now)?.years;
+    if (a == null || (g.ageMin != null && a < g.ageMin) || (g.ageMax != null && a > g.ageMax)) return false;
+  }
+  if (g.words?.trim() && !wordsMatch(g.words, `${c.company ?? ''} ${c.job ?? ''}`)) return false;
   switch (g.pick) {
     case 'any': return true;
     case 'hard': return hc;
@@ -45,6 +61,12 @@ export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
     case 'lost': return lost;
     case 'notint': return k === 'notInterested';
   }
+}
+
+/** "UPS, FedEx": any of the words, as whole words, in the text (UPS matches "UPS Freight", not "groups"). */
+export function wordsMatch(words: string, text: string): boolean {
+  const ws = words.split(/[,;]+/).map(w => w.trim()).filter(Boolean);
+  return ws.some(w => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i').test(text));
 }
 
 /** Order inside a group: callbacks by their time, the rest least recently dialed first. */
@@ -71,7 +93,8 @@ export function buildList(r: Recipe, contacts: Contact[], ctx: ListCtx): { ids: 
 export function recipeName(r: Recipe): string {
   const short: Record<PickKind, string> = { fresh: 'fresh', worked: 'worked', callback: 'callbacks', noshow: 'no-shows', follow: 'follow-ups', lost: 'lost deals',
     notint: 'not interested', hard: 'Hardcards', any: 'anyone' };
-  return r.groups.map(g => [g.states.join('/'), short[g.pick], g.minDials != null && g.maxDials == null ? `${g.minDials}+` : g.minDials != null || g.maxDials != null ? `${g.minDials ?? 0}-${g.maxDials ?? ''}` : '']
+  return r.groups.map(g => [g.states.join('/'), g.words?.trim() || '', g.deck === 'hardcards' && g.pick !== 'hard' ? 'Hardcard' : '', short[g.pick],
+    g.ageMin != null && g.ageMax != null ? `age ${g.ageMin}-${g.ageMax}` : g.ageMin != null ? `${g.ageMin}+` : g.ageMax != null ? `under ${g.ageMax + 1}` : '', g.minDials != null && g.maxDials == null ? `${g.minDials}+` : g.minDials != null || g.maxDials != null ? `${g.minDials ?? 0}-${g.maxDials ?? ''}` : '']
     .filter(Boolean).join(' ')).join(' · ') || 'Dialing list';
 }
 
@@ -124,3 +147,16 @@ export function goodNow(c: Contact, b: BestTime | null, now: number): boolean {
   if (!b) return false;
   const h = hourIn(now, c.zone || ''); return h != null && Math.abs(h - b.hour) <= 1;
 }
+
+/** Dispatch's own lists, ready to dial from Today (George, 2026-12-17). Only the ones with someone in them show. */
+export const BUILT_IN: Recipe[] = ([
+  ['Callbacks', [{ pick: 'callback' }]],
+  ['No-shows to win back', [{ pick: 'noshow' }]],
+  ['Follow-ups', [{ pick: 'follow' }]],
+  ['Fresh, never dialed', [{ pick: 'fresh' }]],
+  ['Dialed, not reached yet', [{ pick: 'worked', minDials: 1 }]],
+  ['Lost deals', [{ pick: 'lost' }]],
+  ['Seniors (65+)', [{ pick: 'any', ageMin: 65 }]],
+  ['Under 50', [{ pick: 'any', ageMax: 49 }]],
+  ['Hardcards', [{ pick: 'hard' }]],
+] as [string, Partial<Group>[]][]).map(([name, gs]) => ({ name, builtIn: true, bestFirst: true, groups: gs.map(g => ({ pick: 'any' as PickKind, states: [], ...g })) }));
