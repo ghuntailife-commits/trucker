@@ -2694,3 +2694,10 @@ p.err { color: var(--red); font-size: 13px; }
 .lpickrow { display: flex; align-items: center; gap: 4px; border-radius: 6px; } .lpickrow .linkish { padding: 0 8px; font-size: 12.5px; }
 .lpicknew { margin-top: 6px; border: 0; border-top: 1px solid var(--line2); background: none; padding: 9px 10px 4px; text-align: left; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
 .dlg .dlwords { width: 140px; } .dlg .dltake { width: 64px; }
+/* Spotter: questions fold + team rebuttals (2026-12-17) */
+.arcfoldbtn{background:none;border:0;cursor:pointer;width:calc(100% - 20px);text-align:left;padding:0;font:inherit;font-size:12px}.arcfoldbtn:hover{color:var(--ink)}
+.rebhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rebn{display:inline-block;margin-left:6px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--link);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.objsay.ours{border-left-color:var(--link)}
+.rebadd{display:flex;flex-direction:column;gap:8px;max-width:760px}.rebadd h3{margin:0;font-family:var(--serif)}.rebadd .bar{display:flex;gap:10px;align-items:center}
+.rebdraft{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel)}.rebdraft select{max-width:100%}.rebdraft .linkish{align-self:flex-start}

@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
-import { ARC_SYSTEM, FROM_LABEL, coreChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
+import { ARC_SYSTEM, FROM_LABEL, coreChunks, taughtChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
 import { gatherSources } from '../../../../src/coach/askSources';
 import { sourcesForClaude } from '../../../../src/coach/ask';
@@ -67,6 +67,8 @@ export async function POST(req: Request) {
     const core = sales ? [] : coreChunks(ix);
     const qvec = await queryVec([history.at(-1)?.q ?? '', q, seen].join('\n').trim());
     let found = retrieve(ix, lookFor, core.length ? 24 : 14, 30_000, qvec).filter(c => !core.includes(c)).slice(0, 14);
+    // sales questions always read what George taught Spotter and the team's rebuttals, first (George, 2026-12-17)
+    if (sales) { const taught = taughtChunks(ix, lookFor); found = [...taught, ...found.filter(c => !taught.includes(c))].slice(0, taught.length + 10); }
     // trial / decline questions also search the decline sheets and trial lists for the same words
     if (/trial|declin|approv|qualif|accept|standard|rated|cover/i.test(q)) {
       const extra = retrieve(ix, `${lookFor} auto decline sheet automatic trial list`, 6, 12_000).filter(c => !found.includes(c) && /declin|trial/i.test(c.title));
