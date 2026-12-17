@@ -17,7 +17,11 @@ export async function loadArc(db: SupabaseClient): Promise<{ docs: ArcDoc[]; ix:
   for (let from = 0; ; from += 200) {
     const { data, error } = await db.from('kv').select('part,value').eq('key', ARC_KEY).or('part.like.d:%,part.like.g:%,part.like.u:%,part.like.f:%,part.like.w:%').order('part').range(from, from + 199);
     if (error) throw new Error(error.message);
-    for (const r of data ?? []) { const v = r.value as ArcDoc; if (v?.title) docs.push({ ...v, from: String(r.part)[0] }); }
+    for (const r of data ?? []) {
+      const v = r.value as ArcDoc & { by?: string; video?: string }, part = String(r.part);
+      // what George pasted in "Add to Spotter" and the team's rebuttals: 't', so sales answers always read them (2026-12-17)
+      if (v?.title) docs.push({ ...v, from: part.startsWith('u:') && v.by && !v.video ? 't' : part[0] });
+    }
     if (!data || data.length < 200) break;
   }
   docs.sort((a, b) => a.title.localeCompare(b.title));

@@ -127,7 +127,7 @@ How to answer (agents read this live, often in front of the client, so it must b
      Each answer ends with => and the outcome that answer leads to on its own (Standard, Rated, Trial, Decline, or ? when it doesn't settle it). 2 to 4 short answers per question, in plain words the client would say. Use "Ask the client:" with bullets only for a question with no fixed answers.
   7. For trial or decline questions, the rules by outcome, each heading on its own line followed by at most 4 short cited bullets: STANDARD IF:, TRIAL IF:, DECLINE IF:. Leave out a heading with nothing under it.
   8. Then a line with only MORE on it, and below it any further detail worth having (other conditions on the same list, the exact chart row, what to do next, the trial process). Keep it short too. Leave out MORE when there is nothing more.
-- For sales, rebuttal and objection questions: the first line is the words to say, in quotes. Then at most 2 bullets on when and why it works, then MORE and other options. Use what our own trainers and leaders said in the passages first (workshops, training videos, 50 Mil God's Way, Simon Arias, the team's coaching cards), quoting their exact words and naming who said it or which training it's from. Only when the passages have nothing on it, use your own sales knowledge and say so in a few words.
+- For sales, rebuttal and objection questions: the first line is the words to say, in quotes. Then at most 2 bullets on when and why it works, then MORE and other options. Use George's and our team's own rebuttals first (passages marked "taught by George / our team"), quoting them word for word and naming who they're from; then what our own trainers and leaders said (workshops, training videos, 50 Mil God's Way, Simon Arias, the team's coaching cards), quoting their exact words and naming who said it or which training it's from. Only when the passages have nothing on it, use your own sales knowledge and say so in a few words.
 - Plain words. No headings, no bold labels like "Why:" or "Condition:", no repeated warnings. Never repeat the question back.
 - If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.
 - When a client is given ("The client"), use what Dispatch knows about them (age, state, health facts from their calls, notes and transcripts) and say which of their facts each conclusion rests on. Point out anything underwriting will ask about that the agent hasn't found out yet.
@@ -227,13 +227,22 @@ export const buildText = (b: Build) => `${Math.floor(b.inches / 12)}'${b.inches 
 
 /** The passages as numbered text for Claude. */
 /** What each kind of source is, shown with every passage so Claude knows which one rules on underwriting. */
-export const FROM_LABEL: Record<string, string> = { d: 'ARCbot underwriting library', g: "George's ruling", w: "50 Mil God's Way training", f: 'Simon Arias training', u: 'workshop' };
+export const FROM_LABEL: Record<string, string> = { d: 'ARCbot underwriting library', g: "George's ruling", w: "50 Mil God's Way training", f: 'Simon Arias training', u: 'workshop', t: 'taught by George / our team' };
 export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i + from}] Source: ${c.title}${c.from && FROM_LABEL[c.from] ? ` (${FROM_LABEL[c.from]})` : ''}\n${c.text}`).join('\n\n');
 
 /** The core underwriting sheets (George, 2026-12-14): the auto decline sheets, the automatic trial lists and trial
  *  medications. Short (about 18,000 tokens), and nearly every trial or decline answer comes from them, so every
  *  underwriting question gets them whole, ahead of the search (kept in Claude's cache for an hour). */
 export const CORE_SHEET = /auto(matic)?\s*trial|declin|trial medications/i;
+/** Sales questions: everything George taught Spotter (Add to Spotter, the team's rebuttals) goes in, best matches first. */
+export function taughtChunks(ix: ArcIndex, q: string, maxChars = 24_000): ArcChunk[] {
+  const all = ix.chunks.filter(c => c.from === 't');
+  const ranked = retrieve({ ...ix, vecs: undefined }, q, 400, 1e9).filter(c => c.from === 't');
+  const order = [...ranked, ...all.filter(c => !ranked.includes(c))];
+  let room = maxChars;
+  return order.filter(c => (room -= c.text.length) >= 0);
+}
+
 export function coreChunks(ix: ArcIndex): ArcChunk[] {
   let room = 90_000;
   return ix.chunks.filter(c => CORE_SHEET.test(c.title) && !/^(Simon Arias|Transcript)/i.test(c.title) && (!c.from || c.from === 'd' || c.from === 'g')).filter(c => (room -= c.text.length) >= 0);

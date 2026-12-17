@@ -155,7 +155,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const srcAt = srcMsg !== null && msgs[srcMsg]?.sources?.length ? srcMsg : lastArc;
   const shownSrcs = srcAt >= 0 ? (msgs[srcAt].sources ?? []) : [];
   const cite = (i: number) => (s: Src) => { setOpen(s); setSrcMsg(i); };
-  const tabs = ([['ask', 'Ask'], ['obj', 'Objections'], ...(compact ? [] : [['quiz', 'Quiz']])] as [typeof tab, string][]);
+  const tabs = ([['ask', 'Ask'], ['obj', 'Rebuttals'], ...(compact ? [] : [['quiz', 'Quiz']])] as [typeof tab, string][]);
   const clientBox = client
     ? <div className="arcclient"><b>{client.first} {client.last}</b><span className="muted">{[client.city, client.state].filter(Boolean).join(' · ')}</span>
       <span className="muted small">{BOT} reads their notes, calls and presentations.</span><button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></div>
@@ -170,8 +170,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {onHealth && <button className="arctab" onClick={onHealth}>Health check</button>}
       <div className="arcrailh">About this client</div>
       {clientBox}
-      <div className="arcrailh">Your questions to George{waiting ? <span className="arcbadge">{waiting}</span> : null}</div>
-      <Asks asks={asks} admin={admin} onChange={loadAsks} />
+      <QuestionsFold admin={admin} waiting={waiting} has={asks.length > 0}><Asks asks={asks} admin={admin} onChange={loadAsks} /></QuestionsFold>
       {admin && <details className="arcgeorge"><summary>For George: sources and tools</summary>
         <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}</p>
         {LIVE && <ArcImport onDone={m => setMeta(m)} />}
@@ -183,7 +182,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {compact && <div className="arctabs"><span className="seg mini" role="tablist">
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</span>
       </div>}
-      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick onAsk={t => { setTab('ask'); void send(t); }} /> : <>
+      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick admin={admin} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
         {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to George.</p>
@@ -262,6 +261,17 @@ function ArcImport({ onDone }: { onDone: (m: { count: number; updatedAt: number 
   return st ? <p className="preview small">{st}</p> : null;
 }
 
+/** The questions panel on the left folds away (George, 2026-12-17); remembered per browser. */
+function QuestionsFold({ admin, waiting, has, children }: { admin: boolean; waiting: number; has: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState<boolean>(() => { try { return localStorage.getItem('dispatch-arc-qfold') !== 'closed'; } catch { return true; } });
+  const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem('dispatch-arc-qfold', v ? 'open' : 'closed'); } catch { /* private window */ } };
+  if (!has) return null;
+  return <div className="arcqfold">
+    <button className="arcrailh arcfoldbtn" aria-expanded={open} onClick={toggle}><span aria-hidden>{open ? '▾' : '▸'}</span>{admin ? 'Questions for you' : 'Your questions to George'}{waiting ? <span className="arcbadge">{waiting}</span> : null}</button>
+    {open && children}
+  </div>;
+}
+
 /** Questions the guides didn't cover. Agents see theirs with George's answer; George answers them here. */
 function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onChange: () => void }) {
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -275,7 +285,6 @@ function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onCha
   };
   return <div className="arcasks">
     {admin ? <>
-      <div className="cheye">Questions for you{open.length ? ` (${open.length})` : ''}</div>
       {!open.length && <p className="muted small">None waiting.</p>}
       {open.map(a => <div key={a.id} className="arcask">
         <p><b>{a.agent}</b> <span className="muted small">{new Date(a.at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })}</span><br />{a.q}</p>
@@ -284,7 +293,6 @@ function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onCha
           <button className="linkish" disabled={busy === a.id} onClick={() => void save(a, true)}>No answer needed</button></span>
       </div>)}
     </> : <>
-      <div className="cheye">Your questions to George</div>
       {asks.slice(0, 10).map(a => <div key={a.id} className="arcask"><p>{a.q}</p>{a.answer ? <p><b>George:</b> {a.answer}</p> : <p className="muted small">Waiting for George.</p>}</div>)}
     </>}
     {admin && done.length > 0 && <details><summary className="muted small">Answered ({done.length})</summary>{done.map(a => <div key={a.id} className="arcask"><p>{a.q}</p><p><b>You:</b> {a.answer}</p></div>)}</details>}

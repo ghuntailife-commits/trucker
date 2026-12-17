@@ -5,6 +5,82 @@ import { useEffect, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
 import { METHODS, OBJECTIONS_LIBRARY, type Objection } from '../../src/coach/objections';
 import type { TeamObjection } from '../../src/coach/teamRebuttals';
+import { grouped, objLabel, type RebDraft, type Rebuttal } from '../../src/coach/rebuttals';
+
+async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & { error?: string }> {
+  if (!LIVE) return { error: 'Demo: in the live app this is saved for the team.' } as T & { error?: string };
+  const { data } = await db().auth.getSession();
+  const t = data.session?.access_token;
+  if (!t) return { error: 'Your sign-in ran out. Sign out and back in.' } as T & { error?: string };
+  const r = await fetch('/api/arc/rebuttals', { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { ...j, error: j.error ?? `Not saved (${r.status})` };
+}
+
+function useRebuttals() {
+  const [items, setItems] = useState<Rebuttal[]>([]);
+  const load = () => { if (LIVE) void rebCall<{ items?: Rebuttal[] }>('GET').then(r => setItems(r.items ?? [])); };
+  useEffect(load, []);
+  return { items, setItems, load };
+}
+
+/** George pastes a set of rebuttals; Spotter sorts them under objections; he checks and saves. */
+function AddRebuttals({ onSaved, onClose }: { onSaved: (items: Rebuttal[], added: number) => void; onClose: () => void }) {
+  const [text, setText] = useState(''), [from, setFrom] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+  const [drafts, setDrafts] = useState<RebDraft[] | null>(null);
+  const sort = async () => {
+    setBusy('Sorting them under the objections…'); setErr('');
+    const r = await rebCall<{ drafts?: RebDraft[] }>('POST', { action: 'split', text });
+    setBusy('');
+    if (r.error) return setErr(r.error);
+    if (!r.drafts?.length) return setErr('No rebuttals found in that text. Try "Objection: … / Rebuttal: …" on separate lines.');
+    setDrafts(r.drafts);
+  };
+  const save = async () => {
+    setBusy('Saving…'); setErr('');
+    const r = await rebCall<{ items?: Rebuttal[]; added?: number }>('POST', { action: 'save', drafts, from });
+    setBusy('');
+    if (r.error) return setErr(r.error);
+    onSaved(r.items ?? [], r.added ?? 0);
+  };
+  const set = (i: number, d: Partial<RebDraft>) => setDrafts(x => x!.map((y, j) => (j === i ? { ...y, ...d } : y)));
+  const customs = [...new Map((drafts ?? []).filter(d => d.obj.startsWith('x:')).map(d => [d.obj, d.label ?? objLabel(d.obj)])).entries()];
+  return <div className="rebadd">
+    {!drafts ? <>
+      <h3>Add a set of rebuttals</h3>
+      <p className="muted small">Paste them in any form: a script, notes, or &ldquo;Objection: &hellip; / Rebuttal: &hellip;&rdquo;. Spotter puts each one under the objection it answers, word for word, and you check before saving.</p>
+      <input className="input" placeholder="From (credited), e.g. Marshall or George" value={from} onChange={e => setFrom(e.target.value)} />
+      <textarea className="input" rows={10} placeholder="Paste the rebuttals" value={text} onChange={e => setText(e.target.value)} />
+      <div className="bar"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!!busy || text.trim().length < 20} onClick={() => void sort()}>Sort them</button><span className="muted small">{busy}</span></div>
+    </> : <>
+      <h3>Check {drafts.length} rebuttal{drafts.length === 1 ? '' : 's'}</h3>
+      <p className="muted small">Change the objection if Spotter put one in the wrong place, fix the words, or remove any you don&rsquo;t want.</p>
+      {drafts.map((d, i) => <div key={i} className="rebdraft">
+        <select value={d.obj} aria-label="Objection" onChange={e => set(i, { obj: e.target.value, label: customs.find(([k]) => k === e.target.value)?.[1] })}>
+          {OBJECTIONS_LIBRARY.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {customs.map(([k, l]) => <option key={k} value={k}>New: {l}</option>)}
+        </select>
+        <textarea className="input" rows={3} value={d.say} aria-label="Rebuttal" onChange={e => set(i, { say: e.target.value })} />
+        <button className="linkish" onClick={() => setDrafts(x => x!.filter((_, j) => j !== i))}>Remove</button>
+      </div>)}
+      <div className="bar"><button className="btn" onClick={() => setDrafts(null)}>Back</button><button className="btn primary" disabled={!!busy || !drafts.length} onClick={() => void save()}>Save {drafts.length}{from ? ` from ${from}` : ''}</button><span className="muted small">{busy}</span></div>
+    </>}
+    {err && <p className="hint warn">{err}</p>}
+  </div>;
+}
+
+function OurRebuttals({ items, admin, onChange }: { items: Rebuttal[]; admin: boolean; onChange: (items: Rebuttal[]) => void }) {
+  const [edit, setEdit] = useState<{ id: string; say: string } | null>(null);
+  if (!items.length) return null;
+  const act = async (body: unknown) => { const r = await rebCall<{ items?: Rebuttal[] }>('POST', body); if (!r.error && r.items) onChange(r.items); setEdit(null); };
+  return <>
+    <div className="cheye c-blue">Our team&rsquo;s rebuttals</div>
+    {items.map(r => edit?.id === r.id
+      ? <div key={r.id} className="rebdraft"><textarea className="input" rows={4} value={edit.say} onChange={e => setEdit({ id: r.id, say: e.target.value })} />
+        <span className="bar"><button className="btn sm primary" disabled={edit.say.trim().length < 8} onClick={() => void act({ action: 'edit', id: r.id, say: edit.say })}>Save</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></span></div>
+      : <blockquote key={r.id} className="objsay ours">&ldquo;{r.say}&rdquo;<cite>{r.from || 'Our team'}{admin && <> &middot; <button className="linkish" onClick={() => setEdit({ id: r.id, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => { if (window.confirm('Remove this rebuttal?')) void act({ action: 'remove', id: r.id }); }}>Remove</button></>}</cite></blockquote>)}
+  </>;
+}
 
 let teamCache: { at: number; v: TeamObjection[] } | null = null;
 async function loadTeam(): Promise<TeamObjection[]> {
@@ -19,8 +95,13 @@ async function loadTeam(): Promise<TeamObjection[]> {
 }
 
 /** Ask Spotter > Objections: tap what the client said; see why, what closed for our team, and what to say. */
-export function ObjectionsPick({ onAsk }: { onAsk?: (q: string) => void }) {
+export function ObjectionsPick({ onAsk, admin = false }: { onAsk?: (q: string) => void; admin?: boolean }) {
   const [pick, setPick] = useState<Objection | null>(null);
+  const reb = useRebuttals();
+  const [adding, setAdding] = useState(false), [note, setNote] = useState('');
+  const groups = grouped({ items: reb.items });
+  const ours = (id: string) => groups.find(g => g.obj === id)?.items ?? [];
+  const extra = groups.filter(g => g.obj.startsWith('x:'));
   const [team, setTeam] = useState<TeamObjection[]>([]);
   useEffect(() => { void loadTeam().then(setTeam); }, []);
   useEffect(() => {
@@ -29,24 +110,29 @@ export function ObjectionsPick({ onAsk }: { onAsk?: (q: string) => void }) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [pick]);
   const t = pick ? team.find(x => x.id === pick.id) : undefined;
+  if (adding) return <div className="objinline"><AddRebuttals onClose={() => setAdding(false)} onSaved={(items, n) => { reb.setItems(items); setAdding(false); setNote(n ? `Saved ${n} rebuttal${n === 1 ? '' : 's'}. Spotter uses them from now on.` : 'Those were already saved.'); }} /></div>;
   return <div className="objinline">
     {!pick ? <>
-      <h3>What did they say?</h3>
-      <p className="muted small">Tap the objection you just heard on the presentation.</p>
-      <div className="objchips">{OBJECTIONS_LIBRARY.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}</button>)}</div>
+      <div className="rebhead"><h3>What did they say?</h3>{admin && <button className="btn sm" onClick={() => { setNote(''); setAdding(true); }}>+ Add a set of rebuttals</button>}</div>
+      <p className="muted small">Tap the objection you just heard. Our team&rsquo;s own rebuttals show first, then proven expert ones.</p>
+      {note && <p className="hint">{note}</p>}
+      <div className="objchips">{OBJECTIONS_LIBRARY.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}{ours(o.id).length ? <span className="rebn">{ours(o.id).length}</span> : null}</button>)}</div>
+      {extra.length > 0 && <><div className="cheye" style={{ marginTop: 14 }}>More from our team</div>
+        <div className="objchips">{extra.map(g => <button key={g.obj} className="chip" onClick={() => setPick({ id: g.obj, label: g.label, sounds: [g.label], tags: [], why: '', listen: '', responses: [], avoid: '' })}>{g.label}<span className="rebn">{g.items.length}</span></button>)}</div></>}
     </> : <div className="objbody">
       <button className="linkish" onClick={() => setPick(null)}>&larr; All objections</button>
       <h3>{pick.label}</h3>
-      <p className="muted small">{pick.why}</p>
-      <p className="small"><b>Listen for:</b> {pick.listen}</p>
+      {pick.why && <p className="muted small">{pick.why}</p>}
+      {pick.listen && <p className="small"><b>Listen for:</b> {pick.listen}</p>}
+      <OurRebuttals items={ours(pick.id)} admin={admin} onChange={reb.setItems} />
       {!!t?.best.length && <>
         <div className="cheye c-green">What closed for our team</div>
         {t.best.slice(0, 3).map((b, i) => <blockquote key={i} className="objsay">&ldquo;{b.said}&rdquo;<cite>{b.agent}{b.sold ? ', sold' : ', turned it around'}</cite></blockquote>)}
       </>}
-      <div className="cheye">Say this</div>
+      {pick.responses.length > 0 && <div className="cheye">Proven expert rebuttals</div>}
       {pick.responses.map((r, i) => <blockquote key={i} className="objsay">&ldquo;{r.say}&rdquo;
         <cite>{METHODS[r.method].name} &middot; {METHODS[r.method].who}</cite>{r.note && <small className="muted">{r.note}</small>}</blockquote>)}
-      <p className="small"><b>Avoid:</b> {pick.avoid}</p>
+      {pick.avoid && <p className="small"><b>Avoid:</b> {pick.avoid}</p>}
       {onAsk && <button className="btn" onClick={() => onAsk(`The client said "${pick.sounds[0]}". What's the best way to handle it on an AIL presentation?`)}>Ask Spotter about this</button>}
     </div>}
   </div>;
