@@ -2668,3 +2668,7 @@ p.err { color: var(--red); font-size: 13px; }
 .cvtip { font-size: 12.5px; color: var(--muted); min-height: 18px; font-variant-numeric: tabular-nums; }
 .hint.warn { color: var(--amber); }
 @media (max-width: 700px) { .cvgrid { grid-template-columns: 1fr 1fr; } .cvtab th:nth-child(6), .cvtab td:nth-child(6) { display: none; } }
+/* Call / Text / Dismiss on reminder cards (George, 2026-12-16) */
+.reminder { flex-wrap: wrap; }
+.reminder .racts { flex-basis: 100%; display: flex; gap: 6px; padding: 0 14px 10px; }
+.reminder .racts .callbtn { flex: 1; }
