@@ -1423,7 +1423,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
-      <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} />
+      <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} onCall={id => { setAnchor(null); callFromPage(id); }} onText={textContact} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
       {headsetOpen && <HeadsetDialog onClose={() => setHeadsetOpen(false)} onSaved={() => d.say('Headset saved. Calls use it now.')} />}
       {licOpen && <LicensesDialog states={me.states} onClose={() => setLicOpen(false)} onSave={st => { t.setAgent(agent, { states: st }); d.say(`Licensed states saved: ${st.length}.`); }} />}

@@ -1,6 +1,8 @@
 'use client';
 // Reminders (George, 2026-12-01): a card pops up 10 minutes before an appointment and when a callback's time comes.
-// Clicking it opens the appointment, or the dialer with that contact up. Each one shows once per browser.
+// George, 2026-12-16: another card comes up right when the appointment starts, and every card has Call, Text and Dismiss,
+// so the agent clicks Call to get the client on and into the meeting. Clicking the card itself still opens the appointment,
+// or the dialer with that contact up. Each one shows once per browser.
 // When Dispatch is in a background tab, a desktop notification also goes out if the agent allowed them.
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
@@ -31,7 +33,7 @@ export function dueReminders(contacts: Contact[], now: number, apptAlerts: numbe
   for (const c of contacts) {
     if (c.callAt == null) continue;
     const k = tagKind(c.tag), name = `${c.first} ${c.last}`.trim();
-    const m = k === 'scheduled' ? alertDue(c.callAt, apptAlerts.length ? apptAlerts : [10], now) : null;
+    const m = k === 'scheduled' ? alertDue(c.callAt, [...new Set([...(apptAlerts.length ? apptAlerts : [10]), 0])], now) : null;
     if (m != null)
       out.push({ key: m === 10 ? `appt:${c.id}:${c.callAt}` : `appt:${c.id}:${c.callAt}:${m}`, kind: 'appt', id: c.id, at: c.callAt, name, company: c.company, early: m });
     if (k === 'callback' && c.callAt <= now && now - c.callAt <= CB_LATE && !(c.lastDialed != null && c.lastDialed >= c.callAt))
@@ -46,9 +48,10 @@ const writeSeen = (s: Record<string, number>) => {
   try { localStorage.setItem(SEEN, JSON.stringify(Object.fromEntries(Object.entries(s).filter(([, t]) => t > cut)))); } catch { /* */ }
 };
 
-export function Reminders({ contacts, on, timeOf, onAppt, onDial, apptAlerts, events }: {
+export function Reminders({ contacts, on, timeOf, onAppt, onDial, onCall, onText, apptAlerts, events }: {
   contacts: Contact[]; on: boolean; timeOf: (t: number) => string; apptAlerts?: number[]; events?: Parameters<typeof dueReminders>[3];
   onAppt: (id: string, at: number) => void; onDial: (id: string) => void;
+  /** start the call right away / open the text box (George, 2026-12-16) */ onCall?: (id: string) => void; onText?: (id: string) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState<Reminder[]>([]);
@@ -64,7 +67,7 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial, apptAlerts, ev
     setOpen(o => [...o, ...fresh.filter(r => !o.some(x => x.key === r.key))]);
     try {
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted')
-        for (const r of fresh) new Notification(r.kind === 'appt' ? `Appointment at ${timeOf(r.at)}` : r.kind === 'event' ? `${r.name} at ${timeOf(r.at)}` : 'Callback time', { body: `${r.name}${r.company ? ` · ${r.company}` : ''}`, tag: r.key });
+        for (const r of fresh) new Notification(r.kind === 'appt' ? (r.early === 0 ? `Appointment starting now (${timeOf(r.at)})` : `Appointment at ${timeOf(r.at)}`) : r.kind === 'event' ? `${r.name} at ${timeOf(r.at)}` : 'Callback time', { body: `${r.name}${r.company ? ` · ${r.company}` : ''}`, tag: r.key });
     } catch { /* */ }
   }, [due, timeOf]);
   const close = (key: string) => setOpen(o => o.filter(x => x.key !== key));
@@ -72,10 +75,15 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial, apptAlerts, ev
   return <div className="reminders" role="region" aria-label="Reminders">
     {open.slice(-4).map(r => <SwipeAway key={r.key} onGone={() => close(r.key)} className={`reminder ${r.kind}`} role="alert">
       <button className="rbody" onClick={() => { close(r.key); if (r.kind === 'appt') onAppt(r.id, r.at); else if (r.kind === 'event') onAppt('', r.at); else onDial(r.id); }}>
-        <span className="rkind">{r.kind === 'appt' ? `Appointment · ${timeOf(r.at)}` : r.kind === 'event' ? `My event · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}{r.early && r.early >= 60 && r.at > now ? ` · ${r.early >= 1440 ? 'tomorrow' : 'in ' + (r.early / 60) + ' hr'}` : ''}</span>
+        <span className="rkind">{r.kind === 'appt' ? (r.early === 0 ? `Appointment · starting now` : `Appointment · ${timeOf(r.at)}`) : r.kind === 'event' ? `My event · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}{r.early && r.early >= 60 && r.at > now ? ` · ${r.early >= 1440 ? 'tomorrow' : 'in ' + (r.early / 60) + ' hr'}` : ''}</span>
         <b>{r.name}</b>{r.company && <small>{r.company}</small>}
-        <span className="rgo">{r.kind === 'appt' ? 'Open the appointment ›' : r.kind === 'event' ? 'Open my calendar ›' : 'Call now ›'}</span>
+        <span className="rgo">{r.kind === 'appt' ? 'Open the appointment ›' : r.kind === 'event' ? 'Open my calendar ›' : 'Open in the dialer ›'}</span>
       </button>
+      {r.kind !== 'event' && (onCall || onText) && <div className="racts">
+        {onCall && <button className="callbtn sm" onClick={() => { close(r.key); onCall(r.id); }}>Call</button>}
+        {onText && <button className="btn sm" onClick={() => { close(r.key); onText(r.id); }}>Text</button>}
+        <button className="btn sm" onClick={() => close(r.key)}>Dismiss</button>
+      </div>}
       <button className="rx" aria-label="Dismiss" onClick={() => close(r.key)}>×</button>
     </SwipeAway>)}
     {'Notification' in globalThis && typeof Notification !== 'undefined' && Notification.permission === 'default' &&
