@@ -2672,3 +2672,11 @@ p.err { color: var(--red); font-size: 13px; }
 .reminder { flex-wrap: wrap; }
 .reminder .racts { flex-basis: 100%; display: flex; gap: 6px; padding: 0 14px 10px; }
 .reminder .racts .callbtn { flex: 1; }
+/* photos in Spotter (George, 2026-12-17) */
+.arcphoto { display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; cursor: pointer; }
+.arcpicq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px 0; border-top: 1px solid var(--line); }
+.arcpicw { position: relative; }
+.arcpicw img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.arcpicw button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
+.arcpics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; justify-content: flex-end; }
+.arcpics img { max-width: 180px; max-height: 180px; border-radius: 10px; display: block; }

@@ -13,13 +13,14 @@ import { answerCard, cardOutcome, type Outcome } from '../../src/arc/kb';
 import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
+import { textPicture } from './quo';
 import { QUIZ_TOPICS, type ArcConflict, type QuizQ, type QuizScore } from '../../src/arc/extras';
 
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string; kind?: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[] };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; /** photos the agent posted (George, 2026-12-17) */ pics?: string[]; /** what Spotter read in them */ seen?: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[] };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
@@ -107,6 +108,14 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   useEffect(loadAsks, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState('');
+  const [pics, setPics] = useState<string[]>([]);   // photos waiting to go with the next question (George, 2026-12-17)
+  const [picErr, setPicErr] = useState('');
+  const addPics = async (files: File[]) => {
+    setPicErr('');
+    for (const f of files.filter(f => f.type.startsWith('image/')).slice(0, 3)) {
+      try { const d = await textPicture(f); setPics(p => [...p, d].slice(-3)); } catch (e) { setPicErr((e as Error).message); }
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Src | null>(null);
   const [srcMsg, setSrcMsg] = useState<number | null>(null);
@@ -116,19 +125,20 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
   useEffect(() => { if (LIVE) void call<{ meta: { count: number; updatedAt: number } | null }>('GET', '/api/arc/kb').then(r => setMeta(r.meta ?? null)); }, []);
   const add = (...m: Msg[]) => setMsgs(x => [...x, ...m]);
-  const history = () => { const out: { q: string; a: string }[] = []; for (let i = 0; i < msgs.length - 1; i++) if (msgs[i].from === 'me' && msgs[i + 1].from === 'arc') out.push({ q: msgs[i].text, a: msgs[i + 1].text }); return out.slice(-4); };
+  const history = () => { const out: { q: string; a: string }[] = []; for (let i = 0; i < msgs.length - 1; i++) if (msgs[i].from === 'me' && msgs[i + 1].from === 'arc') out.push({ q: msgs[i + 1].seen ? `${msgs[i].text}\n(The photo showed: ${msgs[i + 1].seen})` : msgs[i].text, a: msgs[i + 1].text }); return out.slice(-4); };
 
   const send = async (text = q) => {
-    const t = text.trim(); if (!t || busy) return;
-    setQ(''); add({ from: 'me', text: t });
+    const photos = pics;
+    const t = text.trim() || (photos.length ? 'What does this mean for underwriting?' : ''); if (!t || busy) return;
+    setQ(''); setPics([]); setPicErr(''); add({ from: 'me', text: t, ...(photos.length ? { pics: photos } : {}) });
     if (!LIVE) { add({ from: 'arc', q: t, text: `VERDICT: Need more info\nLIKELY: Standard\nOzempic alone doesn't trial him; the heart pill and why he takes it decide it [1].\nLIMITS: Diabetes: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]\nDECIDE: What is the heart pill called? || Metoprolol or another blood pressure pill => Standard || Nadolol or Imdur => Trial || Doesn't know => ?\nDECIDE: What is it for? || Blood pressure => Standard || AFib or fast heartbeat => Trial || After a heart attack or stent => Trial\nDECIDE: Any heart attack, stent or angina, and when? || Never => Standard || Over 6 months ago => Trial || In the last 6 months => Decline\nSTANDARD IF:\n- Heart pill is for blood pressure only, controlled\n- Ozempic or pills under 1,500 mg a day, no insulin [2]\nTRIAL IF:\n- Pill is Nadolol or Imdur [1]\n- AFib, tachycardia, WPW or cardiomyopathy [3]\n- Heart attack, stent or stroke within 5 years [3]\nDECLINE IF:\n- Heart attack, angioplasty or angina in the last 6 months [4]\n- Diabetes with kidney disease [4]\nMORE\nIf it goes trial, upload the eApp as an automatic trial and collect no money [5].`, next: ['Which questionnaire does he need?', 'What if he takes insulin too?', 'Can I add the Cancer Detection Rider?'],
       sources: [{ n: 1, title: 'Automatic trial medications', kind: 'ARCbot underwriting library', text: 'Demo passage: Nadolol, Imdur…' }, { n: 2, title: 'Life Insurance Underwriting: Automatic Trial List', kind: 'ARCbot underwriting library', text: 'Demo passage: diabetes rules, $20,000 face max, no ADB, WOP, GIO.' },
         { n: 3, title: 'Automatic Trial List: Heart', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 4, title: 'Height & Weight Auto Decline Sheet', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 5, title: 'Trials & Declines', kind: "50 Mil God's Way training", text: 'Demo passage.' }] }); return; }
     setBusy(true);
-    const r = await call<{ answer?: string; sources?: Src[]; asked?: string; next?: string[] }>('POST', '/api/arc/ask', { q: t, history: history(),
+    const r = await call<{ answer?: string; sources?: Src[]; asked?: string; next?: string[]; seen?: string }>('POST', '/api/arc/ask', { q: t, history: history(), ...(photos.length ? { photos } : {}),
       ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
     setBusy(false);
-    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t, next: r.next });
+    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t, next: r.next, ...(r.seen ? { seen: r.seen } : {}) });
     if (r.asked) loadAsks();
   };
 
@@ -190,18 +200,25 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
             </div>
             {admin && m.q && <Correct q={m.q} onSaved={t => add({ from: 'note', text: `Saved. ${BOT} will use this from now on: ${t}` })} />}
             {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, k, all) => all.findIndex(x => x.title === s.title) === k).map((s, k) => <Fragment key={s.n}>{k > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); cite(i)(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
-          </>} /> : <p>{m.text}</p>}
+          </>} /> : <>{!!m.pics?.length && <div className="arcpics">{m.pics.map((src, k) => <a key={k} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Photo sent to Spotter" /></a>)}</div>}<p>{m.text}</p></>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
         </div>)}
         {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
       </div>
       {open && <div className="arcpass"><div className="arcpasshead"><b>{open.n}. {open.title}</b><button className="linkish" onClick={() => setOpen(null)}>Close</button></div><p>{open.text}{open.text.length >= 1200 ? '…' : ''}</p></div>}
-      <form className="cchatform" onSubmit={e => { e.preventDefault(); void send(); }}>
+      {(pics.length > 0 || picErr) && <div className="arcpicq">{pics.map((src, k) => <span key={k} className="arcpicw"><img src={src} alt="" /><button type="button" aria-label="Remove photo" onClick={() => setPics(p => p.filter((_, j) => j !== k))}>×</button></span>)}
+        {picErr ? <span className="hint warn">{picErr}</span> : <span className="muted small">{BOT} reads the photo with your question. Add one, or just press Ask.</span>}</div>}
+      <form className="cchatform" onSubmit={e => { e.preventDefault(); void send(); }}
+        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); void addPics([...e.dataTransfer.files]); } }}>
         <label htmlFor="arcq" className="sr">Ask {BOT}</label>
-        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'Ask about a condition, a medication, a rebuttal…'} autoComplete="off" />
+        <label className="btn arcphoto" title="Add a photo: a pill bottle, medication list, hardcard or screenshot">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h3l2-3h6l2 3h3v12H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+          <span className="sr">Add a photo</span>
+          <input type="file" accept="image/*" multiple hidden onChange={e => { void addPics([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
+        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} onPaste={e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); void addPics(f); } }} placeholder={pics.length ? 'What do you want to know about this photo? (optional)' : client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'Ask about a condition, a medication, a rebuttal… or add a photo'} autoComplete="off" />
         <Mic onText={t => setQ(t)} onDone={t => void send(t)} />
-        <button className="btn primary" disabled={busy || !q.trim()}>Ask</button>
+        <button className="btn primary" disabled={busy || (!q.trim() && !pics.length)}>Ask</button>
         {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); setSrcMsg(null); }}>New chat</button>}
       </form>
       </>}
