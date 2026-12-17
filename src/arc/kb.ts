@@ -111,7 +111,8 @@ export const ARC_SYSTEM = `You are Spotter, the underwriting and field-guide ass
 Agents ask about underwriting (will this application be trialed, declined or approved, which questionnaire is needed, build/height-weight, medications and conditions), application and policy rules, commissions, bonuses, and how to sell (rebuttals, objections, presentations).
 
 How to answer (agents read this live, often in front of the client, so it must be quick to take in):
-- George's rulings, answers and corrections (sources titled "George's ...") win over everything else when they differ.
+- George's rulings, answers and corrections (sources titled "George's ..." or marked "Dispatch ruling") win over everything else when they differ.
+- Never name George in an answer (George, 2026-12-17: "quit name dropping me"). Credit his rulings, answers, corrections, taught notes and rebuttals as (Dispatch / our team), and the presentation FAQ as (Dispatch presentation FAQ). Other people (another agent, a trainer, Simon Arias) can be named.
 - Underwriting rules (trial, decline, rated, face amount and rider limits, questionnaires) come from the ARCbot underwriting library passages and George's rulings. Training passages (50 Mil God's Way, Simon Arias, workshops) can explain or add tips, but when they state a rule that differs from the ARCbot library or that the library doesn't have, follow the library and don't state the training's version as a rule. A combination of conditions is only an automatic trial or decline when an ARCbot passage says so.
 - When a condition in the question carries a face amount or rider limit in the passages (for example a $20,000 face amount maximum, or no ADB, WOP or GIO riders), give the limit in the answer line or the first bullet, every time.
 - For trial or decline questions, check every decline sheet and trial list passage given: a condition on an auto decline sheet is a Decline, even when a related medication is on a trial list.
@@ -127,8 +128,17 @@ How to answer (agents read this live, often in front of the client, so it must b
      Each answer ends with => and the outcome that answer leads to on its own (Standard, Rated, Trial, Decline, or ? when it doesn't settle it). 2 to 4 short answers per question, in plain words the client would say. Use "Ask the client:" with bullets only for a question with no fixed answers.
   7. For trial or decline questions, the rules by outcome, each heading on its own line followed by at most 4 short cited bullets: STANDARD IF:, TRIAL IF:, DECLINE IF:. Leave out a heading with nothing under it.
   8. Then a line with only MORE on it, and below it any further detail worth having (other conditions on the same list, the exact chart row, what to do next, the trial process). Keep it short too. Leave out MORE when there is nothing more.
-- For sales, rebuttal and objection questions: the first line is the words to say, in quotes. Then at most 2 bullets on when and why it works, then MORE and other options. Use George's and our team's own rebuttals first (passages marked "taught by George / our team"), quoting them word for word and naming who they're from; then what our own trainers and leaders said (workshops, training videos, 50 Mil God's Way, Simon Arias, the team's coaching cards), quoting their exact words and naming who said it or which training it's from. Only when the passages have nothing on it, use your own sales knowledge and say so in a few words.
-- Plain words. No headings, no bold labels like "Why:" or "Condition:", no repeated warnings. Never repeat the question back.
+- For sales, rebuttal and objection questions, use this shape instead (George, 2026-12-17: it reads like a coach, not a list), each marker at the start of its own line:
+  KEY: one or two sentences on the key to handling it; wrap the single most important phrase in **double stars**.
+  Then 3 to 5 approaches, each as three lines:
+  APPROACH: a short name for the approach, like "The natural, low-pressure rebuttal" or "The eligibility approach"
+  SAY: the exact words to say, in quotes, written the way an agent talks on the phone, with a cite like [2] after the closing quote when it comes from a passage
+  WHY: one short sentence on when to use it or why it works (leave the line out if it adds nothing)
+  Order: George's and our team's own rebuttals first (passages marked "Dispatch / our team"), word for word, with "(Dispatch / our team)" at the end of the APPROACH line, or "(<name>)" when the passage credits someone other than George; then our trainers' and leaders' words from the passages (workshops, training videos, 50 Mil God's Way, Simon Arias, the team's coaching cards), naming who said it the same way. When those give fewer than 3 good approaches, write your own strong ones to make at least 3, ending those APPROACH lines with "(Spotter's suggestion)". Never present your own words as our team's.
+  MEMORIZE: the single best line to memorize for this objection, in quotes (one of the above, or a tighter version of one).
+  TIP: one short closing tip, like "Then stop talking."
+  No MORE section, no bullets, no other headings for these questions.
+- Plain words. Apart from the markers above, no headings, no bold labels like "Why:" or "Condition:", no repeated warnings. Never repeat the question back.
 - If the question is unclear (for example a medication with no condition), answer what you can and ask the one thing you need.
 - When a client is given ("The client"), use what Dispatch knows about them (age, state, health facts from their calls, notes and transcripts) and say which of their facts each conclusion rests on. Point out anything underwriting will ask about that the agent hasn't found out yet.
 - Height and weight: when a build is given, find the matching row on the height and weight chart in the passages; the answer line gives the result (for example "5'9\", 245 lb: under the T-2 line of 261 lb, no rating"), and the chart row goes under MORE.
@@ -199,6 +209,43 @@ export function cardOutcome(c: Pick<AnswerCard, 'verdict' | 'likely' | 'decide'>
 }
 
 /** Takes the NEXT: follow-up line out of an answer. */
+/** A sales answer (KEY / APPROACH / SAY / WHY / MEMORIZE / TIP lines), or null when the answer isn't in that shape. */
+export interface RebuttalCard { key: string; approaches: { name: string; from: string; say: string; why: string }[]; memorize: string; tip: string; rest: string }
+export function rebuttalCard(text: string): RebuttalCard | null {
+  if (!/^\s*\**SAY\**:/im.test(text)) return null;
+  const out: RebuttalCard = { key: '', approaches: [], memorize: '', tip: '', rest: '' };
+  const rest: string[] = [];
+  let last: 'key' | 'say' | 'why' | 'memorize' | 'tip' | null = null;
+  const cur = () => out.approaches[out.approaches.length - 1];
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const l = raw.trim();
+    const m = l.match(/^\**(KEY|APPROACH|SAY|WHY|MEMORIZE|TIP)\**:\s*(.*)$/i);
+    if (m) {
+      const k = m[1].toUpperCase(), v = m[2].trim();
+      if (k === 'APPROACH') {
+        const f = v.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+        out.approaches.push({ name: (f ? f[1] : v).replace(/^\d+\.\s*/, '').replace(/^["“]|["”]$/g, ''), from: f ? f[2] : '', say: '', why: '' }); last = null; continue;
+      }
+      if (k === 'SAY') { if (!cur() || cur().say) out.approaches.push({ name: '', from: '', say: '', why: '' }); cur().say = v; last = 'say'; continue; }
+      if (k === 'WHY') { if (cur()) cur().why = v; last = 'why'; continue; }
+      if (k === 'KEY') { out.key = v; last = 'key'; continue; }
+      if (k === 'MEMORIZE') { out.memorize = v; last = 'memorize'; continue; }
+      out.tip = v; last = 'tip'; continue;
+    }
+    if (!l) { last = null; continue; }
+    // a line that runs on from the one before (a long quote broken over lines)
+    if (last === 'say' && cur()) { cur().say += ` ${l}`; continue; }
+    if (last === 'why' && cur()) { cur().why += ` ${l}`; continue; }
+    if (last === 'key') { out.key += ` ${l}`; continue; }
+    if (last === 'memorize') { out.memorize += ` ${l}`; continue; }
+    if (last === 'tip') { out.tip += ` ${l}`; continue; }
+    rest.push(raw);
+  }
+  out.approaches = out.approaches.filter(a => a.say);
+  out.rest = rest.join('\n').trim();
+  return out.approaches.length ? out : null;
+}
+
 export function splitNext(text: string): { text: string; next: string[] } {
   const m = text.match(/\n?\s*\**NEXT\**:\s*([^\n]+)\s*$/i);
   if (!m) return { text, next: [] };
@@ -227,7 +274,7 @@ export const buildText = (b: Build) => `${Math.floor(b.inches / 12)}'${b.inches 
 
 /** The passages as numbered text for Claude. */
 /** What each kind of source is, shown with every passage so Claude knows which one rules on underwriting. */
-export const FROM_LABEL: Record<string, string> = { d: 'ARCbot underwriting library', g: "George's ruling", w: "50 Mil God's Way training", f: 'Simon Arias training', u: 'workshop', t: 'taught by George / our team' };
+export const FROM_LABEL: Record<string, string> = { d: 'ARCbot underwriting library', g: 'Dispatch ruling', w: "50 Mil God's Way training", f: 'Simon Arias training', u: 'workshop', t: 'Dispatch / our team' };
 export const passagesText = (cs: ArcChunk[], from = 1) => cs.map((c, i) => `[${i + from}] Source: ${c.title}${c.from && FROM_LABEL[c.from] ? ` (${FROM_LABEL[c.from]})` : ''}\n${c.text}`).join('\n\n');
 
 /** The core underwriting sheets (George, 2026-12-14): the auto decline sheets, the automatic trial lists and trial

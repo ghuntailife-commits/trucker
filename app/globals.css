@@ -2701,3 +2701,18 @@ p.err { color: var(--red); font-size: 13px; }
 .objsay.ours{border-left-color:var(--link)}
 .rebadd{display:flex;flex-direction:column;gap:8px;max-width:760px}.rebadd h3{margin:0;font-family:var(--serif)}.rebadd .bar{display:flex;gap:10px;align-items:center}
 .rebdraft{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel)}.rebdraft select{max-width:100%}.rebdraft .linkish{align-self:flex-start}
+/* Spotter rebuttal answers (George, 2026-12-17): coach-style, each rebuttal its own readable quote */
+.arcreb{font-size:16px;max-width:780px}
+.arcreb .rbkey{font-size:16px;line-height:1.6;margin:0 0 18px}
+.arcreb .rbitem{margin:0 0 20px}
+.arcreb h4{margin:0 0 6px;font-size:16px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.arcreb h4 small{font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--bg);color:var(--muted)}
+.arcreb h4 small.rbours{background:#e6f0ff;color:var(--link)}
+.arcreb .rbsay{font-size:16.5px;line-height:1.65;margin:0 0 6px}
+.arcreb .rbsay.strong{font-weight:700}
+.arcreb .rbwhy{color:var(--muted);font-size:15px;line-height:1.55;margin:0}
+.arcreb .rbmem{border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
+.arcreb .rbmem h3{font-family:var(--serif);font-size:20px;margin:0 0 8px}
+.arcreb .rbmem p{font-size:16px;line-height:1.6;margin:0 0 6px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .arcreb h4 small.rbours{background:rgba(80,140,255,.18)}}
+:root[data-theme="dark"] .arcreb h4 small.rbours{background:rgba(80,140,255,.18)}

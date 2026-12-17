@@ -9,7 +9,7 @@ import type { Contact } from '../../src/rules/types';
 import { smartSearch, contactFields } from '../../src/search/smart';
 import { contactForClaude } from '../../src/brief/text';
 import type { ArcAsk } from '../../src/arc/asks';
-import { answerCard, cardOutcome, type Outcome } from '../../src/arc/kb';
+import { answerCard, cardOutcome, rebuttalCard, type Outcome } from '../../src/arc/kb';
 import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
@@ -42,11 +42,24 @@ export async function call<T>(method: 'GET' | 'POST', path: string, body?: unkno
   } catch (e) { return { error: (e as Error).message } as T & { error?: string }; }
 }
 
+const DEMO_REBUTTAL = `KEY: The key is to **agree with them without agreeing that the conversation is unnecessary**. You don't want them feeling they have to defend their decision.
+APPROACH: The natural, low-pressure rebuttal (Dispatch / our team)
+SAY: "Absolutely, and I wouldn't expect you to be. Most of the people I speak with weren't actively looking either. My job is simply to show you what's available to you, so you can make an educated decision on whether it makes sense for your family. Fair enough?" [1]
+WHY: It agrees first, lowers the pressure, and ends on "Fair enough?" so they say yes before you go on.
+APPROACH: The investigative approach (Dispatch / our team)
+SAY: "I can appreciate that. Just out of curiosity, when you say you're not looking right now, is that because you're comfortable with what you have in place, or is it just something you haven't given much thought to lately?" [1]
+WHY: It gets them talking, so you find the real objection instead of rebutting a guessed one.
+APPROACH: The eligibility approach (Spotter's suggestion)
+SAY: "I completely understand. The interesting thing about life insurance is that when people finally decide they need it, they're not always in a position to qualify. That's why it makes sense to understand your options while you're still eligible."
+MEMORIZE: "I completely understand. Now, when you say you're not looking right now, is that because you've already taken care of everything for your family, or is it simply not something that's been at the front of your mind?"
+TIP: Then stop talking.`;
+
 const LEVELS: Outcome[] = ['Standard', 'Trial', 'Decline'];
 /** The answer card (George, 2026-12-14 redesign): outcome meter, verdict, the answer line, limits, the questions that
  *  decide it (tap what the client says and the meter moves), the rules by outcome, then **bold**, bullets and [n] cites. */
 function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]; onCite: (s: Src) => void; foot?: React.ReactNode }) {
   const card = useMemo(() => answerCard(text), [text]);
+  const reb = useMemo(() => rebuttalCard(text), [text]);
   const [picks, setPicks] = useState<Record<number, number>>({});
   const cite = (s: string, k: string) => s.split(/(\[\d+(?:\s*,\s*\d+)*\]|\*\*[^*]+\*\*)/g).map((p, i) => {
     const m = p.match(/^\[(\d+(?:\s*,\s*\d+)*)\]$/);
@@ -70,6 +83,18 @@ function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]
     flush(lines.length);
     return out;
   };
+  if (reb) return <article className="arcans arcreb">
+    {reb.key && <p className="rbkey">{cite(reb.key, 'k')}</p>}
+    {reb.approaches.map((a, i) => <section key={i} className="rbitem">
+      <h4><span>{i + 1}. {a.name || 'Say this'}</span>{a.from && <small className={/spotter/i.test(a.from) ? 'rbai' : 'rbours'}>{a.from}</small>}</h4>
+      <p className="rbsay">{cite(a.say, `s${i}-`)}</p>
+      {a.why && <p className="rbwhy">{cite(a.why, `w${i}-`)}</p>}
+    </section>)}
+    {reb.memorize && <section className="rbmem"><h3>The one to memorize</h3><p className="rbsay strong">{cite(reb.memorize, 'm')}</p>{reb.tip && <p>{cite(reb.tip, 't')}</p>}</section>}
+    {!reb.memorize && reb.tip && <p className="rbwhy">{cite(reb.tip, 't')}</p>}
+    {reb.rest && block(reb.rest, 'r')}
+    {foot && <div className="arcfoot">{foot}</div>}
+  </article>;
   const uw = !!card.verdict;
   const { at, settled } = cardOutcome(card, picks);
   const seg = at === 'Rated' ? 'Trial' : at;
@@ -131,6 +156,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
     const photos = pics;
     const t = text.trim() || (photos.length ? 'What does this mean for underwriting?' : ''); if (!t || busy) return;
     setQ(''); setPics([]); setPicErr(''); add({ from: 'me', text: t, ...(photos.length ? { pics: photos } : {}) });
+    if (!LIVE && /rebut|objection|not looking|what do i say/i.test(t)) { add({ from: 'arc', q: t, text: DEMO_REBUTTAL, next: ['What do I say if they already have coverage through work?', 'How do I handle "call me back later"?', 'What if they say they\'re young and healthy?'] }); return; }
     if (!LIVE) { add({ from: 'arc', q: t, text: `VERDICT: Need more info\nLIKELY: Standard\nOzempic alone doesn't trial him; the heart pill and why he takes it decide it [1].\nLIMITS: Diabetes: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]\nDECIDE: What is the heart pill called? || Metoprolol or another blood pressure pill => Standard || Nadolol or Imdur => Trial || Doesn't know => ?\nDECIDE: What is it for? || Blood pressure => Standard || AFib or fast heartbeat => Trial || After a heart attack or stent => Trial\nDECIDE: Any heart attack, stent or angina, and when? || Never => Standard || Over 6 months ago => Trial || In the last 6 months => Decline\nSTANDARD IF:\n- Heart pill is for blood pressure only, controlled\n- Ozempic or pills under 1,500 mg a day, no insulin [2]\nTRIAL IF:\n- Pill is Nadolol or Imdur [1]\n- AFib, tachycardia, WPW or cardiomyopathy [3]\n- Heart attack, stent or stroke within 5 years [3]\nDECLINE IF:\n- Heart attack, angioplasty or angina in the last 6 months [4]\n- Diabetes with kidney disease [4]\nMORE\nIf it goes trial, upload the eApp as an automatic trial and collect no money [5].`, next: ['Which questionnaire does he need?', 'What if he takes insulin too?', 'Can I add the Cancer Detection Rider?'],
       sources: [{ n: 1, title: 'Automatic trial medications', kind: 'ARCbot underwriting library', text: 'Demo passage: Nadolol, Imdur…' }, { n: 2, title: 'Life Insurance Underwriting: Automatic Trial List', kind: 'ARCbot underwriting library', text: 'Demo passage: diabetes rules, $20,000 face max, no ADB, WOP, GIO.' },
         { n: 3, title: 'Automatic Trial List: Heart', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 4, title: 'Height & Weight Auto Decline Sheet', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 5, title: 'Trials & Declines', kind: "50 Mil God's Way training", text: 'Demo passage.' }] }); return; }
