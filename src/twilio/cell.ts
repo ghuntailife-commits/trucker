@@ -20,6 +20,9 @@ export function bridgeTwiml(name: string, dialTwiml: string): string {
 }
 
 /** What the agent hears on their cell for a call coming in, before it connects. */
+/** Twilio's answer check on the cell leg says a voicemail or fax picked up, not the agent. */
+export const cellMachine = (answeredBy: string | null | undefined) => /^(machine|fax)/.test(answeredBy ?? '');
+
 export function whisperTwiml(name: string): string {
   const who = sayName(name);
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Joanna">${who ? `Dispatch call from ${esc(who)}.` : 'Dispatch call.'}</Say></Response>`;

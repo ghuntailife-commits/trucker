@@ -75,7 +75,9 @@ export function inboundTwiml(o: { agent: string | null; base: string; from: stri
   // when the ringing ends, /api/twilio/inbound-done logs a missed call and plays the voicemail (George, 2026-11-28: Missed calls)
   const done = `${o.base}/api/twilio/inbound-done?a=${encodeURIComponent(o.agent)}&p=${encodeURIComponent(o.from)}`;
   // ring my cell: the computer and the cell ring together; the cell shows the caller's own number and hears their name
-  const cell = o.cell ? `<Number url="${esc(`${o.base}/api/twilio/whisper?n=${encodeURIComponent(o.name ?? '')}`)}">${esc(o.cell)}</Number>` : '';
+  // the cell's own voicemail picking up (declined, or not answered in time) must not count as answered (George, 2026-12-16):
+  // the whisper link hears it, drops the cell, and the call stays a missed call with Dispatch's voicemail
+  const cell = o.cell ? `<Number machineDetection="Enable" machineDetectionTimeout="6" url="${esc(`${o.base}/api/twilio/whisper?n=${encodeURIComponent(o.name ?? '')}`)}">${esc(o.cell)}</Number>` : '';
   const cid = o.cell && e164(o.from) ? ` callerId="${esc(e164(o.from))}"` : '';
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="25" answerOnBridge="true" action="${esc(done)}"${cid}><Client>${esc(o.agent)}</Client>${cell}</Dial></Response>`;
 }

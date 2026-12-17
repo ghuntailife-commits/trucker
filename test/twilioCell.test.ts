@@ -20,7 +20,7 @@ describe('ring my cell', () => {
   it('incoming rings the computer and the cell, showing the caller', () => {
     const t = inboundTwiml({ agent: 'pat', base: 'https://x.test', from: '+16155550199', cell: '+16155550123', name: 'Sam Sample' });
     expect(t).toContain('callerId="+16155550199"');
-    expect(t).toContain('<Client>pat</Client><Number url="https://x.test/api/twilio/whisper?n=Sam%20Sample">+16155550123</Number>');
+    expect(t).toContain('<Client>pat</Client><Number machineDetection="Enable" machineDetectionTimeout="6" url="https://x.test/api/twilio/whisper?n=Sam%20Sample">+16155550123</Number>');
     expect(inboundTwiml({ agent: 'pat', base: 'https://x.test', from: '+16155550199' })).not.toContain('<Number');
   });
   it('finds a name by phone', () => {
