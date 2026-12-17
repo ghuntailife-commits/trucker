@@ -28,6 +28,7 @@ import { carryMoved } from '../library/carry';
 import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/hold';
 import { whyLabel } from '../rules/schedule';
 import { startOfDay } from '../rules/time';
+import type { Recipe } from '../contacts/dialList';
 import { returnToLibrary } from './libraryReturns';
 import { REST_REASON, toRest } from '../library/resting';
 
@@ -51,6 +52,7 @@ function normalize(st: Saved): Saved {
 interface Snapshot { label: string; contact?: Contact; before?: Contact[]; added?: string[]; logLen: number; salesLen: number; noSalesLen: number;
   /** A changed result edits the middle of the lists, so Undo puts the whole lists back. */
   lists?: { log: LogEvent[]; sales: Sale[]; noSales: NoSale[] } }
+const NO_LISTS: Recipe[] = [];
 interface Saved {
   v: 1;
   contacts: Contact[];
@@ -73,6 +75,8 @@ interface Saved {
   dialList?: { name: string; ids: string[]; at: number; day: number; /** switched back to the regular Today for now (George, 2026-12-10) */ off?: boolean } | null;
   /** The agent's own Today settings, on top of the team rules. */
   prefs?: TodayPrefs;
+  /** The agent's saved dialing lists, kept with their account so every device has them (George, 2026-12-17). */
+  lists?: Recipe[];
 }
 /** An agent's own Today settings (George, 2026-11-26): how many, the fresh/retry mix, lists left out. */
 /** The agent's own Today settings (My Today). zonesOff: time zones left off; focus: companies first; freshOnly / retriesOnly. */
@@ -449,6 +453,9 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   /** Switch Today between the regular list and the custom one, keeping both. */
   const switchList = useCallback((on: boolean) => { setS(p => (p?.dialList ? { ...p, dialList: { ...p.dialList, off: !on } } : p)); }, []);
   const endList = useCallback(() => { setS(p => (p ? { ...p, dialList: null } : p)); say('Back to your Today list.'); }, [say]);
+  /** Save (or replace, by name) one of the agent's dialing lists; delete one by name. */
+  const saveList = useCallback((r: Recipe) => { setS(p => (p ? { ...p, lists: [...(p.lists ?? []).filter(x => x.name !== r.name), { ...r, builtIn: undefined }] } : p)); }, []);
+  const deleteList = useCallback((name: string) => { setS(p => (p ? { ...p, lists: (p.lists ?? []).filter(x => x.name !== name) } : p)); }, []);
   const unpin = useCallback((id: string) => { setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p)); }, []);
   /** Pause (until resumed) or rest for 75 days: off Today and out of the automatic list. */
   const hold = useCallback((id: string, kind: 'pause' | 'rest') => {
@@ -603,6 +610,6 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
-  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

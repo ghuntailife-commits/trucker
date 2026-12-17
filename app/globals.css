@@ -2403,7 +2403,7 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .dlg label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 .dlg select, .dlg input { width: auto; min-width: 0; }
 .dlg label:nth-of-type(2) input { width: 130px; }
-.dlrange { display: flex; gap: 4px; } .dlrange input, .dlg label:nth-of-type(4) input { width: 64px; }
+.dlrange { display: flex; gap: 4px; } .dlrange input { width: 64px; }
 .dln { font-weight: 600; color: var(--muted); align-self: center; width: 16px; }
 .dlcount { align-self: center; font-size: 13px; color: var(--muted); margin-left: auto; } .dlcount b { color: var(--text); }
 .dlg small.warn { color: var(--s-noshow); }
@@ -2680,3 +2680,17 @@ p.err { color: var(--red); font-size: 13px; }
 .arcpicw button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
 .arcpics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; justify-content: flex-end; }
 .arcpics img { max-width: 180px; max-height: 180px; border-radius: 10px; display: block; }
+/* Dialing: list picker on Today (George, 2026-12-17) */
+.lpick { position: relative; display: inline-block; }
+.lpick > .btn b { font-weight: 600; }
+.lpickbg { position: fixed; inset: 0; z-index: 40; }
+.lpickm { position: absolute; top: calc(100% + 4px); left: 0; z-index: 41; min-width: 280px; max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(15,25,50,.2); padding: 6px; display: flex; flex-direction: column; }
+.lpickm button[role=menuitemradio] { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; font: inherit; color: inherit; cursor: pointer; }
+.lpickm button[role=menuitemradio]:hover:not(:disabled) { background: var(--panel2); }
+.lpickm button[role=menuitemradio]:disabled { opacity: .5; cursor: default; }
+.lpickm .cur, .lpickm .cur > button[role=menuitemradio] { background: var(--cur); font-weight: 600; }
+.lpickm small { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+.lpickh { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
+.lpickrow { display: flex; align-items: center; gap: 4px; border-radius: 6px; } .lpickrow .linkish { padding: 0 8px; font-size: 12.5px; }
+.lpicknew { margin-top: 6px; border: 0; border-top: 1px solid var(--line2); background: none; padding: 9px 10px 4px; text-align: left; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+.dlg .dlwords { width: 140px; } .dlg .dltake { width: 64px; }
