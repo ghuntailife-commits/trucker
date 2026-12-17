@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { afterHours, conversations, missedCalls, missedRow, type PhoneEvent } from '../src/phone/inbox';
 import { inboundTwiml } from '../src/twilio/twilio';
+import { cellMachine } from '../src/twilio/cell';
 import { et } from './helpers';
 
 const who = (p: string) => (p === '6155550101' ? { id: 'c1', name: 'Sam Sample' } : null);
@@ -51,5 +52,13 @@ describe('phone tab', () => {
     expect(t).not.toContain('<Record');
     expect(inboundTwiml({ agent: null, base: 'https://d.test', from: '+1' })).toContain('<Record');
     expect(missedRow('CA1', 'sam', '+16155550101', 'no-answer')).toMatchObject({ id: 'call.missed:CA1', type: 'call.missed', applied: true });
+  });
+  it("a forwarded call the cell's voicemail takes still counts as missed (George, 2026-12-16)", () => {
+    const t = inboundTwiml({ agent: 'sam', base: 'https://d.test', from: '+16155550101', cell: '+16155550199', name: 'Pat' });
+    expect(t).toContain('machineDetection="Enable"');
+    expect(cellMachine('machine_end_beep')).toBe(true);
+    expect(cellMachine('fax')).toBe(true);
+    expect(cellMachine('human')).toBe(false);
+    expect(cellMachine(undefined)).toBe(false);
   });
 });

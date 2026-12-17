@@ -55,6 +55,9 @@ export async function POST(req: Request) {
       const row = amdRow({ ref: st.r, agent: st.a ?? '', phone: st.p ?? '', leg, result });
       // a beep wins over an earlier 'human' guess, so a voicemail misread at first still gets skipped (George, 2026-12-01)
       if (row) await adminDb().from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: result !== 'machine' });
+    } else if (type === 'call.machine.detection.ended' && st?.k === 'fc' && /machine|fax/.test(str(p.result))) {
+      // the agent's cell went to its voicemail: a missed call, even though the caller can leave a message there
+      await adminDb().from('quo_events').upsert(missedRow(leg, st.a || null, st.p ?? '', 'cell-voicemail'), { onConflict: 'id', ignoreDuplicates: true });
     } else if (type === 'call.recording.transcription.saved' && st?.a !== undefined) {
       const text = str(p.transcription_text);
       after(() => saveTranscript(text, st, str(p.recording_transcription_id) || leg, session || leg));
@@ -134,7 +137,10 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
         at: new Date().toISOString(), applied: true, payload: { source: 'twilio', carrier: 'telnyx', type: 'call.forwarded', to: quo } },
         { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
       await noteEvent({ type: `forwarded to ${agent}'s ${fwd ? 'cell' : 'Quo'}`, k: 'fw', to: quo, from });
-      await callAction(id, 'transfer', { to: quo, from: e164(from) || undefined, timeout_secs: 30, client_state: packState({ a: agent, p: from, k: 'fw' }) });
+      // the agent's cell: its leg is watched, so a call nobody answers, or the cell's own voicemail takes, still shows in
+      // Missed calls (George, 2026-12-16)
+      await callAction(id, 'transfer', { to: quo, from: e164(from) || undefined, timeout_secs: 30, client_state: packState({ a: agent, p: from, k: 'fw' }),
+        ...(fwd ? { target_leg_client_state: packState({ a: agent, p: from, k: 'fc', o: id }), answering_machine_detection: 'detect' } : {}) });
       return;
     }
     if (agent) await within(2000, db.from('quo_events').upsert({ id: `call.ringing:${id}`, agent_id: agent, type: 'call.ringing', call_id: id, phone: from,
@@ -155,6 +161,10 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
 async function answered(st: CallState | null, id: string, leg: string, at: string) {
   if (!st?.k) return;
   const db = adminDb();
+  if (st.k === 'fc') {   // the agent's cell picked up (them or their voicemail)
+    await db.from('kv').upsert({ key: 'dispatch-telnyx-live', part: leg, owner: 'george', value: { answeredAt: at }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+    return;
+  }
   if (st.k === 'ob' || st.k === 'ib') {
     // record the contact's leg from answer (calls Dispatch placed), with a transcript for the notes and coaching
     if (st.k === 'ob') await recordStart(id, st, false).catch(e => noteEvent({ type: 'record_start', error: (e as Error).message }));
@@ -176,12 +186,16 @@ async function answered(st: CallState | null, id: string, leg: string, at: strin
 
 /** A leg hung up. The contact's leg: the call's result is stored. The agent's browser not answering an incoming call: missed, then voicemail. */
 async function hungUp(p: Record<string, unknown>, st: CallState | null, leg: string, session: string, at: string) {
-  if (!st?.k || (st.k !== 'ob' && st.k !== 'ib')) return;
+  if (!st?.k || (st.k !== 'ob' && st.k !== 'ib' && st.k !== 'fc')) return;
   const db = adminDb();
   const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx-live').eq('part', leg).maybeSingle();
   const answeredAt = (data?.value as { answeredAt?: string } | undefined)?.answeredAt ?? null;
   if (answeredAt) after(async () => { await db.from('kv').delete().eq('key', 'dispatch-telnyx-live').eq('part', leg); });
   const cause = str(p.hangup_cause), sipCause = str(p.sip_hangup_cause);
+  if (st.k === 'fc') {   // forwarded to the agent's cell and nobody picked up there: a missed call (George, 2026-12-16)
+    if (!answeredAt) await db.from('quo_events').upsert(missedRow(leg, st.a || null, st.p ?? '', cause === 'originator_cancel' ? 'hung-up' : 'no-answer'), { onConflict: 'id', ignoreDuplicates: true });
+    return;
+  }
   if (st.k === 'ob') {
     const bad = !answeredAt && badNumberCause(sipCause) && await within(4000, notAnOutage(db), false);
     await db.from('quo_events').upsert(completedRow({ leg, session, agent: st.a ?? '', phone: st.p ?? '', cause, sipCause, answeredAt, endedAt: at, bad }), { onConflict: 'id', ignoreDuplicates: true });
