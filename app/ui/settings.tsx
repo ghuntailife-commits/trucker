@@ -285,6 +285,8 @@ function SignInEmails() {
   const ok = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
   const save = async (p: Person) => {
     const email = val(p).trim().toLowerCase();
+    const other = rows!.find(x => x.agent_id !== p.agent_id && (x.email ?? '').toLowerCase() === email);
+    if (other) { setAsk(null); return setMsg(`Not saved: ${email} already signs in as ${other.name}.`); }
     const { error } = await db().from('people').update({ email }).eq('agent_id', p.agent_id);
     setAsk(null);
     if (error) return setMsg(`Not saved: ${error.message}`);
