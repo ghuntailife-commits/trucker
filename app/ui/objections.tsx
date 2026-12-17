@@ -78,7 +78,7 @@ function OurRebuttals({ items, admin, onChange }: { items: Rebuttal[]; admin: bo
     {items.map(r => edit?.id === r.id
       ? <div key={r.id} className="rebdraft"><textarea className="input" rows={4} value={edit.say} onChange={e => setEdit({ id: r.id, say: e.target.value })} />
         <span className="bar"><button className="btn sm primary" disabled={edit.say.trim().length < 8} onClick={() => void act({ action: 'edit', id: r.id, say: edit.say })}>Save</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></span></div>
-      : <blockquote key={r.id} className="objsay ours">&ldquo;{r.say}&rdquo;<cite>{r.from || 'Our team'}{admin && <> &middot; <button className="linkish" onClick={() => setEdit({ id: r.id, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => { if (window.confirm('Remove this rebuttal?')) void act({ action: 'remove', id: r.id }); }}>Remove</button></>}</cite></blockquote>)}
+      : <blockquote key={r.id} className="objsay ours">&ldquo;{r.say}&rdquo;<cite>{!r.from || /^george\b/i.test(r.from) ? 'Dispatch / our team' : r.from}{admin && <> &middot; <button className="linkish" onClick={() => setEdit({ id: r.id, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => { if (window.confirm('Remove this rebuttal?')) void act({ action: 'remove', id: r.id }); }}>Remove</button></>}</cite></blockquote>)}
   </>;
 }
 

@@ -21,6 +21,9 @@ import { imageParts, photosFrom, readPhotos } from '../../../../src/arc/photo';
 
 export const maxDuration = 120;
 
+/** Agents see "Dispatch" where a source is George's own (George, 2026-12-17). */
+const shownTitle = (t: string) => t.replace(/^George's (ruling|rulings|answers?|correction)/i, (_m, k: string) => `Dispatch ${k.toLowerCase()}`).replace(/\s*\(from George\)/i, ' (Dispatch / our team)').replace(/^Presentation FAQ:/i, 'Dispatch presentation FAQ:');
+
 export async function POST(req: Request) {
   try {
     const db = adminDb();
@@ -102,7 +105,7 @@ export async function POST(req: Request) {
       await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     }
     const cited = citedIn(answer, all.length);
-    return NextResponse.json({ answer, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: all[n - 1].title, text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
+    return NextResponse.json({ answer, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 
