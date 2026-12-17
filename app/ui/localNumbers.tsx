@@ -10,7 +10,11 @@ import { storageKey } from '../../src/app-store/agentSeeds';
 import { ROSTER } from '../../src/team/roster';
 import type { AgentId } from '../../src/team/agents';
 import { quoNumbers } from '../../src/team/agents';
-import { exactShare, NUMBER_MONTHLY, planNumbers, type NumberTarget } from '../../src/twilio/plan';
+import { exactShare, NUMBER_MONTHLY, pickedTargets, planNumbers, type NumberTarget } from '../../src/twilio/plan';
+import { AREA } from '../../src/contacts/zones';
+
+const areaState = (c: string) => AREA.get(c)?.state;
+const stateCodes = (st: string) => [...AREA].filter(([, v]) => v.state === st).map(([k]) => k).sort();
 import { Dialog } from './shared';
 
 async function api<T>(method: 'GET' | 'POST', body?: unknown): Promise<T> {
@@ -34,6 +38,9 @@ export function LocalNumbersDialog({ owned, onAdded, onClose }: { owned: string;
   const [byState, setByState] = useState(true);
   const [top, setTop] = useState(25);
   const [minState, setMinState] = useState(20);
+  const [mode, setMode] = useState<'plan' | 'pick'>('plan');   // pick = only the state or area codes typed (George, 2026-12-17)
+  const [pickText, setPickText] = useState('');
+  const [perCode, setPerCode] = useState(1);
   const [found, setFound] = useState<Found[] | null>(null);
   const [done, setDone] = useState<{ bought: { phone: string; texting: boolean; callerId: number }[]; failed: { phone: string; why: string }[] } | null>(null);
   const mine = useMemo(() => quoNumbers(owned), [owned]);
@@ -51,7 +58,8 @@ export function LocalNumbersDialog({ owned, onAdded, onClose }: { owned: string;
   }, []);
 
   const plan = useMemo(() => (phones ? planNumbers(phones, mine, top, minState) : null), [phones, mine, top, minState]);
-  const targets: NumberTarget[] = plan ? [...(byState ? plan.states : []), ...plan.areas] : [];
+  const picked = useMemo(() => pickedTargets(pickText, perCode, areaState, stateCodes), [pickText, perCode]);
+  const targets: NumberTarget[] = mode === 'pick' ? picked.targets : plan ? [...(byState ? plan.states : []), ...plan.areas] : [];
   const share = phones && plan ? exactShare(phones, mine, targets) : 0;
   const byKey = new Map(targets.map(t => [t.key, t]));
 
@@ -61,7 +69,7 @@ export function LocalNumbersDialog({ owned, onAdded, onClose }: { owned: string;
       for (let i = 0; i < targets.length; i += 15) {
         setBusy(`Finding numbers… ${Math.min(i + 15, targets.length)} of ${targets.length}`);
         const r = await api<{ found: Found[] }>('POST', { action: 'search', targets: targets.slice(i, i + 15).map(t => ({ key: t.key, areaCode: t.areaCode, state: t.state })) });
-        out.push(...r.found);
+        out.push(...r.found.filter(f => !out.some(o => o.phone === f.phone)));   // the same number can come back in two batches
       }
       setFound(out);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
@@ -88,16 +96,27 @@ export function LocalNumbersDialog({ owned, onAdded, onClose }: { owned: string;
 
       {plan && !found && !done && <>
         <p className="hint">Each call shows the contact a number from their own area code when the team has one, else one from their state, else their time zone. You have {mine.length} number{mine.length === 1 ? '' : 's'} now. {plan.total.toLocaleString()} contacts across the team.</p>
+        <span className="seg mini"><button className={mode === 'plan' ? 'on' : ''} onClick={() => setMode('plan')}>Near our contacts</button><button className={mode === 'pick' ? 'on' : ''} onClick={() => setMode('pick')}>A state or area codes I pick</button></span>
+        {mode === 'pick' ? <>
+          <label className="lnopt"><span><b>State or area codes</b></span>
+            <input className="input" value={pickText} onChange={e => setPickText(e.target.value)} placeholder="e.g. MN, or 612 651 218" autoFocus /></label>
+          <label className="lnopt"><span><b>Numbers in each area code</b></span>
+            <select value={perCode} onChange={e => setPerCode(Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+          {picked.targets.length > 0 && <div className="chips">{[...new Set(picked.targets.map(t => t.areaCode))].map(c => <span key={c} className="chip">{c} · {areaState(c)}</span>)}</div>}
+          {picked.bad.length > 0 && <p className="warnline">Not a state or area code: {picked.bad.join(', ')}</p>}
+          {picked.targets.length >= 75 && <p className="hint">Up to 75 numbers at a time.</p>}
+        </> : <>
         <label className="lnopt"><input type="checkbox" checked={byState} onChange={e => setByState(e.target.checked)} />
-          <span><b>One number in each state</b> with at least <select value={minState} onChange={e => setMinState(Number(e.target.value))} aria-label="Least contacts for a state">{[1, 10, 20, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select> contacts ({plan.states.length} state{plan.states.length === 1 ? '' : 's'}). Each in that state&rsquo;s busiest area code. Goes by the contact&rsquo;s phone area code.</span></label>
-        {byState && plan.states.length > 0 && <div className="chips">{plan.states.map(s => <span key={s.key} className="chip" title={`${s.contacts} contacts, busiest code ${s.areaCode}`}>{s.state} · {s.contacts}</span>)}</div>}
-        <label className="lnopt"><span><b>Plus your busiest area codes</b></span>
-          <select value={top} onChange={e => setTop(Number(e.target.value))}>{[0, 10, 25, 50, 75].map(n => <option key={n} value={n}>{n === 0 ? 'None' : `Top ${n}`}</option>)}</select></label>
+            <span><b>One number in each state</b> with at least <select value={minState} onChange={e => setMinState(Number(e.target.value))} aria-label="Least contacts for a state">{[1, 10, 20, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select> contacts ({plan.states.length} state{plan.states.length === 1 ? '' : 's'}). Each in that state&rsquo;s busiest area code. Goes by the contact&rsquo;s phone area code.</span></label>
+          {byState && plan.states.length > 0 && <div className="chips">{plan.states.map(s => <span key={s.key} className="chip" title={`${s.contacts} contacts, busiest code ${s.areaCode}`}>{s.state} · {s.contacts}</span>)}</div>}
+          <label className="lnopt"><span><b>Plus your busiest area codes</b></span>
+            <select value={top} onChange={e => setTop(Number(e.target.value))}>{[0, 10, 25, 50, 75].map(n => <option key={n} value={n}>{n === 0 ? 'None' : `Top ${n}`}</option>)}</select></label>
+        </>}
         <div className="lnsum">
           <div><b>{targets.length}</b><small>numbers</small></div>
           <div><b>{money(targets.length * NUMBER_MONTHLY)}</b><small>about a month</small></div>
-          <div><b>{pct(share)}</b><small>see their own area code</small></div>
-          <div><b>{pct(plan.total ? (byState ? plan.coveredByState : plan.coveredByArea) / plan.total : 0)}</b><small>see their own state</small></div>
+          {mode === 'plan' && <><div><b>{pct(share)}</b><small>see their own area code</small></div>
+          <div><b>{pct(plan.total ? (byState ? plan.coveredByState : plan.coveredByArea) / plan.total : 0)}</b><small>see their own state</small></div></>}
         </div>
         <p className="hint">Every number can call, text and send pictures, and is set up for Dispatch, your &ldquo;Dispatch&rdquo; texting group and your caller-ID registrations. No number is bought until you see the list and press Buy.</p>
         <div className="bar"><span className="muted" /><button className="btn" onClick={onClose}>Cancel</button>
@@ -108,7 +127,7 @@ export function LocalNumbersDialog({ owned, onAdded, onClose }: { owned: string;
         <p className="hint">Found {found.length} of {targets.length}. Remove any you don&rsquo;t want, then buy.</p>
         <div className="lnlist"><table className="rt"><thead><tr><th>For</th><th>Number</th><th>Where</th><th /></tr></thead>
           <tbody>{found.map(f => { const t = byKey.get(f.key); return <tr key={f.phone}>
-            <td>{t ? (t.kind === 'state' ? `${t.state} (${t.contacts} contacts)` : `${t.areaCode} area code (${t.contacts})`) : ''}</td>
+            <td>{t ? (t.kind === 'state' ? `${t.state} (${t.contacts} contacts)` : t.key.startsWith('pick:') ? `${t.areaCode} area code, ${t.state}` : `${t.areaCode} area code (${t.contacts})`) : ''}</td>
             <td>{fmt(f.phone)}{!f.exact && <small className="muted"> nearby code</small>}</td><td>{f.where}</td>
             <td><button className="linkish" onClick={() => setFound(x => x!.filter(y => y.phone !== f.phone))}>Remove</button></td></tr>; })}</tbody></table></div>
         <div className="bar"><span className="muted">{busy}</span><button className="btn" disabled={!!busy} onClick={() => setFound(null)}>Back</button>

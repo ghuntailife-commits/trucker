@@ -51,3 +51,17 @@ export function exactShare(phones: string[], owned: string[], chosen: NumberTarg
   for (const p of phones) { const d = d10(p); if (d.length !== 10 || !AREA.has(d.slice(0, 3))) continue; t++; if (codes.has(d.slice(0, 3))) hit++; }
   return t ? hit / t : 0;
 }
+
+/** "MN" or "612, 651" typed by the admin (George, 2026-12-17: "Minnesota only numbers"): N numbers in each area code.
+ *  A state means every area code in it. `areaState` says which state an area code is in. Unknown words come back in `bad`. */
+export function pickedTargets(text: string, perCode: number, areaState: (code: string) => string | undefined, stateCodes: (st: string) => string[]): { targets: NumberTarget[]; bad: string[] } {
+  const codes: string[] = [], bad: string[] = [];
+  for (const w of text.toUpperCase().split(/[\s,;]+/).filter(Boolean)) {
+    if (/^\d{3}$/.test(w) && areaState(w)) codes.push(w);
+    else if (/^[A-Z]{2}$/.test(w) && stateCodes(w).length) codes.push(...stateCodes(w));
+    else bad.push(w);
+  }
+  const n = Math.max(1, Math.min(5, Math.floor(perCode) || 1));
+  const targets = [...new Set(codes)].flatMap(c => Array.from({ length: n }, (_, i) => ({ key: `pick:${c}:${i}`, kind: 'area' as const, state: areaState(c) ?? '', areaCode: c, contacts: 0 })));
+  return { targets: targets.slice(0, 75), bad };
+}
