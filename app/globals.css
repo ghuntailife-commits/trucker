@@ -2747,3 +2747,4 @@ p.err { color: var(--red); font-size: 13px; }
 .arccol.dim{opacity:.45}.arccol.on{box-shadow:0 0 0 2px currentColor inset}
 /* the pop-out scrolls (George, 2026-12-18: could not reach the starter set) */ .cchatmain>.objinline{min-height:0;overflow-y:auto}
 .spotdrawer .cchat.arc.compact{align-items:stretch;overflow:hidden}.spotdrawer .cchat.arc.compact .cchatmain{max-height:100%;overflow:hidden}
+.dialrange{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:13px}.dialrange input{width:64px}
