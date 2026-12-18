@@ -11,7 +11,7 @@ import { db } from './supabase';
 import type { CallEnd, TwState } from './useTwilio';
 
 type TxCall = {
-  id: string; state: string; direction: string; options: { remoteCallerNumber?: string; destinationNumber?: string };
+  id: string; state: string; cause?: string; causeCode?: number; sipCode?: number; sipReason?: string; direction: string; options: { remoteCallerNumber?: string; destinationNumber?: string };
   answer: () => Promise<void>; hangup: () => Promise<void>; muteAudio: () => void; unmuteAudio: () => void; dtmf: (d: string) => void;
 };
 type TxClient = {
@@ -37,6 +37,12 @@ export const AUTO_RING_LIMIT_MS = 25_000;
 const ENDED = new Set(['hangup', 'destroy', 'purge']);
 const b64 = (s: string) => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s).toString('base64'));
 
+/** The phone company turned the call away for this number (blocked, rejected, not in service), as opposed to a dropped connection. */
+export function carrierRefused(c: { cause?: string; sipCode?: number }): boolean {
+  if (/BLOCK|REJECT|UNALLOCATED|NO_ROUTE|INVALID_NUMBER|BARRED|NUMBER_CHANGED|INCOMPATIBLE_DESTINATION/i.test(c.cause ?? '')) return true;
+  return [403, 404, 410, 484, 485, 488, 600, 603, 604, 606, 607, 608].includes(Number(c.sipCode));
+}
+
 /** A call that ends this fast without ringing never went out (a real no-answer rings about 20 seconds). */
 const FAIL_MS = 4000;
 
@@ -46,6 +52,8 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const call = useRef<TxCall | null>(null);
   const ring = useRef<TxCall | null>(null);
   const muted = useRef(false);
+  // signs in to Telnyx again, so a call that didn't go out doesn't need a page reload (Bradley, 2026-12-17)
+  const reconnect = useRef<() => void>(() => {});
   const ended = useRef(onEnded); ended.current = onEnded;
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
   const info = useRef({ answered: false, byMe: false, machine: false, ref: '', at: 0, rang: false });
@@ -100,9 +108,14 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       call.current = null; muted.current = false;
       setSt(s => ({ ...s, live: null }));
       const n = info.current;
-      const failed = !n.answered && !n.byMe && !n.rang && Date.now() - n.at < FAIL_MS;
-      if (failed) setSt(s => ({ ...s, error: s.error || 'The call didn’t go out. Dispatch calling may have lost its connection: reload the page, then try one call.' }));
-      ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, failed });
+      const quick = !n.answered && !n.byMe && !n.rang && Date.now() - n.at < FAIL_MS;
+      // Telnyx said why: the phone company refused this one number, so the connection is fine and reloading won't help
+      // (Bradley, 2026-12-17: network_blocked on 5 of ~60 calls, from numbers that worked on other calls)
+      const blocked = quick && carrierRefused(c);
+      const failed = quick && !blocked;
+      if (quick) console.info('Dispatch calling: call ended before ringing', c.cause, c.causeCode, c.sipCode, c.sipReason);
+      if (failed) { setSt(s => ({ ...s, error: 'The call didn’t go out. Reconnecting Dispatch calling: try one call in a few seconds.' })); reconnect.current(); }
+      ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, failed, blocked });
       return;
     }
     if (c.state === 'active') {
@@ -152,8 +165,16 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
         await c.connect();
       } catch (e) { if (!stop) setSt(s => ({ ...s, status: 'error', error: callErrorText(e, 'Dispatch calling is unavailable right now') })); }
     };
+    reconnect.current = () => {
+      if (stop || call.current) return;
+      const old = cli.current; cli.current = null; setSt(s => ({ ...s, status: 'loading' }));
+      if (retry) clearTimeout(retry);
+      void old?.disconnect().catch(() => {});
+      retry = setTimeout(() => { if (!stop && !cli.current) void start(); }, 500);
+    };
     void start();
     return () => {
+      reconnect.current = () => {};
       stop = true; if (retry) clearTimeout(retry); stopRing();
       void cli.current?.disconnect().catch(() => {}); cli.current = null; call.current = null; ring.current = null;
       offSpk();

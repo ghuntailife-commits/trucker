@@ -436,7 +436,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (end?.failed) {
       callNow.current = null; setCall(null);
       if (autoRef.current) { autoRef.current = false; setAuto(false); setCountdown(null); }
-      d0.say('That call didn’t go out, so it wasn’t counted. Auto-dial is off. Reload the page, then try one call.', 'warn');
+      d0.say(viaTelnyx ? 'That call didn’t go out, so it wasn’t counted. Auto-dial is off while Dispatch reconnects calling: try one call in a few seconds.' : 'That call didn’t go out, so it wasn’t counted. Auto-dial is off. Reload the page, then try one call.', 'warn');
+      return;
+    }
+    // the phone company refused this number: calling still works, so say so and (auto-dial) go on to the next one
+    if (end?.blocked) {
+      d.press(c.id, 'noanswer', { note: 'Call blocked by the phone company (the number may be flagged or not in service)', backupMode });
+      endRef.current(c.id); callNow.current = null; setPicked(null);
+      if (autoRef.current) setCountdown(0);
+      d0.say('The phone company blocked the call to that number, so it was marked No answer. Calling still works: no need to reload.', 'warn');
       return;
     }
     endRef.current(c.id); callNow.current = null;
