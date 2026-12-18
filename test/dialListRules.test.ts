@@ -34,3 +34,14 @@ describe('dialing lists by age, company and list (George, 2026-12-17)', () => {
     expect(buildList(seniors, [young, senior, noAge], ctx).ids).toEqual(['s']);
   });
 });
+
+describe('dialing lists by time zone (George, 2026-12-17)', () => {
+  const east = contact({ id: 'e', phone: '6155550111', zone: 'ET' });
+  const central = contact({ id: 'c', phone: '6155550112', zone: 'CT' });
+  it('keeps only the chosen zone, and any zone when none is picked', () => {
+    expect(groupMatches(g({ zone: 'CT' }), central, ctx)).toBe(true);
+    expect(groupMatches(g({ zone: 'CT' }), east, ctx)).toBe(false);
+    expect(groupMatches(g({}), east, ctx)).toBe(true);
+    expect(recipeName({ name: '', groups: [g({ zone: 'CT', pick: 'fresh' })] })).toBe('CT fresh');
+  });
+});
