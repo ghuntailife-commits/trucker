@@ -23,3 +23,18 @@ describe('team rebuttals', () => {
     expect(objKey({ obj: 'x:whatever', label: 'I need to think about it', say: 'x' }).obj).toBe('think');
   });
 });
+
+import { findObjections } from '../src/coach/rebuttals';
+describe('quick rebuttals search', () => {
+  it('finds the objection from a few typed words', () => {
+    expect(findObjections('needs to talk to wife', [])[0].obj).toBe('spouse');
+    expect(findObjections('not looking for insurance', [])[0].obj).toBe('notneeded');
+    expect(findObjections('too expensive', [])[0].obj).toBe('price');
+    expect(findObjections('think about it', [])[0].obj).toBe('think');
+    expect(findObjections('', [])).toEqual([]);
+  });
+  it('finds a team-only objection by its wording', () => {
+    const team = [{ id: 'a', obj: 'x:gas-prices', label: 'Gas prices are killing me', say: 'I hear you.', from: 'M', at: 1, by: 'g' }];
+    expect(findObjections('gas prices', team)[0].obj).toBe('x:gas-prices');
+  });
+});

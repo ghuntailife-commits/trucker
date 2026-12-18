@@ -490,6 +490,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // Spotter on the call screen (George, 2026-12-12): a side drawer on Today and Phone, about the contact on screen
   const [spotOpen, setSpotOpen] = useState(false);
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
+  const [rebKey, setRebKey] = useState(0);
   infoRef.current = { viewing: agent, page };
   const setPage = (p: Page) => { setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
   const sb = useSidebar();
@@ -971,9 +972,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {(page === 'today' || page === 'phone') && <>
         <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
+        {!spotOpen && <button className="spotdock rebdock" onClick={() => { setRebKey(k => k + 1); setSpotOpen(true); }} title="Quick rebuttals: type what the client said">Rebuttals</button>}
         <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
           <div className="spotdrawerhead"><b>Spotter</b><button className="btn sm" onClick={() => setHealthFor((spotAbout && d.byId.get(spotAbout)) || (call ? d.byId.get(call.id) ?? 'none' : 'none'))}>Health questions</button><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
-          <ArcPage compact admin={false} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} />
+          <ArcPage compact admin={false} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} rebKey={rebKey} />
         </aside>
       </>}
       {page === 'today' && <>

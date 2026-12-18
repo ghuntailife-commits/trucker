@@ -203,7 +203,7 @@ export const OBJECTIONS_LIBRARY: Objection[] = [
   },
   {
     id: 'notneeded', label: 'I don’t need life insurance', tags: ['Not interested'],
-    sounds: ['I don’t need it', 'I’m not worried about it', 'not interested'],
+    sounds: ['I don’t need it', 'I’m not worried about it', 'not interested', 'I’m not looking for insurance right now'],
     why: 'They haven’t connected it to anyone they care about yet.',
     listen: 'Who depends on them: spouse, kids, grandkids, parents.',
     responses: [

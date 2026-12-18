@@ -5,6 +5,7 @@
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
+import { findObjections } from '../../../../src/coach/rebuttals';
 import { ARC_SYSTEM, FROM_LABEL, coreChunks, taughtChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
 import { gatherSources } from '../../../../src/coach/askSources';
@@ -71,7 +72,13 @@ export async function POST(req: Request) {
     const qvec = await queryVec([history.at(-1)?.q ?? '', q, seen].join('\n').trim());
     let found = retrieve(ix, lookFor, core.length ? 24 : 14, 30_000, qvec).filter(c => !core.includes(c)).slice(0, 14);
     // sales questions always read what George taught Spotter and the team's rebuttals, first (George, 2026-12-17)
-    if (sales) { const taught = taughtChunks(ix, lookFor); found = [...taught, ...found.filter(c => !taught.includes(c))].slice(0, taught.length + 10); }
+    if (sales) {
+      const taught = taughtChunks(ix, lookFor);
+      // the starter set for the objection the agent named (src/coach/rebuttals.ts findObjections), always in
+      const labels = findObjections(q, []).slice(0, 2).map(h => `Objection library: ${h.label}`);
+      const lib = ix.chunks.filter(c => labels.includes(c.title) && !taught.includes(c));
+      found = [...taught, ...lib, ...found.filter(c => !taught.includes(c) && !lib.includes(c))].slice(0, taught.length + lib.length + 8);
+    }
     // trial / decline questions also search the decline sheets and trial lists for the same words
     if (/trial|declin|approv|qualif|accept|standard|rated|cover/i.test(q)) {
       const extra = retrieve(ix, `${lookFor} auto decline sheet automatic trial list`, 6, 12_000).filter(c => !found.includes(c) && /declin|trial/i.test(c.title));
