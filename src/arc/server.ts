@@ -26,7 +26,9 @@ export async function loadArc(db: SupabaseClient): Promise<{ docs: ArcDoc[]; ix:
   }
   docs.sort((a, b) => a.title.localeCompare(b.title));
   // the objection library with our team's answers that closed (src/coach/teamRebuttals.ts)
-  docs.push(...objectionDocs(await teamObjections(db).catch(() => [])));
+  const { data: rb } = await db.from('kv').select('value').eq('key', 'dispatch-rebuttals').eq('part', 'all').maybeSingle();
+  const hidden = ((rb?.value as { hidden?: string[] } | undefined)?.hidden ?? []).filter(x => typeof x === 'string');
+  docs.push(...objectionDocs(await teamObjections(db).catch(() => []), hidden));
   const ix = buildIndex(docs);
   // meaning fingerprints for the passages Voyage has read (src/arc/vectors.ts)
   const vecs = await loadVecs(db).catch(() => new Map());
