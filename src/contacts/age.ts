@@ -17,6 +17,7 @@ export function ageOf(notes: string | undefined, now = Date.now(), tz = 'America
       return { years, dob: `${mo}/${d}/${y}`, exact: true };
     }
   }
-  const a = n.match(/\bAge (\d{1,3})\b/);
+  // "Age 58" from Hardcards, or a lookup note like "age 52 fits UPS since 2015" (not a range like "age 40-55 search")
+  const a = n.match(/\bAge (\d{1,3})\b/) ?? n.match(/\bage:? (\d{2})\b(?!\s*[-–]\s*\d)/i);
   return a && +a[1] > 0 && +a[1] < 120 ? { years: +a[1], dob: null, exact: false } : null;
 }

@@ -242,7 +242,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
               <div className="filters">
                 <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
-                {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b></span>}
+                {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
                 <select value={list} onChange={e => setList(e.target.value)} aria-label="List">
                   <option value="">All lists</option>
                   {lists.map(l => <option key={l}>{l}</option>)}
