@@ -46,6 +46,11 @@ const WHARTON = { name: 'Wharton: the power of speaking slower', url: 'https://k
 const JAM = { name: 'Iyengar & Lepper: the jam study, 24 vs 6 flavors (summarized by Lumen / UCF)', url: 'https://pressbooks.online.ucf.edu/lumenpsychology/chapter/assignment-thinking-and-intelligence-the-paradox-of-choice/' };
 const LOSS = { name: 'Kahneman & Tversky: loss aversion (prospect theory, 1979)', url: 'https://en.wikipedia.org/wiki/Loss-averse' };
 const PEAKEND = { name: 'Kahneman et al.: peak-end rule, "When More Pain Is Preferred to Less" (1993)', url: 'https://en.wikipedia.org/wiki/Peak%E2%80%93end_rule' };
+const FOOTDOOR = { name: 'Freedman & Fraser, "Compliance Without Pressure: The Foot-in-the-Door Technique" (1966)', url: 'https://web.mit.edu/curhan/www/docs/Articles/15341_Readings/Influence_Compliance/Freedman_Fraser_Foot-in-the-door.pdf' };
+const BECAUSE = { name: 'Langer, Blank & Chanowitz, the copy machine study (1978)', url: 'https://jamesclear.com/wp-content/uploads/2015/03/copy-machine-study-ellen-langer.pdf' };
+const LIMRA26 = { name: 'LIMRA and Life Happens, 2026 Insurance Barometer: Facts About Life Insurance', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance.pdf' };
+const CALIBRATED = { name: 'The Black Swan Group (Chris Voss): The Power of Calibrated Questions', url: 'https://www.blackswanltd.com/newsletter/the-power-of-calibrated-questions-shaping-conversations-with-precision' };
+const CALIBRATED2 = { name: 'MasterClass: How to Use Calibrated Questions (Chris Voss)', url: 'https://www.masterclass.com/articles/how-to-use-calibrated-questions-to-negotiate-strategically' };
 const OWNNAME = { name: 'Dale Carnegie\'s name principle, explained by Michigan State University Extension', url: 'https://www.canr.msu.edu/news/using_a_persons_name_in_conversation' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -190,6 +195,23 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'Dale Carnegie taught that a person\'s own name is the sound they most like to hear. Using it shows respect and that you see them, not a list. Overdo it and it starts to sound like a sales trick, so use it a few times at the moments that count.',
     try: 'Say their name at the moments that matter: "Mike, this is the part most drivers care about most," and again when you ask them to decide.',
     sources: [OWNNAME], group: 'call', added: '2026-12-15' },
+  // ---------------- Added 2026-12-18
+  { id: 'smallyes', topic: 'Small yes first', number: '22% → 53% said yes',
+    what: 'Freedman and Fraser asked homemakers to let a team catalog their household products. Only 22% agreed when asked cold, but 53% agreed if they had first said yes to a short phone survey. One small yes makes the bigger one feel consistent with who they are.',
+    try: 'Start with easy yeses before the big one: "Can I ask you a couple of quick questions about your family?" then "Would it make sense to see what that costs?"',
+    sources: [FOOTDOOR], group: 'call', added: '2026-12-18' },
+  { id: 'realreason', topic: 'Give a real reason', number: 'Big ask: 24% → 42%',
+    what: 'In Langer\'s copy machine study, any "because" helped on a small favor. On a big favor, a fake reason ("because I have to make copies") did nothing (24%), but a real reason raised yes to 42%. The bigger the ask, the more the reason has to mean something.',
+    try: 'Tie the ask to their own words: "Because you said Sarah couldn\'t cover the mortgage on her own, I\'d start with the $100,000 plan."',
+    sources: [BECAUSE], group: 'call', added: '2026-12-18' },
+  { id: 'sixmonths', topic: 'Six months of runway', number: '47% struggle within 6 months',
+    what: 'The 2026 Insurance Barometer found 47% of households would have trouble paying everyday bills within six months if the main earner died, and only 29% would be secure past two years. Most families have far less runway than they think.',
+    try: 'Ask it plainly: "If your check stopped, how many months could the family cover the rent and the truck payment?" Then let them answer.',
+    sources: [LIMRA26], group: 'call', added: '2026-12-18' },
+  { id: 'howwhat', topic: 'Ask how and what', number: 'Voss: calibrated questions',
+    what: 'Chris Voss, the former FBI hostage negotiator, uses open "how" and "what" questions to get the other side solving the problem with you. They keep the client in control and bring out the real concern, where yes-or-no questions invite a quick no.',
+    try: 'When they stall, ask: "What would need to be true for this to work for your family?" or "How would your wife want us to handle this?"',
+    sources: [CALIBRATED, CALIBRATED2], group: 'call', added: '2026-12-18' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
