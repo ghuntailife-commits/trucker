@@ -6,14 +6,22 @@ import { PRES_TYPE, type PresTags } from '../meet/present';
 import { OBJECTIONS_LIBRARY, objectionFor, objectionText } from './objections';
 
 export interface TeamAnswer { said: string; client: string; agent: string; at: number; saved: boolean; sold: boolean }
-export interface TeamObjection { id: string; label: string; heard: number; turned: number; sold: number; best: TeamAnswer[] }
+export interface TeamObjection { id: string; label: string; heard: number; turned: number; sold: number; best: TeamAnswer[]; /** presentations that didn't close where it came up (2026-12-17) */ lost?: number }
 
 let cache: { at: number; v: TeamObjection[] } | null = null;
 
 export function rankTeam(rows: { agent: string; at: number; tags: PresTags }[]): TeamObjection[] {
   const by = new Map<string, TeamAnswer[]>();
+  const lost = new Map<string, number>();
   for (const r of rows) {
     const sold = r.tags.presOutcome === 'Sold';
+    if (!sold) {
+      // why it didn't close: each objection counted once per presentation
+      const ids = new Set<string>();
+      for (const e of r.tags.exchanges ?? []) { const o = objectionFor(e.objection, e.contactSaid); if (o) ids.add(o.id); }
+      for (const w of r.tags.whyNot ?? []) { const o = objectionFor('', w); if (o) ids.add(o.id); }
+      for (const id of ids) lost.set(id, (lost.get(id) ?? 0) + 1);
+    }
     for (const e of r.tags.exchanges ?? []) {
       const o = objectionFor(e.objection, e.contactSaid);
       if (!o || !e.agentSaid?.trim()) continue;
@@ -25,7 +33,7 @@ export function rankTeam(rows: { agent: string; at: number; tags: PresTags }[]):
     const seen = new Set<string>();
     const best = xs.filter(x => x.saved || x.sold).sort((a, b) => Number(b.sold) * 2 + Number(b.saved) - (Number(a.sold) * 2 + Number(a.saved)) || b.at - a.at)
       .filter(x => { const k = x.said.toLowerCase().slice(0, 60); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 5);
-    return { id: o.id, label: o.label, heard: xs.length, turned: xs.filter(x => x.saved).length, sold: xs.filter(x => x.sold).length, best };
+    return { id: o.id, label: o.label, heard: xs.length, turned: xs.filter(x => x.saved).length, sold: xs.filter(x => x.sold).length, best, lost: lost.get(o.id) ?? 0 };
   });
 }
 

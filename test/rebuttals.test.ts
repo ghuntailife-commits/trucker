@@ -51,3 +51,22 @@ describe('hiding starter rebuttals', () => {
     expect(visibleStarter(s, 'spouse')).toHaveLength(all);
   });
 });
+
+import { rankTeam } from '../src/coach/teamRebuttals';
+import { objectionFor } from '../src/coach/objections';
+describe('where we lose', () => {
+  it('counts each objection once per presentation that did not close', () => {
+    const tags = (presOutcome: string, whyNot: string[], ex: { objection: string; contactSaid: string }[] = []) => ({ presOutcome, whyNot, exchanges: ex.map(e => ({ ...e, agentSaid: 'x', result: 'lost' })) }) as never;
+    const t = rankTeam([
+      { agent: 'a', at: 1, tags: tags('No sale', ['Said it was outside their budget', 'Money is tight this month'], [{ objection: 'Need to talk to spouse', contactSaid: 'ask my wife' }]) },
+      { agent: 'a', at: 2, tags: tags('Follow-up set', ['Thought the whole package was free']) },
+      { agent: 'a', at: 3, tags: tags('Sold', ['budget']) },
+    ]);
+    const by = Object.fromEntries(t.map(x => [x.id, x.lost]));
+    expect(by.price).toBe(1); expect(by.spouse).toBe(1); expect(by.free).toBe(1);
+  });
+  it('bank info is its own objection, not trust', () => {
+    expect(objectionFor('', 'refused to give banking info by phone')?.id).toBe('bank');
+    expect(objectionFor('', 'Never asked for the sale; only offered to send free info')?.id).not.toBe('free');
+  });
+});

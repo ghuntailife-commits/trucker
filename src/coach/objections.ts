@@ -249,6 +249,31 @@ export const OBJECTIONS_LIBRARY: Objection[] = [
     avoid: 'Don’t oversell the cancel option; answer and move forward.',
   },
   {
+    // George, 2026-12-17: 12 of our 114 presentations that didn't close had a client who thought the whole package was free
+    id: 'free', label: 'I thought this was all free', tags: ['Other'],
+    sounds: ['I thought it was free', 'you said it was no cost', 'I didn’t know I had to pay', 'why do I have to pay for this'],
+    why: 'The no-cost benefits were explained first, and the paid coverage wasn’t made clear early. They feel switched, not sold.',
+    listen: 'Whether they’re upset about the surprise or about the price. The surprise goes first.',
+    responses: [
+      { method: 'label', say: 'It sounds like you felt caught off guard, and that’s fair. The benefits I went over first are yours at no cost no matter what you decide today. What we’re looking at now is the optional coverage that most members add on top. Does that make sense?' },
+      { method: 'calibrated', say: 'Setting the no-cost part aside, which of the protection we talked about matters most to you for your family?' },
+      { method: 'downsell', say: 'You keep the no-cost benefits either way. If adding coverage fits, we can start small, a few dollars a week, and grow it later. Which feels better, the basic plan or the one with the extra protection?' },
+    ],
+    avoid: 'Don’t argue that you were clear. Own it, separate the free part from the paid part, and next time say it in the first five minutes.',
+  },
+  {
+    id: 'spot', label: 'I don’t make decisions on the spot', tags: ['Not interested'],
+    sounds: ['I never decide on the spot', 'I don’t make snap decisions', 'I need to read it over first', 'I’m not an impulse buyer'],
+    why: 'A careful buyer protecting themselves from pressure. Usually one question is still open, and they don’t want to say which.',
+    listen: 'Whether they liked the plan. If they did, it’s about feeling safe; if not, find the doubt.',
+    responses: [
+      { method: 'label', say: 'It sounds like you’re someone who thinks things through, and I respect that. Most careful people I talk to say the same. What part would you want to look over again: the coverage, the price, or the company?' },
+      { method: 'assume', say: 'Here’s what I’d suggest: we start the application today so your rate and health answers are locked in, and you have the free-look period to read every page. If anything doesn’t sit right, you cancel and pay nothing. Fair enough?', note: 'Check the free-look period for the client’s state.' },
+      { method: 'reverse', say: 'That makes sense. If you were going to read it over tonight, what would you be looking for?' },
+    ],
+    avoid: 'Don’t push for a yes right now. Lower the risk of saying yes, and never leave without a set time to talk again.',
+  },
+  {
     id: 'stall-close', label: 'Everything sounds good, but... (silence at the close)', tags: ['Other'],
     sounds: ['hmm', 'I don’t know', 'yeah...'],
     why: 'They need a small, clear next step.',
@@ -278,9 +303,9 @@ export function objectionText(o: Objection): string {
 export function objectionFor(label: string, said = ''): Objection | null {
   const t = `${label} ${said}`.toLowerCase();
   const byWords: [RegExp, string][] = [
-    [/spouse|wife|husband|partner/, 'spouse'], [/think|sleep on|get back/, 'think'], [/price|afford|expensive|money|tight|budget|cost/, 'price'],
+    [/spouse|wife|husband|partner/, 'spouse'], [/thought (it|this|the whole|everything)[^.;]{0,30}free|(it|this) was (all )?free|didn.t know[^.;]{0,30}pay|paid part/, 'free'], [/on the spot|snap decision|impulse|read it over/, 'spot'], [/bank|routing|account number|card info/, 'bank'], [/think|sleep on|get back/, 'think'], [/price|afford|expensive|money|tight|budget|cost/, 'price'],
     [/union/, 'union'], [/work|job|already (have|has)|coverage/, 'work'], [/shop|compare|quote/, 'shop'], [/busy|later|bad time|next month|holiday/, 'later'],
-    [/scam|trust|legit|suspicious|bank/, 'trust'], [/health|diabet|heart|qualif|medic|uninsurable/, 'health'], [/send|info|email|mail/, 'info'],
+    [/scam|trust|legit|suspicious/, 'trust'], [/health|diabet|heart|qualif|medic|uninsurable/, 'health'], [/send|info|email|mail/, 'info'],
     [/kids|children|family will/, 'kids'], [/old|age/, 'oldage'], [/young|healthy/, 'young'], [/save|invest/, 'savings'], [/cancel/, 'cancel'],
   ];
   for (const [re, id] of byWords) if (re.test(t)) return OBJECTIONS_LIBRARY.find(o => o.id === id) ?? null;
