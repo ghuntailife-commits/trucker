@@ -23,6 +23,8 @@ export function DialListBuilder({ d, lost, goodNow, onClose, onStarted, start: f
   useOldRecipes(d);
   const saved = d.lists;
   const states = useMemo(() => [...new Set(d.contacts.map(c => (c.state || '').toUpperCase()).filter(s => /^[A-Z]{2}$/.test(s)))].sort(), [d.contacts]);
+  const lists = useMemo(() => [...new Set(d.contacts.map(c => c.list).filter(Boolean))].sort(), [d.contacts]);
+  const quals = useMemo(() => [...new Set(d.contacts.flatMap(c => c.quals ?? []))].sort(), [d.contacts]);
   const recipe: Recipe = { name: name.trim() || recipeName({ name: '', groups }), groups, bestFirst };
   const built = useMemo(() => buildList(recipe, d.contacts, { now: d.now, lost, goodNow }), [groups, bestFirst, d.contacts, d.now, lost, goodNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (i: number, g: Partial<Group>) => setGroups(gs => gs.map((x, j) => (j === i ? { ...x, ...g } : x)));
@@ -36,21 +38,8 @@ export function DialListBuilder({ d, lost, goodNow, onClose, onStarted, start: f
       {saved.length > 0 && <div className="dlsaved"><span className="muted">Saved:</span>{saved.map(r =>
         <span key={r.name} className="chip"><button className="linkish" onClick={() => load(r)}>{r.name}</button><button className="bkx" aria-label={`Delete ${r.name}`} onClick={() => drop(r.name)}>✕</button></span>)}</div>}
       <div className="dlgroups">
-        {groups.map((g, i) => <div className="dlg" key={i}>
-          <span className="dln">{i + 1}</span>
-          <label>Who<select value={g.pick} onChange={e => set(i, { pick: e.target.value as PickKind })}>{PICKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-          <label>States<StatesInput value={g.states} known={states} onChange={v => set(i, { states: v })} /></label>
-          <label>Time zone<select value={g.zone ?? ''} onChange={e => set(i, { zone: e.target.value })}><option value="">Any</option>{LIST_ZONES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-          <label>Dials<span className="dlrange"><input inputMode="numeric" placeholder="min" value={g.minDials ?? ''} onChange={e => set(i, { minDials: num(e.target.value) })} />
-            <input inputMode="numeric" placeholder="max" value={g.maxDials ?? ''} onChange={e => set(i, { maxDials: num(e.target.value) })} /></span></label>
-          <label>Age<span className="dlrange"><input inputMode="numeric" placeholder="from" value={g.ageMin ?? ''} onChange={e => set(i, { ageMin: num(e.target.value) })} />
-            <input inputMode="numeric" placeholder="to" value={g.ageMax ?? ''} onChange={e => set(i, { ageMax: num(e.target.value) })} /></span></label>
-          <label>Company or job<input className="dlwords" placeholder="Any, or UPS, FedEx" value={g.words ?? ''} onChange={e => set(i, { words: e.target.value })} /></label>
-          <label>From<select value={g.deck ?? ''} onChange={e => set(i, { deck: e.target.value as Group['deck'] })}><option value="">Any list</option><option value="truckers">Truckers</option><option value="hardcards">Hardcards</option></select></label>
-          <label>How many<input className="dltake" inputMode="numeric" placeholder="All" value={g.take ?? ''} onChange={e => set(i, { take: num(e.target.value) })} /></label>
-          <span className="dlcount"><b>{built.per[i]?.took ?? 0}</b> of {built.per[i]?.match ?? 0}</span>
-          {groups.length > 1 && <button className="bkx" aria-label="Remove this group" onClick={() => setGroups(gs => gs.filter((_, j) => j !== i))}>✕</button>}
-        </div>)}
+        {groups.map((g, i) => <GroupRow key={i} n={i + 1} g={g} states={states} lists={lists} quals={quals} count={built.per[i]} set={x => set(i, x)}
+          onRemove={groups.length > 1 ? () => setGroups(gs => gs.filter((_, j) => j !== i)) : undefined} />)}
       </div>
       <div className="row2"><button className="btn" onClick={() => setGroups(gs => [...gs, blank()])}>+ Add a group</button>
         <label className="chk"><input type="checkbox" checked={bestFirst} onChange={e => setBestFirst(e.target.checked)} /> In each group, people at a good time to call right now go first</label></div>
@@ -65,12 +54,82 @@ export function DialListBuilder({ d, lost, goodNow, onClose, onStarted, start: f
   );
 }
 
+/** The extra qualifiers a group can add, each shown only once it's added or has a value (George, 2026-12-17). */
+const FILTERS: { key: string; label: string; has: (g: Group) => boolean; clear: Partial<Group> }[] = [
+  { key: 'dials', label: 'Dials', has: g => g.minDials != null || g.maxDials != null, clear: { minDials: null, maxDials: null } },
+  { key: 'last', label: 'Last called (days ago)', has: g => g.lastMin != null || g.lastMax != null, clear: { lastMin: null, lastMax: null } },
+  { key: 'age', label: 'Age', has: g => g.ageMin != null || g.ageMax != null, clear: { ageMin: null, ageMax: null } },
+  { key: 'words', label: 'Company or job has', has: g => !!g.words?.trim(), clear: { words: '' } },
+  { key: 'notWords', label: 'Company or job doesn’t have', has: g => !!g.notWords?.trim(), clear: { notWords: '' } },
+  { key: 'noteWords', label: 'Notes have', has: g => !!g.noteWords?.trim(), clear: { noteWords: '' } },
+  { key: 'cities', label: 'City', has: g => !!g.cities?.trim(), clear: { cities: '' } },
+  { key: 'areaCodes', label: 'Area codes', has: g => !!g.areaCodes?.trim(), clear: { areaCodes: '' } },
+  { key: 'lists', label: 'Their list', has: g => !!g.lists?.length, clear: { lists: [] } },
+  { key: 'quals', label: 'Qualifiers', has: g => !!g.quals?.length, clear: { quals: [] } },
+  { key: 'deck', label: 'Truckers or Hardcards', has: g => !!g.deck, clear: { deck: '' } },
+];
+
+function GroupRow({ n, g, states, lists, quals, count, set, onRemove }: { n: number; g: Group; states: string[]; lists: string[]; quals: string[];
+  count?: { match: number; took: number }; set: (g: Partial<Group>) => void; onRemove?: () => void }) {
+  const [extra, setExtra] = useState<string[]>([]);
+  const shown = FILTERS.filter(f => f.has(g) || extra.includes(f.key));
+  const hide = (k: string) => { const f = FILTERS.find(x => x.key === k)!; set(f.clear); setExtra(x => x.filter(y => y !== k)); };
+  const x = (k: string) => <button className="bkx" aria-label="Remove this filter" onClick={() => hide(k)}>✕</button>;
+  const picks = g.picks?.length ? g.picks : [g.pick];
+  const zones = g.zones?.length ? g.zones : g.zone ? [g.zone] : [];
+  const field = (k: string) => {
+    switch (k) {
+      case 'dials': return <label key={k}>Dials<span className="dlrange"><input inputMode="numeric" placeholder="min" value={g.minDials ?? ''} onChange={e => set({ minDials: num(e.target.value) })} />
+        <input inputMode="numeric" placeholder="max" value={g.maxDials ?? ''} onChange={e => set({ maxDials: num(e.target.value) })} />{x(k)}</span></label>;
+      case 'last': return <label key={k}>Last called, days ago<span className="dlrange"><input inputMode="numeric" placeholder="at least" value={g.lastMin ?? ''} onChange={e => set({ lastMin: num(e.target.value) })} />
+        <input inputMode="numeric" placeholder="at most" value={g.lastMax ?? ''} onChange={e => set({ lastMax: num(e.target.value) })} />{x(k)}</span></label>;
+      case 'age': return <label key={k}>Age<span className="dlrange"><input inputMode="numeric" placeholder="from" value={g.ageMin ?? ''} onChange={e => set({ ageMin: num(e.target.value) })} />
+        <input inputMode="numeric" placeholder="to" value={g.ageMax ?? ''} onChange={e => set({ ageMax: num(e.target.value) })} />{x(k)}</span></label>;
+      case 'words': return <label key={k}>Company or job has<span className="dlrange"><input className="dlwords" placeholder="UPS, FedEx" value={g.words ?? ''} onChange={e => set({ words: e.target.value })} />{x(k)}</span></label>;
+      case 'notWords': return <label key={k}>Company or job doesn&rsquo;t have<span className="dlrange"><input className="dlwords" placeholder="Amazon, Walmart" value={g.notWords ?? ''} onChange={e => set({ notWords: e.target.value })} />{x(k)}</span></label>;
+      case 'noteWords': return <label key={k}>Notes have<span className="dlrange"><input className="dlwords" placeholder="spouse, veteran" value={g.noteWords ?? ''} onChange={e => set({ noteWords: e.target.value })} />{x(k)}</span></label>;
+      case 'cities': return <label key={k}>City<span className="dlrange"><input className="dlwords" placeholder="Nashville, Memphis" value={g.cities ?? ''} onChange={e => set({ cities: e.target.value })} />{x(k)}</span></label>;
+      case 'areaCodes': return <label key={k}>Area codes<span className="dlrange"><input className="dlwords" placeholder="615, 901" value={g.areaCodes ?? ''} onChange={e => set({ areaCodes: e.target.value })} />{x(k)}</span></label>;
+      case 'lists': return <div className="dlf" key={k}>Their list<span className="dlrange"><MultiPick options={lists.map(l => [l, l])} value={g.lists ?? []} onChange={v => set({ lists: v })} />{x(k)}</span></div>;
+      case 'quals': return <div className="dlf" key={k}>Qualifiers (all of)<span className="dlrange"><MultiPick options={quals.map(q => [q, q])} value={g.quals ?? []} onChange={v => set({ quals: v })} none="None saved yet" />{x(k)}</span></div>;
+      case 'deck': return <label key={k}>From<span className="dlrange"><select value={g.deck ?? ''} onChange={e => set({ deck: e.target.value as Group['deck'] })}><option value="">Any list</option><option value="truckers">Truckers</option><option value="hardcards">Hardcards</option></select>{x(k)}</span></label>;
+    }
+    return null;
+  };
+  const left = FILTERS.filter(f => !shown.includes(f));
+  return <div className="dlg">
+    <span className="dln">{n}</span>
+    <div className="dlf">Who<MultiPick options={PICKS} value={picks} onChange={v => set({ picks: v as PickKind[], pick: (v[0] as PickKind) ?? 'any' })} any="Anyone" /></div>
+    <label>States<StatesInput value={g.states} known={states} onChange={v => set({ states: v })} /></label>
+    <div className="dlf">Time zones<MultiPick options={LIST_ZONES} value={zones} onChange={v => set({ zones: v, zone: '' })} /></div>
+    {shown.map(f => field(f.key))}
+    {left.length > 0 && <label>More<select value="" onChange={e => e.target.value && setExtra(x => [...x, e.target.value])}><option value="">+ Add a filter</option>{left.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>}
+    <label>How many<input className="dltake" inputMode="numeric" placeholder="All" value={g.take ?? ''} onChange={e => set({ take: num(e.target.value) })} /></label>
+    <span className="dlcount"><b>{count?.took ?? 0}</b> of {count?.match ?? 0}</span>
+    {onRemove && <button className="bkx" aria-label="Remove this group" onClick={onRemove}>✕</button>}
+  </div>;
+}
+
+/** Pick several: a button that says what's picked, opening a list of checkboxes. Nothing picked = any. */
+function MultiPick({ options, value, onChange, any = 'Any', none = 'Nothing to pick' }: { options: readonly (readonly [string, string])[]; value: string[]; onChange: (v: string[]) => void; any?: string; none?: string }) {
+  const [open, setOpen] = useState(false);
+  const label = value.length ? value.map(v => options.find(o => o[0] === v)?.[1] ?? v).join(', ') : any;
+  return <span className="mpick" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
+    <button type="button" className="mpbtn" title={label} onClick={() => setOpen(o => !o)}>{label} ▾</button>
+    {open && <span className="mplist" tabIndex={-1}>
+      {options.length === 0 && <span className="muted small">{none}</span>}
+      {options.map(([k, l]) => <label key={k} className="chk"><input type="checkbox" checked={value.includes(k)} onChange={e => onChange(e.target.checked ? [...value, k] : value.filter(v => v !== k))} /> {l}</label>)}
+      {value.length > 0 && <button type="button" className="linkish small" onClick={() => onChange([])}>Clear ({any})</button>}
+    </span>}
+  </span>;
+}
+
 /** States typed as "TX, FL"; kept as typed until the box loses focus, with the known states suggested. */
 function StatesInput({ value, known, onChange }: { value: string[]; known: string[]; onChange: (v: string[]) => void }) {
   const [t, setT] = useState(value.join(', '));
   const parse = (x: string) => x.toUpperCase().split(/[^A-Z]+/).filter(s => s.length === 2);
   const bad = parse(t).filter(s => !known.includes(s));
-  return <><input placeholder="Any, or TX, FL" value={t} onChange={e => { setT(e.target.value); onChange(parse(e.target.value)); }} title={`Your contacts are in: ${known.join(', ')}`} />
+  return <><input className="dlstates" placeholder="Any, or TX, FL" value={t} onChange={e => { setT(e.target.value); onChange(parse(e.target.value)); }} title={`Your contacts are in: ${known.join(', ')}`} />
     {bad.length > 0 && <small className="warn">None in {bad.join(', ')}</small>}</>;
 }
 
@@ -123,7 +182,7 @@ export function ListPicker({ d, lost, goodNow, onPick, onBuild }: { d: D; lost: 
           <button className="linkish" onClick={() => { setOpen(false); onBuild(r); }}>Edit</button></div>)}
         {built.length > 0 && <div className="lpickh">Dispatch lists</div>}
         {built.map(({ r, n }) => <button key={r.name} role="menuitemradio" aria-checked={on === r.name} className={on === r.name ? 'cur' : ''} onClick={() => pick(r)}><span>{r.name}</span><small>{n}</small></button>)}
-        <button className="lpicknew" onClick={() => { setOpen(false); onBuild(); }}>+ Make a list (age, company, state, dials…)</button>
+        <button className="lpicknew" onClick={() => { setOpen(false); onBuild(); }}>+ Make a list (any mix: zones, states, age, company, dials…)</button>
       </div></>}
   </span>;
 }

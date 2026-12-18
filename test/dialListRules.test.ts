@@ -45,3 +45,27 @@ describe('dialing lists by time zone (George, 2026-12-17)', () => {
     expect(recipeName({ name: '', groups: [g({ zone: 'CT', pick: 'fresh' })] })).toBe('CT fresh');
   });
 });
+
+describe('dialing lists: several of anything (George, 2026-12-17)', () => {
+  const a = contact({ id: 'a', phone: '6155550121', zone: 'ET', city: 'Nashville', company: 'Amazon', notes: 'veteran', tag: '', dials: 2, lastDialed: now - 10 * 86_400_000, quals: ['Married', 'Kids'] });
+  const b = contact({ id: 'b', phone: '9015550122', zone: 'CT', city: 'Memphis', company: 'UPS', dials: 0 });
+  const p = contact({ id: 'p', phone: '3055550123', zone: 'PT' });
+  it('takes several zones and kinds at once', () => {
+    expect([a, b, p].filter(c => groupMatches(g({ zones: ['ET', 'CT'] }), c, ctx)).map(c => c.id)).toEqual(['a', 'b']);
+    expect(groupMatches(g({ picks: ['fresh', 'worked'] }), a, ctx)).toBe(true);
+    expect(groupMatches(g({ picks: ['fresh', 'worked'] }), b, ctx)).toBe(true);
+    expect(groupMatches(g({ picks: ['callback'] }), b, ctx)).toBe(false);
+  });
+  it('filters by not-words, notes, city, area code, last called and qualifiers', () => {
+    expect(groupMatches(g({ notWords: 'Amazon' }), a, ctx)).toBe(false);
+    expect(groupMatches(g({ noteWords: 'veteran' }), a, ctx)).toBe(true);
+    expect(groupMatches(g({ cities: 'memphis, Knoxville' }), b, ctx)).toBe(true);
+    expect(groupMatches(g({ areaCodes: '615' }), b, ctx)).toBe(false);
+    expect(groupMatches(g({ areaCodes: '901, 615' }), b, ctx)).toBe(true);
+    expect(groupMatches(g({ lastMin: 7 }), a, ctx)).toBe(true);
+    expect(groupMatches(g({ lastMax: 7 }), a, ctx)).toBe(false);
+    expect(groupMatches(g({ lastMin: 7 }), b, ctx)).toBe(false);
+    expect(groupMatches(g({ quals: ['Married', 'Kids'] }), a, ctx)).toBe(true);
+    expect(groupMatches(g({ quals: ['Union'] }), a, ctx)).toBe(false);
+  });
+});
