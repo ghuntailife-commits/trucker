@@ -24,6 +24,8 @@ export interface Group {
   ageMax?: number | null;
   /** Words the company or job must have, any of them: "UPS", "FedEx, USPS" (George, 2026-12-17: "all ups"). */
   words?: string;
+  /** Only contacts in this time zone (George, 2026-12-17); empty = any zone. */
+  zone?: string;
   /** Only truckers (every list but Hardcards) or only Hardcards. */
   deck?: 'truckers' | 'hardcards' | '';
 }
@@ -40,6 +42,7 @@ export function dialable(c: Contact, now: number): boolean {
 export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
   if (!dialable(c, ctx.now)) return false;
   if (g.states.length && !g.states.includes((c.state || '').toUpperCase())) return false;
+  if (g.zone && c.zone !== g.zone) return false;
   if (g.minDials != null && c.dials < g.minDials) return false;
   if (g.maxDials != null && c.dials > g.maxDials) return false;
   const k = tagKind(c.tag), lost = ctx.lost.has(c.id), hc = c.list === 'Hardcards';
@@ -93,7 +96,7 @@ export function buildList(r: Recipe, contacts: Contact[], ctx: ListCtx): { ids: 
 export function recipeName(r: Recipe): string {
   const short: Record<PickKind, string> = { fresh: 'fresh', worked: 'worked', callback: 'callbacks', noshow: 'no-shows', follow: 'follow-ups', lost: 'lost deals',
     notint: 'not interested', hard: 'Hardcards', any: 'anyone' };
-  return r.groups.map(g => [g.states.join('/'), g.words?.trim() || '', g.deck === 'hardcards' && g.pick !== 'hard' ? 'Hardcard' : '', short[g.pick],
+  return r.groups.map(g => [g.states.join('/'), g.zone && !g.states.length ? g.zone : '', g.words?.trim() || '', g.deck === 'hardcards' && g.pick !== 'hard' ? 'Hardcard' : '', short[g.pick],
     g.ageMin != null && g.ageMax != null ? `age ${g.ageMin}-${g.ageMax}` : g.ageMin != null ? `${g.ageMin}+` : g.ageMax != null ? `under ${g.ageMax + 1}` : '', g.minDials != null && g.maxDials == null ? `${g.minDials}+` : g.minDials != null || g.maxDials != null ? `${g.minDials ?? 0}-${g.maxDials ?? ''}` : '']
     .filter(Boolean).join(' ')).join(' · ') || 'Dialing list';
 }
@@ -107,6 +110,9 @@ const hourIn = (t: number, zone: string) => {
   let f = FMT.get(tz); if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }); FMT.set(tz, f); }
   return Number(f.format(t)) % 24;
 };
+/** The time zones a dialing list can pick, as shown. */
+export const LIST_ZONES: [string, string][] = [['ET', 'Eastern'], ['CT', 'Central'], ['MT', 'Mountain'], ['PT', 'Pacific'], ['AKT', 'Alaska'], ['HT', 'Hawaii']];
+
 export const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 export interface HourRate { hour: number; dials: number; reached: number }

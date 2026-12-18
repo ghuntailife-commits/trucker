@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
-import { BUILT_IN, PICKS, bestTime, buildList, goodNow as goodAt, lastReached, pickupByLocalHour, recipeName, type Group, type PickKind, type Recipe } from '../../src/contacts/dialList';
+import { BUILT_IN, LIST_ZONES, PICKS, bestTime, buildList, goodNow as goodAt, lastReached, pickupByLocalHour, recipeName, type Group, type PickKind, type Recipe } from '../../src/contacts/dialList';
 import { lostDeals } from './contactsNext';
 import { Dialog } from './shared';
 
@@ -40,6 +40,7 @@ export function DialListBuilder({ d, lost, goodNow, onClose, onStarted, start: f
           <span className="dln">{i + 1}</span>
           <label>Who<select value={g.pick} onChange={e => set(i, { pick: e.target.value as PickKind })}>{PICKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label>States<StatesInput value={g.states} known={states} onChange={v => set(i, { states: v })} /></label>
+          <label>Time zone<select value={g.zone ?? ''} onChange={e => set(i, { zone: e.target.value })}><option value="">Any</option>{LIST_ZONES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label>Dials<span className="dlrange"><input inputMode="numeric" placeholder="min" value={g.minDials ?? ''} onChange={e => set(i, { minDials: num(e.target.value) })} />
             <input inputMode="numeric" placeholder="max" value={g.maxDials ?? ''} onChange={e => set(i, { maxDials: num(e.target.value) })} /></span></label>
           <label>Age<span className="dlrange"><input inputMode="numeric" placeholder="from" value={g.ageMin ?? ''} onChange={e => set(i, { ageMin: num(e.target.value) })} />
