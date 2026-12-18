@@ -106,6 +106,8 @@ export async function POST(req: Request) {
     const { text: answer, next } = splitNext(raw.replace(/^\s*NOT_IN_GUIDES\s*$/gm, '').trim());
     if (!answer) return NextResponse.json({ error: 'Spotter did not answer. Try asking again.' }, { status: 502 });
     let asked: string | undefined;
+    // George, 2026-12-17: when no saved rebuttal fits, agents still get Spotter's own draft, clearly marked
+    let shown = answer;
     if (notCovered) {
       asked = `${me.agentId}-${Date.now().toString(36)}`;
       // a rebuttal nobody has saved yet: Spotter drafts one for George to approve or change (agents never see it)
@@ -115,13 +117,13 @@ export async function POST(req: Request) {
           system: 'You coach American Income Life agents. Write one strong, natural rebuttal an agent can say on the phone or on a presentation to the objection or situation described. Only the words to say, in quotes, 2 to 4 sentences, ending with a question. No preface.',
           messages: [{ role: 'user', content: q }] }).catch(() => null);
         const t = d?.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
-        if (t) draft = t.slice(0, 1500);
+        if (t) { draft = t.slice(0, 1500); shown = `${answer}\nAPPROACH: Spotter's draft (not approved yet)\nSAY: ${draft.replace(/\n+/g, ' ')}\nWHY: No saved rebuttal fits yet. This one was written by Spotter and sent for approval.`; }
       }
       const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft };
       await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     }
     const cited = citedIn(answer, all.length);
-    return NextResponse.json({ answer, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
+    return NextResponse.json({ answer: shown, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 

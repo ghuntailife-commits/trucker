@@ -86,7 +86,7 @@ function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]
   if (reb) return <article className="arcans arcreb">
     {reb.key && <p className="rbkey">{cite(reb.key, 'k')}</p>}
     {reb.approaches.map((a, i) => <section key={i} className="rbitem">
-      <h4><span>{i + 1}. {a.name || 'Say this'}</span>{a.from && <small className={/spotter/i.test(a.from) ? 'rbai' : 'rbours'}>{a.from}</small>}</h4>
+      <h4><span>{i + 1}. {a.name || 'Say this'}</span>{a.from && <small className={/spotter|not approved/i.test(a.from) || /spotter/i.test(a.name) ? 'rbai' : 'rbours'}>{a.from}</small>}</h4>
       <p className="rbsay">{cite(a.say, `s${i}-`)}</p>
       {a.why && <p className="rbwhy">{cite(a.why, `w${i}-`)}</p>}
     </section>)}
