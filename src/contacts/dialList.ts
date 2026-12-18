@@ -5,6 +5,7 @@ import type { Contact, LogEvent } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { isHeld } from '../rules/hold';
 import { ageOf } from './age';
+import { zoneFor } from './zones';
 
 export type PickKind = 'fresh' | 'worked' | 'callback' | 'noshow' | 'follow' | 'lost' | 'notint' | 'hard' | 'any';
 export const PICKS: [PickKind, string][] = [['fresh', 'Fresh (never dialed)'], ['worked', 'Dialed, not reached yet'], ['callback', 'Callbacks'],
@@ -63,7 +64,7 @@ export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
   if (!dialable(c, ctx.now)) return false;
   if (g.states.length && !g.states.includes((c.state || '').toUpperCase())) return false;
   const zones = g.zones?.length ? g.zones : g.zone ? [g.zone] : [];
-  if (zones.length && !zones.includes(c.zone)) return false;
+  if (zones.length && !zones.includes(c.zone && c.zone !== '?' ? c.zone : zoneFor(c).zone)) return false;
   if (g.lists?.length && !g.lists.includes(c.list)) return false;
   if (g.notWords?.trim() && wordsMatch(g.notWords, `${c.company ?? ''} ${c.job ?? ''}`)) return false;
   if (g.noteWords?.trim() && !wordsMatch(g.noteWords, c.notes ?? '')) return false;
