@@ -45,8 +45,11 @@ export async function teamObjections(db: SupabaseClient): Promise<TeamObjection[
 }
 
 /** One source per objection for Spotter: the library's responses plus what closed for our team. */
-export function objectionDocs(team: TeamObjection[]): { title: string; text: string }[] {
-  return OBJECTIONS_LIBRARY.map(o => {
+export function objectionDocs(team: TeamObjection[], hidden: string[] = []): { title: string; text: string }[] {
+  const h = new Set(hidden);
+  return OBJECTIONS_LIBRARY.map(o0 => {
+    // starter lines George hid on Spotter > Rebuttals > See all (2026-12-17) are left out
+    const o = { ...o0, responses: o0.responses.filter((_, i) => !h.has(`${o0.id}:${i}`)) };
     const t = team.find(x => x.id === o.id);
     const ours = t?.best.length ? `\n\nFrom our team's presentations (heard ${t.heard} times, turned around ${t.turned}, on presentations that sold ${t.sold}):\n${t.best.map(b => `- ${b.agent}${b.sold ? ' (sold)' : ''}: "${b.said}"${b.client ? ` (client said: "${b.client}")` : ''}`).join('\n')}` : '';
     return { title: `Objection library: ${o.label}`, text: objectionText(o) + ours };

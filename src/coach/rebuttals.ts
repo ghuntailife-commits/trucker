@@ -17,7 +17,18 @@ export interface Rebuttal {
   at: number;
   by: string;
 }
-export interface RebStore { items: Rebuttal[] }
+export interface RebStore { items: Rebuttal[]; /** starter-set lines George hid, as '<objection id>:<index>' */ hidden?: string[] }
+export const starterKey = (obj: string, i: number) => `${obj}:${i}`;
+export function setHidden(store: RebStore, key: string, hide: boolean): RebStore {
+  const h = new Set(store.hidden ?? []); if (hide) h.add(key); else h.delete(key);
+  return { ...store, hidden: [...h].slice(0, 500) };
+}
+/** The starter set without the lines George hid. */
+export function visibleStarter(store: Pick<RebStore, 'hidden'>, obj: string): { say: string; i: number }[] {
+  const o = OBJECTIONS_LIBRARY.find(x => x.id === obj);
+  const h = new Set(store.hidden ?? []);
+  return (o?.responses ?? []).map((r, i) => ({ say: r.say, i })).filter(r => !h.has(starterKey(obj, r.i)));
+}
 
 /** A sorted draft from a pasted set, before George saves it. */
 export interface RebDraft { obj: string; label?: string; say: string }
@@ -51,13 +62,13 @@ export function addRebuttals(store: RebStore, drafts: RebDraft[], from: string, 
     items.push({ id: `${now.toString(36)}${i.toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...k, say, from: from.trim().slice(0, 80), at: now, by });
     added++;
   });
-  return { store: { items }, added };
+  return { store: { ...store, items }, added };
 }
 
-export const removeRebuttal = (store: RebStore, id: string): RebStore => ({ items: store.items.filter(x => x.id !== id) });
+export const removeRebuttal = (store: RebStore, id: string): RebStore => ({ ...store, items: store.items.filter(x => x.id !== id) });
 
 export function editRebuttal(store: RebStore, id: string, say: string): RebStore {
-  return { items: store.items.map(x => (x.id === id ? { ...x, say: say.trim().slice(0, 4000) } : x)) };
+  return { ...store, items: store.items.map(x => (x.id === id ? { ...x, say: say.trim().slice(0, 4000) } : x)) };
 }
 
 /** Objections that have team rebuttals, library order first, then the team's own, each with its rebuttals newest first. */

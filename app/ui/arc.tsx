@@ -316,6 +316,7 @@ function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onCha
       {!open.length && <p className="muted small">None waiting.</p>}
       {open.map(a => <div key={a.id} className="arcask">
         <p><b>{a.agent}</b> <span className="muted small">{new Date(a.at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })}</span><br />{a.q}</p>
+        {a.draft && /^\s*["“]/.test(a.draft) && draft[a.id] === undefined && <p className="small"><span className="muted">{BOT}&rsquo;s draft:</span> {a.draft} <button className="linkish" onClick={() => setDraft({ ...draft, [a.id]: a.draft ?? '' })}>Use it</button></p>}
         <textarea rows={3} className="input" placeholder={`Your answer. ${BOT} will use it from now on.`} value={draft[a.id] ?? ''} onChange={e => setDraft({ ...draft, [a.id]: e.target.value })} />
         <span className="bar"><button className="btn primary" disabled={busy === a.id || !(draft[a.id] ?? '').trim()} onClick={() => void save(a)}>Answer</button>
           <button className="linkish" disabled={busy === a.id} onClick={() => void save(a, true)}>No answer needed</button></span>

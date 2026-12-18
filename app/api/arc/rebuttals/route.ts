@@ -6,34 +6,10 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
-import { ARC_KEY } from '../../../../src/arc/kb';
 import { aiClient } from '../../../../src/ai/spend';
 import { OBJECTIONS_LIBRARY } from '../../../../src/coach/objections';
-import { REB_KEY, REB_SOURCE, addRebuttals, editRebuttal, quickSplit, rebuttalsText, removeRebuttal, slug, LIB_IDS, type RebDraft, type RebStore } from '../../../../src/coach/rebuttals';
-
-type Db = ReturnType<typeof adminDb>;
-
-async function load(db: Db): Promise<RebStore> {
-  const { data } = await db.from('kv').select('value').eq('key', REB_KEY).eq('part', 'all').maybeSingle();
-  const v = data?.value as RebStore | undefined;
-  return { items: Array.isArray(v?.items) ? v.items : [] };
-}
-
-async function store(db: Db, s: RebStore, by: string) {
-  const stamp = new Date().toISOString();
-  const { error } = await db.from('kv').upsert({ key: REB_KEY, part: 'all', owner: 'shared', value: s, updated_at: stamp }, { onConflict: 'key,part' });
-  if (error) throw new Error(error.message);
-  // the same rebuttals as one Spotter source, so Ask Spotter can quote them
-  const text = rebuttalsText(s);
-  if (!text) await db.from('kv').delete().eq('key', ARC_KEY).eq('part', REB_SOURCE);
-  else {
-    const src = { id: 'rebuttals', title: "Our team's rebuttals", from: 'our team', text, at: Date.now(), by };
-    const { error: e2 } = await db.from('kv').upsert({ key: ARC_KEY, part: REB_SOURCE, owner: 'shared', value: src, updated_at: stamp }, { onConflict: 'key,part' });
-    if (e2) throw new Error(e2.message);
-  }
-  const { data } = await db.from('kv').select('value').eq('key', ARC_KEY).eq('part', 'meta').maybeSingle();
-  await db.from('kv').upsert({ key: ARC_KEY, part: 'meta', owner: 'shared', value: { count: 0, ...(data?.value as object | undefined), updatedAt: Date.now() }, updated_at: stamp }, { onConflict: 'key,part' });
-}
+import { addRebuttals, editRebuttal, setHidden, quickSplit, removeRebuttal, slug, LIB_IDS, type RebDraft } from '../../../../src/coach/rebuttals';
+import { loadRebuttals as load, storeRebuttals as store } from '../../../../src/coach/rebuttalsServer';
 
 const Split = z.object({ rebuttals: z.array(z.object({
   objection_id: z.string().describe('The id from the list when the rebuttal answers one of those objections, otherwise "new"'),
@@ -84,11 +60,15 @@ export async function POST(req: Request) {
       const drafts = (Array.isArray(b.drafts) ? b.drafts : []).slice(0, 300)
         .map(d => ({ obj: String(d?.obj ?? ''), label: d?.label ? String(d.label) : undefined, say: String(d?.say ?? '') })).filter(d => d.obj && d.say.trim());
       const { store: next, added } = addRebuttals(s, drafts, String(b.from ?? ''), me.agentId, Date.now());
-      if (added) await store(db, next, me.agentId);
-      return NextResponse.json({ added, items: next.items });
+      // "Make it ours" on a starter line: it joins the team's and the starter line is hidden
+      const hide = typeof (b as { hide?: unknown }).hide === 'string' ? (b as { hide: string }).hide : '';
+      const after = hide ? setHidden(next, hide, true) : next;
+      if (added || hide) await store(db, after, me.agentId);
+      return NextResponse.json({ added, items: after.items, hidden: after.hidden });
     }
-    if (b.action === 'remove' && b.id) { const next = removeRebuttal(s, b.id); await store(db, next, me.agentId); return NextResponse.json({ items: next.items }); }
-    if (b.action === 'edit' && b.id && String(b.say ?? '').trim().length >= 8) { const next = editRebuttal(s, b.id, String(b.say)); await store(db, next, me.agentId); return NextResponse.json({ items: next.items }); }
+    if (b.action === 'remove' && b.id) { const next = removeRebuttal(s, b.id); await store(db, next, me.agentId); return NextResponse.json(next); }
+    if (b.action === 'edit' && b.id && String(b.say ?? '').trim().length >= 8) { const next = editRebuttal(s, b.id, String(b.say)); await store(db, next, me.agentId); return NextResponse.json(next); }
+    if ((b.action === 'hide' || b.action === 'unhide') && b.id) { const next = setHidden(s, String(b.id).slice(0, 80), b.action === 'hide'); await store(db, next, me.agentId); return NextResponse.json(next); }
     return NextResponse.json({ error: 'Nothing to do.' }, { status: 400 });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }

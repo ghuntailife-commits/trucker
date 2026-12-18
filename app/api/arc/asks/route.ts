@@ -4,6 +4,8 @@
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { ARC_KEY } from '../../../../src/arc/kb';
+import { loadRebuttals, storeRebuttals } from '../../../../src/coach/rebuttalsServer';
+import { addRebuttals, matchDraft } from '../../../../src/coach/rebuttals';
 import { ASKS_KEY, answerDoc, type ArcAsk } from '../../../../src/arc/asks';
 
 export async function GET(req: Request) {
@@ -40,6 +42,13 @@ export async function POST(req: Request) {
       ...(await db.from('kv').select('value').eq('key', ARC_KEY).eq('part', 'meta').maybeSingle().then(r => r.data?.value ? [{ key: ARC_KEY, part: 'meta', owner: 'shared', value: { ...(r.data.value as object), updatedAt: Date.now() }, updated_at: stamp }] : [])),
     ], { onConflict: 'key,part' });
     if (error) throw new Error(error.message);
+    // George's answer to a rebuttal question becomes a team rebuttal too (2026-12-17), filed under its objection
+    if (/rebut|objection|what do i say|client said|they said|says? (they|he|she)/i.test(ask.q)) {
+      const said = ask.q.match(/["“]([^"”]{3,200})["”]/)?.[1] ?? ask.q;
+      const s0 = await loadRebuttals(db);
+      const { store: s1, added } = addRebuttals(s0, [matchDraft(said, a)], '', me.agentId, Date.now());
+      if (added) await storeRebuttals(db, s1, me.agentId);
+    }
     return NextResponse.json({ ok: true, ask: next });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }

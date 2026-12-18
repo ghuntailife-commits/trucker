@@ -2722,3 +2722,7 @@ p.err { color: var(--red); font-size: 13px; }
 .rebhits{display:flex;flex-direction:column;gap:12px}
 .rebhit .objsay{font-size:15px}
 .rebhitname{background:none;border:0;padding:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;text-align:left;color:var(--ink)}
+.rebsee{max-width:820px}.rebsec{border-top:1px solid var(--line);padding:12px 0}.rebsec h4{margin:0 0 6px;font-size:15px}
+.objsay.rebhidden{opacity:.55;border-left-color:var(--line)}
+.rebhead .bar{display:flex;gap:6px}
+.rebsee label{display:flex;align-items:center;gap:6px;margin:4px 0 6px}.rebsee label input{width:auto;margin:0}
