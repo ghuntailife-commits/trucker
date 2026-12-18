@@ -114,10 +114,18 @@ function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]
     {card.decide.length > 0 && <section className="arcsec">
       <div className="arcsech"><span>Decide it now: tap what the client says</span>{picked && <button className="linkish" onClick={() => setPicks({})}>Reset</button>}</div>
       {card.decide.map((d, i) => <div key={i} className="arcdq"><b>{d.q}</b><div className="arcopts">{d.opts.map((o, j) =>
-        <button key={j} className="arcopt" aria-pressed={picks[i] === j} onClick={() => setPicks(p => { const n = { ...p }; if (n[i] === j) delete n[i]; else n[i] = j; return n; })}>{o.t}</button>)}</div></div>)}
+        <button key={j} className="arcopt" aria-pressed={picks[i] === j} title={o.v ? `This answer: ${o.v}` : 'Still unclear'} onClick={() => setPicks(p => { const n = { ...p }; if (n[i] === j) delete n[i]; else n[i] = j; return n; })}><i className={`arcdot ${cls(o.v ?? null)}`} />{o.t}</button>)}</div></div>)}
+      {/* the result right under the questions, so a tap visibly answers (George, 2026-12-18: "it just sits there") */}
+      {picked && <div className={`arcres ${cls(at)}`} role="status">
+        <b>{settled ? at : at ? `So far: likely ${at}` : 'Still unclear'}</b>
+        <span>{(() => { const why = card.decide.map((d, i) => (picks[i] === undefined ? null : d.opts[picks[i]])).filter(Boolean) as { t: string; v?: Outcome | null }[];
+          const worst = why.filter(o => o.v === at);
+          const left = card.decide.length - why.length;
+          return `${worst.length ? `Because: ${worst.map(o => o.t).join('; ')}.` : ''}${!settled && left ? ` ${left} more question${left === 1 ? '' : 's'} to answer.` : ''}`; })()}</span>
+      </div>}
     </section>}
     {cols.length > 0 && <section className="arcsec"><div className="arcsech"><span>The rules, by outcome</span></div>
-      <div className="arccols">{cols.map(([k, h, c]) => <div key={k} className={`arccol ${c}`}><h4>{h}</h4><ul>{card.rules[k].map((r, i) => <li key={i}>{cite(r, `${k}${i}-`)}</li>)}</ul></div>)}</div></section>}
+      <div className="arccols">{cols.map(([k, h, c]) => <div key={k} className={`arccol ${c}${picked && at ? ((k === 'standard' && at === 'Standard') || (k === 'decline' && at === 'Decline') || (k === 'trial' && at !== 'Standard' && at !== 'Decline') ? ' on' : ' dim') : ''}`}><h4>{h}</h4><ul>{card.rules[k].map((r, i) => <li key={i}>{cite(r, `${k}${i}-`)}</li>)}</ul></div>)}</div></section>}
     {card.more && <details className="arcmore"><summary>More detail</summary>{block(card.more, 'x')}</details>}
     {foot && <div className="arcfoot">{foot}</div>}
   </article>;
