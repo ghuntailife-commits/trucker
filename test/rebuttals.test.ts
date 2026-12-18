@@ -38,3 +38,16 @@ describe('quick rebuttals search', () => {
     expect(findObjections('gas prices', team)[0].obj).toBe('x:gas-prices');
   });
 });
+
+import { setHidden, visibleStarter, starterKey } from '../src/coach/rebuttals';
+describe('hiding starter rebuttals', () => {
+  it('hides and shows a starter line, and keeps it through other changes', () => {
+    const all = visibleStarter({}, 'spouse').length;
+    let s = setHidden({ items: [] }, starterKey('spouse', 0), true);
+    expect(visibleStarter(s, 'spouse')).toHaveLength(all - 1);
+    s = addRebuttals(s, [{ obj: 'spouse', say: 'Is she home right now? Let us bring her in.' }], '', 'george', 5).store;
+    expect(s.hidden).toEqual(['spouse:0']);
+    s = setHidden(s, 'spouse:0', false);
+    expect(visibleStarter(s, 'spouse')).toHaveLength(all);
+  });
+});

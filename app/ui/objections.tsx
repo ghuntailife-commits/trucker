@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
 import { METHODS, OBJECTIONS_LIBRARY, type Objection } from '../../src/coach/objections';
 import type { TeamObjection } from '../../src/coach/teamRebuttals';
-import { findObjections, grouped, objLabel, type RebDraft, type Rebuttal } from '../../src/coach/rebuttals';
+import { findObjections, grouped, objLabel, starterKey, visibleStarter, type RebDraft, type Rebuttal, type RebStore } from '../../src/coach/rebuttals';
 
 async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & { error?: string }> {
   if (!LIVE) return { error: 'Demo: in the live app this is saved for the team.' } as T & { error?: string };
@@ -19,9 +19,56 @@ async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & {
 
 function useRebuttals() {
   const [items, setItems] = useState<Rebuttal[]>([]);
-  const load = () => { if (LIVE) void rebCall<{ items?: Rebuttal[] }>('GET').then(r => setItems(r.items ?? [])); };
+  const [hidden, setHidden] = useState<string[]>([]);
+  const take = (r: Partial<RebStore>) => { if (r.items) setItems(r.items); if (r.hidden) setHidden(r.hidden); };
+  const load = () => { if (LIVE) void rebCall<Partial<RebStore>>('GET').then(take); };
   useEffect(load, []);
-  return { items, setItems, load };
+  return { items, setItems, hidden, take, load };
+}
+
+/** George's review page (2026-12-17): every objection with every rebuttal, to build the team's base. Starter lines can be
+ *  kept as ours (optionally edited), hidden or brought back; ours can be edited or removed; a new one added in place. */
+function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClose: () => void }) {
+  const [edit, setEdit] = useState<{ key: string; say: string } | null>(null);
+  const [add, setAdd] = useState<{ obj: string; say: string } | null>(null);
+  const [showHidden, setShowHidden] = useState(false), [err, setErr] = useState('');
+  const act = async (body: Record<string, unknown>) => {
+    setErr('');
+    const r = await rebCall<Partial<RebStore>>('POST', body);
+    if (r.error) { setErr(r.error); return false; }
+    reb.take(r); setEdit(null); setAdd(null); return true;
+  };
+  const groups = grouped({ items: reb.items });
+  const all = [...OBJECTIONS_LIBRARY.map(o => ({ obj: o.id, label: o.label })), ...groups.filter(g => g.obj.startsWith('x:')).map(g => ({ obj: g.obj, label: g.label }))];
+  const hid = new Set(reb.hidden);
+  const ourCount = reb.items.length, starterLeft = OBJECTIONS_LIBRARY.reduce((n, o) => n + visibleStarter({ hidden: reb.hidden }, o.id).length, 0);
+  return <div className="rebsee">
+    <div className="rebhead"><h3>All rebuttals</h3><button className="btn sm" onClick={onClose}>Done</button></div>
+    <p className="muted small">{ourCount} of ours, {starterLeft} from the starter set, {reb.hidden.length} hidden. Spotter and the pop-out only use what&rsquo;s shown here. <b>Keep</b> makes a starter rebuttal the team&rsquo;s own; <b>Hide</b> takes it out.</p>
+    <label className="small"><input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} /> Show hidden ones</label>
+    {err && <p className="hint warn">{err}</p>}
+    {all.map(({ obj, label }) => {
+      const mine = groups.find(g => g.obj === obj)?.items ?? [];
+      const lib = OBJECTIONS_LIBRARY.find(o => o.id === obj);
+      const starter = (lib?.responses ?? []).map((r, i) => ({ say: r.say, i, key: starterKey(obj, i), hidden: hid.has(starterKey(obj, i)) })).filter(r => showHidden || !r.hidden);
+      return <section key={obj} className="rebsec">
+        <h4>{label} <span className="muted small">{mine.length} ours &middot; {starter.filter(r => !r.hidden).length} starter</span></h4>
+        {mine.map(r => edit?.key === r.id
+          ? <div key={r.id} className="rebdraft"><textarea className="input" rows={4} value={edit.say} onChange={e => setEdit({ key: r.id, say: e.target.value })} />
+            <span className="bar"><button className="btn sm primary" disabled={edit.say.trim().length < 8} onClick={() => void act({ action: 'edit', id: r.id, say: edit.say })}>Save</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></span></div>
+          : <blockquote key={r.id} className="objsay ours">&ldquo;{r.say}&rdquo;<cite>Ours{r.from && !/^george\b/i.test(r.from) ? ` · ${r.from}` : ''} &middot; <button className="linkish" onClick={() => setEdit({ key: r.id, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => { if (window.confirm('Remove this rebuttal?')) void act({ action: 'remove', id: r.id }); }}>Remove</button></cite></blockquote>)}
+        {starter.map(r => edit?.key === r.key
+          ? <div key={r.key} className="rebdraft"><textarea className="input" rows={4} value={edit.say} onChange={e => setEdit({ key: r.key, say: e.target.value })} />
+            <span className="bar"><button className="btn sm primary" disabled={edit.say.trim().length < 8} onClick={() => void act({ action: 'save', drafts: [{ obj, say: edit.say }], from: '', hide: r.key })}>Keep as ours</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></span></div>
+          : <blockquote key={r.key} className={`objsay${r.hidden ? ' rebhidden' : ''}`}>&ldquo;{r.say}&rdquo;<cite>{r.hidden ? 'Hidden' : 'Starter'} &middot; {r.hidden
+            ? <button className="linkish" onClick={() => void act({ action: 'unhide', id: r.key })}>Show again</button>
+            : <><button className="linkish" onClick={() => void act({ action: 'save', drafts: [{ obj, say: r.say }], from: '', hide: r.key })}>Keep</button> &middot; <button className="linkish" onClick={() => setEdit({ key: r.key, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => void act({ action: 'hide', id: r.key })}>Hide</button></>}</cite></blockquote>)}
+        {add?.obj === obj
+          ? <div className="rebdraft"><textarea className="input" rows={3} autoFocus placeholder="The words to say" value={add.say} onChange={e => setAdd({ obj, say: e.target.value })} />
+            <span className="bar"><button className="btn sm primary" disabled={add.say.trim().length < 8} onClick={() => void act({ action: 'save', drafts: [{ obj, label: obj.startsWith('x:') ? label : undefined, say: add.say }], from: '' })}>Add</button><button className="btn sm" onClick={() => setAdd(null)}>Cancel</button></span></div>
+          : <button className="linkish small" onClick={() => setAdd({ obj, say: '' })}>+ Add a rebuttal</button>}
+      </section>; })}
+  </div>;
 }
 
 /** George pastes a set of rebuttals; Spotter sorts them under objections; he checks and saves. */
@@ -101,7 +148,8 @@ export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?:
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusKey) { setPick(null); setTimeout(() => box.current?.focus(), 250); } }, [focusKey]);
   const reb = useRebuttals();
-  const [adding, setAdding] = useState(false), [note, setNote] = useState('');
+  const [adding, setAdding] = useState(false), [note, setNote] = useState(''), [seeAll, setSeeAll] = useState(false);
+  const starterOf = (o: Objection) => { const v = new Set(visibleStarter({ hidden: reb.hidden }, o.id).map(x => x.i)); return o.responses.filter((_, i) => v.has(i)); };
   const groups = grouped({ items: reb.items });
   const ours = (id: string) => groups.find(g => g.obj === id)?.items ?? [];
   const extra = groups.filter(g => g.obj.startsWith('x:'));
@@ -115,17 +163,18 @@ export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?:
   const t = pick ? team.find(x => x.id === pick.id) : undefined;
   const asObj = (obj: string, label: string): Objection => OBJECTIONS_LIBRARY.find(o => o.id === obj) ?? { id: obj, label, sounds: [label], tags: [], why: '', listen: '', responses: [], avoid: '' };
   const hits = q.trim() ? findObjections(q, reb.items) : [];
+  if (seeAll) return <div className="objinline"><SeeAll reb={reb} onClose={() => setSeeAll(false)} /></div>;
   if (adding) return <div className="objinline"><AddRebuttals onClose={() => setAdding(false)} onSaved={(items, n) => { reb.setItems(items); setAdding(false); setNote(n ? `Saved ${n} rebuttal${n === 1 ? '' : 's'}. Spotter uses them from now on.` : 'Those were already saved.'); }} /></div>;
   return <div className="objinline">
     {!pick ? <>
-      <div className="rebhead"><h3>What did they say?</h3>{admin && <button className="btn sm" onClick={() => { setNote(''); setAdding(true); }}>+ Add a set of rebuttals</button>}</div>
+      <div className="rebhead"><h3>What did they say?</h3>{admin && <span className="bar"><button className="btn sm" onClick={() => setSeeAll(true)}>See all</button><button className="btn sm" onClick={() => { setNote(''); setAdding(true); }}>+ Add a set of rebuttals</button></span>}</div>
       <input ref={box} className="input rebsearch" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder='Type it: "talk to wife", "not looking", "too expensive"' aria-label="Search rebuttals"
         onKeyDown={e => { if (e.key === 'Enter' && hits[0]) setPick(asObj(hits[0].obj, hits[0].label)); }} />
       {note && <p className="hint">{note}</p>}
       {q.trim() ? <div className="rebhits">
         {!hits.length && <p className="muted small">No rebuttal for that yet.{onAsk && <> <button className="linkish" onClick={() => onAsk(`The client said "${q.trim()}". What do I say?`)}>Ask Spotter</button></>}</p>}
         {hits.map((h, i) => { const o = asObj(h.obj, h.label), mine = ours(h.obj);
-          const lines = [...mine.map(r => ({ say: r.say, by: !r.from || /^george\b/i.test(r.from) ? 'Our team' : r.from, ours: true })), ...o.responses.map(r => ({ say: r.say, by: 'Starter', ours: false }))].slice(0, i === 0 ? 3 : 1);
+          const lines = [...mine.map(r => ({ say: r.say, by: !r.from || /^george\b/i.test(r.from) ? 'Our team' : r.from, ours: true })), ...starterOf(o).map(r => ({ say: r.say, by: 'Starter', ours: false }))].slice(0, i === 0 ? 3 : 1);
           return <div key={h.obj} className="rebhit">
             <button className="rebhitname" onClick={() => setPick(o)}>{o.label} <span className="muted small">all &rsaquo;</span></button>
             {lines.map((l, k) => <blockquote key={k} className={`objsay${l.ours ? ' ours' : ''}`}>&ldquo;{l.say}&rdquo;<cite>{l.by}</cite></blockquote>)}
@@ -146,8 +195,8 @@ export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?:
         <div className="cheye c-green">What closed for our team</div>
         {t.best.slice(0, 3).map((b, i) => <blockquote key={i} className="objsay">&ldquo;{b.said}&rdquo;<cite>{b.agent}{b.sold ? ', sold' : ', turned it around'}</cite></blockquote>)}
       </>}
-      {pick.responses.length > 0 && <div className="cheye">Starter set</div>}
-      {pick.responses.map((r, i) => <blockquote key={i} className="objsay">&ldquo;{r.say}&rdquo;
+      {starterOf(pick).length > 0 && <div className="cheye">Starter set</div>}
+      {starterOf(pick).map((r, i) => <blockquote key={i} className="objsay">&ldquo;{r.say}&rdquo;
         <cite>{METHODS[r.method].name} &middot; {METHODS[r.method].who}</cite>{r.note && <small className="muted">{r.note}</small>}</blockquote>)}
       {pick.avoid && <p className="small"><b>Avoid:</b> {pick.avoid}</p>}
       {onAsk && <button className="btn" onClick={() => onAsk(`The client said "${pick.sounds[0]}". What's the best way to handle it on an AIL presentation?`)}>Ask Spotter about this</button>}

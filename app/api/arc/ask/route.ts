@@ -108,7 +108,16 @@ export async function POST(req: Request) {
     let asked: string | undefined;
     if (notCovered) {
       asked = `${me.agentId}-${Date.now().toString(36)}`;
-      const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft: answer.slice(0, 3000) };
+      // a rebuttal nobody has saved yet: Spotter drafts one for George to approve or change (agents never see it)
+      let draft = answer.slice(0, 3000);
+      if (sales) {
+        const d = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 600, output_config: { effort: 'low' },
+          system: 'You coach American Income Life agents. Write one strong, natural rebuttal an agent can say on the phone or on a presentation to the objection or situation described. Only the words to say, in quotes, 2 to 4 sentences, ending with a question. No preface.',
+          messages: [{ role: 'user', content: q }] }).catch(() => null);
+        const t = d?.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
+        if (t) draft = t.slice(0, 1500);
+      }
+      const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft };
       await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
     }
     const cited = citedIn(answer, all.length);
