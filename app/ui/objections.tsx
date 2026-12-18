@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
 import { METHODS, OBJECTIONS_LIBRARY, type Objection } from '../../src/coach/objections';
 import type { TeamObjection } from '../../src/coach/teamRebuttals';
-import { findObjections, grouped, objLabel, starterKey, visibleStarter, type RebDraft, type Rebuttal, type RebStore } from '../../src/coach/rebuttals';
+import { findObjections, grouped, objLabel, slug, starterKey, visibleStarter, type RebDraft, type Rebuttal, type RebStore } from '../../src/coach/rebuttals';
 
 async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & { error?: string }> {
   if (!LIVE) return { error: 'Demo: in the live app this is saved for the team.' } as T & { error?: string };
@@ -15,6 +15,16 @@ async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & {
   const r = await fetch('/api/arc/rebuttals', { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const j = await r.json().catch(() => ({}));
   return r.ok ? j : { ...j, error: j.error ?? `Not saved (${r.status})` };
+}
+
+/** what George taught in Add to Spotter (titles only), so a rebuttal set there can be moved into the Rebuttals list */
+async function loadTaught(): Promise<{ id: string; title: string; text: string }[]> {
+  if (!LIVE) return [];
+  const { data } = await db().auth.getSession();
+  const t = data.session?.access_token; if (!t) return [];
+  const r = await fetch('/api/arc/teach', { headers: { Authorization: `Bearer ${t}` } }).catch(() => null);
+  const j = r?.ok ? await r.json().catch(() => ({})) as { items?: { id: string; title: string; text: string; video?: string }[] } : {};
+  return (j.items ?? []).filter(x => x.id && x.id !== 'rebuttals' && !x.video);
 }
 
 function useRebuttals() {
@@ -30,13 +40,15 @@ function useRebuttals() {
  *  kept as ours (optionally edited), hidden or brought back; ours can be edited or removed; a new one added in place. */
 function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClose: () => void }) {
   const [edit, setEdit] = useState<{ key: string; say: string } | null>(null);
-  const [add, setAdd] = useState<{ obj: string; say: string } | null>(null);
   const [showHidden, setShowHidden] = useState(false), [err, setErr] = useState('');
+  const [paste, setPaste] = useState<{ fixed?: { obj: string; label: string }; newObjection?: boolean; taught?: { id: string; title: string } } | null>(null);
+  const [taught, setTaught] = useState<{ id: string; title: string; text: string }[]>([]), [note, setNote] = useState('');
+  useEffect(() => { void loadTaught().then(setTaught); }, []);
   const act = async (body: Record<string, unknown>) => {
     setErr('');
     const r = await rebCall<Partial<RebStore>>('POST', body);
     if (r.error) { setErr(r.error); return false; }
-    reb.take(r); setEdit(null); setAdd(null); return true;
+    reb.take(r); setEdit(null); return true;
   };
   const groups = grouped({ items: reb.items });
   const all = [...OBJECTIONS_LIBRARY.map(o => ({ obj: o.id, label: o.label })), ...groups.filter(g => g.obj.startsWith('x:')).map(g => ({ obj: g.obj, label: g.label }))];
@@ -52,8 +64,20 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
   const ranked = [...all].sort((a, b) => lostOf(b.obj) - lostOf(a.obj) || oursOf(b.obj) - oursOf(a.obj));
   const common = ranked.filter(x => lostOf(x.obj) >= 3 || oursOf(x.obj) > 0 || !team.length), rare = ranked.filter(x => !common.includes(x));
   const ourCount = reb.items.length, starterLeft = OBJECTIONS_LIBRARY.reduce((n, o) => n + visibleStarter({ hidden: reb.hidden }, o.id).length, 0);
+  if (paste) return <div className="rebsee"><AddRebuttals {...paste} known={all} onClose={() => setPaste(null)} onSaved={(items, n) => {
+    reb.setItems(items); const moved = paste.taught?.id; setPaste(null);
+    if (moved && n) setTaught(x => x.filter(t => t.id !== moved));
+    setNote(n ? `Saved ${n} rebuttal${n === 1 ? '' : 's'}${moved ? ', and the old copy in Add to Spotter is gone' : ''}.` : 'Those were already saved.');
+  }} /></div>;
   return <div className="rebsee">
-    <div className="rebhead"><h3>All rebuttals</h3><button className="btn sm" onClick={onClose}>Done</button></div>
+    <div className="rebhead"><h3>All rebuttals</h3><span className="bar"><button className="btn sm primary" onClick={() => setPaste({ newObjection: true })}>+ New objection</button><button className="btn sm" onClick={onClose}>Done</button></span></div>
+    {note && <p className="hint ok">{note}</p>}
+    {taught.length > 0 && <div className="reblose">
+      <div className="cheye">Taught in Add to Spotter</div>
+      <p className="muted small">Rebuttals you pasted into Add to Spotter before this list existed. Move them here so they&rsquo;re split up, filed under an objection, and show in the pop-out.</p>
+      {taught.map(t => <div key={t.id} className="rebtaught"><span><b>{t.title}</b> <span className="muted small">{t.text.slice(0, 90)}{t.text.length > 90 ? '…' : ''}</span></span>
+        <button className="btn sm" onClick={() => setPaste({ taught: { id: t.id, title: t.title } })}>Move to Rebuttals</button></div>)}
+    </div>}
     <p className="muted small">{ourCount} of ours, {starterLeft} from the starter set, {reb.hidden.length} hidden. Spotter and the pop-out only use what&rsquo;s shown here. <b>Keep</b> makes a starter rebuttal the team&rsquo;s own; <b>Hide</b> takes it out.</p>
     {losing.length > 0 && <div className="reblose">
       <div className="cheye">Where we lose: objections on presentations that didn&rsquo;t close</div>
@@ -81,50 +105,74 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
           : <blockquote key={r.key} className={`objsay${r.hidden ? ' rebhidden' : ''}`}>&ldquo;{r.say}&rdquo;<cite>{r.hidden ? 'Hidden' : 'Starter'} &middot; {r.hidden
             ? <button className="linkish" onClick={() => void act({ action: 'unhide', id: r.key })}>Show again</button>
             : <><button className="linkish" onClick={() => void act({ action: 'save', drafts: [{ obj, say: r.say }], from: '', hide: r.key })}>Keep</button> &middot; <button className="linkish" onClick={() => setEdit({ key: r.key, say: r.say })}>Edit</button> &middot; <button className="linkish" onClick={() => void act({ action: 'hide', id: r.key })}>Hide</button></>}</cite></blockquote>)}
-        {add?.obj === obj
-          ? <div className="rebdraft"><textarea className="input" rows={3} autoFocus placeholder="The words to say" value={add.say} onChange={e => setAdd({ obj, say: e.target.value })} />
-            <span className="bar"><button className="btn sm primary" disabled={add.say.trim().length < 8} onClick={() => void act({ action: 'save', drafts: [{ obj, label: obj.startsWith('x:') ? label : undefined, say: add.say }], from: '' })}>Add</button><button className="btn sm" onClick={() => setAdd(null)}>Cancel</button></span></div>
-          : <button className="linkish small" onClick={() => setAdd({ obj, say: '' })}>+ Add a rebuttal</button>}
+        <button className="linkish small" onClick={() => setPaste({ fixed: { obj, label } })}>+ Add rebuttals (one or a bunch)</button>
       </section>; })}
     {rare.length > 0 && <button className="btn sm" onClick={() => setShowRare(v => !v)}>{showRare ? 'Hide the less common ones' : `Less common (${rare.length})`}</button>}
   </div>;
 }
 
 /** George pastes a set of rebuttals; Spotter sorts them under objections; he checks and saves. */
-function AddRebuttals({ onSaved, onClose }: { onSaved: (items: Rebuttal[], added: number) => void; onClose: () => void }) {
+/** Pasting rebuttals (George, 2026-12-17): a mixed set is sorted under objections; for one objection (picked, or a new one
+ *  George names) a bunch pasted at once is split into separate rebuttals. Also moves something taught in Add to Spotter. */
+function AddRebuttals({ onSaved, onClose, fixed, newObjection, taught, known = [] }: { onSaved: (items: Rebuttal[], added: number) => void; onClose: () => void;
+  fixed?: { obj: string; label: string }; newObjection?: boolean; taught?: { id: string; title: string }; known?: { obj: string; label: string }[] }) {
   const [text, setText] = useState(''), [from, setFrom] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+  const [name, setName] = useState(''), [moveTo, setMoveTo] = useState<string>(fixed?.obj ?? 'new');
   const [drafts, setDrafts] = useState<RebDraft[] | null>(null);
+  const target = (): { obj: string; label?: string } | null => {
+    if (fixed) return fixed;
+    if (newObjection || (taught && moveTo === 'new')) return name.trim() ? { obj: `x:${slug(name)}`, label: name.trim() } : null;
+    if (taught) { const k = known.find(x => x.obj === moveTo); return k ? { obj: k.obj, label: k.label } : null; }
+    return null;
+  };
   const sort = async () => {
-    setBusy('Sorting them under the objections…'); setErr('');
-    const r = await rebCall<{ drafts?: RebDraft[] }>('POST', { action: 'split', text });
+    const t = target();
+    setBusy(t ? 'Splitting them into separate rebuttals…' : 'Sorting them under the objections…'); setErr('');
+    const r = await rebCall<{ drafts?: RebDraft[] }>('POST', { action: taught ? 'import' : 'split', text, ...(taught ? { taught: taught.id } : {}), ...(t ?? {}) });
     setBusy('');
     if (r.error) return setErr(r.error);
-    if (!r.drafts?.length) return setErr('No rebuttals found in that text. Try "Objection: … / Rebuttal: …" on separate lines.');
+    if (!r.drafts?.length) return setErr('No rebuttals found in that text.');
     setDrafts(r.drafts);
   };
   const save = async () => {
     setBusy('Saving…'); setErr('');
-    const r = await rebCall<{ items?: Rebuttal[]; added?: number }>('POST', { action: 'save', drafts, from });
+    const r = await rebCall<{ items?: Rebuttal[]; added?: number }>('POST', { action: 'save', drafts, from, ...(taught ? { taught: taught.id } : {}) });
     setBusy('');
     if (r.error) return setErr(r.error);
     onSaved(r.items ?? [], r.added ?? 0);
   };
   const set = (i: number, d: Partial<RebDraft>) => setDrafts(x => x!.map((y, j) => (j === i ? { ...y, ...d } : y)));
-  const customs = [...new Map((drafts ?? []).filter(d => d.obj.startsWith('x:')).map(d => [d.obj, d.label ?? objLabel(d.obj)])).entries()];
+  const customs = [...new Map([...known.filter(k => k.obj.startsWith('x:')).map(k => [k.obj, k.label] as const),
+    ...(drafts ?? []).filter(d => d.obj.startsWith('x:')).map(d => [d.obj, d.label ?? objLabel(d.obj)] as const)]).entries()];
+  const one = !!(fixed || newObjection || taught);
+  const title = fixed ? `Add rebuttals: ${fixed.label}` : newObjection ? 'New objection' : taught ? `Move to Rebuttals: ${taught.title}` : 'Add a set of rebuttals';
+  const ready = taught ? !!target() : newObjection ? !!name.trim() && text.trim().length >= 8 : text.trim().length >= (one ? 8 : 20);
   return <div className="rebadd">
     {!drafts ? <>
-      <h3>Add a set of rebuttals</h3>
-      <p className="muted small">Paste them in any form: a script, notes, or &ldquo;Objection: &hellip; / Rebuttal: &hellip;&rdquo;. Spotter puts each one under the objection it answers, word for word, and you check before saving.</p>
-      <input className="input" placeholder="From (credited), e.g. Marshall or George" value={from} onChange={e => setFrom(e.target.value)} />
-      <textarea className="input" rows={10} placeholder="Paste the rebuttals" value={text} onChange={e => setText(e.target.value)} />
-      <div className="bar"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!!busy || text.trim().length < 20} onClick={() => void sort()}>Sort them</button><span className="muted small">{busy}</span></div>
+      <h3>{title}</h3>
+      {newObjection && <input className="input" autoFocus placeholder="What the client says, e.g. Not looking for insurance" value={name} onChange={e => setName(e.target.value)} />}
+      {taught && <>
+        <p className="muted small">Dispatch splits what you taught Spotter into separate rebuttals under one objection. You check them, and once saved the old copy in Add to Spotter is removed so Spotter doesn&rsquo;t read it twice.</p>
+        <select value={moveTo} onChange={e => setMoveTo(e.target.value)} aria-label="Objection">
+          <option value="new">A new objection…</option>
+          {known.map(k => <option key={k.obj} value={k.obj}>{k.label}</option>)}
+        </select>
+        {moveTo === 'new' && <input className="input" placeholder="Name it, e.g. I'm not looking for insurance right now" value={name} onChange={e => setName(e.target.value)} />}
+      </>}
+      {!taught && <>
+        <p className="muted small">{one ? 'Paste one rebuttal or a whole bunch at once. Dispatch splits them into separate rebuttals, word for word, and you check before saving.'
+          : <>Paste them in any form: a script, notes, or &ldquo;Objection: &hellip; / Rebuttal: &hellip;&rdquo;. Spotter puts each one under the objection it answers, word for word, and you check before saving.</>}</p>
+        <input className="input" placeholder="From (credited, optional), e.g. Marshall" value={from} onChange={e => setFrom(e.target.value)} />
+        <textarea className="input" rows={10} placeholder="Paste the rebuttals" value={text} onChange={e => setText(e.target.value)} />
+      </>}
+      <div className="bar"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!!busy || !ready} onClick={() => void sort()}>{one ? 'Split them' : 'Sort them'}</button><span className="muted small">{busy}</span></div>
     </> : <>
       <h3>Check {drafts.length} rebuttal{drafts.length === 1 ? '' : 's'}</h3>
-      <p className="muted small">Change the objection if Spotter put one in the wrong place, fix the words, or remove any you don&rsquo;t want.</p>
+      <p className="muted small">Fix the words, change the objection if one is in the wrong place, or remove any you don&rsquo;t want.</p>
       {drafts.map((d, i) => <div key={i} className="rebdraft">
         <select value={d.obj} aria-label="Objection" onChange={e => set(i, { obj: e.target.value, label: customs.find(([k]) => k === e.target.value)?.[1] })}>
           {OBJECTIONS_LIBRARY.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-          {customs.map(([k, l]) => <option key={k} value={k}>New: {l}</option>)}
+          {customs.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <textarea className="input" rows={3} value={d.say} aria-label="Rebuttal" onChange={e => set(i, { say: e.target.value })} />
         <button className="linkish" onClick={() => setDrafts(x => x!.filter((_, j) => j !== i))}>Remove</button>
