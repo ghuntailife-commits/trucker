@@ -69,7 +69,12 @@ export function TodaySettings({ d, onClose }: { d: D; onClose: () => void }) {
   const [off, setOff] = useState<Set<string>>(new Set(p.offLists ?? []));
   const [zoff, setZoff] = useState<Set<string>>(new Set(p.zonesOff ?? []));
   const [focus, setFocus] = useState<string[]>(p.focus ?? []);
-  const [dials, setDials] = useState<'all' | 'fresh' | 'retries'>(p.maxDials === 0 ? 'fresh' : p.minDials === 1 ? 'retries' : 'all');
+  // a dial range for new and retry contacts, e.g. under 5 dials (George, 2026-12-18); the three buttons are shortcuts for it
+  const [minD, setMinD] = useState<number | null>(p.minDials ?? null);
+  const [maxD, setMaxD] = useState<number | null>(p.maxDials ?? null);
+  const dials = maxD === 0 && minD == null ? 'fresh' : minD === 1 && maxD == null ? 'retries' : minD == null && maxD == null ? 'all' : 'custom';
+  const setDials = (k: 'all' | 'fresh' | 'retries') => { setMinD(k === 'retries' ? 1 : null); setMaxD(k === 'fresh' ? 0 : null); };
+  const numIn = (v: string) => (v.trim() === '' || isNaN(+v) ? null : Math.max(0, Math.round(+v)));
   // the companies with the most contacts, to pick from
   const topCos = useMemo(() => { const m = new Map<string, number>(); for (const c of d.contacts) { const k = (c.company || '').trim(); if (k) m.set(k, (m.get(k) ?? 0) + 1); }
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => ({ k, n })); }, [d.contacts]);
@@ -77,13 +82,18 @@ export function TodaySettings({ d, onClose }: { d: D; onClose: () => void }) {
   const zones = ['ET', 'CT', 'MT', 'PT', 'AKT', 'HT'];
   const count = (l: string) => d.contacts.filter(c => c.list === l).length;
   const save = () => { d.setPrefs({ listSize: size, freshShare: mix ?? undefined, offLists: [...off], zonesOff: [...zoff], focus,
-    ...(dials === 'fresh' ? { maxDials: 0 } : dials === 'retries' ? { minDials: 1 } : {}) }); d.reSort(); d.say('Today settings saved. Your list was re-sorted.'); onClose(); };
+    ...(minD != null ? { minDials: minD } : {}), ...(maxD != null ? { maxDials: maxD } : {}) }); d.reSort(); d.say('Today settings saved. Your list was re-sorted.'); onClose(); };
   return <Dialog title="My Today" onClose={onClose}>
     <div className="newev">
       <label><span>Contacts on Today: <b>{size}</b></span><input type="range" min={25} max={500} step={25} value={size} onChange={e => setSize(+e.target.value)} /></label>
       <div><span className="hint">Who to call</span>
         <div className="seg mini" role="group" aria-label="Who to call">{([['all', 'Everyone'], ['fresh', 'Fresh only'], ['retries', 'Retries only']] as const).map(([k, l]) =>
-          <button key={k} className={dials === k ? 'on' : ''} onClick={() => setDials(k)}>{l}</button>)}</div></div>
+          <button key={k} className={dials === k ? 'on' : ''} onClick={() => setDials(k)}>{l}</button>)}</div>
+        <div className="dialrange"><span>Dials so far: from</span>
+          <input inputMode="numeric" placeholder="0" aria-label="Fewest dials" value={minD ?? ''} onChange={e => setMinD(numIn(e.target.value))} />
+          <span>to</span>
+          <input inputMode="numeric" placeholder="any" aria-label="Most dials" value={maxD ?? ''} onChange={e => setMaxD(numIn(e.target.value))} />
+          <small className="muted">{maxD != null ? `Only contacts dialed ${minD ? `${minD} to ` : ''}${maxD} time${maxD === 1 ? '' : 's'}${minD ? '' : ' or fewer'}` : minD ? `Only contacts dialed ${minD}+ times` : 'Any number of dials'}</small></div></div>
       <label><span>Mix: {mix == null ? 'team setting (changes through the day)' : `${Math.round(mix * 100)}% fresh contacts, ${100 - Math.round(mix * 100)}% retries`}</span>
         <input type="range" min={0.1} max={0.9} step={0.05} value={mix ?? 0.3} onChange={e => setMix(+e.target.value)} /></label>
       {mix != null && <button className="linkish" onClick={() => setMix(null)}>Use the team setting</button>}
@@ -100,7 +110,7 @@ export function TodaySettings({ d, onClose }: { d: D; onClose: () => void }) {
         <div className="row" style={{ display: 'flex', gap: 8, marginTop: 6 }}><input placeholder="Another company or job, e.g. FedEx or driver" value={coText} onChange={e => setCoText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && coText.trim()) { setFocus(f => [...f, coText.trim()]); setCoText(''); } }} />
           <button className="btn sm" disabled={!coText.trim()} onClick={() => { setFocus(f => [...f, coText.trim()]); setCoText(''); }}>Add</button></div></div>
-      <p className="hint">Callbacks, appointments and follow-ups still come first. Right-click any contact to call them next, add them, pause them or rest them.</p>
+      <p className="hint">Callbacks, appointments and follow-ups still come first, whatever their dials. Right-click any contact to call them next, add them, pause them or rest them.</p>
       <div className="bar"><span className="muted" />
         <button className="btn" onClick={() => { d.setPrefs({}); d.reSort(); onClose(); }}>Reset to team rules</button>
         <button className="btn primary" onClick={save}>Save</button></div>
