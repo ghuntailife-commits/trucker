@@ -4,7 +4,7 @@
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { smartSearch, contactFields } from '../../src/search/smart';
+import { searchContacts } from '../../src/search/conditions';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
@@ -60,7 +60,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
-  const found = useMemo(() => (qLate.trim() ? smartSearch(lib.lib, qLate, contactFields) : null), [lib.lib, qLate]);
+  const found = useMemo(() => (qLate.trim() ? searchContacts(lib.lib, qLate, Date.now()) : null), [lib.lib, qLate]);
   const rows = useMemo(() => {
     const out = (found ? found.hits : lib.lib).filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo)));
     return out;

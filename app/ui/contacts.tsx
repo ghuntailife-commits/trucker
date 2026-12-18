@@ -2,7 +2,7 @@
 // Contacts: every contact on every list, with search, filters, details, edits, add, import and delete.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { smartSearch, contactFields } from '../../src/search/smart';
+import { searchContacts } from '../../src/search/conditions';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
@@ -117,7 +117,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
     for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
   // Smart search (George, 2026-12-12): any words in any field, last 4 digits, best matches first; typing never waits on the list
   const qLate = useDeferredValue(q);
-  const found = useMemo(() => (qLate.trim() ? smartSearch(d.contacts, qLate, contactFields) : null), [d.contacts, qLate]);
+  // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
+  const found = useMemo(() => (qLate.trim() ? searchContacts(d.contacts, qLate, d.now) : null), [d.contacts, qLate]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtered = useMemo(() => {
     const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && (!list || c.list === list) && (!st || (c.state || '').toUpperCase() === st)
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
@@ -239,8 +240,9 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
             </div>}
             <div className="toolbar sub">
               <div className="filters">
-                <input className="filter" placeholder="Search name, phone, last 4, company, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
+                <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
+                {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b></span>}
                 <select value={list} onChange={e => setList(e.target.value)} aria-label="List">
                   <option value="">All lists</option>
                   {lists.map(l => <option key={l}>{l}</option>)}

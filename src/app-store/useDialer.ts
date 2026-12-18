@@ -20,7 +20,7 @@ import type { AgentId } from '../team/agents';
 import { amendResult, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
 import { REAL_SEED } from './realSeed';
 import { loadState, saveState } from './store';
-import { smartSearch, contactFields } from '../search/smart';
+import { searchContacts } from '../search/conditions';
 import { signedInAs } from '../live/kvStore';
 import { applyInbox, diffState, isEmpty, mergeInbox, type Inbox as InboxT } from './inbox';
 import { withZone } from '../contacts/zones';
@@ -606,7 +606,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [s, byId]);
 
   // Smart search (George, 2026-12-12): any words in any field, last 4 digits of a phone, best matches first
-  const find = useCallback((q: string) => smartSearch(s?.contacts ?? [], q, contactFields, 25).hits, [s?.contacts]);
+  const find = useCallback((q: string) => searchContacts(s?.contacts ?? [], q, Date.now(), 25).hits, [s?.contacts]);
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
