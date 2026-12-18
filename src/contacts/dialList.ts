@@ -24,8 +24,28 @@ export interface Group {
   ageMax?: number | null;
   /** Words the company or job must have, any of them: "UPS", "FedEx, USPS" (George, 2026-12-17: "all ups"). */
   words?: string;
-  /** Only contacts in this time zone (George, 2026-12-17); empty = any zone. */
+  /** Only contacts in this time zone (George, 2026-12-17); empty = any zone. Older lists; zones wins. */
   zone?: string;
+  // ---- every qualifier can take several values (George, 2026-12-17: "make the qualifying info entirely customizable") ----
+  /** Several kinds at once (callbacks + no-shows); when set, pick is ignored. */
+  picks?: PickKind[];
+  /** Several time zones at once. */
+  zones?: string[];
+  /** Words the company or job must NOT have. */
+  notWords?: string;
+  /** Words their notes must have, any of them. */
+  noteWords?: string;
+  /** Cities, any of them. */
+  cities?: string;
+  /** Area codes of the main or backup number, any of them: "615, 901". */
+  areaCodes?: string;
+  /** Days since last dialed (never dialed counts as no limit on max, and fails a min). */
+  lastMin?: number | null;
+  lastMax?: number | null;
+  /** Their lists by name (state lists, Hardcards), any of them. */
+  lists?: string[];
+  /** Qualifier tags from the call screen (Married, Kids, Union…), all of them. */
+  quals?: string[];
   /** Only truckers (every list but Hardcards) or only Hardcards. */
   deck?: 'truckers' | 'hardcards' | '';
 }
@@ -42,7 +62,23 @@ export function dialable(c: Contact, now: number): boolean {
 export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
   if (!dialable(c, ctx.now)) return false;
   if (g.states.length && !g.states.includes((c.state || '').toUpperCase())) return false;
-  if (g.zone && c.zone !== g.zone) return false;
+  const zones = g.zones?.length ? g.zones : g.zone ? [g.zone] : [];
+  if (zones.length && !zones.includes(c.zone)) return false;
+  if (g.lists?.length && !g.lists.includes(c.list)) return false;
+  if (g.notWords?.trim() && wordsMatch(g.notWords, `${c.company ?? ''} ${c.job ?? ''}`)) return false;
+  if (g.noteWords?.trim() && !wordsMatch(g.noteWords, c.notes ?? '')) return false;
+  if (g.cities?.trim() && !g.cities.split(/[,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean).includes((c.city || '').trim().toLowerCase())) return false;
+  if (g.areaCodes?.trim()) {
+    const want = g.areaCodes.split(/\D+/).filter(x => x.length === 3);
+    const ac = [c.phone, c.backup].map(p => (p || '').replace(/\D/g, '').slice(-10).slice(0, 3));
+    if (want.length && !ac.some(a => want.includes(a))) return false;
+  }
+  if (g.lastMin != null || g.lastMax != null) {
+    const days = c.lastDialed ? (ctx.now - c.lastDialed) / 86_400_000 : null;
+    if (g.lastMin != null && (days == null || days < g.lastMin)) return false;
+    if (g.lastMax != null && days != null && days > g.lastMax) return false;
+  }
+  if (g.quals?.length && !g.quals.every(q => (c.quals ?? []).includes(q))) return false;
   if (g.minDials != null && c.dials < g.minDials) return false;
   if (g.maxDials != null && c.dials > g.maxDials) return false;
   const k = tagKind(c.tag), lost = ctx.lost.has(c.id), hc = c.list === 'Hardcards';
@@ -53,7 +89,12 @@ export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
     if (a == null || (g.ageMin != null && a < g.ageMin) || (g.ageMax != null && a > g.ageMax)) return false;
   }
   if (g.words?.trim() && !wordsMatch(g.words, `${c.company ?? ''} ${c.job ?? ''}`)) return false;
-  switch (g.pick) {
+  const picks = g.picks?.length ? g.picks : [g.pick];
+  return picks.some(p => pickMatches(p, c, k, lost, hc));
+}
+
+function pickMatches(p: PickKind, c: Contact, k: ReturnType<typeof tagKind>, lost: boolean, hc: boolean): boolean {
+  switch (p) {
     case 'any': return true;
     case 'hard': return hc;
     case 'fresh': return !hc && k === 'none' && !c.dials;
@@ -74,7 +115,7 @@ export function wordsMatch(words: string, text: string): boolean {
 
 /** Order inside a group: callbacks by their time, the rest least recently dialed first. */
 function order(g: Group, a: Contact, b: Contact): number {
-  if (g.pick === 'callback') return (a.callAt ?? Infinity) - (b.callAt ?? Infinity);
+  if ((g.picks?.length ? g.picks.length === 1 && g.picks[0] : g.pick) === 'callback') return (a.callAt ?? Infinity) - (b.callAt ?? Infinity);
   return (a.lastDialed ?? 0) - (b.lastDialed ?? 0) || a.seq - b.seq;
 }
 
@@ -96,7 +137,8 @@ export function buildList(r: Recipe, contacts: Contact[], ctx: ListCtx): { ids: 
 export function recipeName(r: Recipe): string {
   const short: Record<PickKind, string> = { fresh: 'fresh', worked: 'worked', callback: 'callbacks', noshow: 'no-shows', follow: 'follow-ups', lost: 'lost deals',
     notint: 'not interested', hard: 'Hardcards', any: 'anyone' };
-  return r.groups.map(g => [g.states.join('/'), g.zone && !g.states.length ? g.zone : '', g.words?.trim() || '', g.deck === 'hardcards' && g.pick !== 'hard' ? 'Hardcard' : '', short[g.pick],
+  return r.groups.map(g => [g.states.join('/'), !g.states.length ? (g.zones?.length ? g.zones : g.zone ? [g.zone] : []).join('/') : '', g.words?.trim() || '', g.deck === 'hardcards' && g.pick !== 'hard' ? 'Hardcard' : '',
+    (g.picks?.length ? g.picks : [g.pick]).map(p => short[p]).join(' + '),
     g.ageMin != null && g.ageMax != null ? `age ${g.ageMin}-${g.ageMax}` : g.ageMin != null ? `${g.ageMin}+` : g.ageMax != null ? `under ${g.ageMax + 1}` : '', g.minDials != null && g.maxDials == null ? `${g.minDials}+` : g.minDials != null || g.maxDials != null ? `${g.minDials ?? 0}-${g.maxDials ?? ''}` : '']
     .filter(Boolean).join(' ')).join(' · ') || 'Dialing list';
 }

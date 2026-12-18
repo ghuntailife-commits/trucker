@@ -2402,7 +2402,7 @@ table.colfixed td, table.colfixed th { overflow: hidden; text-overflow: ellipsis
 .dlg { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .dlg label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 .dlg select, .dlg input { width: auto; min-width: 0; }
-.dlg label:nth-of-type(2) input { width: 130px; }
+.dlg input.dlstates { width: 130px; }
 .dlrange { display: flex; gap: 4px; } .dlrange input { width: 64px; }
 .dln { font-weight: 600; color: var(--muted); align-self: center; width: 16px; }
 .dlcount { align-self: center; font-size: 13px; color: var(--muted); margin-left: auto; } .dlcount b { color: var(--text); }
@@ -2731,3 +2731,10 @@ p.err { color: var(--red); font-size: 13px; }
 .rebrare{margin-top:10px}.rebrare summary{cursor:pointer;margin-bottom:6px}
 .rebtaught{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.rebtaught>span{min-width:0}
 .rebhead .bar{display:flex;gap:6px}.hint.ok{color:var(--green,#15803d)}
+.mpick{position:relative;display:inline-block}.mpbtn{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card,#fff);color:var(--ink,inherit);font:inherit;font-size:13px;cursor:pointer}
+.mplist{position:absolute;z-index:40;top:100%;left:0;margin-top:2px;min-width:180px;max-height:260px;overflow:auto;display:grid;gap:2px;padding:8px;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.mplist label.chk{display:flex;align-items:center;gap:6px;color:var(--ink,inherit);font-size:13px;white-space:nowrap}.mplist input{width:auto}
+.dlg .dlrange .bkx{align-self:center}
+.dlg .dlf{display:grid;gap:2px;font-size:12px;color:var(--muted)}
+.mplist input[type=checkbox]{width:auto!important;min-width:0;flex:none}.dlg .dlf+label select,.dlg select{max-width:220px}
+.dlg .dlrange .bkx{opacity:.75;font-size:12px}.dlg .dlrange input{width:72px}
