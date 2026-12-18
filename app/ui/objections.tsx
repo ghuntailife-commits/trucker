@@ -41,17 +41,29 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
   const groups = grouped({ items: reb.items });
   const all = [...OBJECTIONS_LIBRARY.map(o => ({ obj: o.id, label: o.label })), ...groups.filter(g => g.obj.startsWith('x:')).map(g => ({ obj: g.obj, label: g.label }))];
   const hid = new Set(reb.hidden);
+  const [team, setTeam] = useState<TeamObjection[]>([]);
+  useEffect(() => { void loadTeam().then(setTeam); }, []);
+  const losing = team.filter(t => (t.lost ?? 0) > 0).sort((a, b) => (b.lost ?? 0) - (a.lost ?? 0));
+  const jump = (obj: string) => document.getElementById(`reb-${obj}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const ourCount = reb.items.length, starterLeft = OBJECTIONS_LIBRARY.reduce((n, o) => n + visibleStarter({ hidden: reb.hidden }, o.id).length, 0);
   return <div className="rebsee">
     <div className="rebhead"><h3>All rebuttals</h3><button className="btn sm" onClick={onClose}>Done</button></div>
     <p className="muted small">{ourCount} of ours, {starterLeft} from the starter set, {reb.hidden.length} hidden. Spotter and the pop-out only use what&rsquo;s shown here. <b>Keep</b> makes a starter rebuttal the team&rsquo;s own; <b>Hide</b> takes it out.</p>
+    {losing.length > 0 && <div className="reblose">
+      <div className="cheye">Where we lose: objections on presentations that didn&rsquo;t close</div>
+      <p className="muted small">From our recorded presentations, last 12 months. Start at the top: give each one rebuttals you stand behind.</p>
+      <table className="rt"><thead><tr><th>Objection</th><th>Lost presentations</th><th>Our rebuttals</th></tr></thead><tbody>
+        {losing.map(t => { const n = (groups.find(g => g.obj === t.id)?.items.length ?? 0);
+          return <tr key={t.id} onClick={() => jump(t.id)} style={{ cursor: 'pointer' }}><td>{t.label}</td><td><b>{t.lost}</b></td><td>{n ? n : <span className="spill amber">None yet</span>}</td></tr>; })}
+      </tbody></table>
+    </div>}
     <label className="small"><input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} /> Show hidden ones</label>
     {err && <p className="hint warn">{err}</p>}
     {all.map(({ obj, label }) => {
       const mine = groups.find(g => g.obj === obj)?.items ?? [];
       const lib = OBJECTIONS_LIBRARY.find(o => o.id === obj);
       const starter = (lib?.responses ?? []).map((r, i) => ({ say: r.say, i, key: starterKey(obj, i), hidden: hid.has(starterKey(obj, i)) })).filter(r => showHidden || !r.hidden);
-      return <section key={obj} className="rebsec">
+      return <section key={obj} id={`reb-${obj}`} className="rebsec">
         <h4>{label} <span className="muted small">{mine.length} ours &middot; {starter.filter(r => !r.hidden).length} starter</span></h4>
         {mine.map(r => edit?.key === r.id
           ? <div key={r.id} className="rebdraft"><textarea className="input" rows={4} value={edit.say} onChange={e => setEdit({ key: r.id, say: e.target.value })} />
