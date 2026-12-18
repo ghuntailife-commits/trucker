@@ -5,6 +5,7 @@ import { dialProblem } from '../twilio/dialCheck';
 import { callErrorText } from '../twilio/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './supabase';
+import { startRingback, fillRing, QUIET_LEVEL } from './ringback';
 import { AMD_WAIT_SECS, AGENT_SPOKE_SECS, SPEAKING, SPEECH_SLICE_MS, hangsUpOn, spokeSecs } from '../twilio/amd';
 
 type TwCall = {
@@ -81,14 +82,24 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
     info.current = { answered: incoming, byMe: false, machine: false, ref }; spoke.current = new Set(); answeredAt.current = incoming ? Date.now() : 0;
     setSt(s => ({ ...s, live: { phone, state: incoming ? 'open' : 'connecting', muted: false, incoming }, incoming: null }));
     c.on('ringing', () => setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'ringing' } } : s)));
+    // Dispatch's own ring while an outgoing call rings and the line is quiet (fillRing in ringback.ts)
+    let ringOff: (() => void) | null = null; let loudAt = Date.now();
+    const endRing = () => { ringOff?.(); ringOff = null; if (ringTick) { clearInterval(ringTick); ringTick = null; } };
+    let ringTick: ReturnType<typeof setInterval> | null = incoming ? null : setInterval(() => {
+      if (call.current !== c || info.current.answered) { endRing(); return; }
+      const quiet = Date.now() - loudAt;
+      if (fillRing(quiet)) { if (!ringOff) ringOff = startRingback(); }
+      else if (ringOff) { ringOff(); ringOff = null; }
+    }, 250);
     c.on('accept', () => {
+      endRing();
       info.current.answered = true; answeredAt.current = Date.now();
       setSt(s => (s.live ? { ...s, live: { ...s.live, state: 'open' } } : s));
       if (ref) void listenForMachine(c, ref);
     });
-    c.on('volume', (i, o) => { level.current = { i: Number(i) || 0, o: Number(o) || 0 }; if (info.current.answered && level.current.i > SPEAKING) spoke.current.add(Math.floor(Date.now() / SPEECH_SLICE_MS)); });
+    c.on('volume', (i, o) => { level.current = { i: Number(i) || 0, o: Number(o) || 0 }; if (level.current.o > QUIET_LEVEL) loudAt = Date.now(); if (info.current.answered && level.current.i > SPEAKING) spoke.current.add(Math.floor(Date.now() / SPEECH_SLICE_MS)); });
     c.on('mute', (m) => setSt(s => (s.live ? { ...s, live: { ...s.live, muted: !!m } } : s)));
-    const done = () => { if (call.current !== c) return; call.current = null; level.current = { i: 0, o: 0 }; setSt(s => ({ ...s, live: null }));
+    const done = () => { endRing(); if (call.current !== c) return; call.current = null; level.current = { i: 0, o: 0 }; setSt(s => ({ ...s, live: null }));
       const n = info.current; ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, talk: n.answered && answeredAt.current ? (Date.now() - answeredAt.current) / 1000 : 0 }); };
     c.on('disconnect', done); c.on('cancel', done); c.on('reject', done);
     c.on('error', (e) => { setSt(s => ({ ...s, error: callErrorText(e, 'Call failed') })); done(); });
