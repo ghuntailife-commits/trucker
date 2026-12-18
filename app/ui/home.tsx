@@ -286,7 +286,7 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
               <span className="av">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
               <b className="nm">{r.agent === me ? 'You' : r.name.split(' ')[0]}</b>
               <span className="dl">{r.dials}</span>
-              <small>{r.connects} reached{r.booked ? ` · ${r.booked} booked` : ''}</small>
+              <small>{r.connects} reached · <b className="bk">{r.booked} booked</b></small>
               <div className="step"><span>{place}</span></div>
             </div>;
           })}
@@ -297,6 +297,7 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
             <b>{r.agent === me ? 'You' : r.name}</b>
             <span className="bbar"><i style={{ width: `${Math.max(4, (r.dials / lead) * 100)}%` }} /></span>
             <span className="n">{r.dials}</span>
+            <span className="bkn" title={`${r.booked} booked today`}>{r.booked} booked</span>
           </li>)}
         </ol>}
         {mine > 9 && <p className="hint">You&rsquo;re #{mine + 1} with {list[mine].dials} dials. {list[9].dials - list[mine].dials + 1} more to reach the top 10.</p>}

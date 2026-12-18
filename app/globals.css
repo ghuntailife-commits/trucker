@@ -1702,7 +1702,7 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .pod.me .nm { color: var(--link); }
 .pod.me .av { outline: 2px solid var(--link); outline-offset: 2px; }
 .brest { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
-.brest li { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) minmax(40px, 80px) 30px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 12.5px; }
+.brest li { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) minmax(40px, 80px) 30px 62px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 12.5px; }
 .brest li.me { background: var(--cur); }
 .brest li b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brest .rk { font: 600 11px var(--mono); color: var(--faint); text-align: right; }
@@ -1711,6 +1711,8 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .brest .bbar { height: 5px; border-radius: 4px; background: var(--line2); overflow: hidden; }
 .brest .bbar i { display: block; height: 100%; border-radius: 4px; background: var(--s-dials); transition: width .6s ease; }
 .brest .n { font: 600 12px var(--mono); text-align: right; }
+.brest .bkn { font: 500 11px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; }
+.pod small .bk { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .hcard.board .blive i, .hcard.board .ldot { animation: none; } }
 @media (max-width: 1200px) { .hcard.board { grid-column: span 6; } }
 
