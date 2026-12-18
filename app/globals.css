@@ -2745,3 +2745,5 @@ p.err { color: var(--red); font-size: 13px; }
 .arcres b{font-size:16px}.arcres.o-ok{background:#e7f4ea;border-color:#9fd0ad}.arcres.o-tr{background:#fbf0d9;border-color:#e6c77d}.arcres.o-no{background:#fbe3e1;border-color:#e3a19a}
 @media (prefers-color-scheme:dark){.arcres.o-ok{background:#16301f}.arcres.o-tr{background:#3a2e12}.arcres.o-no{background:#3a1a17}}
 .arccol.dim{opacity:.45}.arccol.on{box-shadow:0 0 0 2px currentColor inset}
+/* the pop-out scrolls (George, 2026-12-18: could not reach the starter set) */ .cchatmain>.objinline{min-height:0;overflow-y:auto}
+.spotdrawer .cchat.arc.compact{align-items:stretch;overflow:hidden}.spotdrawer .cchat.arc.compact .cchatmain{max-height:100%;overflow:hidden}
