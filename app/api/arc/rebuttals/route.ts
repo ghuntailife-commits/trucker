@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { ARC_KEY } from '../../../../src/arc/kb';
 import { aiClient } from '../../../../src/ai/spend';
 import { OBJECTIONS_LIBRARY } from '../../../../src/coach/objections';
 import { addRebuttals, editRebuttal, setHidden, quickSplit, removeRebuttal, slug, LIB_IDS, type RebDraft } from '../../../../src/coach/rebuttals';
@@ -16,6 +17,19 @@ const Split = z.object({ rebuttals: z.array(z.object({
   objection: z.string().describe('What the client says, in a few words (for a "new" one, a short label like the list uses)'),
   rebuttal: z.string().describe('The rebuttal exactly as written, word for word. Keep the whole thing, including follow-up questions.'),
 })) });
+
+/** All of them answer one objection (George picked it or named a new one): only split, word for word. */
+const Only = z.object({ rebuttals: z.array(z.string().describe('One rebuttal, exactly as written, word for word')) });
+async function splitOne(text: string, agent: string, fixed: { obj: string; label?: string }): Promise<RebDraft[]> {
+  const ai = aiClient('ARC', agent);
+  const res = await ai.messages.parse({
+    model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'low', format: zodOutputFormat(Only) },
+    system: `You split life insurance sales rebuttals. Every rebuttal in the text answers the objection "${(fixed.label ?? fixed.obj).replace(/"/g, "'")}". Split the text into separate rebuttals: each one is what an agent would say in one turn (it may run several sentences and end with a question). Copy each word for word; never rewrite, shorten, merge or add to it. Drop headings, numbering, labels like "Rebuttal 2:" or "The eligibility approach", and commentary about when to use one.`,
+    messages: [{ role: 'user', content: text }],
+  });
+  if (res.stop_reason === 'refusal' || !res.parsed_output) return [];
+  return res.parsed_output.rebuttals.map(t => t.trim().replace(/^["“]|["”]$/g, '').trim()).filter(t => t.length >= 8).map(say => ({ ...fixed, say }));
+}
 
 async function split(text: string, agent: string): Promise<RebDraft[]> {
   const list = OBJECTIONS_LIBRARY.map(o => `${o.id}: ${o.label} (e.g. ${o.sounds.slice(0, 2).join('; ')})`).join('\n');
@@ -47,12 +61,20 @@ export async function POST(req: Request) {
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     if (me.role !== 'admin' && me.role !== 'manager') return NextResponse.json({ error: 'Only George can change the rebuttals.' }, { status: 403 });
     const b = await req.json().catch(() => ({})) as { action?: string; text?: string; drafts?: RebDraft[]; from?: string; id?: string; say?: string };
-    if (b.action === 'split') {
-      const text = String(b.text ?? '').trim().slice(0, 60_000);
+    // the objection they all answer, when George picked one or named a new one
+    const fx = b as { obj?: string; label?: string; taught?: string };
+    const fixed = fx.obj ? { obj: String(fx.obj).slice(0, 60), ...(fx.label ? { label: String(fx.label).slice(0, 120) } : {}) } : null;
+    if (b.action === 'split' || b.action === 'import') {
+      let text = String(b.text ?? '').trim().slice(0, 60_000);
+      // "Move to Rebuttals" on something taught earlier in Add to Spotter: its full text
+      if (b.action === 'import' && fx.taught) {
+        const { data } = await db.from('kv').select('value').eq('key', ARC_KEY).eq('part', `u:${String(fx.taught)}`).maybeSingle();
+        text = String((data?.value as { text?: string } | undefined)?.text ?? '').slice(0, 60_000);
+      }
       if (text.length < 20) return NextResponse.json({ error: 'Paste the rebuttals first.' }, { status: 400 });
       let drafts: RebDraft[] = [];
-      try { drafts = await split(text, me.agentId); } catch (e) { console.error('rebuttal split:', (e as Error).message); }
-      if (!drafts.length) drafts = quickSplit(text);
+      try { drafts = fixed ? await splitOne(text, me.agentId, fixed) : await split(text, me.agentId); } catch (e) { console.error('rebuttal split:', (e as Error).message); }
+      if (!drafts.length) drafts = fixed ? text.split(/\n\s*\n/).map(t => t.trim()).filter(t => t.length >= 8).map(say => ({ ...fixed, say })) : quickSplit(text);
       return NextResponse.json({ drafts });
     }
     const s = await load(db);
@@ -63,6 +85,8 @@ export async function POST(req: Request) {
       // "Make it ours" on a starter line: it joins the team's and the starter line is hidden
       const hide = typeof (b as { hide?: unknown }).hide === 'string' ? (b as { hide: string }).hide : '';
       const after = hide ? setHidden(next, hide, true) : next;
+      // moved from Add to Spotter: the old copy goes (before the save bumps Spotter's sources), so it isn't read twice
+      if (fx.taught && added && String(fx.taught) !== 'rebuttals') await db.from('kv').delete().eq('key', ARC_KEY).in('part', [`u:${String(fx.taught)}`, `u:${String(fx.taught)}-t`]);
       if (added || hide) await store(db, after, me.agentId);
       return NextResponse.json({ added, items: after.items, hidden: after.hidden });
     }
