@@ -49,7 +49,7 @@ WHY: It agrees first, lowers the pressure, and ends on "Fair enough?" so they sa
 APPROACH: The investigative approach (Dispatch / our team)
 SAY: "I can appreciate that. Just out of curiosity, when you say you're not looking right now, is that because you're comfortable with what you have in place, or is it just something you haven't given much thought to lately?" [1]
 WHY: It gets them talking, so you find the real objection instead of rebutting a guessed one.
-APPROACH: The eligibility approach (Spotter's suggestion)
+APPROACH: The eligibility approach (Starter set)
 SAY: "I completely understand. The interesting thing about life insurance is that when people finally decide they need it, they're not always in a position to qualify. That's why it makes sense to understand your options while you're still eligible."
 MEMORIZE: "I completely understand. Now, when you say you're not looking right now, is that because you've already taken care of everything for your family, or is it simply not something that's been at the front of your mind?"
 TIP: Then stop talking.`;
@@ -123,8 +123,9 @@ function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]
   </article>;
 }
 
-export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact, onHealth }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
-  start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean; /** opens the health questions panel */ onHealth?: () => void }) {
+export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact, onHealth, rebKey = 0 }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+  start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean; /** opens the health questions panel */ onHealth?: () => void;
+  /** the Rebuttals pop-out (George, 2026-12-17): bumps to open straight on Rebuttals with the search ready */ rebKey?: number }) {
   const client = about ? contacts.find(c => c.id === about) ?? null : null;
   const [pick, setPick] = useState('');
   const hits = useMemo(() => (pick.trim() ? smartSearch(contacts, pick, contactFields, 6).hits : []), [contacts, pick]);
@@ -146,6 +147,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const [srcMsg, setSrcMsg] = useState<number | null>(null);
   const [meta, setMeta] = useState<{ count: number; updatedAt: number } | null>(null);
   const [tab, setTab] = useState<'ask' | 'obj' | 'quiz'>('ask');
+  useEffect(() => { if (rebKey) setTab('obj'); }, [rebKey]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
   useEffect(() => { if (LIVE) void call<{ meta: { count: number; updatedAt: number } | null }>('GET', '/api/arc/kb').then(r => setMeta(r.meta ?? null)); }, []);
@@ -208,7 +210,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {compact && <div className="arctabs"><span className="seg mini" role="tablist">
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</span>
       </div>}
-      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick admin={admin} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
+      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
         {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to George.</p>

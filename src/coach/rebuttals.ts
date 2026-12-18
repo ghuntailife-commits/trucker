@@ -95,3 +95,39 @@ export function matchDraft(said: string, say: string): RebDraft {
   const hit = OBJECTIONS_LIBRARY.find(o => norm(o.label) === n || o.sounds.some(s => n.includes(norm(s)) || norm(s).includes(n)));
   return hit ? { obj: hit.id, label: said, say: say.trim() } : { obj: `x:${slug(said)}`, label: said, say: say.trim() };
 }
+
+// Quick rebuttals search (George, 2026-12-17): an agent types "wife" or "not looking" and gets the objection at once,
+// no AI wait. Words, a few everyday synonyms, and the team's own rebuttal text all count.
+const SYN: Record<string, string[]> = {
+  wife: ['spouse', 'husband'], husband: ['spouse', 'wife'], spouse: ['wife', 'husband'], partner: ['spouse'], girlfriend: ['spouse'], boyfriend: ['spouse'],
+  afford: ['expensive', 'money', 'price'], expensive: ['afford', 'price'], cost: ['price', 'expensive'], broke: ['money', 'afford'], money: ['afford'],
+  busy: ['later', 'time'], later: ['busy', 'time'], callback: ['later'], scam: ['trust', 'legit'], legit: ['trust', 'scam'],
+  job: ['work'], employer: ['work'], looking: ['interested', 'need'], interested: ['need'], think: ['sleep'], email: ['send', 'info'], mail: ['send', 'info'],
+  old: ['age', 'older'], young: ['healthy'], kids: ['family', 'children'], children: ['kids'], bank: ['account', 'pay'], cancel: ['contract'],
+};
+const STOPQ = new Set('i im a an the to my me it is of for and or not dont do just right now so we you they he she that this at on with be have has need'.split(' '));
+const words = (s: string) => norm(s).split(' ').filter(w => w.length > 1);
+
+export interface ObjHit { obj: string; label: string; score: number }
+
+/** The objections that best match what the agent typed, best first. */
+export function findObjections(q: string, team: Rebuttal[]): ObjHit[] {
+  const raw = words(q);
+  if (!raw.length) return [];
+  const key = raw.filter(w => !STOPQ.has(w));
+  const qs = new Set((key.length ? key : raw).flatMap(w => [w, ...(SYN[w] ?? []), ...(w.endsWith('s') ? [w.slice(0, -1)] : [])]));
+  const phrase = norm(q);
+  const pool: { obj: string; label: string; text: string }[] = OBJECTIONS_LIBRARY.map(o => ({ obj: o.id, label: o.label, text: [o.label, ...o.sounds, ...o.tags].join(' ') }));
+  for (const g of grouped({ items: team })) {
+    const extra = g.items.map(r => r.say).join(' ');
+    const p = pool.find(x => x.obj === g.obj);
+    if (p) p.text += ` ${extra}`; else pool.push({ obj: g.obj, label: g.label, text: `${g.label} ${g.label} ${extra}` });
+  }
+  return pool.map(p => {
+    const t = norm(p.text), lw = new Set(words(p.label)), tw = new Set(t.split(' '));
+    let score = 0;
+    for (const w of qs) { if (lw.has(w)) score += 3; else if (tw.has(w)) score += 1; else if (w.length > 4 && t.includes(w)) score += 0.5; }
+    if (phrase.length > 5 && t.includes(phrase)) score += 4;
+    return { obj: p.obj, label: p.label, score };
+  }).filter(h => h.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
+}

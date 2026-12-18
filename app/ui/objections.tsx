@@ -1,11 +1,11 @@
 'use client';
 // Objections (George, 2026-12-12; lives on the Ask Spotter page): during a presentation, one tap on the objection shows why it comes up,
 // what our own agents said when it closed, and expert responses to say, each credited to its method.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIVE, db } from '../../src/live/supabase';
 import { METHODS, OBJECTIONS_LIBRARY, type Objection } from '../../src/coach/objections';
 import type { TeamObjection } from '../../src/coach/teamRebuttals';
-import { grouped, objLabel, type RebDraft, type Rebuttal } from '../../src/coach/rebuttals';
+import { findObjections, grouped, objLabel, type RebDraft, type Rebuttal } from '../../src/coach/rebuttals';
 
 async function rebCall<T>(method: 'GET' | 'POST', body?: unknown): Promise<T & { error?: string }> {
   if (!LIVE) return { error: 'Demo: in the live app this is saved for the team.' } as T & { error?: string };
@@ -95,8 +95,11 @@ async function loadTeam(): Promise<TeamObjection[]> {
 }
 
 /** Ask Spotter > Objections: tap what the client said; see why, what closed for our team, and what to say. */
-export function ObjectionsPick({ onAsk, admin = false }: { onAsk?: (q: string) => void; admin?: boolean }) {
+export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?: (q: string) => void; admin?: boolean; /** changes when the pop-out opens: focus the search */ focusKey?: number }) {
   const [pick, setPick] = useState<Objection | null>(null);
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focusKey) { setPick(null); setTimeout(() => box.current?.focus(), 250); } }, [focusKey]);
   const reb = useRebuttals();
   const [adding, setAdding] = useState(false), [note, setNote] = useState('');
   const groups = grouped({ items: reb.items });
@@ -110,15 +113,29 @@ export function ObjectionsPick({ onAsk, admin = false }: { onAsk?: (q: string) =
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [pick]);
   const t = pick ? team.find(x => x.id === pick.id) : undefined;
+  const asObj = (obj: string, label: string): Objection => OBJECTIONS_LIBRARY.find(o => o.id === obj) ?? { id: obj, label, sounds: [label], tags: [], why: '', listen: '', responses: [], avoid: '' };
+  const hits = q.trim() ? findObjections(q, reb.items) : [];
   if (adding) return <div className="objinline"><AddRebuttals onClose={() => setAdding(false)} onSaved={(items, n) => { reb.setItems(items); setAdding(false); setNote(n ? `Saved ${n} rebuttal${n === 1 ? '' : 's'}. Spotter uses them from now on.` : 'Those were already saved.'); }} /></div>;
   return <div className="objinline">
     {!pick ? <>
       <div className="rebhead"><h3>What did they say?</h3>{admin && <button className="btn sm" onClick={() => { setNote(''); setAdding(true); }}>+ Add a set of rebuttals</button>}</div>
-      <p className="muted small">Tap the objection you just heard. Our team&rsquo;s own rebuttals show first, then proven expert ones.</p>
+      <input ref={box} className="input rebsearch" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder='Type it: "talk to wife", "not looking", "too expensive"' aria-label="Search rebuttals"
+        onKeyDown={e => { if (e.key === 'Enter' && hits[0]) setPick(asObj(hits[0].obj, hits[0].label)); }} />
       {note && <p className="hint">{note}</p>}
+      {q.trim() ? <div className="rebhits">
+        {!hits.length && <p className="muted small">No rebuttal for that yet.{onAsk && <> <button className="linkish" onClick={() => onAsk(`The client said "${q.trim()}". What do I say?`)}>Ask Spotter</button></>}</p>}
+        {hits.map((h, i) => { const o = asObj(h.obj, h.label), mine = ours(h.obj);
+          const lines = [...mine.map(r => ({ say: r.say, by: !r.from || /^george\b/i.test(r.from) ? 'Our team' : r.from, ours: true })), ...o.responses.map(r => ({ say: r.say, by: 'Starter', ours: false }))].slice(0, i === 0 ? 3 : 1);
+          return <div key={h.obj} className="rebhit">
+            <button className="rebhitname" onClick={() => setPick(o)}>{o.label} <span className="muted small">all &rsaquo;</span></button>
+            {lines.map((l, k) => <blockquote key={k} className={`objsay${l.ours ? ' ours' : ''}`}>&ldquo;{l.say}&rdquo;<cite>{l.by}</cite></blockquote>)}
+          </div>; })}
+      </div> : <>
+      <p className="muted small">Or tap the objection you just heard. Our team&rsquo;s own rebuttals show first, then the starter set.</p>
       <div className="objchips">{OBJECTIONS_LIBRARY.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}{ours(o.id).length ? <span className="rebn">{ours(o.id).length}</span> : null}</button>)}</div>
       {extra.length > 0 && <><div className="cheye" style={{ marginTop: 14 }}>More from our team</div>
         <div className="objchips">{extra.map(g => <button key={g.obj} className="chip" onClick={() => setPick({ id: g.obj, label: g.label, sounds: [g.label], tags: [], why: '', listen: '', responses: [], avoid: '' })}>{g.label}<span className="rebn">{g.items.length}</span></button>)}</div></>}
+      </>}
     </> : <div className="objbody">
       <button className="linkish" onClick={() => setPick(null)}>&larr; All objections</button>
       <h3>{pick.label}</h3>
@@ -129,7 +146,7 @@ export function ObjectionsPick({ onAsk, admin = false }: { onAsk?: (q: string) =
         <div className="cheye c-green">What closed for our team</div>
         {t.best.slice(0, 3).map((b, i) => <blockquote key={i} className="objsay">&ldquo;{b.said}&rdquo;<cite>{b.agent}{b.sold ? ', sold' : ', turned it around'}</cite></blockquote>)}
       </>}
-      {pick.responses.length > 0 && <div className="cheye">Proven expert rebuttals</div>}
+      {pick.responses.length > 0 && <div className="cheye">Starter set</div>}
       {pick.responses.map((r, i) => <blockquote key={i} className="objsay">&ldquo;{r.say}&rdquo;
         <cite>{METHODS[r.method].name} &middot; {METHODS[r.method].who}</cite>{r.note && <small className="muted">{r.note}</small>}</blockquote>)}
       {pick.avoid && <p className="small"><b>Avoid:</b> {pick.avoid}</p>}
