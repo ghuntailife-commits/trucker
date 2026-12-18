@@ -45,6 +45,12 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
   useEffect(() => { void loadTeam().then(setTeam); }, []);
   const losing = team.filter(t => (t.lost ?? 0) > 0).sort((a, b) => (b.lost ?? 0) - (a.lost ?? 0));
   const jump = (obj: string) => document.getElementById(`reb-${obj}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // most common first (George, 2026-12-17: "the objections showing aren't ones we get often"); rare ones fold away
+  const lostOf = (obj: string) => team.find(t => t.id === obj)?.lost ?? 0;
+  const oursOf = (obj: string) => groups.find(g => g.obj === obj)?.items.length ?? 0;
+  const [showRare, setShowRare] = useState(false);
+  const ranked = [...all].sort((a, b) => lostOf(b.obj) - lostOf(a.obj) || oursOf(b.obj) - oursOf(a.obj));
+  const common = ranked.filter(x => lostOf(x.obj) >= 3 || oursOf(x.obj) > 0 || !team.length), rare = ranked.filter(x => !common.includes(x));
   const ourCount = reb.items.length, starterLeft = OBJECTIONS_LIBRARY.reduce((n, o) => n + visibleStarter({ hidden: reb.hidden }, o.id).length, 0);
   return <div className="rebsee">
     <div className="rebhead"><h3>All rebuttals</h3><button className="btn sm" onClick={onClose}>Done</button></div>
@@ -59,7 +65,7 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
     </div>}
     <label className="small"><input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} /> Show hidden ones</label>
     {err && <p className="hint warn">{err}</p>}
-    {all.map(({ obj, label }) => {
+    {[...common, ...(showRare ? rare : [])].map(({ obj, label }) => {
       const mine = groups.find(g => g.obj === obj)?.items ?? [];
       const lib = OBJECTIONS_LIBRARY.find(o => o.id === obj);
       const starter = (lib?.responses ?? []).map((r, i) => ({ say: r.say, i, key: starterKey(obj, i), hidden: hid.has(starterKey(obj, i)) })).filter(r => showHidden || !r.hidden);
@@ -80,6 +86,7 @@ function SeeAll({ reb, onClose }: { reb: ReturnType<typeof useRebuttals>; onClos
             <span className="bar"><button className="btn sm primary" disabled={add.say.trim().length < 8} onClick={() => void act({ action: 'save', drafts: [{ obj, label: obj.startsWith('x:') ? label : undefined, say: add.say }], from: '' })}>Add</button><button className="btn sm" onClick={() => setAdd(null)}>Cancel</button></span></div>
           : <button className="linkish small" onClick={() => setAdd({ obj, say: '' })}>+ Add a rebuttal</button>}
       </section>; })}
+    {rare.length > 0 && <button className="btn sm" onClick={() => setShowRare(v => !v)}>{showRare ? 'Hide the less common ones' : `Less common (${rare.length})`}</button>}
   </div>;
 }
 
@@ -175,6 +182,10 @@ export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?:
   const t = pick ? team.find(x => x.id === pick.id) : undefined;
   const asObj = (obj: string, label: string): Objection => OBJECTIONS_LIBRARY.find(o => o.id === obj) ?? { id: obj, label, sounds: [label], tags: [], why: '', listen: '', responses: [], avoid: '' };
   const hits = q.trim() ? findObjections(q, reb.items) : [];
+  // most common on our presentations first; the rest under "Less common" (George, 2026-12-17)
+  const heardOf = (id: string) => { const x = team.find(y => y.id === id); return (x?.lost ?? 0) + (x?.heard ?? 0); };
+  const byUse = [...OBJECTIONS_LIBRARY].sort((a, b) => heardOf(b.id) - heardOf(a.id) || ours(b.id).length - ours(a.id).length);
+  const common = byUse.filter(o => heardOf(o.id) >= 3 || ours(o.id).length > 0 || !team.length), rare = byUse.filter(o => !common.includes(o));
   if (seeAll) return <div className="objinline"><SeeAll reb={reb} onClose={() => setSeeAll(false)} /></div>;
   if (adding) return <div className="objinline"><AddRebuttals onClose={() => setAdding(false)} onSaved={(items, n) => { reb.setItems(items); setAdding(false); setNote(n ? `Saved ${n} rebuttal${n === 1 ? '' : 's'}. Spotter uses them from now on.` : 'Those were already saved.'); }} /></div>;
   return <div className="objinline">
@@ -193,7 +204,9 @@ export function ObjectionsPick({ onAsk, admin = false, focusKey = 0 }: { onAsk?:
           </div>; })}
       </div> : <>
       <p className="muted small">Or tap the objection you just heard. Our team&rsquo;s own rebuttals show first, then the starter set.</p>
-      <div className="objchips">{OBJECTIONS_LIBRARY.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}{ours(o.id).length ? <span className="rebn">{ours(o.id).length}</span> : null}</button>)}</div>
+      <div className="objchips">{common.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}{ours(o.id).length ? <span className="rebn">{ours(o.id).length}</span> : null}</button>)}</div>
+      {rare.length > 0 && <details className="rebrare"><summary className="muted small">Less common ({rare.length})</summary>
+        <div className="objchips">{rare.map(o => <button key={o.id} className="chip" onClick={() => setPick(o)}>{o.label}{ours(o.id).length ? <span className="rebn">{ours(o.id).length}</span> : null}</button>)}</div></details>}
       {extra.length > 0 && <><div className="cheye" style={{ marginTop: 14 }}>More from our team</div>
         <div className="objchips">{extra.map(g => <button key={g.obj} className="chip" onClick={() => setPick({ id: g.obj, label: g.label, sounds: [g.label], tags: [], why: '', listen: '', responses: [], avoid: '' })}>{g.label}<span className="rebn">{g.items.length}</span></button>)}</div></>}
       </>}
