@@ -13,7 +13,7 @@ export interface CondContact {
 }
 
 type Test = (c: CondContact, now: number) => boolean;
-export interface Cond { label: string; test: Test }
+export interface Cond { label: string; test: Test; age?: boolean }
 
 const DAY = 86_400_000;
 const ZONES: Record<string, [string, string]> = { eastern: ['ET', 'Eastern'], central: ['CT', 'Central'], mountain: ['MT', 'Mountain'],
@@ -68,13 +68,13 @@ export function parseConditions(q: string): { conds: Cond[]; rest: string } {
   // ages
   take(/\b(?:between )?(?:ages? )?(\d{2}) ?(?:-|to|and) ?(\d{2})(?: years?(?: old)?)?\b/, m => {
     const a = +m[1], b = +m[2]; if (!(a >= 18 && b > a && b <= 110)) return null;
-    return { label: `Age ${a}–${b}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= a && y <= b; } };
+    return { age: true, label: `Age ${a}–${b}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= a && y <= b; } };
   });
-  take(/\b(?:under|younger than|below|less than) (?:age )?(\d{2})\b/, m => { const n = +m[1]; return { label: `Under ${n}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y < n; } }; });
-  take(/\b(?:over|older than|above) (?:age )?(\d{2})\b/, m => { const n = +m[1]; return { label: `Over ${n}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y > n; } }; });
-  take(/\b(\d{2}) ?(?:\+|and up|and older|or older)/, m => { const n = +m[1]; return { label: `${n}+`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= n; } }; });
-  take(/\b(?:in (?:their|the) )?([2-9]0)s\b/, m => { const n = +m[1]; return { label: `In their ${n}s`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= n && y < n + 10; } }; });
-  take(/\bseniors?\b|\belderly\b|\bretirees?\b/, () => ({ label: '65+', test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= 65; } }));
+  take(/\b(?:under|younger than|below|less than) (?:age )?(\d{2})\b/, m => { const n = +m[1]; return { age: true, label: `Under ${n}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y < n; } }; });
+  take(/\b(?:over|older than|above) (?:age )?(\d{2})\b/, m => { const n = +m[1]; return { age: true, label: `Over ${n}`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y > n; } }; });
+  take(/\b(\d{2}) ?(?:\+|and up|and older|or older)/, m => { const n = +m[1]; return { age: true, label: `${n}+`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= n; } }; });
+  take(/\b(?:in (?:their|the) )?([2-9]0)s\b/, m => { const n = +m[1]; return { age: true, label: `In their ${n}s`, test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= n && y < n + 10; } }; });
+  take(/\bseniors?\b|\belderly\b|\bretirees?\b/, () => ({ age: true, label: '65+', test: (c, now) => { const y = yearsOf(c, now); return y != null && y >= 65; } }));
   // time zones: several at once ("eastern or central") mean any of them
   const zones: [string, string][] = [];
   take(/\b(eastern|central|mountain|pacific|alaska|hawaii)\b/, m => { zones.push(ZONES[m[1]]); return { label: '', test: () => true }; });
@@ -91,12 +91,14 @@ export function parseConditions(q: string): { conds: Cond[]; rest: string } {
 }
 
 /** The search box: the phrases it understands filter, the rest goes through smartSearch. understood = the labels, for a hint. */
-export function searchContacts<T extends CondContact>(rows: readonly T[], q: string, now: number, limit = Infinity): SearchResult<T> & { understood: string[] } {
+export function searchContacts<T extends CondContact>(rows: readonly T[], q: string, now: number, limit = Infinity): SearchResult<T> & { understood: string[]; ageKnown?: number } {
   const { conds, rest } = parseConditions(q);
   if (!conds.length) return { ...smartSearch(rows, q, contactFields, limit), understood: [] };
   const kept = rows.filter(c => conds.every(k => k.test(c, now)));
+  // ages only come from notes, so say how many have one (George, 2026-12-18: "I can't tell if the age search is working")
+  const ageKnown = conds.some(c => c.age) ? rows.filter(c => yearsOf(c, now) != null).length : undefined;
   const understood = conds.map(c => c.label);
-  if (rest.trim()) return { ...smartSearch(kept, rest, contactFields, limit), understood };
+  if (rest.trim()) return { ...smartSearch(kept, rest, contactFields, limit), understood, ageKnown };
   const hits = limit < kept.length ? kept.slice(0, limit) : [...kept];
-  return { hits, total: kept.length, close: false, score: new Map(kept.map(c => [c, 1])), understood };
+  return { hits, total: kept.length, close: false, score: new Map(kept.map(c => [c, 1])), understood, ageKnown };
 }

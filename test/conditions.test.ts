@@ -36,3 +36,12 @@ describe('plain-English search (George, 2026-12-18)', () => {
     expect(ids('Elder')).toEqual(['o']);
   });
 });
+
+describe('ages from lookup notes (George, 2026-12-18)', () => {
+  it('reads "age 52 fits…" but not a search range, and says how many have an age', () => {
+    const a = contact({ id: 'a', phone: '6155550131', notes: 'Matched on LinkedIn; age 52 fits UPS since 2015' });
+    const r = contact({ id: 'r', phone: '6155550132', notes: 'age 40-55 search returned 3 matches' });
+    expect(searchContacts([a, r], 'over 50', now).hits.map(c => c.id)).toEqual(['a']);
+    expect(searchContacts([a, r], 'over 50', now).ageKnown).toBe(1);
+  });
+});
