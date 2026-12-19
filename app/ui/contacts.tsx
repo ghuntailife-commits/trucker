@@ -51,6 +51,8 @@ const pillFor = (c: Contact) => {
   return [tagShort(c.tag), k === 'callback' ? 'Callback' : k === 'noshow' || k === 'bad' || k === 'dnc' ? 'NoShow' : k === 'sold' ? 'Sold'
     : k === 'scheduled' || k === 'calledInto' ? 'Confirm' : 'Done'];
 };
+/** The status picker's name for a contact: its pill, with every pause/rest date folded into one. */
+const statusKey = (c: Contact) => (groupOf(c) === 'held' ? 'Paused · resting' : pillFor(c)[0]);
 const fieldsOf = (c: Contact) => editFieldsOf(c, TZ);
 /** Which form field a table column edits, for double-click (George, 2026-12-04). */
 const COL_FIELD: Record<string, keyof EditFields> = { name: 'first', phone: 'phone', backup: 'backup', list: 'list', loc: 'city', company: 'company',
@@ -85,6 +87,11 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [saveAs, setSaveAs] = useState<string | null>(null);
   const [list, setList] = useState('');   // one list, or several joined by a line break (George, 2026-12-19)
   const listSet = useMemo(() => (list ? new Set(list.split('\n')) : null), [list]);
+  // the status picker (George, 2026-12-19: Fresh, Retry, Do not call… several at once), joined by line breaks
+  const [stat, setStat] = useState('');
+  const statSet = useMemo(() => (stat ? new Set(stat.split('\n')) : null), [stat]);
+  // several states at once (George, 2026-12-19), kept as "TX,FL" so saved filters still work
+  const stSet = useMemo(() => (st ? new Set(st.split(',')) : null), [st]);
   const inList = useCallback((c: Contact) => !listSet || listSet.has(c.list), [listSet]);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -118,6 +125,14 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
     }
     return states.map(x => [x, `${x} (${n.get(x) ?? 0})`] as const);
   }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group]);
+  const statOpts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of d.contacts) if (inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+      const k = statusKey(c); n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    for (const k of statSet ?? []) if (!n.has(k)) n.set(k, 0);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => [k, `${k} (${v})`] as const);
+  }, [d.contacts, inDeck, inList, stSet, statSet, next, layout, board, view, vctx, group]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
     for (const c of d.contacts) if (inDeck(c) && inList(c)) { m.all++; m[groupOf(c)]++; }
@@ -129,14 +144,12 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const qLate = useDeferredValue(q);
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
   const found = useMemo(() => (qLate.trim() ? searchContacts(d.contacts, qLate, d.now) : null), [d.contacts, qLate]); // eslint-disable-line react-hooks/exhaustive-deps
-  // several states at once (George, 2026-12-19), kept as "TX,FL" so saved filters still work
-  const stSet = useMemo(() => (st ? new Set(st.split(',')) : null), [st]);
   const filtered = useMemo(() => {
-    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase()))
+    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (!statSet || statSet.has(statusKey(c)))
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
     return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
       : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet]);
+  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet, statSet]);
   const { sorted, sort, th } = useSort<Contact>(filtered, {
     name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`, st: c => (c.state || '').toUpperCase(),
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
@@ -145,7 +158,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = found && sort === sortAtSearch ? filtered : sorted;
-  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st]);
+  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st, stat]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
@@ -256,15 +269,16 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
-                <MultiPick options={lists.map(l => [l, l] as const)} value={list ? list.split('\n') : []} onChange={v => setList(v.join('\n'))} any="All lists" none="No lists" />
+                <MultiPick options={statOpts} value={stat ? stat.split('\n') : []} onChange={v => setStat(v.join('\n'))} any="All statuses" none="No contacts" />
+                {list && <span className="chip">List: {list.split('\n').join(', ')} <button className="bkx" aria-label="Show every list" onClick={() => setList('')}>✕</button></span>}
                 <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
                 {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
                   : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck }); setSaveAs(null); d.say('Filter saved.'); } }} />
+                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck, status: stat }); setSaveAs(null); d.say('Filter saved.'); } }} />
                     <button className="linkish" onClick={() => setSaveAs(null)}>Cancel</button></span>}
               </div>
               {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
-                <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(f.view as View); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state);
+                <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(f.view as View); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
               <div className="tbtns">

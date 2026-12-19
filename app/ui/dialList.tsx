@@ -134,7 +134,7 @@ function StatesInput({ value, known, onChange }: { value: string[]; known: strin
 }
 
 // ---- Saved filters on the Contacts tab ----
-export interface SavedFilter { name: string; view: string; list: string; q: string; state: string; deck: string }
+export interface SavedFilter { name: string; view: string; list: string; q: string; state: string; deck: string; status?: string }
 const FKEY = 'dispatch-saved-filters';
 export function useSavedFilters() {
   const [all, setAll] = useState<SavedFilter[]>([]);
