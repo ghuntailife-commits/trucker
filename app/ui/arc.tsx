@@ -20,7 +20,7 @@ import { QUIZ_TOPICS, type ArcConflict, type QuizQ, type QuizScore } from '../..
 export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string; kind?: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; /** photos the agent posted (George, 2026-12-17) */ pics?: string[]; /** what Spotter read in them */ seen?: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[] };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; /** photos the agent posted (George, 2026-12-17) */ pics?: string[]; /** what Spotter read in them */ seen?: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[]; /** the answer being written right now */ sid?: string };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
@@ -41,6 +41,35 @@ export async function call<T>(method: 'GET' | 'POST', path: string, body?: unkno
     return r.ok ? j : { ...j, error: j.error ?? `${BOT} could not be reached (${r.status})` };
   } catch (e) { return { error: (e as Error).message } as T & { error?: string }; }
 }
+
+type AskReply = { answer?: string; sources?: Src[]; asked?: string; next?: string[]; seen?: string; error?: string };
+/** Asks Spotter and shows the answer as it is written (George, 2026-12-19: faster Spotter). onText gets the text so far. */
+async function askStream(body: unknown, onText: (t: string) => void): Promise<AskReply> {
+  const t = await token();
+  if (!t) return { error: 'Your sign-in ran out. Sign out and back in, then try again.' };
+  try {
+    const r = await fetch('/api/arc/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ ...(body as object), stream: true }) });
+    if (!r.ok || !r.body || !/ndjson/.test(r.headers.get('content-type') ?? '')) { const j = await r.json().catch(() => ({})) as AskReply; return r.ok ? j : { ...j, error: j.error ?? `${BOT} could not be reached (${r.status})` }; }
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = '', text = '', last = 0, fin: AskReply | null = null;
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (value) buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const o = JSON.parse(line) as AskReply & { d?: string; done?: boolean };
+        if (o.d) { text += o.d; if (Date.now() - last > 80) { last = Date.now(); onText(shownSoFar(text)); } }
+        if (o.done) fin = o;
+      }
+      if (done) break;
+    }
+    return fin ?? { error: 'No answer came back. Try again.' };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+/** The answer while it is still being written: without the follow-up questions line and the "not in the guides" flag. */
+export const shownSoFar = (t: string) => t.replace(/\n?\s*\**NEXT\**:[\s\S]*$/i, '').replace(/^\s*NOT_IN_GUIDES\s*$/gm, '').replace(/\n?\s*N(O(T(_(I(N(_(G(U(I(D(E(S?)?)?)?)?)?)?)?)?)?)?)?)?\s*$/, '').replace(/\n\s*\**N(E(XT?)?)?$/i, '').trim();
 
 const DEMO_REBUTTAL = `KEY: The key is to **agree with them without agreeing that the conversation is unnecessary**. You don't want them feeling they have to defend their decision.
 APPROACH: The natural, low-pressure rebuttal (Dispatch / our team)
@@ -171,10 +200,16 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       sources: [{ n: 1, title: 'Automatic trial medications', kind: 'ARCbot underwriting library', text: 'Demo passage: Nadolol, Imdur…' }, { n: 2, title: 'Life Insurance Underwriting: Automatic Trial List', kind: 'ARCbot underwriting library', text: 'Demo passage: diabetes rules, $20,000 face max, no ADB, WOP, GIO.' },
         { n: 3, title: 'Automatic Trial List: Heart', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 4, title: 'Height & Weight Auto Decline Sheet', kind: 'ARCbot underwriting library', text: 'Demo passage.' }, { n: 5, title: 'Trials & Declines', kind: "50 Mil God's Way training", text: 'Demo passage.' }] }); return; }
     setBusy(true);
-    const r = await call<{ answer?: string; sources?: Src[]; asked?: string; next?: string[]; seen?: string }>('POST', '/api/arc/ask', { q: t, history: history(), ...(photos.length ? { photos } : {}),
-      ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) });
+    const hist = history();
+    const sid = `s${Date.now()}`;   // the answer being written, found again by this id
+    const r = await askStream({ q: t, history: hist, ...(photos.length ? { photos } : {}),
+      ...(client ? { about: { agent, contactId: client.id, text: contactForClaude(client, now, TZ) } } : {}) }, so => {
+      if (!so) return;
+      setMsgs(x => (x.some(m => m.sid === sid) ? x.map(m => (m.sid === sid ? { ...m, text: so } : m)) : [...x, { from: 'arc', text: so, q: t, sid }]));
+    });
     setBusy(false);
-    add(r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t, next: r.next, ...(r.seen ? { seen: r.seen } : {}) });
+    const final: Msg = r.error || !r.answer ? { from: 'note', text: r.error ?? 'No answer came back. Try again.' } : { from: 'arc', text: r.answer, sources: r.sources, asked: !!r.asked, q: t, next: r.next, ...(r.seen ? { seen: r.seen } : {}) };
+    setMsgs(x => (x.some(m => m.sid === sid) ? x.map(m => (m.sid === sid ? final : m)) : [...x, final]));
     if (r.asked) loadAsks();
   };
 
@@ -238,7 +273,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
           </>} /> : <>{!!m.pics?.length && <div className="arcpics">{m.pics.map((src, k) => <a key={k} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Photo sent to Spotter" /></a>)}</div>}<p>{m.text}</p></>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
         </div>)}
-        {busy && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
+        {busy && !msgs.some(m => m.sid) && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
       </div>
       {open && <div className="arcpass"><div className="arcpasshead"><b>{open.n}. {open.title}</b><button className="linkish" onClick={() => setOpen(null)}>Close</button></div><p>{open.text}{open.text.length >= 1200 ? '…' : ''}</p></div>}
