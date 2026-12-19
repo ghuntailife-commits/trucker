@@ -38,11 +38,15 @@ describe('automatic appointment reminders', () => {
     run([early], et(19, 12), s2);
     expect(run([early], et(21, 8, 2), s2)).toEqual([]);
   });
-  it('morning-of only for afternoon appointments, skipped when confirmed; existing bookings count on the first run', () => {
+  it('morning-of only for afternoon appointments, sent even when confirmed (George, 2026-12-19); existing bookings count on the first run', () => {
     const c = booked(appt), s = st();
     expect(run([c], et(20, 10, 5), s, ALL, true).map(x => x.kind)).toEqual(['confirmToday']);
     const ok = booked(appt, { confirmedAt: et(19, 20) }), s2 = st();
-    expect(run([ok], et(20, 10, 5), s2, ALL, true)).toEqual([]);
+    expect(run([ok], et(20, 10, 5), s2, ALL, true).map(x => x.kind)).toEqual(['confirmToday']);
+    const skip = defaultSetup(ALL).rules.map(r => ({ ...r, skipConfirmed: true }));   // an old "skip when confirmed" tick on the morning text
+    expect(dueReminders({ contacts: [ok], now: et(20, 10, 5), rules: skip, state: st(), agentName: 'George', firstRun: true }).map(x => x.kind)).toEqual(['confirmToday']);
+    const onlyNo = defaultSetup(ALL).rules.map(r => (r.id === 'hour' ? { ...r, ifConfirmed: 'no' as const } : r));   // 1 hour before set to "not confirmed" only
+    expect(dueReminders({ contacts: [ok], now: et(20, 15, 2), rules: onlyNo, state: st(), agentName: 'George', firstRun: true }).map(x => x.kind)).toEqual(['hour']);
     expect(dueAt('confirmToday', et(20, 11), 'America/Chicago')).toBeNull();
   });
   it('only booked contacts with a number; old records are dropped', () => {
