@@ -39,6 +39,8 @@ describe('the library Resting tab', () => {
     expect(l.history).toMatchObject({ dials: 15, returnedBy: 'Sam' });
     expect(stateCounts(st.contacts, NOW)[0].open).toBe(0);
     expect(planHandout([l.id], st.contacts, { id: 'sam', name: 'Sam', states: ['Texas'] }, [], { now: NOW, nextId: i => 'n' + i })[0].result).toMatch(/resting until/);
+    // sent straight from the Resting tab (George, 2026-12-18)
+    expect(planHandout([l.id], st.contacts, { id: 'sam', name: 'Sam', states: ['Texas'] }, [], { now: NOW, nextId: i => 'n' + i, resting: true })[0].result).not.toMatch(/resting until/);
     expect(isResting(l, NOW + 76 * DAY_MS)).toBe(false);
     expect(stateCounts(st.contacts, NOW + 76 * DAY_MS)[0].open).toBe(1);
   });

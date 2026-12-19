@@ -70,8 +70,10 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
-  const canPick = (c: typeof rows[number]) => !c.givenTo && !isResting(c, now) && (!agent || licensed(agent.states, c.state));
-  const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  // on the Resting tab, resting contacts can be picked and sent to an agent straight from there, without making them
+  // ready first (George, 2026-12-18: "keep them in the resting tab but allow them to be moved anyways")
+  const canPick = (c: typeof rows[number]) => !c.givenTo && (show === 'resting' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
+  const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
   const byId = useMemo(() => new Map(shownRows.map(c => [c.id, c])), [shownRows]);
@@ -102,7 +104,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const review = async (who = agent, ids = [...picked]) => {
     if (!who || !ids.length) return;
     const theirs = await lib.contactsOf(who.id, now);
-    const base = planHandout(ids, lib.lib, { id: who.id, name: who.name, states: who.states }, theirs, { now, nextId: newId });
+    const base = planHandout(ids, lib.lib, { id: who.id, name: who.name, states: who.states }, theirs, { now, nextId: newId, resting: show === 'resting' });
     // nobody else may already have them (George, 2026-11-26)
     const others = await Promise.all(t.team.agents.filter(a => a.id !== who.id).map(async a => ({ id: a.id, name: a.name, contacts: await lib.contactsOf(a.id, now) })));
     setPlan(checkOtherAgents(base, others));
@@ -259,8 +261,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
                     <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>
                     <td onDoubleClick={() => edit(c, 'phone')} className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
-                    <td onDoubleClick={() => edit(c, 'givenTo')}>{isResting(c, now) ? <span className="librest"><span className="spill mini amber" title={c.history ? `${c.history.reason || 'Rested'} · from ${c.history.returnedBy} · ${c.history.dials} dials` : 'Resting'}>Resting until {md(c.restUntil!)}</span>
-                      <button className="linkish" onClick={() => { lib.editContact(c.id, { restUntil: null }); say(`${c.first} ${c.last} is ready to hand out again.`); }}>Ready now</button></span> : c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
+                    <td onDoubleClick={() => edit(c, 'givenTo')}>{isResting(c, now) ? <span className="librest"><span className="spill mini amber" title={c.history ? `${c.history.reason || 'Rested'} · from ${c.history.returnedBy} · ${c.history.dials} dials` : 'Resting'}>Resting until {md(c.restUntil!)}</span></span> : c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
                     <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
                   </tr>;
                 })}
