@@ -150,8 +150,12 @@ export function dueReminders(o: { contacts: Contact[]; now: number; on?: RemSett
     for (const { r, due } of cands) {
       if (state.sent[remKey(c, r.id)] || now < due || now - due > ruleLate(r.when)) continue;
       if (r.when.kind !== 'booked' && state.seen[ak] > due - FRESH_MS) continue;
-      if (r.skipConfirmed && c.confirmedAt && c.confirmedAt > due - 24 * 60 * MIN) continue;   // already confirmed
-      if (r.ifConfirmed && (r.ifConfirmed === 'yes') !== !!c.confirmedAt) continue;
+      // George rule (2026-12-19, Bradley): the morning-of and 1-hour-before texts ALWAYS go out when they are on, even
+      // after the contact confirmed. Only the night-before text may be skipped for a confirmed contact.
+      const always = r.when.kind === 'sameDay' || r.when.kind === 'before';
+      if (!always && r.skipConfirmed && c.confirmedAt && c.confirmedAt > due - 24 * 60 * MIN) continue;   // already confirmed
+      if (r.ifConfirmed && (r.ifConfirmed === 'yes') !== !!c.confirmedAt
+        && (!always || cands.some(x => x.r !== r && x.r.when.kind === r.when.kind && (!x.r.ifConfirmed || (x.r.ifConfirmed === 'yes') === !!c.confirmedAt)))) continue;
       if (r.when.kind === 'before' && c.callAt - now < r.when.mins * 2 / 3 * MIN) continue;     // 1 hour before: not under 40 minutes
       // George's rules: no morning-of text on the day the booking confirmation went out; nothing within 2 hours of the
       // last reminder unless they confirmed

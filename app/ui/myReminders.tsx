@@ -107,7 +107,7 @@ export function MyRemindersDialog({ agentId, agentName, texts, teamOn, turnedOn,
         </div>
         {whenAt != null && quiet(whenAt) && <p className="hint warn">Texts only go out 8 AM to 9 PM their time, so this one would never send. Pick a time in that window.</p>}
         {r.when.kind === 'booked' && <p className="hint">Goes out within a minute of booking, in place of the confirmation you’d send by hand. Booked after 9 PM their time, it goes out at 8 AM.</p>}
-        {(r.when.kind === 'dayBefore' || r.when.kind === 'sameDay') && <label className="chk"><input type="checkbox" checked={!!r.skipConfirmed} onChange={e => upd({ skipConfirmed: e.target.checked })} /> Skip it when they already confirmed</label>}
+        {r.when.kind === 'dayBefore' && <label className="chk"><input type="checkbox" checked={!!r.skipConfirmed} onChange={e => upd({ skipConfirmed: e.target.checked })} /> Skip it when they already confirmed</label>}
 
         <div className="remvars">
           <div className="eyebrow">What it says · {r.texts.length} version{r.texts.length === 1 ? '' : 's'}{r.texts.length > 1 ? ', each contact gets one of them' : ''}</div>
