@@ -114,8 +114,10 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         const token = await getToken();
         const { Device } = await import('@twilio/voice-sdk');
         if (stop) return;
-        const d = new Device(token, { codecPreferences: ['opus', 'pcmu'] as never, closeProtection: 'A call is going. Leave Dispatch and hang up?' }) as unknown as TwDevice;
+        const d = new Device(token, { codecPreferences: ['opus', 'pcmu'] as never, closeProtection: 'A call is going. Leave Dispatch and hang up?', allowIncomingWhileBusy: true } as never) as unknown as TwDevice;
         dev.current = d;
+        // Dispatch plays its own incoming ring, which agents can turn off (George, 2026-12-19), so Twilio's stays quiet
+        try { (d as unknown as { audio?: { incoming?: (on: boolean) => void } }).audio?.incoming?.(false); } catch { /* older SDK */ }
         d.on('tokenWillExpire', async () => { try { d.updateToken(await getToken()); } catch { /* the next call asks again */ } });
         // a dropped connection (31000 and friends): say so plainly and reconnect by itself (George, 2026-11-28)
         let retry: ReturnType<typeof setTimeout> | null = null;
@@ -128,7 +130,8 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         d.on('incoming', (c) => {
           const tc = c as TwCall;
           const from = tc.parameters?.From ?? '';
-          if (call.current) { tc.reject(); return; }   // already on a call: it goes to voicemail
+          // on a call or dialing, it still rings with Answer, like a real phone's call waiting (George, 2026-12-19)
+          if (ring.current) { tc.reject(); return; }   // a second caller while one is already ringing: voicemail
           ring.current = tc;
           setSt(s => ({ ...s, incoming: { phone: from } }));
           const gone = () => { if (ring.current === tc) { ring.current = null; setSt(s => ({ ...s, incoming: null })); } };
@@ -175,7 +178,17 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
   }, []);
   const mute = useCallback(() => { const c = call.current; if (c) c.mute(!c.isMuted()); }, []);
   const digits = useCallback((k: string) => { call.current?.sendDigits(k); }, []);
-  const answer = useCallback(() => { const c = ring.current; if (!c) return; ring.current = null; c.accept(); watch(c, c.parameters?.From ?? '', true); }, [watch]);
+  /** Answers the ringing call. A call already going (or still ringing out) is hung up first, like a real phone. */
+  const answer = useCallback(async () => {
+    const c = ring.current; if (!c) return;
+    const old = call.current;
+    if (old) {
+      info.current.byMe = true; old.disconnect();
+      for (let k = 0; k < 30 && call.current === old; k++) await new Promise(r => setTimeout(r, 50));   // its end gets logged first
+    }
+    if (ring.current !== c) return;   // the caller gave up meanwhile
+    ring.current = null; c.accept(); watch(c, c.parameters?.From ?? '', true);
+  }, [watch]);
   const decline = useCallback(() => { const c = ring.current; ring.current = null; c?.reject(); setSt(s => ({ ...s, incoming: null })); }, []);
   return { ...st, level, ready: st.status === 'ready', onCall: () => !!call.current || !!bridge.current, start, hangup, mute, digits, answer, decline };
 }

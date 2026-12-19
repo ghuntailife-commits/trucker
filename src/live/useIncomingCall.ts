@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIVE, db } from './supabase';
 
-export interface Ringing { id: string; callId: string; phone: string; at: number }
+export interface Ringing { id: string; callId: string; phone: string; at: number; dispatch?: boolean }
 
 export function useIncomingCall(agent: string, on: boolean) {
   const [ring, setRing] = useState<Ringing | null>(null);
@@ -18,7 +18,7 @@ export function useIncomingCall(agent: string, on: boolean) {
       const since = new Date(Date.now() - 60_000).toISOString();
       const { data } = await db().from('quo_events').select('id,call_id,phone,at,payload').eq('agent_id', agent).eq('type', 'call.ringing').gte('at', since).order('at', { ascending: false }).limit(3);
       if (stop) return;
-      const rows = ((data ?? []) as { id: string; call_id: string | null; phone: string; at: string; payload: { data?: { object?: { direction?: string }; resource?: { direction?: string } } } }[])
+      const rows = ((data ?? []) as { id: string; call_id: string | null; phone: string; at: string; payload: { source?: string; data?: { object?: { direction?: string }; resource?: { direction?: string } } } }[])
         .filter(r => !/^out/i.test(String(r.payload?.data?.resource?.direction ?? r.payload?.data?.object?.direction ?? '')) && !closed.current.has(r.id));
       const top = rows[0];
       if (!top) { setRing(null); return; }
@@ -27,7 +27,7 @@ export function useIncomingCall(agent: string, on: boolean) {
         if (stop) return;
         if (done?.length) { closed.current.add(top.id); setRing(null); return; }
       }
-      setRing(r => (r?.id === top.id ? r : { id: top.id, callId: top.call_id ?? '', phone: top.phone, at: Date.parse(top.at) }));
+      setRing(r => (r?.id === top.id ? r : { id: top.id, callId: top.call_id ?? '', phone: top.phone, at: Date.parse(top.at), dispatch: top.payload?.source === 'twilio' }));
     };
     void check();
     const t = setInterval(() => void check(), 4000);
