@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
-    const { q: rawQ, history: rawH, about, photos: rawP } = await req.json() as { q: string; history?: { q: string; a: string }[]; about?: { agent: string; contactId: string; text: string }; photos?: unknown };
+    const { q: rawQ, history: rawH, about, photos: rawP, stream: wantStream } = await req.json() as { q: string; history?: { q: string; a: string }[]; about?: { agent: string; contactId: string; text: string }; photos?: unknown; stream?: boolean };
     const photos = photosFrom(rawP);   // up to 3 pictures posted with the question (George, 2026-12-17)
     if (about && !(await mayActFor(db, me, about.agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 1500);
@@ -46,29 +46,38 @@ export async function POST(req: Request) {
       return NextResponse.json({ answer: `Got it. I'll use this from now on:\n- ${text}`, taught: id, sources: [], next: [] });
     }
     const history = (Array.isArray(rawH) ? rawH : []).slice(-4).map(h => ({ q: String(h.q ?? '').slice(0, 1500), a: String(h.a ?? '').slice(0, 4000) }));
-    const { ix, docs } = await loadArc(db);
+    // faster (George, 2026-12-19: "any way to make spotter faster?"): the sources, the client's calls and the photo
+    // reading run at the same time instead of one after another
+    const ai = aiClient('ARC', me.agentId);
+    const arcP = loadArc(db);
+    const clientP = about?.contactId ? findContact(db, about.agent, about.contactId).then(c => (c ? gatherSources(db, about.agent, c).catch(() => []) : [])) : Promise.resolve(null);
+    const seenP = photos.length ? readPhotos(ai, photos, q).catch(() => '') : Promise.resolve('');
+    const { ix, docs } = await arcP;
     if (!docs.length) return NextResponse.json({ error: 'Spotter has no sources yet. George adds them from the ARCbot notebook.' }, { status: 409 });
     // follow-up questions ("what about if it was 3 years ago?") search with the earlier question too
     const build = parseBuild(q);
     let client = '';
     if (about?.contactId) {
       // what the client said on calls and presentations, newest first, up to ~24k characters
-      const c = await findContact(db, about.agent, about.contactId);
-      const heard = c ? await gatherSources(db, about.agent, c).catch(() => []) : [];
+      const heard = (await clientP) ?? [];
       let room = 24_000;
       const keep = heard.filter(h => h.kind !== 'notes').filter(h => { const ok = room > 2000; room -= Math.min(h.text.length, 12_000); return ok; })
         .map(h => ({ ...h, text: h.text.slice(0, 12_000) }));
       client = `The client (what Dispatch knows):\n${String(about.text ?? '').slice(0, 8000)}${keep.length ? `\n\nTheir calls and presentations:\n${sourcesForClaude(keep)}` : ''}`;
     }
     // a photo is read into words first, so its medications and conditions pull in the right guides
-    const ai = aiClient('ARC', me.agentId);
-    const seen = photos.length ? await readPhotos(ai, photos, q).catch(() => '') : '';
+    const seen = await seenP;
     // medications by any name (brand, generic, kind): src/arc/meds.ts
     const meds = medNotes(medsIn(`${history.at(-1)?.q ?? ''} ${q} ${seen} ${client.slice(0, 30_000)}`));
     const lookFor = [history.at(-1)?.q ?? '', q, seen, client ? healthWords(client) : '', build ? 'height weight build chart decline' : '', meds.words].join(' ');
     const sales = /rebut|objection|close|closing|script|say|pitch|present|spouse|think about it|afford|price|referral|no.?show|book/i.test(q);
     // underwriting questions: the core sheets go in whole (src/arc/kb.ts coreChunks), the search fills the rest
     const core = sales ? [] : coreChunks(ix);
+    const cardsP = sales ? knowledgeBlock(db).catch(() => '') : Promise.resolve('');
+    // a sales question nobody has a saved rebuttal for gets Spotter's own draft: written alongside the answer, used only then
+    const draftP = sales ? ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 600, output_config: { effort: 'low' },
+      system: 'You coach American Income Life agents. Write one strong, natural rebuttal an agent can say on the phone or on a presentation to the objection or situation described. Only the words to say, in quotes, 2 to 4 sentences, ending with a question. No preface.',
+      messages: [{ role: 'user', content: q }] }).catch(() => null) : Promise.resolve(null);
     const qvec = await queryVec([history.at(-1)?.q ?? '', q, seen].join('\n').trim());
     let found = retrieve(ix, lookFor, core.length ? 24 : 14, 30_000, qvec).filter(c => !core.includes(c)).slice(0, 14);
     // sales questions always read what George taught Spotter and the team's rebuttals, first (George, 2026-12-17)
@@ -90,7 +99,7 @@ export async function POST(req: Request) {
       found = [...chart.slice(0, 8), ...found].slice(0, 18) as ArcChunk[];
     }
 
-    const cards = sales ? await knowledgeBlock(db).catch(() => '') : '';
+    const cards = await cardsP;
     const messages: Anthropic.MessageParam[] = [
       ...history.flatMap(h => [{ role: 'user' as const, content: h.q }, { role: 'assistant' as const, content: h.a }]),
       { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}${core.length ? 'More passages, from a search of the other sources' : 'Passages from the sources'} (${docs.length} sources in all):\n\n${found.length ? passagesText(found, core.length + 1) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\n${photos.length ? `The agent posted ${photos.length === 1 ? 'a photo' : `${photos.length} photos`} (above). What it shows, read out: ${seen || '(could not be read)'}\nUse the photo for names and numbers; the rules still come only from the passages.\n\n` : ''}The agent asks: ${q}` },
@@ -99,31 +108,49 @@ export async function POST(req: Request) {
     const system = core.length
       ? [{ type: 'text' as const, text: ARC_SYSTEM }, { type: 'text' as const, text: `The core underwriting sheets, in full (check these first for any trial or decline question):\n\n${passagesText(core)}`, cache_control: { type: 'ephemeral' as const, ttl: '1h' as const } }]
       : ARC_SYSTEM;
-    const msg = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' }, system, messages });
-    const all = [...core, ...found];
-    const raw = msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
-    const notCovered = /^\s*NOT_IN_GUIDES\s*$/m.test(raw);
-    const { text: answer, next } = splitNext(raw.replace(/^\s*NOT_IN_GUIDES\s*$/gm, '').trim());
-    if (!answer) return NextResponse.json({ error: 'Spotter did not answer. Try asking again.' }, { status: 502 });
-    let asked: string | undefined;
-    // George, 2026-12-17: when no saved rebuttal fits, agents still get Spotter's own draft, clearly marked
-    let shown = answer;
-    if (notCovered) {
-      asked = `${me.agentId}-${Date.now().toString(36)}`;
-      // a rebuttal nobody has saved yet: Spotter drafts one for George to approve or change (agents never see it)
-      let draft = answer.slice(0, 3000);
-      if (sales) {
-        const d = await ai.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 600, output_config: { effort: 'low' },
-          system: 'You coach American Income Life agents. Write one strong, natural rebuttal an agent can say on the phone or on a presentation to the objection or situation described. Only the words to say, in quotes, 2 to 4 sentences, ending with a question. No preface.',
-          messages: [{ role: 'user', content: q }] }).catch(() => null);
-        const t = d?.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
-        if (t) { draft = t.slice(0, 1500); shown = `${answer}\nAPPROACH: Spotter's draft (not approved yet)\nSAY: ${draft.replace(/\n+/g, ' ')}\nWHY: No saved rebuttal fits yet. This one was written by Spotter and sent for approval.`; }
+    const params = { model: 'claude-sonnet-5-5', max_tokens: 2500, output_config: { effort: 'medium' as const }, system, messages };
+    const finish = async (raw: string): Promise<Record<string, unknown> & { status?: number }> => {
+      const all = [...core, ...found];
+      const notCovered = /^\s*NOT_IN_GUIDES\s*$/m.test(raw);
+      const { text: answer, next } = splitNext(raw.replace(/^\s*NOT_IN_GUIDES\s*$/gm, '').trim());
+      if (!answer) return { error: 'Spotter did not answer. Try asking again.', status: 502 };
+      let asked: string | undefined;
+      // George, 2026-12-17: when no saved rebuttal fits, agents still get Spotter's own draft, clearly marked
+      let shown = answer;
+      if (notCovered) {
+        asked = `${me.agentId}-${Date.now().toString(36)}`;
+        // a rebuttal nobody has saved yet: Spotter drafts one for George to approve or change (agents never see it)
+        let draft = answer.slice(0, 3000);
+        if (sales) {
+          const d = await draftP;
+          const t = d?.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
+          if (t) { draft = t.slice(0, 1500); shown = `${answer}\nAPPROACH: Spotter's draft (not approved yet)\nSAY: ${draft.replace(/\n+/g, ' ')}\nWHY: No saved rebuttal fits yet. This one was written by Spotter and sent for approval.`; }
+        }
+        const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft };
+        await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
       }
-      const ask: ArcAsk = { id: asked, q: about?.text ? q : q, agent: me.agentId, at: Date.now(), draft };
-      await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
+      const cited = citedIn(answer, all.length);
+      return { answer: shown, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) };
+    };
+    // the answer appears word by word as Spotter writes it, instead of all at once at the end
+    if (wantStream) {
+      const enc = new TextEncoder();
+      return new Response(new ReadableStream({
+        async start(ctl) {
+          const put = (o: unknown) => ctl.enqueue(enc.encode(`${JSON.stringify(o)}\n`));
+          try {
+            const st = ai.messages.stream(params);
+            st.on('text', d => put({ d }));
+            const fin = await st.finalMessage();
+            const raw = fin.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
+            put({ done: true, ...(await finish(raw)) });
+          } catch (e) { put({ done: true, error: (e as Error).message }); }
+          ctl.close();
+        } }), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
-    const cited = citedIn(answer, all.length);
-    return NextResponse.json({ answer: shown, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) });
+    const msg = await ai.messages.create(params);
+    const out = await finish(msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim());
+    return NextResponse.json(out, { status: out.status ?? 200 });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
 
