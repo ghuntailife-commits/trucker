@@ -216,9 +216,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         <section className="panel queue">
           <div className="toolbar libbar">
             <div className="tabs" role="tablist">
-              {([['open', 'Not given out'], ['resting', `Resting${restingN ? ` ${restingN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
+              {([['open', 'Not given out'], ['resting', `Aged${restingN ? ` ${restingN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
                 <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}
-                  title={k === 'resting' ? 'Contacts agents rested, wore out (14+ dials, nobody reached) or left untouched (over 8 dials, not dialed in 14 days, nothing open). They rest here until their date, then are open to hand out again.' : undefined}>{l}</button>)}
+                  title={k === 'resting' ? 'Contacts agents rested, wore out (14+ dials, nobody reached) or left untouched (over 8 dials, not dialed in 14 days, nothing open). They rest here until their date. Pick them and send them to an agent any time: they arrive as fresh contacts.' : undefined}>{l}</button>)}
             </div>
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
               <option value="all">All states</option>
