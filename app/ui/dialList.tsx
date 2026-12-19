@@ -111,7 +111,7 @@ function GroupRow({ n, g, states, lists, quals, count, set, onRemove }: { n: num
 }
 
 /** Pick several: a button that says what's picked, opening a list of checkboxes. Nothing picked = any. */
-function MultiPick({ options, value, onChange, any = 'Any', none = 'Nothing to pick' }: { options: readonly (readonly [string, string])[]; value: string[]; onChange: (v: string[]) => void; any?: string; none?: string }) {
+export function MultiPick({ options, value, onChange, any = 'Any', none = 'Nothing to pick' }: { options: readonly (readonly [string, string])[]; value: string[]; onChange: (v: string[]) => void; any?: string; none?: string }) {
   const [open, setOpen] = useState(false);
   const label = value.length ? value.map(v => options.find(o => o[0] === v)?.[1] ?? v).join(', ') : any;
   return <span className="mpick" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
