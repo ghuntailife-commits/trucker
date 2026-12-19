@@ -264,3 +264,31 @@ export function uploadedAt(c: { id: string; addedAt?: number }, now = Date.now()
   const t = m ? parseInt(m[1], 36) : NaN;
   return t > Date.UTC(2026, 10, 1) && t <= now + 60_000 ? t : null;
 }
+
+/** Library contacts marked "not given out" that an agent is already working: they reached the agent another way
+ *  (brought over from a sheet, or imported by the agent), so the library copy was never marked (George, 2026-12-19:
+ *  358 such contacts). Matched by phone, LinkedIn, or name + state with the same company (or city when no company).
+ *  Returns library id -> the agent's name. */
+export function alreadyWorked(lib: LibraryContact[], agents: { name: string; contacts: Pick<Contact, 'first' | 'last' | 'phone' | 'backup' | 'linkedin' | 'state' | 'company' | 'city'>[] }[], now: number): Map<string, string> {
+  const d10 = (p?: string) => String(p ?? '').replace(/\D/g, '').slice(-10);
+  const li = (u?: string) => String(u ?? '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const w = (s?: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const nm = (c: { first?: string; last?: string; state?: string }) => { const n = `${w(c.first)} ${w(c.last)}`.trim(); return n.includes(' ') ? `${n}|${w(parseState(c.state ?? '')?.name ?? c.state)}` : ''; };
+  const byPhone = new Map<string, string>(), byLi = new Map<string, string>(), byName = new Map<string, { name: string; company: string; city: string }[]>();
+  for (const a of agents) for (const c of a.contacts) {
+    for (const p of [d10(c.phone), d10(c.backup)]) if (p.length === 10 && !byPhone.has(p)) byPhone.set(p, a.name);
+    const l = li(c.linkedin); if (l && !byLi.has(l)) byLi.set(l, a.name);
+    const n = nm(c); if (n) { const arr = byName.get(n) ?? []; arr.push({ name: a.name, company: w(c.company), city: w(c.city) }); byName.set(n, arr); }
+  }
+  const out = new Map<string, string>();
+  for (const c of lib) {
+    if (c.givenTo || isResting(c, now)) continue;
+    const p = [d10(c.phone), d10(c.backup)].find(x => x.length === 10 && byPhone.has(x));
+    if (p) { out.set(c.id, byPhone.get(p)!); continue; }
+    const l = li(c.linkedin); if (l && byLi.has(l)) { out.set(c.id, byLi.get(l)!); continue; }
+    const n = nm(c), co = w(c.company), ci = w(c.city);
+    const hit = n ? byName.get(n)?.find(x => co ? x.company === co : !!ci && x.city === ci) : undefined;
+    if (hit) out.set(c.id, hit.name);
+  }
+  return out;
+}

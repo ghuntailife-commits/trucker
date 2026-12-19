@@ -112,9 +112,12 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
   /** Edit one library contact, or delete some (George, 2026-12-03). Deleting only takes them out of the library: a
    *  contact already given to an agent stays on that agent's list. */
   const editContact = useCallback((id: string, patch: Partial<LibraryContact>) => setSt(x => x ? { ...x, contacts: x.contacts.map(c => c.id === id ? { ...c, ...patch, id } : c) } : x), []);
+  /** Marks library contacts as given to the agent already working them (id -> agent name). */
+  const markGiven = useCallback((who: Map<string, string>, at: number) => { if (!who.size) return;
+    setSt(x => x ? { ...x, contacts: x.contacts.map(c => who.has(c.id) && !c.givenTo ? { ...c, givenTo: who.get(c.id)!, givenAt: at } : c) } : x); }, []);
   const removeContacts = useCallback((ids: string[]) => { const gone = new Set(ids); setSt(x => x ? { ...x, contacts: x.contacts.filter(c => !gone.has(c.id)) } : x); }, []);
 
-  return { ready: !!st, pullReturns, editContact, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer,
+  return { ready: !!st, pullReturns, editContact, markGiven, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer,
     resetLibrary: () => setSt({ v: 1, contacts: demoLibrary(tz), handouts: [] }) };
 }
 export type Library = ReturnType<typeof useLibrary>;
