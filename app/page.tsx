@@ -1,5 +1,6 @@
 'use client';
 import { ColumnResizer } from './ui/colResize';
+import { startIncomingRing } from '../src/live/ringback';
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
@@ -463,6 +464,35 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const txCalls = useTelnyx(LIVE && !!me.twilio && (viaTelnyx || t.team.carrier === 'telnyx'), onCallEnded, onMachine, me.id);
   const busyOn = (x: typeof twCalls | typeof txCalls) => !!(x.live || x.incoming);
   const tw = busyOn(txCalls) && !busyOn(twCalls) ? txCalls : busyOn(twCalls) && !busyOn(txCalls) ? twCalls : viaTelnyx ? txCalls : twCalls;
+  // an incoming call is hard to miss (George, 2026-12-19: "hard to answer the call coming in"): Telnyx calls get a ring
+  // sound (Twilio plays its own), and when Dispatch is in the background the tab title flashes and a desktop notice
+  // pops up; clicking it brings Dispatch to the front with the Answer button
+  const ringPhone = txCalls.incoming?.phone ?? twCalls.incoming?.phone ?? '';
+  // the ring sound can be turned off (George, 2026-12-19), per computer, from the profile menu or the call card
+  const [ringSound, setRingSound] = useState(true);
+  useEffect(() => { try { setRingSound(localStorage.getItem('dispatch-ring-sound') !== 'off'); } catch { /* private window */ } }, []);
+  const flipRing = () => setRingSound(v => { try { localStorage.setItem('dispatch-ring-sound', v ? 'off' : 'on'); } catch { /* private window */ } return !v; });
+  useEffect(() => {
+    if (!ringPhone || !ringSound) return;
+    return startIncomingRing();
+  }, [ringPhone, ringSound]);
+  useEffect(() => {
+    if (!ringPhone) return;
+    const c = matchContact(d.contacts, ringPhone);
+    const p = ringPhone.replace(/\D/g, '').slice(-10);
+    const who = c ? `${c.first} ${c.last}`.trim() : p.length === 10 ? `(${p.slice(0, 3)}) ${p.slice(3, 6)}-${p.slice(6)}` : ringPhone;
+    const title = document.title;
+    let flip = false;
+    const flash = setInterval(() => { flip = !flip; document.title = flip ? `📞 Incoming call: ${who}` : title; }, 900);
+    let note: Notification | null = null;
+    try {
+      if ((document.hidden || !document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') {
+        note = new Notification('Incoming call', { body: `${who}${c?.company ? ` · ${c.company}` : ''}\nClick to open Dispatch and answer.`, tag: 'dispatch-incoming', requireInteraction: true });
+        note.onclick = () => { window.focus(); note?.close(); };
+      }
+    } catch { /* notices not allowed here */ }
+    return () => { clearInterval(flash); document.title = title; note?.close(); };
+  }, [ringPhone]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keypad, setKeypad] = useState(false);
   // the call bar opens into a card with the contact, a note box and result buttons, on any page (George, 2026-11-30)
   const [cardOpen, setCardOpen0] = useState(false);
@@ -658,7 +688,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (countdown != null && countdown <= 0) {
       setCountdown(null);
       const next = currentRef.current;   // the next one in the dialing order (picked row down, or the sorted list)
-      if (auto && next) startCall(next);
+      if (auto && next && !tw.incoming) startCall(next);   // a call ringing in waits for the agent
     }
   }, [countdown]);
 
@@ -919,6 +949,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'My setup', key: 'bcard', label: 'My business card', sub: 'Add it to texts and attach it to emails', onClick: () => setBcardOpen(true) },
             { group: 'My setup', key: 'add', label: 'My AD&D', sub: 'Your side of the free AD&D certificate, signed', onClick: () => setAddOpen(true) },
             { group: 'My setup', key: 'lic', label: 'My licensed states', sub: me.states.length ? `${me.states.length} state${me.states.length === 1 ? '' : 's'}` : 'None set yet', onClick: () => setLicOpen(true) },
+            { group: 'My setup', key: 'ring', label: `Incoming call ring: ${ringSound ? 'On' : 'Off'}`, sub: ringSound ? 'Click to turn the ring sound off on this computer' : 'Click to turn the ring sound back on', onClick: flipRing },
             { group: 'My setup', key: 'tz', label: 'My time zone', sub: `${TZ_NAME} (${TZ_ABBR})`, onClick: () => setTzOpen(true) },
             { group: 'My setup', key: 'goal', label: 'My monthly goal', sub: `${money(monthAlp)} of ${money(me.goal)}`, onClick: () => setPage('results') },
             // George 2026-11-28: calls ring the app only for now
@@ -1361,8 +1392,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           <div className="ringhead"><span className="ringdot" />Incoming call · {num}</div>
           {c ? <><div className="ringname">{c.first} {c.last}</div><div className="ringsub">{[c.company, c.job].filter(Boolean).join(' — ')}{c.tag ? ` · ${c.tag}` : ''}</div></> : <div className="ringsub">Not in your contacts</div>}
           <div className="ringbar">
-            <button className="btn primary sm" onClick={() => { tw.answer(); if (c) { setPicked(c.id); setPage('today'); setCall({ id: c.id, at: Date.now() }); } }}>Answer</button>
+            <button className="btn primary sm" onClick={() => { autoRef.current = false; setAuto(false); setCountdown(null); void tw.answer(); if (c) { setPicked(c.id); setPage('today'); setCall({ id: c.id, at: Date.now() }); } }}>{tw.live ? 'End call & answer' : 'Answer'}</button>
             <button className="btn sm" onClick={tw.decline}>Send to voicemail</button>
+            <button className="linkish ringmute" onClick={flipRing} title="Turn the ring sound on or off on this computer">{ringSound ? 'Ring sound off' : 'Ring sound on'}</button>
           </div>
         </div>;
         const lv = tw.live!;
@@ -1415,7 +1447,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           <div className="ccnext">{nextC ? <>Next up: <b>{nextC.first} {nextC.last}</b> · </> : null}{d.stats?.dials ?? 0} dials today</div>
         </div>;
       })()}
-      {incoming.ring && (() => {
+      {incoming.ring && !(incoming.ring.dispatch && LIVE && me.twilio) && (() => {   // Dispatch-number calls ring on the Dispatch card with Answer instead
         // who is calling the agent's Quo number (George, 2026-11-27)
         const c = matchContact(d.contacts, incoming.ring.phone);
         const p = incoming.ring.phone.replace(/\D/g, '').slice(-10);

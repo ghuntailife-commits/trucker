@@ -148,7 +148,7 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
       { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
     const theirs: CallState = { a: agent ?? '', p: from };
     if (agent && cred) {
-      await callAction(id, 'transfer', { to: sipFor(cred.sip), from: e164(from) || undefined, timeout_secs: 25,
+      await callAction(id, 'transfer', { to: sipFor(cred.sip), from: e164(from) || undefined, timeout_secs: 35,
         client_state: packState({ ...theirs, k: 'ia' }), target_leg_client_state: packState({ ...theirs, k: 'ib', o: id }) });
     } else {
       if (!agent) await within(2000, db.from('quo_events').upsert(missedRow(id, null, from, 'no-agent'), { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);

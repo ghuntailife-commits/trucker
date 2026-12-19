@@ -97,7 +97,8 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     if (c !== call.current) {
       // a new incoming call
       if (c.direction === 'inbound' && !ENDED.has(c.state) && !declined.current.has(c.id)) {
-        if (call.current) { void c.hangup().catch(() => {}); return; }   // already on a call: it goes to voicemail
+        // on a call or dialing, it still rings with Answer, like a real phone's call waiting (George, 2026-12-19)
+        if (ring.current) { void c.hangup().catch(() => {}); return; }   // a second caller while one is already ringing: voicemail
         ring.current = c;
         setSt(s => ({ ...s, incoming: { phone: c.options.remoteCallerNumber ?? '' } }));
       }
@@ -216,8 +217,16 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     setSt(s => (s.live ? { ...s, live: { ...s.live, muted: muted.current } } : s));
   }, []);
   const digits = useCallback((k: string) => { call.current?.dtmf(k); }, []);
-  const answer = useCallback(() => {
+  /** Answers the ringing call. A call already going (or still ringing out) is hung up first, like a real phone. */
+  const answer = useCallback(async () => {
     const c = ring.current; if (!c) return;
+    const old = call.current;
+    if (old) {
+      info.current.byMe = true; void old.hangup().catch(() => {});
+      for (let k = 0; k < 40 && call.current === old; k++) await new Promise(r => setTimeout(r, 50));   // its end gets logged first
+      if (call.current === old) { stopRing(); call.current = null; setSt(s => ({ ...s, live: null })); }
+    }
+    if (ring.current !== c) return;   // the caller gave up meanwhile
     ring.current = null; call.current = c; muted.current = false;
     info.current = { answered: true, byMe: false, machine: false, ref: '', at: Date.now(), rang: true };
     setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
