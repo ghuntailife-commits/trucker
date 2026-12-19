@@ -19,7 +19,7 @@ import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach, SpouseLine
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
 import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
-import { DialListBuilder, useSavedFilters } from './dialList';
+import { DialListBuilder, useSavedFilters, MultiPick } from './dialList';
 import { bestTime, goodNow, lastReached, pickupByLocalHour, dialable } from '../../src/contacts/dialList';
 import { Board, boardOrder, RecordPanel, VIEWS, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
 
@@ -108,6 +108,14 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, all: d.contacts.length }), [d.contacts]);
   const lists = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => c.list))].sort(), [d.contacts, inDeck]);
   const states = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => (c.state || '').toUpperCase()).filter(x => /^[A-Z]{2}$/.test(x)))].sort(), [d.contacts, inDeck]);
+  // each state with how many contacts it has in the view and list picked now
+  const stateOpts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+      const s = (c.state || '').toUpperCase(); n.set(s, (n.get(s) ?? 0) + 1);
+    }
+    return states.map(x => [x, `${x} (${n.get(x) ?? 0})`] as const);
+  }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
     for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) { m.all++; m[groupOf(c)]++; }
@@ -119,14 +127,16 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const qLate = useDeferredValue(q);
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
   const found = useMemo(() => (qLate.trim() ? searchContacts(d.contacts, qLate, d.now) : null), [d.contacts, qLate]); // eslint-disable-line react-hooks/exhaustive-deps
+  // several states at once (George, 2026-12-19), kept as "TX,FL" so saved filters still work
+  const stSet = useMemo(() => (st ? new Set(st.split(',')) : null), [st]);
   const filtered = useMemo(() => {
-    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && (!list || c.list === list) && (!st || (c.state || '').toUpperCase() === st)
+    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && (!list || c.list === list) && (!stSet || stSet.has((c.state || '').toUpperCase()))
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
     return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
       : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, st]);
+  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet]);
   const { sorted, sort, th } = useSort<Contact>(filtered, {
-    name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`,
+    name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`, st: c => (c.state || '').toUpperCase(),
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
   // while searching, best matches first, until a column header is clicked
@@ -173,7 +183,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
       <thead><tr>
         <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
           onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
-        {th('name', 'Contact')}{th('status', 'Status')}
+        {th('name', 'Contact')}{th('st', 'State')}{th('status', 'Status')}
         {isLost ? <><th>Presented</th><th>Why no</th><th>Wakes up</th></> : <><th>Next step</th>{th('last', 'Last', 'num')}{th('dials', 'Dials', 'num')}{th('added', 'Assigned', 'num')}</>}
         <th />
       </tr></thead>
@@ -187,13 +197,14 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
               <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
               <td className="cname"><b>{x.first} {x.last}</b>{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
                 <small>{[x.company, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}{x.phone ? ` · ${x.phone}` : ''}</small></td>
+              <td className="strong">{(x.state || '').toUpperCase()}</td>
               <td><span className={`pill ${cls}`}>{label}</span></td>
               {isLost && l ? <><td className="num">{md(l.at, TZ)}</td><td className="note muted">{[l.objections.join(', '), l.reason].filter(Boolean).join(': ') || '—'}</td><td className="num"><b>{md(l.wake, TZ)}</b></td></>
                 : <><td className="muted">{nextStep(x, l, d.now)}</td><td className="num muted">{x.lastDialed ? md(x.lastDialed, TZ) : '—'}</td><td className="num">{x.dials}</td><td className="num muted">{x.addedAt ? md(x.addedAt, TZ) : '—'}</td></>}
               {rowActs(x)}
             </tr>);
         })}
-        {!rows.length && <tr><td colSpan={8} className="emptyrow">No contacts here.</td></tr>}
+        {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts here.</td></tr>}
       </tbody>
     </table>);
 
@@ -247,10 +258,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                   <option value="">All lists</option>
                   {lists.map(l => <option key={l}>{l}</option>)}
                 </select>
-                <select value={st} onChange={e => setSt(e.target.value)} aria-label="State">
-                  <option value="">All states</option>
-                  {states.map(x => <option key={x}>{x}</option>)}
-                </select>
+                <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
                 {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
                   : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck }); setSaveAs(null); d.say('Filter saved.'); } }} />

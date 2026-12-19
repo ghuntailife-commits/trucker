@@ -12,6 +12,7 @@ import { tagShort } from '../../src/rules/tags';
 import { Dialog, TZ, ShowCount } from './shared';
 import { useSort } from './sort';
 import { useRangePick } from './rangePick';
+import { MultiPick } from './dialList';
 
 let seq = 0;
 const newId = () => `c-${Date.now().toString(36)}-m${(seq++).toString(36)}`;
@@ -24,7 +25,7 @@ export function MoveContacts({ t, lib, now, onClose, say, presetFrom, presetPick
   const [to, setTo] = useState<AgentId | ''>('');
   const [list, setList] = useState<Contact[] | null>(null);
   const [q, setQ] = useState('');
-  const [st, setSt] = useState('all');
+  const [st, setSt] = useState<string[]>([]);   // several states at once (George, 2026-12-19)
   const [picked, setPicked] = useState<Set<string>>(new Set(presetPicked ?? []));
   const [limit, setLimit] = useState(500);
   const [plan, setPlan] = useState<MoveLine[] | null>(null);
@@ -43,7 +44,7 @@ export function MoveContacts({ t, lib, now, onClose, say, presetFrom, presetPick
   const states = useMemo(() => [...new Set((list ?? []).map(c => c.state).filter(Boolean))].sort(), [list]);
   const rows = useMemo(() => {
     const pool = q.trim() ? smartSearch(list ?? [], q, contactFields).hits : (list ?? []);
-    return pool.filter(c => st === 'all' || c.state === st);
+    return pool.filter(c => !st.length || st.includes(c.state));
   }, [list, q, st]);
   const { sorted, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, city: c => c.city,
     phone: c => c.phone, status: c => status(c), dials: c => c.dials });
@@ -86,7 +87,7 @@ export function MoveContacts({ t, lib, now, onClose, say, presetFrom, presetPick
       <label>To <select value={to} onChange={e => setTo(e.target.value as AgentId | '')}>
         <option value="">Pick an agent</option>{agents.filter(a => a.id !== from).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       {list && <>
-        <select value={st} onChange={e => setSt(e.target.value)} aria-label="State"><option value="all">All states</option>{states.map(s => <option key={s}>{s}</option>)}</select>
+        <MultiPick options={states.map(s => [s, `${s} (${(list ?? []).filter(c => c.state === s).length})`] as const)} value={st} onChange={setSt} any="All states" none="No states" />
         <input className="libq" placeholder="Search name, company, city, phone" value={q} onChange={e => setQ(e.target.value)} />
       </>}
     </div>
