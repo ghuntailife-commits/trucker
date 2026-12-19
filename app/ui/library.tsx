@@ -8,7 +8,7 @@ import { searchContacts } from '../../src/search/conditions';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
-import { givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
+import { alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
 import type { Contact } from '../../src/rules/types';
 import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
@@ -33,6 +33,19 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [state, setState] = useState<string>('all');
   // contacts agents sent back from their lists show up as soon as the library opens
   useEffect(() => { void lib.pullReturns().then(n => { if (n) say(`${n} contact${n === 1 ? '' : 's'} came back from agents with their notes.`); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // contacts an agent already works (brought over from a sheet or imported by the agent) leave Not given out by
+  // themselves each time the library opens (George, 2026-12-19)
+  const swept = useRef(false);
+  useEffect(() => {
+    if (!lib.ready || swept.current) return; swept.current = true;
+    void (async () => {
+      const lists = await Promise.all(t.team.agents.map(async a => ({ name: a.name, contacts: await lib.contactsOf(a.id, now).catch(() => [] as Contact[]) })));
+      const who = alreadyWorked(lib.lib, lists, now);
+      if (!who.size) return;
+      lib.markGiven(who, now);
+      say(`${who.size.toLocaleString('en-US')} contact${who.size === 1 ? ' was' : 's were'} already on an agent’s list, so ${who.size === 1 ? 'it moved' : 'they moved'} to Given out.`);
+    })();
+  }, [lib.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const [show, setShow] = useState<Show>('open');
   const [view, setView] = useState<'library' | 'agents'>('library');   // Agents' lists (George, 2026-12-03)
   const [q, setQ] = useState('');
