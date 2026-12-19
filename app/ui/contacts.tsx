@@ -83,7 +83,9 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [st, setSt] = useState('');
   const saved = useSavedFilters();
   const [saveAs, setSaveAs] = useState<string | null>(null);
-  const [list, setList] = useState('');
+  const [list, setList] = useState('');   // one list, or several joined by a line break (George, 2026-12-19)
+  const listSet = useMemo(() => (list ? new Set(list.split('\n')) : null), [list]);
+  const inList = useCallback((c: Contact) => !listSet || listSet.has(c.list), [listSet]);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [sel, setSel] = useState<string | null>(null);
@@ -111,18 +113,18 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   // each state with how many contacts it has in the view and list picked now
   const stateOpts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+    for (const c of d.contacts) if (inDeck(c) && inList(c) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
       const s = (c.state || '').toUpperCase(); n.set(s, (n.get(s) ?? 0) + 1);
     }
     return states.map(x => [x, `${x} (${n.get(x) ?? 0})`] as const);
   }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
-    for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) { m.all++; m[groupOf(c)]++; }
+    for (const c of d.contacts) if (inDeck(c) && inList(c)) { m.all++; m[groupOf(c)]++; }
     return m;
   }, [d.contacts, list, inDeck]);
   const vcount = useMemo(() => { const m = {} as Record<View, number>; for (const [v] of VIEWS) m[v] = 0;
-    for (const c of d.contacts) if (inDeck(c) && (!list || c.list === list)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
+    for (const c of d.contacts) if (inDeck(c) && inList(c)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
   // Smart search (George, 2026-12-12): any words in any field, last 4 digits, best matches first; typing never waits on the list
   const qLate = useDeferredValue(q);
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
@@ -130,7 +132,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   // several states at once (George, 2026-12-19), kept as "TX,FL" so saved filters still work
   const stSet = useMemo(() => (st ? new Set(st.split(',')) : null), [st]);
   const filtered = useMemo(() => {
-    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && (!list || c.list === list) && (!stSet || stSet.has((c.state || '').toUpperCase()))
+    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase()))
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
     return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
       : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
@@ -254,10 +256,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
-                <select value={list} onChange={e => setList(e.target.value)} aria-label="List">
-                  <option value="">All lists</option>
-                  {lists.map(l => <option key={l}>{l}</option>)}
-                </select>
+                <MultiPick options={lists.map(l => [l, l] as const)} value={list ? list.split('\n') : []} onChange={v => setList(v.join('\n'))} any="All lists" none="No lists" />
                 <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
                 {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
                   : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
