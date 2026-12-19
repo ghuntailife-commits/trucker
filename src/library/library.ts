@@ -120,14 +120,14 @@ export function checkOtherAgents(plan: HandoutLine[], others: { id: string; name
 }
 
 /** What sending these library contacts to this agent would do, before anything is saved. Same duplicate check as Import. */
-export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient, theirs: Contact[], opts: { now: number; nextId: (i: number) => string }): HandoutLine[] {
+export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient, theirs: Contact[], opts: { now: number; nextId: (i: number) => string; resting?: boolean }): HandoutLine[] {
   const byId = new Map(lib.map(c => [c.id, c]));
   const picked = ids.map(id => byId.get(id)).filter((c): c is LibraryContact => !!c);
   const out: HandoutLine[] = [], send: LibraryContact[] = [];
   for (const c of picked) {
     const name = `${c.first} ${c.last}`.trim();
     if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
-    else if (isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
+    else if (!opts.resting && isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
     else if (!licensed(to.states, c.state)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - ${to.name} is not licensed in ${parseState(c.state)?.name ?? c.state}` });
     else { out.push({ libId: c.id, name, state: c.state, ok: true, result: '' }); send.push(c); }
   }
