@@ -91,7 +91,19 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     on(); el.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
     return () => { cancelAnimationFrame(raf); el.removeEventListener('scroll', on); window.removeEventListener('resize', on); };
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => { const h = firstRow.current?.offsetHeight; if (h && Math.abs(h - rowH) > 1) setRowH(h); });
+  // row height for the spacer rows: the average of the rows drawn, and only a few re-measures per list. Measuring just
+  // the first row looped forever when rows had different heights (George, 2026-12-19: picked Bradley, sorted by company,
+  // "Dispatch hit a problem", React #185): a new height moved the window, a different first row gave another height.
+  const measured = useRef({ key: null as unknown, n: 0 });
+  useLayoutEffect(() => {
+    const body = firstRow.current?.parentElement; if (!body) return;
+    if (measured.current.key !== shownRows) measured.current = { key: shownRows, n: 0 };
+    if (measured.current.n >= 3) return;
+    const rs = [...body.children].filter(r => !r.getAttribute('aria-hidden')) as HTMLElement[];
+    if (!rs.length) return;
+    const h = rs.reduce((a, r) => a + r.offsetHeight, 0) / rs.length;
+    if (Math.abs(h - rowH) > 1) { measured.current.n++; setRowH(h); }
+  });
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, show, qLate, sort]);
   const winFrom = Math.max(0, Math.floor(win.top / rowH) - 30);
   const winTo = Math.min(shownRows.length, Math.ceil((win.top + win.h) / rowH) + 30);
