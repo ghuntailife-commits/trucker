@@ -102,6 +102,7 @@ import { QuestionnaireDialog } from './ui/questionnaires';
 import { CashValueDialog, type CvPrefill } from './ui/cashValue';
 import { ageOf } from '../src/contacts/age';
 import { HealthPanel } from './ui/healthPanel';
+import { useSupport, SupportButton, SupportDialog } from './ui/support';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
@@ -353,6 +354,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [buildList, setBuildList] = useState<Recipe | 'new' | null>(null);   // make or change a dialing list from Today (George, 2026-12-17)
   const listCtx = useListCtx(d);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [supOpen, setSupOpen] = useState(false);
+  const support = useSupport(LIVE && !!t.person);
   const healthBg = useBackdropClose(() => setHealthOpen(false));
   const saveSt = useSaveStatus();
   // live Quo: calls, texts, recordings and AI call notes land on the contact's notes (checked every 30 seconds)
@@ -939,6 +942,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             title="Daily health check: things in your contacts to fix or look at">
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
+          {LIVE && <SupportButton s={support} onOpen={() => setSupOpen(true)} />}
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
@@ -1466,6 +1470,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
+      {supOpen && <SupportDialog s={support} where={page} onClose={() => setSupOpen(false)} />}
       <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} onCall={id => { setAnchor(null); callFromPage(id); }} onText={textContact} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
       {headsetOpen && <HeadsetDialog onClose={() => setHeadsetOpen(false)} onSaved={() => d.say('Headset saved. Calls use it now.')} />}
