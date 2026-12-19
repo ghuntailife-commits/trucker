@@ -2751,3 +2751,40 @@ p.err { color: var(--red); font-size: 13px; }
 .spotdrawer .cchat.arc.compact{align-items:stretch;overflow:hidden}.spotdrawer .cchat.arc.compact .cchatmain{max-height:100%;overflow:hidden}
 .dialrange{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:13px}.dialrange input{width:64px}
 .ringbar .ringmute { margin-right: auto; align-self: center; font-size: 12px; }
+
+/* Support & ideas (George, 2026-12-19) */
+.supbtn { position: relative; }
+.supcount { background: var(--red); color: #fff; border-radius: 999px; font-size: 11px; min-width: 18px; padding: 1px 6px; text-align: center; }
+.suplayout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; min-height: 420px; max-height: 70vh; }
+.suplist { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 4px; }
+.supfilters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.supfilters select { font-size: 12px; }
+.supchip { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--text); }
+.supchip.on { background: var(--amber-bg); color: var(--amber); border-color: transparent; font-weight: 600; }
+.supitem { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 10px; color: var(--text); }
+.supitem.on { border-color: var(--accent); }
+.supitem.unread .supt { font-weight: 700; }
+.supt { font-size: 14px; line-height: 1.3; }
+.supm { font-size: 12px; color: var(--muted); }
+.supst { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--panel2); color: var(--muted); }
+.supst.st-new { background: var(--blue-bg); color: var(--blue); }
+.supst.st-working { background: var(--amber-bg); color: var(--amber); }
+.supst.st-resolved { background: var(--green-soft); color: var(--green-ink); }
+.supdetail { overflow-y: auto; border-left: 1px solid var(--line); padding-left: 16px; }
+.supnew, .supview { display: flex; flex-direction: column; gap: 10px; }
+.supnew label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.supkind { display: flex; gap: 8px; }
+.supattach { display: flex; gap: 10px; align-items: center; font-size: 12px; }
+.suphead h3 { margin: 6px 0 2px; font-size: 17px; }
+.suphead .muted, .supnote .muted { font-size: 12px; }
+.suptext, .supnote p { white-space: pre-wrap; margin: 0; font-size: 14px; }
+.suppics { display: flex; gap: 8px; flex-wrap: wrap; }
+.suppics img { max-width: 160px; max-height: 110px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; }
+.suppic { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.supnotes { display: flex; flex-direction: column; gap: 8px; }
+.supnote { background: var(--panel2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.supnote.me { background: var(--blue-bg); }
+.supreply { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.supacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.supacts > .linkish { margin-right: auto; font-size: 12px; cursor: pointer; }
+@media (max-width: 720px) { .suplayout { grid-template-columns: 1fr; max-height: none; } .supdetail { border-left: 0; padding-left: 0; } }
