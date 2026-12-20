@@ -1,6 +1,7 @@
 'use client';
 import { ColumnResizer } from './ui/colResize';
-import { startIncomingRing } from '../src/live/ringback';
+import { startIncomingRing, DEFAULT_RING } from '../src/live/ringback';
+import { RingPicker } from './ui/ringPick';
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
@@ -488,10 +489,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [ringSound, setRingSound] = useState(true);
   useEffect(() => { try { setRingSound(localStorage.getItem('dispatch-ring-sound') !== 'off'); } catch { /* private window */ } }, []);
   const flipRing = () => setRingSound(v => { try { localStorage.setItem('dispatch-ring-sound', v ? 'off' : 'on'); } catch { /* private window */ } return !v; });
+  const [ringTone, setRingTone0] = useState(DEFAULT_RING);
+  const [ringPickOpen, setRingPickOpen] = useState(false);
+  useEffect(() => { try { const v = localStorage.getItem('dispatch-ring-tone'); if (v) setRingTone0(v); } catch { /* private window */ } }, []);
+  const setRingTone = (v: string) => { setRingTone0(v); try { localStorage.setItem('dispatch-ring-tone', v); } catch { /* private window */ } };
   useEffect(() => {
     if (!ringPhone || !ringSound) return;
-    return startIncomingRing();
-  }, [ringPhone, ringSound]);
+    return startIncomingRing(ringTone);
+  }, [ringPhone, ringSound, ringTone]);
   useEffect(() => {
     if (!ringPhone) return;
     const c = matchContact(d.contacts, ringPhone);
@@ -974,7 +979,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'My setup', key: 'bcard', label: 'My business card', sub: 'Add it to texts and attach it to emails', onClick: () => setBcardOpen(true) },
             { group: 'My setup', key: 'add', label: 'My AD&D', sub: 'Your side of the free AD&D certificate, signed', onClick: () => setAddOpen(true) },
             { group: 'My setup', key: 'lic', label: 'My licensed states', sub: me.states.length ? `${me.states.length} state${me.states.length === 1 ? '' : 's'}` : 'None set yet', onClick: () => setLicOpen(true) },
-            { group: 'My setup', key: 'ring', label: `Incoming call ring: ${ringSound ? 'On' : 'Off'}`, sub: ringSound ? 'Click to turn the ring sound off on this computer' : 'Click to turn the ring sound back on', onClick: flipRing },
+            { group: 'My setup', key: 'ring', label: `Incoming call ring: ${ringSound ? 'On' : 'Off'}`, sub: 'Pick your ring, or turn it off on this computer', onClick: () => setRingPickOpen(true) },
             { group: 'My setup', key: 'tz', label: 'My time zone', sub: `${TZ_NAME} (${TZ_ABBR})`, onClick: () => setTzOpen(true) },
             { group: 'My setup', key: 'goal', label: 'My monthly goal', sub: `${money(monthAlp)} of ${money(me.goal)}`, onClick: () => setPage('results') },
             // George 2026-11-28: calls ring the app only for now
@@ -1492,6 +1497,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </div>
         </div>;
       })()}
+      {ringPickOpen && <RingPicker on={ringSound} tone={ringTone} setOn={v => { if (v !== ringSound) flipRing(); }} setTone={setRingTone} onClose={() => setRingPickOpen(false)} />}
       {supOpen && <SupportDialog s={support} where={page} onClose={() => setSupOpen(false)} />}
       <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} onCall={id => { setAnchor(null); callFromPage(id); }} onText={textContact} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />

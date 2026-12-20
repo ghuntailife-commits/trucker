@@ -2788,3 +2788,8 @@ p.err { color: var(--red); font-size: 13px; }
 .supacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .supacts > .linkish { margin-right: auto; font-size: 12px; cursor: pointer; }
 @media (max-width: 720px) { .suplayout { grid-template-columns: 1fr; max-height: none; } .supdetail { border-left: 0; padding-left: 0; } }
+.ringpick { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.modal .ringopt { display: flex; flex-direction: row; align-items: center; font-size: 14px; color: var(--text); margin: 0; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.modal .ringopt input { width: auto; margin: 0; flex: none; }
+.modal .ringopt span { flex: 1; text-align: left; }
+.modal .ringopt.on { border-color: var(--accent); background: var(--panel2); }
