@@ -27,6 +27,7 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);   // a Google event id being matched by hand
+  const [dropAsk, setDropAsk] = useState<string | null>(null);   // "Not a presentation?" asked for this row (George, 2026-12-20)
   const since = now - days * DAY;
   const shownFor = useRef('');
   useEffect(() => {
@@ -104,7 +105,10 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
               {t.wentWell && <p><b className="c-sold">Went well:</b> {t.wentWell}</p>}
               {t.tryNext && <p><b className="c-pres">Try next:</b> {t.tryNext}</p>}
               <p>{r.doc && <><a href={r.doc} target="_blank" rel="noreferrer">Open the transcript</a> · </>}
-                {LIVE && cal && r.agentId === me.id && <button className="linkish" onClick={() => setFixing(fixing === r.id ? null : r.id)}>Wrong contact?</button>}</p>
+                {LIVE && cal && r.agentId === me.id && <button className="linkish" onClick={() => setFixing(fixing === r.id ? null : r.id)}>Wrong contact?</button>}
+                {LIVE && cal && r.agentId === me.id && <> · <button className="linkish" title="They didn't show, or this meeting wasn't a presentation" onClick={() => setDropAsk(dropAsk === r.id ? null : r.id)}>Not a presentation?</button></>}</p>
+              {dropAsk === r.id && <p className="warnline">Take this meeting out of Presentations and Game film? Use it when the client didn&rsquo;t show. It won&rsquo;t come back on the next check.{' '}
+                <button className="btn sm danger" onClick={() => { setDropAsk(null); assign(r.id.replace(/^meet:/, ''), 'skip'); setRows(rs => rs?.filter(x => x.id !== r.id) ?? rs); }}>Yes, it wasn&rsquo;t a presentation</button> <button className="btn sm" onClick={() => setDropAsk(null)}>Cancel</button></p>}
               {fixing === r.id && <ContactPick contacts={contacts} hint={r.title} onPick={c => assign(r.id.replace(/^meet:/, ''), c, { phone: r.phone, at: r.at })} />}
             </div>}
           </article>); })}</div>

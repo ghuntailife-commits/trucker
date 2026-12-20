@@ -34,6 +34,14 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
   const [note, setNote] = useState('');
   const vid = useRef<HTMLVideoElement>(null);
   const [fixing, setFixing] = useState(false);   // matched to the wrong contact (George, 2026-12-02: Eva Jones showed as Jestyn Williams)
+  // a Meet started but the client never came (George, 2026-12-20): take it out of Game film and Presentations for good
+  const [dropAsk, setDropAsk] = useState(false);
+  const notPres = () => {
+    setDropAsk(false);
+    if (!row) return;
+    void cal?.meetAssign(row.id.replace(/^meet:/, ''), 'skip');
+    setRows(rs => rs?.filter(r => r.id !== row.id) ?? rs); setSel(null); setFilm(null); setVideo(null);
+  };
   const reassign = (c: Contact) => {
     setFixing(false);
     if (!row) return;
@@ -100,7 +108,10 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
         <span className="przsum" />
         {row.doc && <a href={row.doc} target="_blank" rel="noreferrer">Open the transcript</a>}
         {LIVE && cal && row.agentId === me.id && <button className="linkish" onClick={() => setFixing(f => !f)}>Wrong contact?</button>}
+        {LIVE && cal && row.agentId === me.id && <button className="linkish" onClick={() => setDropAsk(a => !a)} title="They didn't show, or this meeting wasn't a presentation">Not a presentation?</button>}
       </div>}
+      {dropAsk && row && <p className="warnline">Take this meeting out of Game film and Presentations? Use it when the client didn&rsquo;t show or it wasn&rsquo;t a presentation. It won&rsquo;t come back on the next check.{' '}
+        <button className="btn sm danger" onClick={notPres}>Yes, it wasn&rsquo;t a presentation</button> <button className="btn sm" onClick={() => setDropAsk(false)}>Cancel</button></p>}
       {fixing && row && <ContactPick contacts={contacts} hint={row.title} onPick={reassign} />}
       {err && <p className="warnline">{err}</p>}
       {busy && <p className="hint">Claude is watching the tape and marking the moments. This takes about 30 seconds the first time.</p>}
