@@ -28,8 +28,8 @@ export function PresentationsView({ me, who, admin, agents, contacts, now, days,
   const [rows, setRows] = useState<(PresRow & { agentId: string })[] | null>(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [fixing, setFixing] = useState<string | null>(null);
-  const [dropAsk, setDropAsk] = useState<string | null>(null);   // "Not a presentation?" asked for this row (George, 2026-12-20)   // a Google event id being matched by hand
+  const [fixing, setFixing] = useState<string | null>(null);   // a Google event id being matched by hand
+  const [dropAsk, setDropAsk] = useState<string | null>(null);   // "Not a presentation?" asked for this row (George, 2026-12-20)
   const [upload, setUpload] = useState(false);   // Zoom and other transcripts (George, 2026-12-07)
   const [rev, setRev] = useState(0);
   const [okMsg, setOkMsg] = useState('');
