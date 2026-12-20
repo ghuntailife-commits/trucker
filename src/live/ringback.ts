@@ -53,20 +53,28 @@ export function startIncomingRing(): () => void {
     applySpeaker(ctx);
     const c = ctx;
     void c.resume().catch(() => {});
+    // a bright, happy chime (George, 2026-12-19): a rising C-major run, marimba-like (sine + a soft octave, quick fade), every 2.5 s
     const gain = c.createGain();
-    gain.gain.value = 0;
+    gain.gain.value = 0.9;
     gain.connect(c.destination);
-    const oscs = [880, 1100].map(f => { const o = c.createOscillator(); o.frequency.value = f; o.connect(gain); o.start(); return o; });
+    const oscs: OscillatorNode[] = [];
+    const tune: [number, number][] = [[523.25, 0], [659.25, 0.13], [783.99, 0.26], [1046.5, 0.39], [783.99, 0.62], [1046.5, 0.75]];
+    const note = (f: number, t: number) => {
+      const env = c.createGain();
+      env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(0.16, t + 0.01); env.gain.exponentialRampToValueAtTime(0.0008, t + 0.45);
+      env.connect(gain);
+      for (const [mul, lvl] of [[1, 1], [2, 0.25]] as const) {
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * mul;
+        const g = c.createGain(); g.gain.value = lvl; o.connect(g); g.connect(env);
+        o.start(t); o.stop(t + 0.5); oscs.push(o);
+      }
+    };
     const t0 = c.currentTime + 0.05;
-    for (let k = 0; k < 20; k++) {
-      const t = t0 + k * 3;
-      gain.gain.setValueAtTime(0.14, t); gain.gain.setValueAtTime(0, t + 0.4);
-      gain.gain.setValueAtTime(0.14, t + 0.6); gain.gain.setValueAtTime(0, t + 1.0);
-    }
+    for (let k = 0; k < 16; k++) for (const [f, dt] of tune) note(f, t0 + k * 2.5 + dt);
     let done = false;
     return () => {
       if (done) return; done = true;
-      try { gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setValueAtTime(0, c.currentTime); oscs.forEach(o => o.stop()); gain.disconnect(); } catch { /* already stopped */ }
+      try { gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setValueAtTime(0, c.currentTime); oscs.forEach(o => { try { o.stop(); } catch { /* done */ } }); gain.disconnect(); } catch { /* already stopped */ }
     };
   } catch { return () => {}; }
 }
