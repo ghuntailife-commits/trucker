@@ -10,7 +10,9 @@ import { rankBoard, rankMonth, monthTotal, metricValue, MONTH_METRICS, CLOSE_MIN
 import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 import type { WeekDay } from '../../src/home/glance';
-import { alpRange, isoDay, dayStart, type RangeSale } from '../../src/home/alpRange';
+import type { RangeSale } from '../../src/home/alpRange';
+import { ExecOverview, TodayStrip, GoalDialog, PaceChart, type MonthDay } from './homeExec';
+import type { Goals } from '../../src/team/goals';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
@@ -48,6 +50,8 @@ export interface HomeProps {
   md: (ms: number) => string;
   /** Top dialers today: everyone's numbers (George, 2026-11-28). */
   board?: { rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> };
+  /** Executive Home (George, 2026-12-20): the viewed agent, their goals, tomorrow's bookings, priority calls. */
+  exec?: { agent: string; goals: Goals; setGoals: (g: Goals) => void; tomorrow: { id: string; at: number; name: string; company: string }[] | null; priority: number; dateLine: string };
   glance?: HomeGlance;
 }
 
@@ -62,101 +66,7 @@ export interface HomeGlance {
   setGoals?: (dials: number, booked: number) => void;
 }
 
-export interface MonthDay { std: number; trial: number; daySales: number; dayAlp: number }
-
-/** Round a top value up to a friendly axis step. */
-function niceStep(max: number) {
-  const raw = max / 5, mag = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
-  return [1, 2, 2.5, 5, 10].map(m => m * mag).find(v => v >= raw) ?? raw;
-}
-
-/** Month to date: standard and trial ALP stacked, against an even pace to the goal. Hover or drag for each day. */
-function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Month so far' }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string; start?: number; soFar?: string }) {
-  const long = daysInMonth > 31, hasGoal = goal > 0;
-  const dayName = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : `${label} ${n}`;
-  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', long ? { timeZone: TZ, month: 'numeric', day: 'numeric' } : { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
-  const [hover, setHover] = useState<number | null>(null);
-  // drawn at the real width on screen, so text is always true size (11px) and never scales up
-  const box = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(640);
-  useEffect(() => {
-    const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
-    ro.observe(el); return () => ro.disconnect();
-  }, []);
-  const H = 200, pad = { l: 44, r: 52, t: 12, b: 22 };
-  const last = days.at(-1) ?? { std: 0, trial: 0, daySales: 0, dayAlp: 0 };
-  const want = Math.max(goal, last.std + last.trial, 1) * 1.06;
-  const step = niceStep(want), top = Math.ceil(want / step) * step;
-  const x = (d: number) => pad.l + (d / daysInMonth) * (W - pad.l - pad.r);
-  const y = (v: number) => H - pad.b - (v / top) * (H - pad.t - pad.b);
-  const pts = (f: (d: MonthDay) => number) => [`${x(0)},${y(0)}`, ...days.map((v, i) => `${x(i + 1)},${y(f(v))}`)];
-  const stdTop = pts(d => d.std), allTop = pts(d => d.std + d.trial);
-  const base = `${x(days.length)},${y(0)} ${x(0)},${y(0)}`;
-  const trialArea = [...allTop, ...[...stdTop].reverse()].join(' ');
-  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
-  const kfmt = (v: number) => v >= 1000 ? `$${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k` : `$${v}`;
-  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
-    const r = e.currentTarget.ownerSVGElement!.getBoundingClientRect();
-    const vx = ((e.clientX - r.left) / r.width) * W;
-    const d = Math.round(((vx - pad.l) / (W - pad.l - pad.r)) * daysInMonth);
-    setHover(Math.max(1, Math.min(daysInMonth, d)));
-  };
-  const hd = hover != null ? days[hover - 1] : undefined;
-  const paceAt = (d: number) => (goal * d) / daysInMonth;
-  const tipLeft = hover != null ? (x(hover) / W) * 100 : 0;
-  const every = Math.ceil(daysInMonth / 6);
-  const xt = (long ? Array.from({ length: 6 }, (_, i) => 1 + i * every) : [1, 5, 10, 15, 20, 25]).filter(d => daysInMonth - d > (long ? every / 2 : 2)).concat(daysInMonth);
-  return (
-    <div className="pacewrap" ref={box}>
-      <div className="plegend" aria-hidden="true">
-        {hasGoal ? <span><i className="sw pace" />Even pace to your goal</span> : <span>Running total by day</span>}
-        <span className="phint">Hover or tap a day</span>
-      </div>
-      <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
-        onKeyDown={e => {   // arrows walk the days, Home/End jump, Escape clears (consultant review 2026-12-20)
-          const last = Math.max(1, days.length), cur = hover ?? last;
-          const go = e.key === 'ArrowLeft' ? cur - 1 : e.key === 'ArrowRight' ? cur + 1 : e.key === 'Home' ? 1 : e.key === 'End' ? daysInMonth : null;
-          if (e.key === 'Escape') { setHover(null); return; }
-          if (go == null) return;
-          e.preventDefault(); setHover(Math.max(1, Math.min(daysInMonth, go)));
-        }}
-        onBlur={() => setHover(null)}
-        aria-label={`${label} ALP so far: ${money(last.std + last.trial)} (${money(last.std)} standard, ${money(last.trial)} trial) ${hasGoal ? ` against a ${money(goal)} goal` : ''}`}>
-        {ticks.map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t ? 'grid' : 'axis'} />
-          <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="tick">{kfmt(t)}</text></g>)}
-        {hasGoal && <><line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
-        <text x={W - pad.r + 6} y={y(goal) + 4} className="goallbl">Goal</text>
-        <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" /></>}
-        {days.length > 0 && <g className="pdraw">
-          <polygon points={`${stdTop.join(' ')} ${base}`} className="area std" />
-          {last.trial > 0 && <polygon points={trialArea} className="area trial" />}
-          <polyline points={stdTop.join(' ')} className="topline std" />
-          {last.trial > 0 && <polyline points={allTop.join(' ')} className="topline trial" />}
-          <circle cx={x(days.length)} cy={y(last.std + last.trial)} r={4.5} className={`alpdot ${last.trial > 0 ? "ontrial" : ""}`} />
-        </g>}
-        {xt.map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" className="tick">{dayNum(d)}</text>)}
-        {hover != null && <g className="cross"><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} />
-          {hd && <circle cx={x(hover)} cy={y(hd.std + hd.trial)} r={4.5} className="alpdot" />}
-          {hasGoal && <circle cx={x(hover)} cy={y(paceAt(hover))} r={3.5} className="pacedot" />}</g>}
-        <rect x={pad.l} y={0} width={W - pad.l - pad.r} height={H} fill="transparent" style={{ touchAction: 'pan-y' }}
-          onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
-      </svg>
-      {hover != null && (
-        <div role="status" aria-live="polite" className={`ptip ${tipLeft > 60 ? 'left' : ''}`} style={{ left: tipLeft + '%' }}>
-          <b>{dayName(hover)}</b>
-          {hd ? <>
-            <span>{hd.daySales ? `${hd.daySales} ${hd.daySales === 1 ? 'sale' : 'sales'} that day, ${money(hd.dayAlp)}` : 'No sales that day'}</span>
-            <span className="row"><i className="sw std" />Standard<em>{money(hd.std)}</em></span>
-            <span className="row"><i className="sw trial" />Trial<em>{money(hd.trial)}</em></span>
-            <span className="row tot">{soFar}<em>{money(hd.std + hd.trial)}</em></span>
-            {hasGoal && <span className={hd.std + hd.trial >= paceAt(hover) ? 'up' : 'down'}>{money(Math.abs(hd.std + hd.trial - paceAt(hover)))} {hd.std + hd.trial >= paceAt(hover) ? 'ahead of' : 'behind'} pace</span>}
-          </> : <span>{hasGoal ? `Pace by then: ${money(paceAt(hover))}` : 'Still to come'}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
+export type { MonthDay };
 
 /** One day's appointments. The next one coming up is marked (consultant review 2026-12-20); a long list opens in place. */
 function ApptList({ list, h, next }: { list: HomeAppt[]; h: HomeProps; next?: string }) {
@@ -172,6 +82,7 @@ export function HomePage(h: HomeProps) {
   const { note, stats: s } = h, m = note.month;
   const g = Math.max(m.goal, 1), stdW = Math.min(100, (m.std / g) * 100), trialW = Math.min(100 - stdW, (m.trial / g) * 100);
   const narrow = useNarrow(915);
+  const [goalOpen, setGoalOpen] = useState<null | 'month' | 'year'>(null);
   const now = h.board?.now ?? Date.now();
   // the first appointment still to come (today, else the next booked day) gets the "Next" mark
   const up = h.appts.find(a => a.open !== false && a.at != null && a.at >= now - 15 * 60_000 && a.tone !== 'green' && a.tone !== 'violet') ?? (h.appts.some(a => a.open !== false && (a.at ?? 0) >= now) ? undefined : h.nextAppts[0]);
@@ -182,7 +93,6 @@ export function HomePage(h: HomeProps) {
     <div className="nhello"><h1>{note.hello}</h1>
       <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button></div>
     <MorningWisdom w={note.quote} />
-    <AlpPanel month={<>
     <div className="nhead"><b className={m.alp >= m.goal && m.goal ? 'green' : ''}>{money(m.alp)}</b>
       <span>{m.label} so far · <em>{m.pct}%</em> of your {money(m.goal)} goal · {m.daysLeft} {m.daysLeft === 1 ? 'day' : 'days'} left</span></div>
     <div className="goalbar" role="img" aria-label={`${m.pct}% of the monthly goal: ${money(m.std)} standard and ${money(m.trial)} trial`}>
@@ -192,7 +102,6 @@ export function HomePage(h: HomeProps) {
     <div className="glegend"><span><i className="sw std" />Standard {money(m.std)}</span><span><i className="sw trial" />Trial {money(m.trial)}</span>
       <span className="gpct">{m.pct}% of {money(m.goal)}</span></div>
     <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} start={h.monthStart} />
-    </>} sales={h.alpSales} now={now} />
     <div className="ntiles" style={{ gridTemplateColumns: `repeat(${note.tiles.length === 4 ? 2 : 3}, minmax(0, 1fr))` }}>
       {note.tiles.map(t => <button key={t.key} type="button" className={`ntile ${t.tone ?? ''}`} title={`Open ${TILE_PAGE[t.key]?.[1] ?? 'Results'}`}
         onClick={() => h.go(TILE_PAGE[t.key]?.[0] ?? 'results')}><span>{t.label}<i aria-hidden>›</i></span><b>{t.big}</b><small>{t.sub}</small></button>)}
@@ -265,6 +174,52 @@ export function HomePage(h: HomeProps) {
       <button className={h.sheet.look ? 'w-red' : ''} onClick={() => h.go('needs')}><b>{h.sheet.look}</b><span>Need a look</span></button>
     </div>
   </section>;
+
+  // Executive Home (George, 2026-12-20, "Executive + Blend"): greeting, the navy ALP panel with its three summaries and
+  // the Today strip across the top; then the same cards as before in two columns. Nothing removed: the tiles' facts
+  // live in the panel (to goal, pace, days left), the summaries (this week, vs last month) and the strip (today).
+  if (h.exec) {
+    const x = h.exec;
+    const head = <div className="xhello" key="head">
+      <div className="xh1">
+        <div className="xeye"><span className="xdate">{x.dateLine}</span><span className={`tchip ${note.theme.tone}`}>{note.theme.name}</span></div>
+        <h1>{note.hello}</h1>
+        <p className="xmotto">{note.theme.message}</p>
+      </div>
+      <div className="xacts">
+        {x.priority > 0 && <button type="button" className="btn xprio" onClick={() => h.go('today')} title="Callbacks, follow-ups and no-shows due now"><i aria-hidden="true" />{x.priority} priority {x.priority === 1 ? 'call' : 'calls'}</button>}
+        <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button>
+      </div>
+    </div>;
+    const over = <ExecOverview key="over" agent={x.agent} sales={h.alpSales ?? []} now={now} monthDays={h.monthDays} daysInMonth={h.daysInMonth} monthStart={h.monthStart}
+      goals={x.goals} setGoals={x.setGoals} tomorrow={x.tomorrow} onAppt={(id, at) => (h.onAppt ? h.onAppt(id, at) : h.onDial(id))} onResults={() => h.go('results')} onGoal={w => setGoalOpen(w)} />;
+    const strip = <TodayStrip key="strip" s={s} dialGoal={x.goals.dialGoal ?? 100} presGoal={x.goals.presGoal ?? 2} go={p => h.go(p)} onGoals={() => setGoalOpen('month')} />;
+    const wisdom = <section className="hcard xwis" key="wis"><MorningWisdom w={note.quote} /></section>;
+    const sched = <section className="hcard appts" key="appts">
+      <header><Icon p="appts" /><h2>Your schedule</h2><button className="linkish" onClick={() => h.go('appts')}>Open</button></header>
+      {h.appts.length ? <ApptList list={h.appts} h={h} next={nextKey} /> : <p className="hint">Nothing booked today.</p>}
+      {h.nextAppts.length > 0 && <>
+        <div className="nextday">{h.nextLabel} · {h.nextAppts.length} booked</div>
+        <ApptList list={h.nextAppts} h={h} next={nextKey} />
+      </>}
+    </section>;
+    const goalsDlg = <GoalDialog key="goals" open={goalOpen} goals={x.goals} onClose={() => setGoalOpen(null)} onSave={g => { x.setGoals(g); setGoalOpen(null); }} />;
+    if (narrow) return <div className="home home2 home3 one">{head}{over}{strip}{sched}{wisdom}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}{goalsDlg}</div>;
+    return <div className="home home2 home3">
+      {head}{over}{strip}
+      <div className="xcols">
+        <div className="hcol main">
+          {wisdom}
+          <div className={`hpair${coach ? '' : ' solo'}`}>{waiting}{coach}</div>
+          {recent}
+          <div className="hpair">{health}{sheet}</div>
+          {alpBoard}
+        </div>
+        <div className="hcol rail">{sched}{week}{dial}{sales}{wins}</div>
+      </div>
+      {goalsDlg}
+    </div>;
+  }
 
   // Two independent columns (consultant review 2026-12-20): no shared rows, so no half-empty panels. On a phone it is
   // one column in reading order (real DOM order, so the keyboard never jumps), with Today and appointments up top.
@@ -503,50 +458,3 @@ function useFlip(key: string) {
   return ref;
 }
 
-const fmtDay = (ms: number, year = false) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) }).format(ms + 12 * 3_600_000);
-const RANGE_KEY = 'dispatch-home-range';
-
-/** The ALP panel: this production month (unchanged), or any custom date range (George, 2026-12-20; Year comes later). */
-function AlpPanel({ month, sales, now }: { month: React.ReactNode; sales?: RangeSale[]; now: number }) {
-  const today = isoDay(now, TZ);
-  const preset = (n: number) => ({ from: isoDay(now - (n - 1) * 86_400_000, TZ), to: today });
-  const [mode, setMode] = useState<'month' | 'range'>('month');
-  const [rg, setRg] = useState(() => preset(30));
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(RANGE_KEY) ?? 'null');
-    if (v?.mode === 'range' && v.from && v.to) { setMode('range'); setRg({ from: v.from, to: v.to }); } } catch { /* fresh */ } }, []);
-  const save = (m: 'month' | 'range', r = rg) => { setMode(m); setRg(r); try { localStorage.setItem(RANGE_KEY, JSON.stringify({ mode: m, ...r })); } catch { /* private window */ } };
-  const lastMonth = () => { const pm = prodMonth(now, TZ), prev = prodMonth(pm.start - 86_400_000, TZ);
-    return { from: isoDay(prev.start, TZ), to: isoDay(pm.start - 86_400_000, TZ) }; };
-  const presets: [string, { from: string; to: string }][] = [['Last 7 days', preset(7)], ['Last 30 days', preset(30)], ['Last 90 days', preset(90)], ['Last month', lastMonth()]];
-  const r = mode === 'range' && sales ? alpRange(sales, rg.from, rg.to, now, TZ) : null;
-  const first = sales?.length ? Math.min(...sales.map(s => s.at)) : null;
-  const tot = r ? r.std + r.trial : 0, diff = r ? tot - r.prev : 0;
-  return <div className="alppanel">
-    {sales && <div className="alpmode" role="group" aria-label="ALP period">
-      <button type="button" aria-pressed={mode === 'month'} onClick={() => save('month')}>Month</button>
-      <button type="button" aria-pressed={mode === 'range'} onClick={() => save('range')}>Custom range</button>
-    </div>}
-    {mode === 'month' || !sales ? month : <>
-      <div className="rgpick">
-        <label>From<input type="date" value={rg.from} max={rg.to} onChange={e => e.target.value && save('range', { ...rg, from: e.target.value })} /></label>
-        <label>To<input type="date" value={rg.to} min={rg.from} onChange={e => e.target.value && save('range', { ...rg, to: e.target.value })} /></label>
-        <div className="rgpre">{presets.map(([l, v]) => <button key={l} type="button" className={v.from === rg.from && v.to === rg.to ? 'on' : ''} onClick={() => save('range', v)}>{l}</button>)}</div>
-      </div>
-      {r ? <>
-        <div className="nhead"><b>{money(tot)}</b>
-          <span>{fmtDay(r.start, true)} – {fmtDay(r.start + (r.days - 1) * 86_400_000, true)} · <em>{r.sales}</em> {r.sales === 1 ? 'sale' : 'sales'} · {r.days} {r.days === 1 ? 'day' : 'days'}
-            {/* compare only when Dispatch holds the whole earlier period, so missing history never reads as $0 */}
-            {first != null && r.prevStart >= startOfDayTZ(first) && <>{' · '}<span className={diff >= 0 ? 'rgup' : 'rgdown'}>{diff >= 0 ? '▲' : '▼'} {money(Math.abs(diff))}</span> vs the {r.days} days before ({money(r.prev)})</>}</span></div>
-        <div className="goalbar" role="img" aria-label={`${money(r.std)} standard and ${money(r.trial)} trial`}>
-          <i className="std" style={{ width: (tot ? (r.std / tot) * 100 : 0) + '%' }} />
-          {r.trial > 0 && <i className="trial" style={{ width: (r.trial / tot) * 100 + '%' }} />}
-        </div>
-        <div className="glegend"><span><i className="sw std" />Standard {money(r.std)}</span><span><i className="sw trial" />Trial {money(r.trial)}</span>
-          <span className="gpct">{tot ? Math.round((r.trial / tot) * 100) : 0}% trial</span></div>
-        <PaceChart key={rg.from + rg.to} days={r.shown} goal={0} daysInMonth={r.days} label="Range" start={r.start} soFar="Range so far" />
-        {first != null && r.start < startOfDayTZ(first) && <p className="rgnote">Your first sale in Dispatch is {fmtDay(first, true)}. Days before that show no sales.</p>}
-      </> : <p className="rgnote">Pick a start and end date.</p>}
-    </>}
-  </div>;
-}
-const startOfDayTZ = (ms: number) => dayStart(isoDay(ms, TZ), TZ) ?? ms;
