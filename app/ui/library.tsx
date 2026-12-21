@@ -20,7 +20,7 @@ import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
-import { isAged, isResting } from '../../src/library/resting';
+import { isAged, isResting, needsDncCheck } from '../../src/library/resting';
 import { LeadOverview } from './leadOverview';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
 import { LIB_PHOTOS, hcPhotoIds, moveHcPhotos } from '../../src/live/hcPhotos';
@@ -134,7 +134,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   // on the Resting tab, resting contacts can be picked and sent to an agent straight from there, without making them
   // ready first (George, 2026-12-18: "keep them in the resting tab but allow them to be moved anyways")
-  const canPick = (c: typeof rows[number]) => !c.givenTo && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
+  const canPick = (c: typeof rows[number]) => !c.givenTo && !needsDncCheck(c) && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
   const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
@@ -345,7 +345,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                   return <tr key={c.id} ref={i === 0 ? firstRow : undefined} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
-                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{show !== 'numbers' && isAged(c, now) && <> <KindPill c={c} now={now} /></>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{show !== 'numbers' && isAged(c, now) && <> <KindPill c={c} now={now} /></>}{needsDncCheck(c) && <> <span className="spill mini red" title={`Marked Do not call by ${c.history?.returnedBy ?? 'an agent'}. Nobody gets it until you clear it (wrong number or a mix-up). A real Do not call: delete it.`}>DNC check</span> <button className="linkish small" title="It was a wrong number or a mix-up: let it be handed out again" onClick={() => { lib.editContact(c.id, { dncCheck: false }); say(`${c.first} ${c.last} cleared: it can be handed out again.`); }}>Clear</button></>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
                     {show === 'numbers' ? <td className="libkindc"><KindPill c={c} now={now} /></td> : <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>}
                     <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>

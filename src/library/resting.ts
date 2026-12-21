@@ -5,20 +5,24 @@
 // and lands on the library's Resting tab until its date; then it is open again to hand to someone new.
 // Pure; tested in test/resting.test.ts.
 import type { Contact } from '../rules/types';
-import { tagKind } from '../rules/tags';
+import { saidNotInterested, tagKind } from '../rules/tags';
 import { DAY_MS } from '../rules/time';
 
 export const REST_RULES = { worn: true, days: 75, wornDials: 14, idleDials: 9, idleDays: 14, noShowTries: 5 };   // George 2026-12-04: worn out after 14 dials
 /** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
 export const SETTLE_MS = 10 * 60_000;
 
-export type RestWhy = 'rested' | 'worn' | 'idle' | 'noshow';
+export type RestWhy = 'rested' | 'worn' | 'idle' | 'noshow' | 'notint' | 'dnc';
 const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
 
 /** Why this contact should go back to rest in the library now, or null. */
 export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | null {
   if (c.list === 'Hardcards') return null;                        // George's referral cards stay with the agent
   if (c.lastDialed != null && now - c.lastDialed < SETTLE_MS) return null;
+  // George 2026-12-21: Not interested leaves (Hung up stays), and Do not call goes back for a DNC check (not blocked for
+  // good: it may be a wrong number or a mix-up; George clears it in the library before anyone gets it again).
+  if (saidNotInterested(c.tag)) return 'notint';
+  if (tagKind(c.tag) === 'dnc') return 'dnc';
   if (c.holdKind === 'rest' && c.holdUntil != null && c.holdUntil > now) return 'rested';
   if (c.holdKind === 'pause' && c.holdUntil != null && c.holdUntil > now) return null;
   const k = tagKind(c.tag);
@@ -40,7 +44,7 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
 export function restUntil(c: Contact, why: RestWhy, now: number, rules = REST_RULES): number {
   return why === 'rested' && c.holdUntil != null ? c.holdUntil : now + rules.days * DAY_MS;
 }
-export const REST_REASON: Record<RestWhy, string> = { noshow: 'No-show: 5 tries or 14 days without contact', rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
+export const REST_REASON: Record<RestWhy, string> = { notint: 'Not interested', dnc: 'Do not call: waiting for a DNC check', noshow: 'No-show: 5 tries or 14 days without contact', rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
 
 /** The contacts to send back now, with their rest date. */
 export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { c: Contact; why: RestWhy; until: number }[] {
@@ -48,6 +52,8 @@ export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { 
 }
 
 /** A library contact still resting. */
+/** Came back marked Do not call and not cleared yet: nobody gets it until George clears it (George, 2026-12-21). */
+export const needsDncCheck = (c: { dncCheck?: boolean; givenTo?: string }) => !c.givenTo && !!c.dncCheck;
 export const isResting = (c: { restUntil?: number | null; givenTo?: string }, now: number) => !c.givenTo && c.restUntil != null && c.restUntil > now;
 /** A contact that came back to the library from an agent (handed back, worn out, untouched, or the agent left) and
  *  isn't out again. It stays in Aged even after its rest date (George, 2026-12-21: anything that comes back is Aged). */

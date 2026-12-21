@@ -7,7 +7,8 @@ import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
 import { zoned } from '../rules/time';
 import { digits10, norm } from '../contacts/phones';
-import { isAged, isResting } from './resting';
+import { isAged, isResting, needsDncCheck } from './resting';
+import { tagKind } from '../rules/tags';
 
 export interface LibraryContact {
   id: string;
@@ -27,6 +28,8 @@ export interface LibraryContact {
   /** A union hardcard contact (George, 2026-12-20): goes to the agent's Hardcards list, and its photos travel with it
    *  (kv dispatch-hcphoto-library, part = library id). */
   hardcard?: boolean;
+  /** Came back marked Do not call: held for George's DNC check, never handed out until he clears it (2026-12-21). */
+  dncCheck?: boolean;
 }
 
 /** One send, so it can be undone. */
@@ -130,6 +133,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
   for (const c of picked) {
     const name = `${c.first} ${c.last}`.trim();
     if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
+    else if (needsDncCheck(c)) out.push({ libId: c.id, name, state: c.state, ok: false, result: 'Skipped - waiting for a DNC check' });
     else if (!opts.resting && isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
     else if (!licensed(to.states, c.state)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - ${to.name} is not licensed in ${parseState(c.state)?.name ?? c.state}` });
     else { out.push({ libId: c.id, name, state: c.state, ok: true, result: '' }); send.push(c); }
@@ -252,7 +256,7 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; by?
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
     const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
-    const rest = r.restUntil ? { restUntil: r.restUntil } : { restUntil: null };
+    const rest = { restUntil: r.restUntil ?? null, dncCheck: tagKind(c.tag) === 'dnc' };
     const hc = c.list === 'Hardcards';
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest, ...(hc ? { hardcard: true } : {}) }); updated++; links.push({ by: r.by ?? '', contactId: c.id, libId: hit.id, hardcard: hc || !!hit.hardcard }); }
     else {

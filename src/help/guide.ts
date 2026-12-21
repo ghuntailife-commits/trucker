@@ -27,6 +27,7 @@ export const GUIDE = `
 - Today settings let you set the dial range (for example only contacts with 0 to 5 dials).
 - The Truckers / Hardcards switch changes which deck Today builds from.
 - A contact rests automatically after 8 dials on a number and switches to the backup number next round.
+- Not interested and Do not call contacts leave your list for the contact library about 10 minutes after the call (so Undo still works). Hung up stays on your list and is tried again. Do not call contacts are checked by the admin before anyone gets them again. Hardcards never leave your list.
 
 ## Contacts
 - The Contacts page lists every contact on your list. The colored view buttons filter by status. The deck switch flips between Truckers and Hardcards.

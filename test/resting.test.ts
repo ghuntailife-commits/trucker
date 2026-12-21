@@ -63,7 +63,7 @@ describe('untouched contacts (George, 2026-12-04)', () => {
   it('stays when dialed lately, 8 dials or fewer, or something is open', () => {
     expect(restWhy(contact({ dials: 9, lastDialed: NOW - 5 * DAY_MS }), NOW)).toBeNull();
     expect(restWhy(contact({ dials: 8, lastDialed: old }), NOW)).toBeNull();
-    for (const tag of [TAGS.sold, TAGS.callback, TAGS.scheduled, TAGS.presented, TAGS.calledInto, TAGS.dnc, TAGS.bad])
+    for (const tag of [TAGS.sold, TAGS.callback, TAGS.scheduled, TAGS.presented, TAGS.calledInto, TAGS.bad])
       expect(restWhy(contact({ dials: 12, lastDialed: old, tag }), NOW)).toBeNull();
     expect(restWhy(contact({ dials: 9, lastDialed: old, addedAt: NOW - DAY_MS }), NOW)).toBeNull();
   });
@@ -75,5 +75,29 @@ describe('no-shows (George, 2026-12-04)', () => {
     expect(restWhy(contact({ tag: TAGS.noshow, noShowTries: 2, lastDialed: NOW - 15 * DAY_MS, callAt: NOW - 16 * DAY_MS }), NOW)).toBe('noshow');
     expect(restWhy(contact({ tag: TAGS.noshow, noShowTries: 2, lastDialed: NOW - 3 * DAY_MS }), NOW)).toBeNull();
     expect(restWhy(contact({ tag: TAGS.presented, dials: 20, lastDialed: NOW - 60 * DAY_MS }), NOW)).toBeNull();
+  });
+});
+
+// George 2026-12-21: Not interested leaves, Hung up stays, Do not call goes back for a DNC check. Made-up contacts only.
+describe('Not interested, Hung up and Do not call', () => {
+  const late = NOW - SETTLE_MS - 60_000;
+  it('Not interested leaves after the Undo window; Hung up stays', () => {
+    expect(restWhy(contact({ tag: TAGS.saidNo, dials: 1, lastDialed: late }), NOW)).toBe('notint');
+    expect(restWhy(contact({ tag: TAGS.saidNo, dials: 1, lastDialed: NOW - 60_000 }), NOW)).toBeNull();
+    expect(restWhy(contact({ tag: TAGS.notInterested, dials: 1, lastDialed: late }), NOW)).toBeNull();
+  });
+  it('Do not call leaves; hardcards never do', () => {
+    expect(restWhy(contact({ tag: TAGS.dnc, dials: 1, lastDialed: late }), NOW)).toBe('dnc');
+    expect(restWhy(contact({ tag: TAGS.dnc, dials: 1, lastDialed: late, list: 'Hardcards' }), NOW)).toBeNull();
+    expect(restWhy(contact({ tag: TAGS.saidNo, dials: 1, lastDialed: late, list: 'Hardcards' }), NOW)).toBeNull();
+  });
+  it('a DNC contact waits for the check before anyone gets it', () => {
+    const c = contact({ first: 'Drew', last: 'Check', phone: '(214) 555-0193', state: 'TX', dials: 2, tag: TAGS.dnc });
+    const st = mergeReturns({ v: 1, contacts: [], handouts: [] }, [{ contact: c, byName: 'Sam', at: NOW, reason: 'Do not call', restUntil: NOW + 75 * DAY_MS }], i => 'd' + i).state;
+    const to = { id: 'sam', name: 'Sam', states: ['Texas'] };
+    expect(st.contacts[0].dncCheck).toBe(true);
+    expect(planHandout([st.contacts[0].id], st.contacts, to, [], { now: NOW, nextId: i => 'n' + i, resting: true })[0].result).toMatch(/DNC check/);
+    const cleared = [{ ...st.contacts[0], dncCheck: false }];
+    expect(planHandout([cleared[0].id], cleared, to, [], { now: NOW, nextId: i => 'n' + i, resting: true })[0].ok).toBe(true);
   });
 });
