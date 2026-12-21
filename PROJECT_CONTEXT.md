@@ -1,6 +1,6 @@
 # Dispatch engineering guide
 
-Dispatch is an insurance agency CRM at dispatchdialer.com. The repository name is trucker. Agents work daily queues, record outcomes, schedule presentations and track annualized life premium (ALP). George administers lead inventory. Speed matters during consecutive calls, and ownership and historical reporting must survive contact moves.
+Dispatch is an insurance agency CRM at dispatchdialer.com. The repository name is trucker. Agents work daily queues, record outcomes, schedule presentations and track annualized life premium (ALP). George administers contact inventory. Speed matters during consecutive calls, and ownership and historical reporting must survive contact moves.
 
 ## Start with the source
 
@@ -18,6 +18,8 @@ Dispatch is an insurance agency CRM at dispatchdialer.com. The repository name i
 The app uses Next.js, React, TypeScript and Supabase. GitHub hosts code, Vercel builds previews and production, and the database has its own migration history. A green preview proves a build completed. Check the actual target database and deployed revision separately.
 
 ## Working together
+
+Codex owns interface and usability. Claude Code owns dialing, data and engine. Cross-review changes before George deploys. Post each Vercel preview link on GitHub. Keep business proposals separate from approved behavior. Until the guides are merged, fetch origin/docs/dispatch-shared-context for handoffs and origin/main for code.
 
 1. Run `git status --short --branch`, `git rev-parse HEAD` and `git remote -v` locally. Keep any embedded credentials private. Confirm the remote is ghuntailife-commits/trucker before fetching.
 2. Run `git fetch origin`. Compare local work, `origin/main`, the relevant feature ref and the handoff snapshot. Use `git diff --stat origin/main...origin/<branch>` with the actual branch name. Read both committed and uncommitted changes before proposing edits.

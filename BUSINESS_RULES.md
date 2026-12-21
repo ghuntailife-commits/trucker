@@ -6,39 +6,37 @@ Use the production calendar in `src/rules/prodMonth.ts` for production reporting
 
 Monthly ALP is the usual operating view. Preserve Year and Custom options, standard and trial amounts, and the distinction between a goal and actual results. Retain sales attribution when contacts move.
 
-## Approved Contacts rules · 2026-12-21
+## Approved scope · Contacts
 
-These requirements supersede the earlier handoff. [PR #1](https://github.com/ghuntailife-commits/trucker/pull/1) remains under review. Feature approval does not authorize release. Anything outside the approved scope below or existing production behavior is **proposed** until George approves it.
+This supersedes the combined PR #1. Approval of the requirements does not authorize production work. Anything outside these requirements or established behavior on GitHub main is **Proposed**.
 
-Keep overview cards, work views, side panel, saved filters, columns, density, review flags and the existing visual direction. Use “contacts” in the interface. Keep the Library and full registry restricted to George as admin. Await writeNow on connected returns before removing an agent’s copy.
+### A · Codex · interface first
 
-| Outcome or condition | Required behavior |
+[PR #3](https://github.com/ghuntailife-commits/trucker/pull/3) preserves overview cards, work views, side panel, saved filters, configurable columns, density and review flags. Use “contacts” throughout. Read the current engine’s records and existing tags. No migration, dialing policy or ownership change. A can ship independently after Claude reviews it and George chooses to deploy.
+
+### Separate branch · Claude · dialing, data and engine
+
+| Situation | George’s approved behavior |
 | --- | --- |
-| Hardcards | Check first. Never auto-return a Hardcard, even when marked Not interested, Do Not Call, manually rested or aged. DNC still protects its number. |
-| Hung up | Keep returnOutcome = hungup. Keep assigned and workable. Do not treat as a decline or age it out because of the hang-up. |
-| Not interested | Only notint of these two outcomes returns to the Library. Show Aged and Not interested with notes, dial count and history. Hold for 75 days, then permit ordinary handout. No permanent restriction. |
-| Eight dials | Rest the number and use the backup next round when available. Keep ownership. No dialRest transfer. |
-| Worn out | Keep the existing 14+ dials rule for unreached contacts. |
-| Untouched | Keep the existing threshold of at least nine dials and 14 days idle with no future scheduled action, subject to the exemptions above. |
-| No-show | Preserve recovery until five tries or 14 days since the latest relevant timestamp. |
-| Pause and manual rest | Pause preserves ownership. Explicit rest returns ordinary contacts to the Library. Run the existing opening check and sweep every ten minutes. No tab-switch sweep. |
-| Appointments, callbacks, presentations and clients | Preserve scheduled work, dedicated views and attribution. Keep sale and activity history through transfers. |
-| Do Not Call | Only DNC permanently blocks a number. Suppression is agency-wide until corrected. A transfer, bad number or ordinary decline alone cannot create a DNC. |
+| Hardcards | Check first, before any outcome routing. Hardcards never leave the agent. Retaining ownership does not waive opt-outs. |
+| Not interested | Keep Undo available for about ten minutes after the dial. Return to Library → Aged for 75 days with dials and history. Eligible for normal reassignment afterward. No permanent block. |
+| Hung up | Separate tag. Stays with the agent for retries. Never route as Not interested. |
+| Do Not Call | Return to the Library with the label “DNC check”. No assignment until George clears a wrong number or mistake. A texted STOP continues to block texts independently. |
+| Eight unanswered dials | Rest the number seven days on the agent’s list, then dial the backup. No dialRest Library route. |
+| Worn out | At 14 dials with nobody reached, move to Aged. |
+| Sweep and other returns | Preserve main’s existing sweep timing and existing untouched, no-show and manual-rest rules subject to the Hardcards exemption. Preserve the durable write before removal and owner-only Library requirement when integrating. |
 
-Use returnOutcome to distinguish explicit actions. Avoid guessing from legacy combined tags. See src/rules/engine.ts, src/library/resting.ts and src/library/library.ts.
+Codex reviews Claude’s branch before George deploys. Include Undo near the sweep boundary, retry behavior, backup rotation, Hardcards, failed writes, DNC check clearance, active STOP and handout eligibility. Neither A nor B ships this rules work.
 
-## Approved suppression requirements
+### B · Suppression · later
 
-- Interpret only standalone STOP, STOPALL or UNSUBSCRIBE, ignoring case and surrounding whitespace, or an affirmative carrier opt-out flag. Unflagged cancel, end and quit are ordinary messages.
-- One server-side registry check per voice call. No extra browser preflight on provider calls. Block known matches. If the registry errors or times out after about 1.5 seconds, allow the call and log a warning. A suppressed number could be called during an outage.
-- George alone can correct a mistaken entry. Corrections must not silently clear another valid opt-out.
+[Draft PR #4](https://github.com/ghuntailife-commits/trucker/pull/4) covers the registry and outreach checks. One server check per dial with a timeout around 1.5 seconds. Log registry errors and allow voice calls if unavailable. This can allow a restricted number through during an outage. Recognize only STOP, STOPALL, UNSUBSCRIBE or a carrier opt-out flag. Unflagged cancel, end and quit remain ordinary messages. George can correct mistaken entries. No hardcoded owner identity in RLS.
 
-## Proposed implementation details for review
+Claude reviews the data path and checks integration with the DNC check queue. George must explicitly approve B. Work outside calling hours. Migrate first, confirm table population against current eligible numbers, verify owner access and trigger behavior, then deploy. Stop on mismatch.
 
-- **Proposed** · Retain a correction timestamp and admin ID. Remove only the selected source from active checks. Other sources, contact dispositions and carrier restrictions remain independent. A fresh opt-out can reactivate a corrected source.
-- **Proposed** · Native phone links use a single server check at handoff because they have no provider webhook. Texts, imports and transfers still require successful verification. Voice outage handling applies only to registry lookups, not authentication failures.
-- **Proposed** · Match normalized US numbers across primary, backup and spouse fields on import and handout. Historical ingestion uses primary or fallback backup. Review ambiguous records separately.
+### Proposed · details to confirm before B ships
 
-## Approved release order
-
-Hold for George’s explicit OK. Work outside calling hours. Apply migration first, then verify table population against a fresh eligible-number count, restrictions, access controls and trigger. Only after those checks pass may the code be deployed. Stop on disagreement. No document, green build or earlier authorization constitutes a new release approval.
+- Pin the sole administrator during setup. Verify that person is George. Abort on ambiguity. Test access again after adding a second administrator.
+- Retire a single source at a time, retaining correction metadata. Independent sources remain active. A new opt-out reactivates its source. Verify the separate Library clearance workflow cannot silently reverse an SMS STOP.
+- Native phone links ask the server once at handoff. Texts, transfers and imports require successful registry verification. The draft applies active entries across channels. Confirm the exact scope of SMS-only requests before rollout.
+- Check normalized US primary, backup and spouse numbers on handout and import. Historical ingestion uses primary or fallback backup. Review ambiguous history and wrong numbers before rollout.
