@@ -793,7 +793,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const historyAgents = useMemo(() => visibleAgents({ id: t.viewer, role: t.role }, t.team), [t.viewer, t.role, t.team]);
   const loadRanking = useCallback(async (from: number, to: number) => {
     const rows = await Promise.all(historyAgents.map(async a => {
-      const data = a.id === agent ? { log: d.log, sales: d.sales } : await loadAgentData(a.id, Date.now(), TZ);
+      // one agent that can't load leaves a blank row instead of failing the whole board
+      const data = a.id === agent ? { log: d.log, sales: d.sales } : await loadAgentData(a.id, Date.now(), TZ).catch(() => ({ log: [], sales: [] }));
       const f = funnel(data.log, data.sales, { from, to, label: '' });
       return { agent: a.id, name: a.name, day: 0, at: 0, dials: 0, connects: 0, booked: 0,
         ...monthStandard(data.sales, from, TZ), msold: f.sold, mpres: f.presented, mbook: f.scheduled, mdials: f.dials };

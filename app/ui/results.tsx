@@ -66,6 +66,8 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
   const period = rk === 'month' ? pm.label + ' ' + pm.y + ' · Production month' : range.label;
   const bounds = (at: number) => f({ month: 'short', day: 'numeric', year: 'numeric' }).format(at);
   const lastDay = addDays(range.to, -1, TZ);
+  // This month (live) and All time keep the Sales tab as it was: goal panel, charts and the all-time "Latest sales" ledger.
+  const liveLedger = rk === 'all' || (rk === 'month' && pm.current);
   const all = useMemo(() => R.rangeFor('all', d.now, TZ, first), [d.now, first]);
   const who = useMemo(() => {
     const fromLog = new Map(d.log.map(e => [e.contactId, e]));
@@ -107,7 +109,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
       <div className="rgrid">
         {tab === 'team' && team?.overview}
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
-        {tab === 'sales' && <Sales d={d} who={who} all={rk === 'all' ? all : range} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
+        {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={d} r={range} />}
         {tab === 'history' && (team ? team.daily : <History d={d} />)}
@@ -349,7 +351,7 @@ function ReachByDialPanel({ d, r, span = 1 }: { d: D; r: R.Range; span?: number 
 }
 
 // ---------- Sales ----------
-function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; live?: boolean; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const s = R.salesSummary(d.sales, d.log, d.now, TZ, d.goal);
   const teamView = useContext(TeamView);
   const [showAll, setShowAll] = useState(false);
@@ -357,7 +359,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
   const [editGoal, setEditGoal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [selKey, setSelKey] = useState<string | null>(null);
-  const liveMonth = all.from === s.month.from && all.to === s.month.to;
+  const liveMonth = live ?? (all.from === s.month.from && all.to === s.month.to);
   const list0 = R.salesIn(d.sales, all, who);
   const sum = (type: string) => list0.reduce((n, x) => n + (x.alpType === type ? x.alp : 0), 0);
   const standard = sum('Standard'), trial = sum('Trial');
@@ -407,7 +409,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
     </div></>}
 
     <div className="span4 ledgerwrap">
-      <Panel title={`Sales · ${all.label}`} meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
+      <Panel title={liveMonth ? 'Latest sales' : `Sales · ${all.label}`} meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
         {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button>}</span>}
         foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
           <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
