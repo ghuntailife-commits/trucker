@@ -59,8 +59,8 @@ export interface AgentSetting {
   code?: string;
 }
 
-export type Rank = 'MGA' | 'GA' | 'SA' | 'AGT';
-export const RANKS: [Rank, string][] = [['MGA', 'Master General Agent'], ['GA', 'General Agent'], ['SA', 'Supervising Agent'], ['AGT', 'Agent']];
+export type Rank = 'RGA' | 'MGA' | 'GA' | 'SA' | 'AGT';
+export const RANKS: [Rank, string][] = [['RGA', 'Regional General Agent'], ['MGA', 'Master General Agent'], ['GA', 'General Agent'], ['SA', 'Supervising Agent'], ['AGT', 'Agent']];
 
 /** Everyone under `id` in the leadership tree, at any depth (never `id` itself; safe against loops). */
 export function descendants(agents: AgentSetting[], id: AgentId): AgentSetting[] {
@@ -102,7 +102,12 @@ export interface TeamSettings {
   textCarrier?: 'twilio' | 'telnyx';
   /** Which automatic appointment reminders go out (src/reminders/plan.ts DEFAULT_REMINDERS when unset). */
   autoReminders?: { confirmTomorrow: boolean; confirmToday: boolean; hour: boolean };
+  /** Who was under whom, and their rank, in each production month ("2027-01"), kept so Results can show how the tree
+   *  grew (George, 2026-12-21). The admin's screen records the current month as the tree changes. */
+  treeHistory?: Record<string, TreeShape>;
 }
+/** One month's tree: each active person's leader and rank. */
+export type TreeShape = Record<string, { lead: string | null; rank: Rank }>;
 
 export const RULE_KEYS: RuleKey[] = ['retryDays', 'restDays', 'backupDials', 'callbackTries', 'noShowTries', 'listSize',
   'freshShareByBlock', 'pmStartHour', 'autoPmRetry', 'confirmMorningOf', 'apptSoonHours'];

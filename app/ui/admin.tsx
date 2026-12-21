@@ -44,7 +44,7 @@ export function AdminPage({ t, now, start, lib, say }: { t: Team; now: number; s
   );
 }
 
-const RANK_ORDER: Record<string, number> = { MGA: 0, GA: 1, SA: 2, AGT: 3 };
+const RANK_ORDER: Record<string, number> = { RGA: -1, MGA: 0, GA: 1, SA: 2, AGT: 3 };
 const order = (xs: AgentSetting[]) => byName(xs).sort((a, b) => (RANK_ORDER[a.rank ?? 'AGT'] ?? 3) - (RANK_ORDER[b.rank ?? 'AGT'] ?? 3));
 
 /** The leadership tree: drag a person onto someone to put them under that person (George, 2026-12-20). Leaders see
