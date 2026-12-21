@@ -181,7 +181,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
     window.addEventListener('dragstart', on); window.addEventListener('dragend', off); window.addEventListener('drop', off);
     return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); }; }, []);
   const toTray = (ids: string[]) => {
-    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && dialable(x, d.now); });
+    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && !lost.has(id) && dialable(x, d.now); });
     const add = ok.filter(id => !tray.includes(id));
     setTray(t => [...t, ...add.filter(id => !t.includes(id))]); setPicked(new Set());
     const skipped = ids.length - ok.length;
@@ -370,8 +370,8 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
                 <details className="dlpeek"><summary>See list</summary><div>{tray.map((id, i) => { const x = d.byId.get(id); return x && <span key={id} className="chip">{i + 1}. {x.first} {x.last}
                   <button className="bkx" aria-label={`Take ${x.first} ${x.last} off the list`} onClick={() => setTray(t => t.filter(y => y !== id))}>✕</button></span>; })}</div></details>
                 <button className="linkish" onClick={() => setTray([])}>Clear</button>
-                <button className="btn primary" onClick={() => { const ids = tray.filter(id => d.byId.has(id)); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
-              {picked.size > 0 && <button className="btn" onClick={() => toTray(rows.map(x => x.id).filter(id => picked.has(id)))}>Add {picked.size} ticked</button>}
+                <button className="btn primary" onClick={() => { const ids = tray.filter(id => { const x=d.byId.get(id); return x && !lost.has(id) && dialable(x,d.now); }); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
+              {picked.size > 0 && <button className="btn" onClick={() => toTray(eligible)}>Add {eligible.length} ticked</button>}
             </div>
             {holdAsk && <div className="toolbar sub holdask" role="alertdialog" aria-label="Pause or rest">
               <span><b>{holdAsk.length} contact{holdAsk.length === 1 ? '' : 's'}</b> to Paused:</span>

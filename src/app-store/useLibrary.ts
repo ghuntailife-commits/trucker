@@ -43,27 +43,27 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     if (pulling.current || !stRef.current) return 0;
     pulling.current = true;
     try {
-    if (!admin || !agentIds.length) return 0;
-    const boxes = await Promise.all(agentIds.map(a => loadState<{ items: Returned[] }>(returnKey(a)).then(b => ({ a, items: b?.items ?? [] })).catch(() => ({ a, items: [] as Returned[] }))));
-    const items = boxes.flatMap(b => b.items);
-    if (!items.length) return 0;
-    const t = Date.now(), cur = stRef.current;
-    if (!cur) return 0;
-    const m = mergeReturns(cur, items, i => `lib-r${t.toString(36)}-${i}`);
-    setSt(m.state);
-    // Persist the merged contacts before acknowledging the corresponding returns.
-    if (LIVE) await writeNow(KEY, m.state);
-    for (const b of boxes) if (b.items.length) {
-      const key = returnKey(b.a);
-      const merged = new Set(b.items.map(i => JSON.stringify([i.contact.id,i.at])));
-      const latest = await loadState<{items: Returned[]}>(key);
-      if (!latest) continue;
-      const items = latest.items.filter(i => !merged.has(JSON.stringify([i.contact.id,i.at])));
-      if (LIVE) await writeNow(key, {items});
-      else await saveState(key, {items});
-    }
-    carryPhotos(m.links.filter(l => l.hardcard && l.by).map(l => ({ from: { agent: l.by, id: l.contactId }, to: { agent: LIB_PHOTOS, id: l.libId } })));
-    return items.length;
+      if (!admin || !agentIds.length) return 0;
+      const boxes = await Promise.all(agentIds.map(a => loadState<{ items: Returned[] }>(returnKey(a)).then(b => ({ a, items: b?.items ?? [] })).catch(() => ({ a, items: [] as Returned[] }))));
+      const items = boxes.flatMap(b => b.items);
+      if (!items.length) return 0;
+      const t = Date.now(), cur = stRef.current;
+      if (!cur) return 0;
+      const m = mergeReturns(cur, items, i => `lib-r${t.toString(36)}-${i}`);
+      setSt(m.state);
+      // Persist the merged contacts before acknowledging the corresponding returns.
+      if (LIVE) await writeNow(KEY, m.state);
+      for (const b of boxes) if (b.items.length) {
+        const key = returnKey(b.a);
+        const merged = new Set(b.items.map(i => JSON.stringify([i.contact.id,i.at])));
+        const latest = await loadState<{items: Returned[]}>(key);
+        if (!latest) continue;
+        const items = latest.items.filter(i => !merged.has(JSON.stringify([i.contact.id,i.at])));
+        if (LIVE) await writeNow(key, {items});
+        else await saveState(key, {items});
+      }
+      carryPhotos(m.links.filter(l => l.hardcard && l.by).map(l => ({ from: { agent: l.by, id: l.contactId }, to: { agent: LIB_PHOTOS, id: l.libId } })));
+      return items.length;
     } catch (error) {
       console.warn('Library return sync failed', error);
       return 0;
@@ -75,15 +75,16 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
   /** The agent's contacts as they stand, for the duplicate check. */
   const contactsOf = useCallback(async (id: AgentId, now: number): Promise<Contact[]> => {
     if (id === me) return mine.contacts;
+    if (!admin) return [];
     const [data, inbox] = await Promise.all([loadAgentData(id, now, tz), loadState<Inbox>(inboxKey(id))]);
     const gone = new Set(inbox?.removed ?? []);
     return [...data.contacts, ...(inbox?.contacts ?? [])].filter(c => !gone.has(c.id));
-  }, [me, mine.contacts, tz]);
+  }, [me, mine.contacts, tz, admin]);
 
   const send = useCallback(async (plan: HandoutLine[], to: Recipient & { id: AgentId }, now: number) => {
     if (!st) return 0;
     const r = applyHandout(st, plan, to, now, `h-${now.toString(36)}`);
-    if (!r.added.length) return 0;
+    if (!r.added.length || r.added.length !== plan.filter(line => line.ok && line.contact).length) return 0;
     // take them off any other agent who had them but had not called them yet (checkOtherAgents)
     const moves = new Map<AgentId, string[]>();
     for (const l of plan) if (l.ok && l.contact) for (const m of l.moveFrom ?? []) moves.set(m.agent as AgentId, [...(moves.get(m.agent as AgentId) ?? []), m.contactId]);
@@ -131,7 +132,8 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
 
   /** Moves contacts from one agent to another (planTransfer). Removes them from the first, adds them to the second. */
   const transfer = useCallback(async (from: AgentId, to: AgentId, toName: string, lines: { id: string; ok: boolean; contact?: Contact }[]) => {
-    const ok = lines.filter(l => l.ok && l.contact);
+    if (!admin || !stRef.current) return 0;
+    const ok = lines.filter(l => l.ok && l.contact && tagKind(l.contact.tag) !== 'dnc' && l.contact.status !== 'Do Not Call' && !l.contact.returnOutcome);
     if (!ok.length) return 0;
     const ids = ok.map(l => l.id), add = ok.map(l => l.contact!);
     if (from === me) mine.batch('Moved to another agent', { removed: ids }, `${ids.length} contacts moved to ${toName}.`);
@@ -147,7 +149,7 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
       await saveState(inboxKey(to), { ...inbox, contacts: [...inbox.contacts, ...add] });
     }
     return ok.length;
-  }, [me, mine]);
+  }, [me, mine, admin]);
 
   /** An agent leaves Dispatch (George, 2026-12-20): their contacts come back to the library's Aged tab with notes and
    *  history. Sold clients stay on the agent's record so their sales and policy history keep their home. */

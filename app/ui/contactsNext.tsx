@@ -168,7 +168,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       </div>
       <SpouseLine c={c} />
       {lost && <div className="lostbox"><b>Lost deal.</b> Presented {md(lost.at, TZ)}{lost.objections.length ? ` · ${lost.objections.join(', ')}` : ''}{lost.reason ? `: ${lost.reason}` : ''}.
-        Wakes up {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Wake now (top of Today)</button></div>}
+        Suggested review {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Add to Today</button></div>}
       {(shown || lastCall || known.length > 0) && (
         <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
           <div className="bhead"><span className="eyebrow">Call brief</span>

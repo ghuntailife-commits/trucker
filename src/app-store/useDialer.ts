@@ -463,7 +463,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   /** Pause (until resumed) or rest for 75 days: off Today and out of the automatic list. */
   const hold = useCallback((id: string, kind: 'pause' | 'rest') => {
     commit(id, kind === 'pause' ? 'Pause' : 'Rest', (c, t) => ({ contact: holdContact(c, kind, t, CFG.tz), events: [],
-      message: kind === 'pause' ? `${c.first} ${c.last} paused. Resume any time from Contacts.` : `${c.first} ${c.last} resting for 75 days. In about 10 minutes they go back to the contact library to rest (Undo before then keeps them).` }));
+      message: kind === 'pause' ? `${c.first} ${c.last} paused. Resume any time from Contacts.` : `${c.first} ${c.last} resting for 75 days. Removed from Contacts and queued for return to the admin.` }));
     setS(p => (p ? { ...p, pins: (p.pins ?? []).filter(x => x.id !== id) } : p));
   }, [commit]);
   /** Pause or rest many at once: ticked or dragged onto "Paused · resting" on Contacts (George, 2026-12-05). One Undo. */
@@ -480,7 +480,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     });
     const k = ids.length;
     say(kind === 'pause' ? `${k} contact${k === 1 ? '' : 's'} paused. Resume any time from Contacts.`
-      : `${k} contact${k === 1 ? '' : 's'} resting for 75 days. In about 10 minutes they go back to the contact library to rest (Undo before then keeps them).`);
+      : `${k} contact${k === 1 ? '' : 's'} resting for 75 days. Removed from Contacts and queued for return to the admin.`);
     setNow(Date.now());
   }, [say]);
   const resume = useCallback((id: string) => {
@@ -583,15 +583,11 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     sweeping.current = true;
     try {
       const day = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(ms);
-      for (const why of Object.keys(REST_REASON) as (keyof typeof REST_REASON)[]) {
-        const grp = out.filter(o => o.why === why);
-        if (!grp.length) continue;
-        const until = new Map(grp.map(o => [o.c.id, o.until]));
-        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, `${day(t)}: Returned to the contact library (${REST_REASON[why].toLowerCase()})`) }));
-        await returnToLibrary(agent, agentName, noted, REST_REASON[why], t, c => until.get(c.id));
-      }
-      batch('Resting to library', { removed: out.map(o => o.c.id) }, out.length === 1 ? `${out[0].c.first} ${out[0].c.last} went back to the contact library to rest.`
-        : `${out.length} resting contacts went back to the contact library.`);
+      const returns = new Map(out.map(o => [o.c.id, o]));
+      const noted = out.map(o => ({ ...o.c, notes: addNote(o.c.notes, day(t) + ': Returned to the contact library (' + REST_REASON[o.why].toLowerCase() + ')') }));
+      await returnToLibrary(agent, agentName, noted, c => REST_REASON[returns.get(c.id)!.why], t, c => returns.get(c.id)?.until);
+      batch('Resting to library', { removed: out.map(o => o.c.id) }, out.length === 1 ? `${out[0].c.first} ${out[0].c.last} returned to the admin.`
+        : `${out.length} contacts returned to the admin.`);
       return out.length;
     } catch {
       say('Could not return contacts. Dispatch will retry.', 'warn');

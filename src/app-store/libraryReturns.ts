@@ -9,9 +9,9 @@ import { loadState, saveState } from './store';
 export interface Returned { contact: Contact; by: string; byName: string; at: number; reason: string; restUntil?: number }
 export const returnKey = (agent: string) => `dispatch-libreturn-${agent}`;
 
-export async function returnToLibrary(agent: string, agentName: string, contacts: Contact[], reason: string, now: number, restUntil?: (c: Contact) => number | undefined) {
+export async function returnToLibrary(agent: string, agentName: string, contacts: Contact[], reason: string | ((c: Contact) => string), now: number, restUntil?: (c: Contact) => number | undefined) {
   const box = (await loadState<{ items: Returned[] }>(returnKey(agent)))?.items ?? [];
   // Await durability before removing contacts. Debounced writes lose back-to-back groups.
   const write = LIVE ? writeNow : saveState;
-  await write(returnKey(agent), { items: [...box, ...contacts.map(contact => ({ contact, by: agent, byName: agentName, at: now, reason, ...(restUntil?.(contact) ? { restUntil: restUntil(contact) } : {}) }))] });
+  await write(returnKey(agent), { items: [...box, ...contacts.map(contact => ({ contact, by: agent, byName: agentName, at: now, reason: typeof reason === "function" ? reason(contact) : reason, ...(restUntil?.(contact) ? { restUntil: restUntil(contact) } : {}) }))] });
 }
