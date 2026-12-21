@@ -14,7 +14,8 @@ import type { ArcVideo } from '../../src/arc/videos';
 import { TZ } from './shared';
 import { ObjectionsPick } from './objections';
 import { textPicture } from './quo';
-import { QUIZ_TOPICS, type ArcConflict, type QuizQ, type QuizScore } from '../../src/arc/extras';
+import { type ArcConflict } from '../../src/arc/extras';
+import { CashValueCalc } from './cashValue';
 
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
@@ -183,7 +184,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const [open, setOpen] = useState<Src | null>(null);
   const [srcMsg, setSrcMsg] = useState<number | null>(null);
   const [meta, setMeta] = useState<{ count: number; updatedAt: number } | null>(null);
-  const [tab, setTab] = useState<'ask' | 'obj' | 'quiz'>('ask');
+  const [tab, setTab] = useState<'ask' | 'obj' | 'cv'>('ask');
   useEffect(() => { if (rebKey) setTab('obj'); }, [rebKey]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
@@ -226,7 +227,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   const srcAt = srcMsg !== null && msgs[srcMsg]?.sources?.length ? srcMsg : lastArc;
   const shownSrcs = srcAt >= 0 ? (msgs[srcAt].sources ?? []) : [];
   const cite = (i: number) => (s: Src) => { setOpen(s); setSrcMsg(i); };
-  const tabs = ([['ask', 'Ask'], ['obj', 'Rebuttals'], ...(compact ? [] : [['quiz', 'Quiz']])] as [typeof tab, string][]);
+  const tabs = ([['ask', 'Ask'], ['obj', 'Rebuttals'], ['cv', 'Cash value']] as [typeof tab, string][]);
   const clientBox = client
     ? <div className="arcclient"><b>{client.first} {client.last}</b><span className="muted">{[client.city, client.state].filter(Boolean).join(' · ')}</span>
       <span className="muted small">{BOT} reads their notes, calls and presentations.</span><button className="linkish" onClick={() => onAbout(null)}>Not about a client</button></div>
@@ -234,7 +235,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {hits.length > 0 && <span className="archits">{hits.map(c => <button key={c.id} onClick={() => { onAbout(c.id); setPick(''); }}><b>{c.first} {c.last}</b> <span className="muted">{[c.city, c.state].filter(Boolean).join(', ')}</span></button>)}</span>}</span>;
   const waiting = asks.filter(a => !a.answer).length;
 
-  return <div className={`cchat arc${compact ? ' compact' : ' arc2'}`}>
+  return <div className={`cchat arc${compact ? ' compact' : ' arc2'}${tab === 'cv' ? ' cvwide' : ''}`}>
     {!compact && <nav className="arcrail" aria-label={BOT}>
       <div className="arcbrand"><span className="arclogo" aria-hidden>S</span>{BOT}</div>
       {tabs.map(([k, l]) => <button key={k} className={`arctab${tab === k ? ' on' : ''}`} aria-current={tab === k} onClick={() => setTab(k)}>{l}</button>)}
@@ -245,7 +246,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {admin && <details className="arcgeorge"><summary>For George: sources and tools</summary>
         <p className="muted small">{meta ? `${meta.count} sources from the ARCbot notebook, updated ${new Date(meta.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : LIVE ? 'Loading sources…' : ''}</p>
         {LIVE && <ArcImport onDone={m => setMeta(m)} />}
-        <Teach /><Videos /><Folders /><Links /><Conflicts /><Faq /><MeaningSearch /><Report asks={asks} /><QuizScores />
+        <Teach /><Videos /><Folders /><Links /><Conflicts /><Faq /><MeaningSearch /><Report asks={asks} />
       </details>}
       <p className="muted small">Always double-check anything you put on an application.</p>
     </nav>}
@@ -253,7 +254,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {compact && <div className="arctabs"><span className="seg mini" role="tablist">
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</span>
       </div>}
-      {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
+      {tab === 'cv' ? <div className="arccv"><CashValueCalc key={client?.id ?? "none"} prefill={client ? { name: `${client.first} ${client.last}`.trim() } : undefined} /></div> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
         {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to Dispatch.</p>
@@ -553,70 +554,6 @@ function Mic({ onText, onDone }: { onText: (t: string) => void; onDone: (t: stri
   </button>;
 }
 
-// ---------- quiz (idea 5) ----------
-function Quiz() {
-  const [topic, setTopic] = useState('');
-  const [qs, setQs] = useState<QuizQ[]>([]);
-  const [picks, setPicks] = useState<(number | null)[]>([]);
-  const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [mine, setMine] = useState<QuizScore[]>([]);
-  const loadMine = () => { if (LIVE) void call<{ scores?: QuizScore[] }>('GET', '/api/arc/quiz').then(r => setMine(r.scores ?? [])); };
-  useEffect(loadMine, []);
-  const start = async (t: string) => {
-    setTopic(t); setQs([]); setPicks([]); setMsg('');
-    if (!LIVE) { const demo: QuizQ[] = [{ q: 'A client takes insulin. What happens to the application?', options: ['Standard', 'Automatic trial', 'Decline', 'Needs a questionnaire only'], answer: 1, why: 'Insulin use is on the automatic trial list.', source: 'Automatic Trial List' }];
-      setQs(demo); setPicks(demo.map(() => null)); return; }
-    setBusy(true);
-    const r = await call<{ questions?: QuizQ[] }>('POST', '/api/arc/quiz', { topic: t });
-    setBusy(false);
-    if (r.error || !r.questions?.length) { setMsg(r.error ?? 'No quiz came back. Try again.'); return; }
-    setQs(r.questions); setPicks(r.questions.map(() => null));
-  };
-  const done = qs.length > 0 && picks.every(p => p !== null);
-  const score = qs.filter((x, i) => picks[i] === x.answer).length;
-  useEffect(() => {
-    if (!done || !LIVE) return;
-    void call('POST', '/api/arc/quiz', { result: { topic, score, of: qs.length, missed: qs.filter((x, i) => picks[i] !== x.answer).map(x => x.q) } }).then(loadMine);
-  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="arcquiz">
-    {!qs.length && <>
-      <p className="muted">Five quick questions from the guides. Pick a topic{mine.length ? `. Your last ${Math.min(mine.length, 5)}: ${mine.slice(0, 5).map(s => `${s.score}/${s.of}`).join(', ')}` : ''}.</p>
-      <div className="arcnext">{QUIZ_TOPICS.map(t => <button key={t} className="chip" disabled={busy} onClick={() => void start(t)}>{t}</button>)}</div>
-      {busy && <p className="muted">Writing your quiz on {topic.toLowerCase()}…</p>}
-      {msg && <p className="c-red small">{msg}</p>}
-    </>}
-    {qs.length > 0 && <>
-      <div className="bar"><b>{topic}</b><button className="linkish" onClick={() => { setQs([]); setPicks([]); }}>Pick another topic</button></div>
-      <ol className="quizlist">{qs.map((x, i) => <li key={i}>
-        <p>{x.q}</p>
-        <div className="quizopts">{x.options.map((o, j) => {
-          const p = picks[i], shown = p !== null;
-          const cls = shown ? (j === x.answer ? 'right' : j === p ? 'wrong' : '') : '';
-          return <button key={j} className={`quizopt ${cls}`} disabled={shown} onClick={() => setPicks(ps => ps.map((v, k) => (k === i ? j : v)))}>{o}</button>;
-        })}</div>
-        {picks[i] !== null && <p className="small muted">{picks[i] === x.answer ? 'Right. ' : 'Not quite. '}{x.why}{x.source ? ` (${x.source})` : ''}</p>}
-      </li>)}</ol>
-      {done && <p><b>{score} of {qs.length}</b>{score === qs.length ? '. Perfect.' : '. Try another round or ask Spotter about the ones you missed.'} <button className="linkish" onClick={() => void start(topic)}>New questions on this</button></p>}
-    </>}
-  </div>;
-}
-
-/** Admin: the team's quiz scores, last 30 days. */
-function QuizScores() {
-  const [rs, setRs] = useState<QuizScore[]>([]);
-  useEffect(() => { if (LIVE) void call<{ scores?: QuizScore[] }>('GET', '/api/arc/quiz').then(r => setRs(r.scores ?? [])); }, []);
-  if (!rs.length) return null;
-  const by = new Map<string, QuizScore[]>();
-  for (const r of rs) (by.get(r.agent) ?? by.set(r.agent, []).get(r.agent)!).push(r);
-  return <details className="arcasks arcreport">
-    <summary className="cheye">Quiz scores (30 days)</summary>
-    <ul className="small">{[...by].map(([a, xs]) => {
-      const right = xs.reduce((n, x) => n + x.score, 0), of = xs.reduce((n, x) => n + x.of, 0);
-      return <li key={a}><b>{a}</b>: {xs.length} quizzes, {Math.round((100 * right) / Math.max(1, of))}% right <span className="muted">(weakest: {[...xs].sort((p, q) => p.score / p.of - q.score / q.of)[0].topic})</span></li>;
-    })}</ul>
-  </details>;
-}
 
 // ---------- conflicting sources (idea 6) ----------
 function Conflicts() {
