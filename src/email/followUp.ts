@@ -1,7 +1,8 @@
 // Follow-up emails from Dispatch (George, 2026-11-27): the policy summary after a sale and the no-cost benefits
 // email after a no-sale, the same wording and look George sends today, for every agent, signed by that agent.
 // Pure: builds the subject, HTML, plain text and the list of attachments. Sent by /api/email/send from the agent's
-// own Gmail. Tested in test/followUp.test.ts.
+// own Gmail. Tested in test/followUp.test.ts. The wording comes from src/email/words.ts (each agent can change it).
+import { emailWords, type MyEmails } from './words';
 
 export interface Signature { name: string; title: string; phone: string; email: string; npn: string; site: string;
   /** data: URL of the agent's photo (small JPEG/PNG), or '' for none */ photo: string }
@@ -18,21 +19,21 @@ export const okSignLink = (u: string | undefined) => /^https:\/\/[^\s"'<>]+$/.te
 const signLinkHtml = (u: string) => `<br><a href="${esc(u.trim())}" style="color:#00558C;font-weight:bold">Sign your AD&amp;D certificate here</a>`;
 const SIGN_P = 'Please use the link below to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it.';
 
-export interface SaleEmail { kind: 'sale'; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
+export interface SaleEmail { kind: 'sale'; /** the agent's own wording (My emails) */ words?: MyEmails; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
   /** The spouse's own policy, written in the same meeting (George, 2026-12-10). monthly = the spouse's own premium. */
   spouse?: { first: string; coverage: string[]; monthly: number; trial: boolean } | null;
   add: null | { amount: number; group: string; cert: SaleCert; signLink?: string }; childKit: boolean; willKit: boolean }
-export interface NoSaleEmail { kind: 'nosale'; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; signLink?: string; childKit: boolean }
+export interface NoSaleEmail { kind: 'nosale'; /** the agent's own wording (My emails) */ words?: MyEmails; first: string; to: string; cc?: string; when: MetWhen; /** Claude's tailored opening from the call notes, or '' */ opening?: string; amount: number; group: string; cert: NoSaleCert; signLink?: string; childKit: boolean }
 /** One coverage option in the meeting email: whole life plus, optionally, accidental death (ADB) or term on top. */
 export interface Tier { name: string; whole: number; extra: number; extraKind: 'adb' | 'term'; monthly: number }
 /** "Meeting Overview & Key Points" (George, 2026-11-29): after a presentation, what was covered and, usually, the
  * coverage options. The opening is Claude's (from the call notes) or the agent's own. */
-export interface MeetingEmail { kind: 'meeting'; first: string; to: string; cc?: string; opening: string; tiers: Tier[];
+export interface MeetingEmail { kind: 'meeting'; /** the agent's own wording (My emails) */ words?: MyEmails; first: string; to: string; cc?: string; opening: string; tiers: Tier[];
   foc: boolean; termWhole: boolean; nextStep: string; signoff: string }
 /** George (2026-12-07): sent to the contact before the meeting. Who we are, that the meeting activates their no-cost
  *  benefits and goes over the permanent benefit, the no-cost benefits in brief, and a short look at the permanent one. */
-export interface IntroEmail { kind: 'intro'; first: string; to: string; cc?: string;
+export interface IntroEmail { kind: 'intro'; /** the agent's own wording (My emails) */ words?: MyEmails; first: string; to: string; cc?: string;
   /** union contacts vs truckers: changes how the benefits are introduced */ audience: 'union' | 'trucker'; group: string;
   /** "on Thursday at 6pm", optional */ when: string; /** spouse / advisor welcome to join */ guests: boolean; letter: boolean; signoff: string }
 export type FollowUp = SaleEmail | NoSaleEmail | MeetingEmail | IntroEmail;
@@ -77,7 +78,12 @@ const addLines = (amount: number) => {
     `<div style="margin:0"><b>${half}</b> paid to you for the loss of one hand, one foot, or sight in one eye</div>`;
 };
 const MORE = H('More About Us') + '\n' + P('<a href="https://e806.globelifeinsurance.com/about#historyofglobe" style="color:#00558C">Globe Life History</a><br><a href="https://e806.globelifeinsurance.com/globelifereviews#jbf" style="color:#00558C">Globe Life Reviews</a>', 28);
-const CHILD_KIT = 'Your Child Safe Kit is also attached. It gives you one place to keep your child\'s personal information, physical description, photo and fingerprints, so you have everything on hand to give to the authorities right away in an emergency. Remember to update it every year.';
+/** Puts a link on its own line under the last paragraph. */
+const withLink = (ps: string[], link: string) => (ps.length ? [...ps.slice(0, -1), `${ps[ps.length - 1]}<br>${link}`] : [link]);
+type Words = ReturnType<typeof emailWords>;
+/** Lines inside a colored box; a line that starts in italics (an analogy) is set in grey. */
+const boxLines = (lines: string[], gap: number) => lines.map((l, i) =>
+  `<div style="margin:${i === lines.length - 1 ? 0 : `0 0 ${gap}px 0`}${l.startsWith('<i>') ? ';color:#3a4a58' : ''}">${l}</div>`).join('\n');
 
 /** The agent's signature, rebuilt in the body as George's Gmail signature is (photo, two-color rule, name, title, contact, logo, NPN). */
 export function signatureHtml(s: Signature): string {
@@ -108,21 +114,20 @@ const thanksAlready = (s: string) => /^\s*(thank|it was (a|great)|great (speakin
 export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const hi = P(`${greeting(now)} ${esc(e.first.trim())},`, 16);
   const end = signatureHtml(sig);
+  const W = emailWords(e.words, { first: e.first.trim(), agent: sig.name });
+  const subj = (key: string) => W.text(key).replace(/\s+/g, ' ').trim() || 'Following up';
   if (e.kind === 'nosale') {
-    const group = e.group.trim() ? esc(e.group.trim()) : 'your union';
-    const certP = e.cert === 'link'
-      ? `${SIGN_P} Last year our company paid out over $4 million in these no-cost accidental policies.${signLinkHtml(e.signLink ?? '')}`
-      : e.cert === 'digital'
-      ? 'You should have received a separate email to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.'
-      : 'Your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.';
+    const certPs = W.paras(e.cert === 'link' ? 'nosale.certLink' : e.cert === 'digital' ? 'nosale.certDigital' : 'nosale.cert');
+    if (e.cert === 'link') certPs[certPs.length - 1] = `${certPs[certPs.length - 1] ?? ''}${signLinkHtml(e.signLink ?? '')}`;
+    const ps = (list: string[], mb = 20) => list.map(t => P(t, mb));
     const html = wrap([hi,
-      P(`${e.opening?.trim() ? esc(e.opening.trim()) : `Thanks for taking some time with me ${e.when}!`} As a member in good standing with ${group}, you have several no-cost benefits provided to you by American Income Life. Your Accidental Death &amp; Dismemberment (AD&amp;D) benefit has been activated, and the details on each of your benefits are below:`, 16),
+      P(`${e.opening?.trim() ? esc(e.opening.trim()) : W.line('nosale.thanks', { when: e.when })} ${W.line('nosale.intro', { group: e.group.trim() || 'your union' })}`, 16),
       BOX('#00558C', 'Your AD&amp;D Benefit &ndash; Activated', addLines(e.amount)),
-      P(certP),
-      H('AIL Plus Discount Card'), P('The AIL Plus Discount Card is designed to help lower your out-of-pocket medical expenses and will not affect your existing health coverage. This benefit is at no cost to you and everyone in your household, and provides a 10 to 85% discount on prescriptions, vision, hearing, chiropractic services and much more. You access the discount card with the AIL Plus mobile app: plug in your zip code and medications, and you will see all of the local providers and how you can save money for you and your family right away. A flyer with more details is attached.'),
-      H('Will Kit'), P('Your complimentary Will Kit is attached. It allows you to create a legally recognized will without the cost of hiring an attorney, potentially saving you $1,000&ndash;$2,000 in legal fees. All you need to do is complete the kit and have it notarized according to your state\'s requirements.'),
-      ...(e.childKit ? [H('Child Safe Kit'), P('Your Child Safe Kit is also attached. It gives you one place to keep your child\'s personal information, physical description, photo and fingerprints, so you have everything on hand to give to the authorities right away in an emergency. Remember to update it every year.')] : []),
-      P('If you have any questions about any of these benefits, never hesitate to reach out to me.'),
+      ...ps(certPs),
+      H('AIL Plus Discount Card'), ...ps(W.paras('nosale.ailplus')),
+      H('Will Kit'), ...ps(W.paras('nosale.will')),
+      ...(e.childKit ? [H('Child Safe Kit'), ...ps(W.paras('nosale.childKit'))] : []),
+      ...ps(W.paras('nosale.close')),
       MORE, end].join('\n'));
     const attachments: Attachment[] = [
       ...(e.cert === 'attach' ? [{ file: 'upload' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : e.cert === 'blank' ? [{ file: 'add-certificate-blank.pdf' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : []),
@@ -130,17 +135,17 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
       { file: 'will-kit.pdf', filename: 'Legacy Will Kit.pdf', mime: PDF },
       ...(e.childKit ? [{ file: 'child-safe-kit.pdf' as const, filename: 'Child Safe Kit.pdf', mime: PDF }] : []),
     ];
-    return { subject: 'Your No-Cost Benefits', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
+    return { subject: subj('nosale.subject'), html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
   }
 
-  if (e.kind === 'meeting') return buildMeeting(e, hi, end, sig);
-  if (e.kind === 'intro') return buildIntro(e, end, sig, now);
+  if (e.kind === 'meeting') return buildMeeting(e, hi, end, sig, W, subj);
+  if (e.kind === 'intro') return buildIntro(e, end, sig, now, W, subj);
 
   // sale
   const when = e.when;
-  const opening = e.opening.trim() || 'You made a great decision for your financial future.';
+  const opening = e.opening.trim() ? esc(e.opening.trim()) : W.line('sale.opening');
   const day = ordinal(e.draftDay);
-  const first = thanksAlready(opening) ? esc(opening) : `Thanks for taking some time with me ${when}! ${esc(opening)}`;
+  const first = thanksAlready(opening) ? opening : `${W.line('sale.thanks', { when })} ${opening}`;
   const sp = e.spouse && e.spouse.first.trim() ? e.spouse : null;
   const spName = sp ? esc(sp.first.trim()) : '';
   const anyStd = !e.trial || (!!sp && !sp.trial), allTrial = e.trial && (!sp || sp.trial);
@@ -150,9 +155,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
     : e.trial ? `${first} ${spName}&rsquo;s policy is in place, and you are both in full control of your coverage. Your application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
     : sp.trial ? `${first} Your policy is in place, and you are in full control of it. ${spName}&rsquo;s application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
     : `${first} You are both in full control of these policies and can adjust them as needed. Feel free to reach out with any concerns or questions as I will be your agent going forward - never hesitate to reach out to me. Below are the details on the policies we set up ${when}:`)
-    : e.trial
-    ? `${first} Your application has been submitted and will go through some additional underwriting before a final decision is made. No payment will be drafted while your application is being reviewed, and I will reach out as soon as I have an update. Below are the details on the policy we applied for ${when}:`
-    : `${first} You are in full control of this policy and can adjust it as needed. Feel free to reach out with any concerns or questions as I will be your agent going forward - never hesitate to reach out to me. Below are the details on the policy we set up ${when}:`;
+    : `${first} ${W.line(e.trial ? 'sale.introTrial' : 'sale.intro', { when })}`;
   const pay = e.trial
     ? `<b>Payment:</b> Once approved, a total of ${esc(dollars(e.monthly))}/month, drafted on the ${esc(day)} of each month`
     : `<b>Payment:</b> Total of ${esc(dollars(e.monthly))}/month. Your first premium will draft within the next 1-5 business days, and after that it will be drafted on the ${esc(day)} of each month${e.startMonth?.trim() ? ` starting in ${esc(e.startMonth.trim())}` : ''}.`;
@@ -173,20 +176,18 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   ] : [];
   const free = [
     ...(add?.cert === 'later' ? [`I am working with the home office to get you your ${esc(dollars(add.amount))} AD&amp;D (Accidental Death &amp; Dismemberment) benefit, and I will send your certificate as soon as it is ready.`] : []),
-    'You should have received a text with a TCPA consent form to enroll in the AIL+ discount card, if you did not please reach out and let me know. Just download the AIL Plus app, and you will be able to see providers in your area that we work with where you can receive discounts!',
-    e.willKit ? 'There is also a complimentary will kit attached to this email, let me know if you have any questions about it.' : 'There is also a complimentary will kit, let me know if you are interested in hearing more about this.',
-    ...(e.childKit ? [CHILD_KIT] : []),
+    W.line('sale.ailplus'),
+    W.line(e.willKit ? 'sale.willAttached' : 'sale.willOffer'),
+    ...(e.childKit ? [W.line('sale.childKit')] : []),
   ];
   const html = wrap([hi, P(intro, 16), policy, ...spBox,
-    ...(anyStd ? [P('I will reach out in 6 months to a year to check in and see if you want to increase your investment or adjust anything.')] : []),
+    ...(anyStd ? W.paras('sale.checkin').map(t => P(t)) : []),
     H(allTrial ? 'Policy Details (once approved)' : 'Policy Details'),
-    UL(['Pays out to your beneficiary within 24–48 hours after you pass to help cover funeral and final expenses.',
-      'Any amount remaining after final expenses is paid out to your family tax-free, typically within 1-3 business days.',
-      'Your whole life policy builds cash value over time at a 4.5% interest rate, and you have the ability to borrow against the cash value of your policy if needed.']),
+    UL(W.items('sale.details')),
     ...addBlock,
     H('Free Benefits'), UL(free),
-    ...(!anyStd ? [P('If you have any questions in the meantime, never hesitate to reach out to me.')]
-      : [H('Customer Login for Policy'), P('Below is the link to create a login to check on your policy\'s performance, cash value and coverages. If you ever have additional questions or want to adjust anything please call me first and we will discuss your options and adjust as necessary.<br><a href="https://myaccount.ailife.com/" style="color:#00558C">https://myaccount.ailife.com/</a>')]),
+    ...(!anyStd ? W.paras('sale.closeTrial').map(t => P(t))
+      : [H('Customer Login for Policy'), ...withLink(W.paras('sale.login'), '<a href="https://myaccount.ailife.com/" style="color:#00558C">https://myaccount.ailife.com/</a>').map(t => P(t))]),
     MORE, end].join('\n'));
   const attachments: Attachment[] = [
     ...(add && add.cert === 'attach' ? [{ file: 'upload' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : add && add.cert === 'blank' ? [{ file: 'add-certificate-blank.pdf' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : []),
@@ -194,7 +195,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
     { file: e.childKit ? 'ail-plus-small.pdf' : 'ail-plus.pdf', filename: 'AIL Plus.pdf', mime: PDF },
     ...(e.childKit ? [{ file: 'child-safe-kit.pdf' as const, filename: 'Child Safe Kit.pdf', mime: PDF }] : []),
   ];
-  return { subject: 'Your Policy Summary & No-Cost Benefits', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
+  return { subject: subj('sale.subject'), html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
 const TIER_COLORS: Record<string, string> = { gold: '#C9A227', silver: '#9AA4AE', bronze: '#B0703C', platinum: '#5B6B7A' };
@@ -207,7 +208,7 @@ export function tierLine(t: Tier): string {
 }
 const usedTiers = (e: MeetingEmail) => e.tiers.filter(t => t.whole > 0 || t.monthly > 0);
 
-function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature): Built {
+function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature, W: Words, subj: (k: string) => string): Built {
   const opening = e.opening.trim().replace(/\s*(below is a summary of our discussion:?)\s*$/i, '');
   const tiers = usedTiers(e);
   const rows = tiers.map((t, i) => `<tr>\n<td width="14" style="width:14px;padding:12px 0 12px 16px;vertical-align:top${i ? ';border-top:1px solid #DCE5EC' : ''}"><div style="width:14px;height:14px;border-radius:7px;background:${tierColor(t.name, i)};font-size:0;line-height:0">&nbsp;</div></td>\n` +
@@ -216,58 +217,49 @@ function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature):
   const options = tiers.length ? `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
     `<tr><td colspan="3" style="padding:14px 16px 4px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your Coverage Options</td></tr>\n${rows}\n</table>` : '';
   const html = wrap([hi,
-    P(`${esc(opening)}${opening ? ' ' : ''}Below is a summary of our discussion:`, 20),
+    P(`${esc(opening)}${opening ? ' ' : ''}${W.line('meeting.summary')}`, 20),
     ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'),
-      P('Standard life insurance policies often take 3 to 6 months to pay out due to administrative processes: a death claim has to be filed, which typically takes 30&ndash;60 days, then the claim must be received, reviewed and certified. After that the money can be sent, and the family has to deposit the check and wait for the funds to become available. This leaves families out of pocket for immediate costs. We realized this was a huge issue for the union families we work with, so our company put this in place.', 12),
-      UL(['<b>24&ndash;72 Hour Guaranteed Payout:</b> Our Freedom of Choice Certificate guarantees a payout within 24 to 72 hours, so immediate final expenses are covered without delay.',
-        '<b>Cost Protection &amp; Control:</b> Beneficiaries present this certificate directly to the funeral director without revealing the full policy amount. This lets you negotiate a fair price upfront, write the agreed amount on the back, and let us handle the rest so the process is as stress-free and simple as possible.'])] : []),
+      ...W.paras('meeting.foc').map((t, i, a) => P(t, i === a.length - 1 ? 12 : 20)),
+      UL(W.items('meeting.focList'))] : []),
     ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),
-      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', '<div style="margin:0 0 4px 0">Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.</div>\n' +
-        '<div style="margin:0 0 4px 0">Statistics show term insurance pays out only about <b>1% of the time</b>, because most people outlive the policy term.</div>\n' +
-        '<div style="margin:0;color:#3a4a58"><i>Like renting a home:</i> you pay monthly rent, but once the lease ends you don&rsquo;t build equity or get any money back.</div>'),
-      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', '<div style="margin:0 0 6px 0"><b>Guaranteed payout:</b> whole life is 100% guaranteed to pay out no matter how, when, or where you pass away.</div>\n' +
-        '<div style="margin:0 0 6px 0"><b>Locked-in rates:</b> premiums are based on your age and health when you apply. Once locked in, your rate never goes up a single penny, so locking in your health now, before you move into a new age bracket, makes a real difference.</div>\n' +
-        '<div style="margin:0 0 6px 0"><b>Cash value &amp; living benefits:</b> unlike term, whole life builds cash value (tax-deferred growth around 4.5% interest), similar to a savings or 401(k) component attached to a death benefit. You can access the cash value like a savings account, or borrow against it as a loan. When you stop working, the value of the policy can pay the premiums, so you no longer pay in and stay protected for the rest of your life.</div>\n' +
-        '<div style="margin:0;color:#3a4a58"><i>Like buying a home:</i> your monthly payments build equity, and eventually the policy is fully paid off. Most members end up making money on their policies after paying in for a number of years.</div>')] : []),
-    P('All of these policies are 100% member-owned, meaning you are in full control of the amount you pay into the policy, the cash value (accessing it or borrowing against it) and how much coverage is in place. The most important thing is getting approved while you are the youngest and healthiest you will ever be, locking in your rate.'),
+      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', boxLines(W.items('meeting.term'), 4)),
+      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', boxLines(W.items('meeting.whole'), 6))] : []),
+    ...W.paras('meeting.owned').map(t => P(t)),
     options,
     ...(e.nextStep.trim() ? [P(esc(e.nextStep.trim()))] : []),
     P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
     end].join('\n'));
-  return { subject: tiers.length ? 'Meeting Key Points & Coverage Amounts' : 'Meeting Overview & Key Points', html, text: htmlToText(html, sig), attachments: [], to: e.to.trim(), cc: (e.cc ?? '').trim() };
+  return { subject: subj(tiers.length ? 'meeting.subjectOptions' : 'meeting.subject'), html, text: htmlToText(html, sig), attachments: [], to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
 /** One no-cost benefit: green check, bold name, one line on why it matters. */
 const PERK = (title: string, line: string, first = false) => `<tr>\n<td width="34" style="width:34px;padding:12px 0 12px 16px;vertical-align:top${first ? '' : ';border-top:1px solid #DCE5EC'}"><div style="width:22px;height:22px;border-radius:11px;background:#319B42;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;font-weight:bold;text-align:center">&#10003;</div></td>\n` +
   `<td style="padding:11px 16px 11px 10px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#1a1a1a${first ? '' : ';border-top:1px solid #DCE5EC'}"><b>${title}</b><br><span style="color:#3a4a58">${line}</span></td>\n</tr>`;
 
-function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number): Built {
+function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number, W: Words, subj: (k: string) => string): Built {
   const first = esc(e.first.trim());
-  const group = esc(e.group.trim());
-  const when = e.when.trim() ? ` ${esc(e.when.trim())}` : '';
+  const when = e.when.trim();
   // union contacts get their union by name; truckers get the transportation wording (George, 2026-12-07)
-  const through = e.audience === 'union' ? `as a member of ${group || 'your union'}` : `as ${group ? `part of ${group}` : 'a member of the transportation industry'}`;
+  const through = e.audience === 'union' ? `as a member of ${e.group.trim() || 'your union'}` : `as ${e.group.trim() ? `part of ${e.group.trim()}` : 'a member of the transportation industry'}`;
   const perks = `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
     `<tr><td colspan="2" style="padding:14px 16px 2px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your No-Cost Benefits &ndash; $0 to you</td></tr>\n` +
-    PERK('Accidental Death &amp; Dismemberment (AD&amp;D) Coverage', 'Paid to your family if you pass away from an accident, at no cost to you. Last year our company paid out over $4 million in these no-cost policies.', true) + '\n' +
-    PERK('AIL Plus Discount Card', 'Save 10&ndash;85% on prescriptions, vision, hearing, chiropractic care and much more, for you and everyone in your household. It works alongside the health coverage you already have.') + '\n' +
-    PERK('Will Kit', 'Create a legally recognized will without hiring an attorney, saving you $1,000&ndash;$2,000 in legal fees.') + '\n</table>';
+    PERK('Accidental Death &amp; Dismemberment (AD&amp;D) Coverage', W.line('intro.perkAdd'), true) + '\n' +
+    PERK('AIL Plus Discount Card', W.line('intro.perkPlus')) + '\n' +
+    PERK('Will Kit', W.line('intro.perkWill')) + '\n</table>';
   const html = wrap([
     P(`${greeting(now)} ${first},`, 16),
-    P(`My name is ${esc(sig.name)}, and I am an agent with Globe Life. I&rsquo;m reaching out about the benefits available to you ${through}. Globe Life has a long history of working with unions and associations across North America, more than 47,000 of them today, and we protect over 17 million policyholders with more than $230 billion in coverage in force.`, 16),
-    BOX('#00558C', 'About Our Meeting', `<div style="margin:0">In our meeting${when}, we will <b>activate your no-cost benefits</b> and go over the <b>permanent benefit</b> available to you. It only takes about 15&ndash;20 minutes, depending on your questions.${e.guests ? ' Your spouse, or anyone who helps you with financial decisions, is welcome to join us.' : ''}</div>`),
+    ...W.paras('intro.hello', { through }).map(t => P(t, 16)),
+    BOX('#00558C', 'About Our Meeting', `<div style="margin:0">${W.line('intro.meeting', { when })}${e.guests ? ` ${W.line('intro.guests')}` : ''}</div>`),
     perks,
     H('The Permanent Benefit'),
-    P('Beyond the no-cost benefits, you will have the option to lock in permanent coverage for your family. In our meeting I will show you how it works and what fits you best. A few highlights:', 10),
-    UL(['<b>Fast payout with the Freedom of Choice Certificate:</b> your family is paid within 24&ndash;72 hours, so final expenses are covered right away instead of waiting the 3&ndash;6 months a standard claim can take.',
-      '<b>Whole life, not term:</b> term coverage expires, and only about 1% of term policies ever pay out. Whole life never expires, your rate is locked in for life, and it builds cash value you can use while you&rsquo;re living.',
-      '<b>Fully yours:</b> you control how much you pay in, how much coverage you have, and when you use the cash value.']),
-    ...(e.letter ? [P('I have also attached the letter that went out about this meeting.')] : []),
-    P(`I look forward to meeting with you${when}! If you have any questions before then, never hesitate to reach out to me.`),
+    ...W.paras('intro.permanent').map(t => P(t, 10)),
+    UL(W.items('intro.permanentList')),
+    ...(e.letter ? W.paras('intro.letter').map(t => P(t)) : []),
+    ...W.paras('intro.close', { when }).map(t => P(t)),
     P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
     end].join('\n'));
   const attachments: Attachment[] = e.letter ? [{ file: 'upload', filename: 'Meeting Letter.pdf', mime: PDF }] : [];
-  return { subject: 'Your No-Cost Benefits & Our Upcoming Meeting', html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
+  return { subject: subj('intro.subject'), html, text: htmlToText(html, sig), attachments, to: e.to.trim(), cc: (e.cc ?? '').trim() };
 }
 
 /** Plain-text copy for mail apps that don't show HTML. */

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import type { Contact } from '../../src/rules/types';
 import { QFORMS } from '../../src/forms/questionnaires';
+import { useMyEmails } from '../../src/app-store/useMyEmails';
 import { FORMS_TO, fieldKey, fillForm, formFileName, formsBody, formsSubject, prefill, type Answers, type Common, type Mark, type QForm } from '../../src/forms/fill';
 import { addresses } from '../../src/forms/send';
 import { loadAddProfile, MyAddDialog } from './myAdd';
@@ -51,7 +52,8 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
     return ''; }).find(Boolean) || '';
   const autoSubject = formsSubject(common.name, forms, policy);
   useEffect(() => { if (!subjEdited) setSubject(autoSubject); }, [autoSubject, subjEdited]);
-  const autoText = formsBody(forms, common.name, policy, Date.now(), TZ);
+  const myWords = useMyEmails(agent);
+  const autoText = formsBody(forms, common.name, policy, Date.now(), TZ, myWords.words, agentName);
   useEffect(() => { if (!textEdited) setText(autoText); }, [autoText, textEdited]);
   const com: Common = { ...common, sig: sig ? fromDataUrl(sig) : null };
 
@@ -124,6 +126,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
           <label>Cc<input value={cc} onChange={e => setCc(e.target.value)} placeholder="Optional" /></label>
           <label>Subject<input value={subject} onChange={e => { setSubject(e.target.value); setSubjEdited(true); }} /></label>
           <label>Message<textarea rows={10} value={text} onChange={e => { setText(e.target.value); setTextEdited(true); }} /></label>
+          <p className="hint" style={{ margin: 0 }}>To change the message you start with every time, open My emails in your profile menu.</p>
           {esig && <div className="qsig"><span className="hint">Your email signature goes under it{esig.phone ? '' : ' (add your phone in My email signature)'}:</span>
             <div dangerouslySetInnerHTML={{ __html: signatureHtml(esig).replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, esig.photo || '') }} /></div>}
           {!policy && <p className="hint warn">No policy number yet. Type it in the Policy number box (Back, then Back) so it goes in the subject and the message.</p>}
