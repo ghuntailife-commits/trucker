@@ -49,6 +49,10 @@ export interface AgentSetting {
   /** Daily targets on Home (George, 2026-12-20): dials and booked appointments a day. Unset = 100 and 3. */
   dialGoal?: number;
   bookGoal?: number;
+  /** Presentations a day on Home's Today strip (George, 2026-12-20). Unset = 2. */
+  presGoal?: number;
+  /** Yearly ALP goal for Home's Year view (George, 2026-12-20). Its own number: never 12 × the monthly goal. Unset = none. */
+  yearGoal?: number;
   /** Rank in the agency (George, 2026-12-20): master general agent, general agent, supervising agent, agent. */
   rank?: Rank;
   /** The agent's company code, like DVF71. */
