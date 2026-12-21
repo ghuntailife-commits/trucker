@@ -44,9 +44,16 @@ export function monthCompare(sales: RangeSale[], now: number, tz: string) {
     cut = addDays(zoned(prev.y, prev.m, Math.min(p.d, last), 0, 0, tz), 1, tz);
   } else cut = addDays(pm.prevStart, pm.day, tz);
   cut = Math.max(pm.prevStart, Math.min(pm.start, cut));
+  // An early production start can give Dec 31 an 11-day comparison and Jan 1 a
+  // two-day comparison. Keep the completed spillover window until dates catch up.
+  const first = zoned(pm.y, pm.m, 1, 0, 0, tz);
+  const spill = Math.max(0, Math.round((first - pm.start) / DAY));
+  const floor = Math.min(pm.start, addDays(pm.prevStart, spill, tz));
+  const carry = now >= first && cut < floor;
+  if (carry) cut = floor;
   const c = sumOf(within(sales, pm.start, to)), pv = sumOf(within(sales, pm.prevStart, cut));
   const known = sales.some(s => s.at < cut);   // Dispatch has some of last month: otherwise it's unknown, not $0
-  return { label: pm.label, prevLabel: prev.label, from: pm.start, through: startOfDay(now, tz), prevFrom: pm.prevStart, prevThrough: addDays(cut, -1, tz),
+  return { carry, opening: now < first, day: pm.day, label: pm.label, prevLabel: prev.label, from: pm.start, through: startOfDay(now, tz), prevFrom: pm.prevStart, prevThrough: addDays(cut, -1, tz),
     cur: c, prev: pv, known, diff: c.alp - pv.alp, pct: known ? pctChange(c.alp, pv.alp) : null };
 }
 

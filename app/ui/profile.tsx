@@ -46,18 +46,18 @@ export function ProfileMenu({ t, me, theme, setTheme, items, profile }: {
             </select>
           </label>}
           <div className="pmsep" />
+          <button role="menuitemcheckbox" aria-checked={theme === 'dark'} className="pmitem" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+            <span>Night mode</span><i className={`tog ${theme === 'dark' ? 'on' : ''}`}><i /></i>
+          </button>
           {items.filter(i => !i.hidden).map((i, n, all) => (
             <div key={i.key} role="none">
               {/* sections (George, 2026-11-28: a tidier menu) */}
               {i.group && i.group !== all[n - 1]?.group && <div className="pmgroup">{i.group}</div>}
               <button role="menuitem" className="pmitem" disabled={i.disabled} onClick={run(i.onClick)}>
-                <span>{i.label}</span>{i.sub && <small>{i.sub}</small>}
+                <span>{i.label}</span>{i.sub && <small title={i.sub}>{i.sub}</small>}
               </button>
             </div>
           ))}
-          <button role="menuitemcheckbox" aria-checked={theme === 'dark'} className="pmitem" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            <span>Night mode</span><i className={`tog ${theme === 'dark' ? 'on' : ''}`}><i /></i>
-          </button>
           {!LIVE && <><div className="pmsep" />
           <button className="pmitem" disabled title="Sign-in comes with go-live"><span>Sign out</span><small>after go-live</small></button></>}
         </div>

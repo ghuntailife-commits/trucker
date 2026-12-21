@@ -3,12 +3,12 @@
 // summaries (this week, month vs last month, tomorrow), the Today strip with targets, and the goal editor. The math is
 // in src/home/exec.ts and src/home/alpRange.ts; everything here is real data passed in from the page.
 import { useState, useRef, useEffect } from 'react';
-import { TZ } from './shared';
+import { TZ, TZ_ABBR } from './shared';
 import { loadState, saveState } from '../../src/app-store/store';
 import { alpRange, isoDay, dayStart, type RangeSale } from '../../src/home/alpRange';
 import { weekCompare, monthCompare, prevMonthLine, yearSeries, pace, type YearMonth } from '../../src/home/exec';
-import { prodMonth } from '../../src/rules/prodMonth';
-import { addDays, startOfDay } from '../../src/rules/time';
+import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
+import { addDays, startOfDay, parts } from '../../src/rules/time';
 import type { Goals } from '../../src/team/goals';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -17,6 +17,8 @@ const DAY = 86_400_000;
 const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o }).format(ms + 12 * 3_600_000);
 const md = (ms: number) => fmt(ms, { month: 'short', day: 'numeric' });
 const timeOf = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(ms).replace(':00', '');
+const spanDates = (a: number, b: number) => a === b ? md(a) : md(a) + ' – ' + md(b);
+const salesText = (n: number) => n + (n === 1 ? ' sale' : ' sales');
 const ordinal = (n: number) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -65,6 +67,8 @@ export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Mont
   const dayName = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : `${label} ${n}`;
   const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', long ? { timeZone: TZ, month: 'numeric', day: 'numeric' } : { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
   const [hover, setHover] = useState<number | null>(null);
+  const [explored, setExplored] = useState(false);
+  useEffect(() => { if (hover !== null) setExplored(true); }, [hover]);
   // drawn at the real width on screen, so text is always true size (11px) and never scales up
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(640);
@@ -101,7 +105,7 @@ export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Mont
       <div className="plegend" aria-hidden="true">
         {hasGoal ? <span><i className="sw pace" />Even pace to your goal</span> : <span>Running total by day</span>}
         {prev && <span className="prevkey"><i className="sw prev" />{prevLabel ?? 'Last period'}</span>}
-        <span className="phint">Hover or tap a day</span>
+        <span className="phint" style={{ opacity: explored ? 0 : 1 }}>Hover or tap a day</span>
       </div>
       <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
         onKeyDown={e => {   // arrows walk the days, Home/End jump, Escape clears (consultant review 2026-12-20)
@@ -118,7 +122,7 @@ export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Mont
         {hasGoal && <><line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
         <text x={W - pad.r + 6} y={y(goal) + 4} className="goallbl">Goal</text>
         <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" /></>}
-        {prev && prev.length > 0 && <polyline className="prevline" points={[`${x(0)},${y(0)}`, ...prev.slice(0, Math.max(daysInMonth, prev.length)).map((p, i) => `${x(Math.min(i + 1, daysInMonth))},${y(p.total)}`)].join(' ')} />}
+        {prev && prev.length > 0 && <polyline className="prevline" points={[`${x(0)},${y(0)}`, ...prev.slice(0, daysInMonth).map((p, i) => `${x(Math.min(i + 1, daysInMonth))},${y(p.total)}`)].join(' ')} />}
         {days.length > 0 && <g className="pdraw">
           <polygon points={`${stdTop.join(' ')} ${base}`} className="area std" />
           {last.trial > 0 && <polygon points={trialArea} className="area trial" />}
@@ -166,9 +170,24 @@ export interface ExecProps {
   /** Tomorrow's active bookings, earliest first; null while the calendar is still loading. */
   tomorrow: { id: string; at: number; name: string; company: string }[] | null;
   onAppt: (id: string, at: number | null) => void;
-  onResults: () => void;
+  onResults: (range?: { from: number; to: number; label: string }) => void;
+  priority?: number;
+  onPriority?: () => void;
+  onCalendar?: () => void;
   /** Open the goal editor (Month or Year asked for it). */
   onGoal: (which: 'month' | 'year') => void;
+}
+
+export function PeriodNav({ now, selected, select, context }: {
+  now: number; selected: number | null; select: (value: number | null) => void; context: string;
+}) {
+  const period = productionWindow(now, selected, TZ);
+  return <div className="period-nav" role="group" aria-label={context + ' production month'}>
+    <button type="button" aria-label="Previous production month" onClick={() => select(period.prevStart)}>‹</button>
+    <span aria-live="polite">{period.title}</span>
+    <button type="button" aria-label="Next production month" disabled={period.current} onClick={() => select(period.next)}>›</button>
+    {!period.current && <button type="button" onClick={() => select(null)}>Current</button>}
+  </div>;
 }
 
 /** Navy ALP panel + the three summaries under it. */
@@ -180,9 +199,13 @@ export function ExecOverview(p: ExecProps) {
   // remembered per account (kv, the agent's own row), not per browser; Month until they pick something else
   useEffect(() => { let on = true; loadState<Partial<View>>(viewKey).then(s => { if (on && s && (s.mode === 'month' || s.mode === 'year' || s.mode === 'range'))
     setV(x => ({ ...x, ...s, compare: !!s.compare })); }); return () => { on = false; }; }, [viewKey]);
-  const pick = (c: Partial<View>) => { setV(x => { const n = { ...x, ...c }; saveState(viewKey, n); return n; }); setExplicit(k => k + 1); };
+  const [selected, setSelected] = useState<number | null>(null);
+  const pick = (c: Partial<View>) => { if (c.mode) setSelected(null); setV(x => { const n = { ...x, ...c }; saveState(viewKey, n); return n; }); setExplicit(k => k + 1); };
   const [drawer, setDrawer] = useState<null | 'week' | 'month' | 'tomorrow'>(null);
-  const pm = prodMonth(now, TZ);
+  const pm = productionWindow(now, v.mode === 'month' ? selected : null, TZ);
+  const history = pm.current ? null : alpRange(sales, isoDay(pm.start, TZ), isoDay(pm.next - 1, TZ), now, TZ);
+  const previous = prodMonth(pm.prevStart, TZ);
+  const nav = <PeriodNav now={now} selected={selected} select={setSelected} context="ALP" />;
   const since = sales.length ? Math.min(...sales.map(s => s.at)) : null;
   const wk = weekCompare(sales, now, TZ), mo = monthCompare(sales, now, TZ);
   const tmr = addDays(startOfDay(now, TZ), 1, TZ);
@@ -191,22 +214,35 @@ export function ExecOverview(p: ExecProps) {
     <div className="xpanel">
       {v.mode === 'year' ? <YearView {...p} since={since} countKey={`y${explicit}`} onGoal={() => p.onGoal('year')} switcher={<Switch v={v} pick={pick} />} />
         : v.mode === 'range' ? <RangeView {...p} v={v} pick={pick} since={since} countKey={`r${explicit}`} switcher={<Switch v={v} pick={pick} />} />
-        : <MonthView {...p} pmLabel={pm.label} compare={v.compare} toggleCompare={() => pick({ compare: !v.compare })} prevLabel={mo.prevLabel} prevKnown={mo.known}
+        : history ? <Figures label="Closed production month" range={spanDates(pm.start, addDays(pm.next, -1, TZ))}
+            shown={history.std + history.trial} std={history.std} trial={history.trial} pc={null} nav={nav}
+            switcher={<Switch v={v} pick={pick} />}
+            extra={<p className="closed-stats">{salesText(history.sales)} · {history.sales ? money((history.std + history.trial) / history.sales) + ' per sale' : 'No recorded sales'}</p>}
+            chart={<>
+              <PaceChart key={pm.start} days={history.shown} daysInMonth={pm.days} goal={0} label={pm.title} start={pm.start}
+                soFar="Running ALP" H={190} prevLabel={previous.label}
+                prev={v.compare && since != null && since < pm.start ? prevMonthLine(sales, pm.start, TZ) : undefined} />
+              <div className="xcfoot">{since != null && since < pm.start && <button type="button" className="xcmp" aria-pressed={v.compare}
+                onClick={() => pick({ compare: !v.compare })}>Compare {previous.label}</button>}
+                <button className="xlink" type="button" onClick={() => p.onResults({ from: pm.start, to: pm.next, label: pm.title })}>View results →</button></div>
+            </>} />
+        : <MonthView {...p} nav={nav} pmLabel={pm.label} compare={v.compare} toggleCompare={() => pick({ compare: !v.compare })} prevLabel={mo.prevLabel} prevKnown={mo.known}
             countKey={`m${explicit}`} onGoal={() => p.onGoal('month')} switcher={<Switch v={v} pick={pick} />} />}
     </div>
+    {history && <div className="live-caption">Live overview · {md(now)}</div>}
     <div className="xsum">
       <button type="button" className="xs" onClick={() => setDrawer('week')} aria-haspopup="dialog">
         <span className="xsl">This week&rsquo;s ALP</span>
-        <span className="xsn"><b>{money(wk.cur.alp)}</b>{wk.pct != null && <em className={wk.diff >= 0 ? 'up' : 'down'}>{wk.diff >= 0 ? '↗' : '↘'} {Math.abs(wk.pct)}%</em>}</span>
-        <small>{wk.cur.sales} {wk.cur.sales === 1 ? 'sale' : 'sales'} · {money(Math.abs(wk.diff))} {wk.diff >= 0 ? 'above' : 'below'} last week{wk.partial ? ' so far' : ''}</small>
+        <span className="xsn"><b>{money(wk.cur.alp)}</b>{wk.diff !== 0 && wk.pct != null && <em className={wk.diff >= 0 ? 'up' : 'down'}>{wk.diff >= 0 ? '↗' : '↘'} {Math.abs(wk.pct)}%</em>}</span>
+        <small>{wk.cur.sales} {wk.cur.sales === 1 ? 'sale' : 'sales'} · {wk.diff === 0 ? 'Even with' : money(Math.abs(wk.diff)) + (wk.diff > 0 ? ' above' : ' below')} last week{wk.partial ? ' so far' : ''}</small>
         <span className="xbars" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => { const d = wk.byDay[i], m = Math.max(1, ...wk.byDay.map(x => x.std + x.trial));
           return <i key={i} className={!d ? 'later' : i === wk.days - 1 ? 'now' : ''} style={{ height: d ? `${Math.max(6, ((d.std + d.trial) / m) * 100)}%` : '6%' }} />; })}</span>
       </button>
       <button type="button" className="xs" onClick={() => setDrawer('month')} aria-haspopup="dialog">
         <span className="xsl">{mo.label} vs {mo.prevLabel}</span>
         {mo.known ? <>
-          <span className="xsn"><b className={mo.diff >= 0 ? '' : 'neg'}>{signed(mo.diff)}</b>{mo.pct != null && <em className={mo.diff >= 0 ? 'up' : 'down'}>{mo.diff >= 0 ? '+' : '−'}{Math.abs(mo.pct)}%</em>}</span>
-          <small>{money(mo.cur.alp)} vs {money(mo.prev.alp)} by the {ordinal(Number(fmt(mo.prevThrough, { day: 'numeric' })))}</small>
+          <span className="xsn"><b className={mo.diff >= 0 ? '' : 'neg'}>{mo.diff === 0 ? 'Even' : signed(mo.diff)}</b>{mo.diff !== 0 && mo.pct != null && <em className={mo.diff >= 0 ? 'up' : 'down'}>{mo.diff >= 0 ? '+' : '−'}{Math.abs(mo.pct)}%</em>}</span>
+          <small>{mo.opening ? `Day ${mo.day} · ${md(mo.through)} vs ${md(mo.prevThrough)}` : mo.carry || parts(mo.prevThrough, TZ).d !== parts(now, TZ).d ? `Through ${md(mo.through)} vs ${md(mo.prevThrough)}` : `${money(mo.cur.alp)} vs ${money(mo.prev.alp)} by the ${ordinal(parts(now, TZ).d)}`}</small>
         </> : <><span className="xsn"><b className="muted">—</b></span><small>No {mo.prevLabel} sales in Dispatch to compare</small></>}
         <Spark sales={sales} now={now} />
       </button>
@@ -214,32 +250,36 @@ export function ExecOverview(p: ExecProps) {
         <span className="xsl">Tomorrow&rsquo;s appointments</span>
         {p.tomorrow == null ? <><span className="xsn"><b className="muted">…</b></span><small>Loading your calendar</small></>
           : <><span className="xsn"><b>{p.tomorrow.length}</b><span className="xsu">booked</span></span>
-            <small>{p.tomorrow.length ? `First at ${timeOf(p.tomorrow[0].at)} · Last at ${timeOf(p.tomorrow.at(-1)!.at)}` : 'Nothing booked yet'}</small></>}
+            <small>{p.tomorrow.length === 1 ? timeOf(p.tomorrow[0].at) : p.tomorrow.length ? `First at ${timeOf(p.tomorrow[0].at)} · Last at ${timeOf(p.tomorrow.at(-1)!.at)}` : 'Nothing booked yet'}</small></>}
         <span className="xcal" aria-hidden="true"><b>{fmt(tmr, { weekday: 'short' }).toUpperCase()}</b>{fmt(tmr, { day: 'numeric' })}</span>
       </button>
     </div>
 
     <Drawer open={drawer === 'week'} onClose={() => setDrawer(null)} title="This week's ALP"
-      sub={`${md(wk.from)} – ${md(wk.to - DAY)}${wk.partial ? ' (so far)' : ''} vs ${md(wk.prevFrom)} – ${md(wk.prevTo - DAY)}`}>
+      sub={`${spanDates(wk.from, addDays(wk.to, -1, TZ))}${wk.partial ? ' (so far)' : ''} vs ${spanDates(wk.prevFrom, addDays(wk.prevTo, -1, TZ))}`}>
       <table className="xtab"><thead><tr><th>Day</th><th>This week</th><th>Standard / Trial</th><th>Sales</th><th>Last week</th></tr></thead>
         <tbody>{wk.byDay.map((d, i) => { const pv = wk.prevByDay[i]; return <tr key={i}><td>{fmt(d.at, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
           <td>{money(d.std + d.trial)}</td><td className="muted">{money(d.std)} / {money(d.trial)}</td><td>{d.sales}</td><td className="muted">{money(pv.std + pv.trial)}</td></tr>; })}</tbody>
         <tfoot><tr><td>Total</td><td>{money(wk.cur.alp)}</td><td className="muted">{money(wk.cur.std)} / {money(wk.cur.trial)}</td><td>{wk.cur.sales}</td><td className="muted">{money(wk.prev.alp)}</td></tr></tfoot></table>
-      <p className="xnote">{wk.pct == null ? `${signed(wk.diff)} vs last week (nothing then to take a percent of).` : `${signed(wk.diff)} (${wk.diff >= 0 ? '+' : '−'}${Math.abs(wk.pct)}%) vs the same days last week.`}</p>
+      <p className="xnote">{wk.diff === 0 ? 'Even with the same days last week.' : wk.pct == null ? `${signed(wk.diff)} vs last week (nothing then to take a percent of).` : `${signed(wk.diff)} (${wk.diff >= 0 ? '+' : '−'}${Math.abs(wk.pct)}%) vs the same days last week.`}</p>
     </Drawer>
     <Drawer open={drawer === 'month'} onClose={() => setDrawer(null)} title={`${mo.label} vs ${mo.prevLabel}`}
-      sub={`${md(mo.from)} – ${md(mo.through)} vs ${md(mo.prevFrom)} – ${md(mo.prevThrough)}`}>
+      sub={`${spanDates(mo.from, mo.through)} vs ${spanDates(mo.prevFrom, mo.prevThrough)}`}>
       <div className="xpair">
-        <div><span>{mo.label} so far</span><b>{money(mo.cur.alp)}</b><small>{money(mo.cur.std)} standard · {money(mo.cur.trial)} trial · {mo.cur.sales} sales</small></div>
-        <div><span>{mo.prevLabel} by then</span><b>{mo.known ? money(mo.prev.alp) : '—'}</b><small>{mo.known ? `${money(mo.prev.std)} standard · ${money(mo.prev.trial)} trial · ${mo.prev.sales} sales` : 'Not in Dispatch'}</small></div>
+        <div><span>{mo.label} so far</span><b>{money(mo.cur.alp)}</b><small>{money(mo.cur.std)} standard · {money(mo.cur.trial)} trial · {salesText(mo.cur.sales)}</small></div>
+        <div><span>{mo.prevLabel} by then</span><b>{mo.known ? money(mo.prev.alp) : '—'}</b><small>{mo.known ? `${money(mo.prev.std)} standard · ${money(mo.prev.trial)} trial · ${salesText(mo.prev.sales)}` : 'Not in Dispatch'}</small></div>
       </div>
-      <p className="xnote">Each month runs from its production start, so {mo.label} counts from {md(mo.from)}. Last month stops at the end of {fmt(mo.prevThrough, { month: 'long', day: 'numeric' })}.</p>
-      {mo.known && <button className="btn primary" onClick={() => { setDrawer(null); pick({ mode: 'month', compare: true }); }}>Show {mo.prevLabel} on the chart</button>}
+      <p className="xnote">{mo.opening ? 'Comparing equal numbers of production days. ' : mo.carry ? 'The prior period stays at the opening comparison until the calendar catches up. ' : ''}Each month runs from its production start, so {mo.label} counts from {md(mo.from)}. Last month stops at the end of {fmt(mo.prevThrough, { month: 'long', day: 'numeric' })}.</p>
+      {mo.known && <button className="btn primary" onClick={() => { setDrawer(null); setSelected(null); pick({ mode: 'month', compare: true }); }}>Show {mo.prevLabel} on the chart</button>}
     </Drawer>
-    <Drawer open={drawer === 'tomorrow'} onClose={() => setDrawer(null)} title="Tomorrow's appointments" sub={fmt(tmr, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · ET'}>
+    <Drawer open={drawer === 'tomorrow'} onClose={() => setDrawer(null)} title="Tomorrow's appointments" sub={fmt(tmr, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · ' + TZ_ABBR}>
       {p.tomorrow == null ? <p className="xnote">Still loading your calendar.</p> : p.tomorrow.length ? <ul className="xlist">{p.tomorrow.map(a =>
         <li key={a.id + a.at}><button onClick={() => { setDrawer(null); p.onAppt(a.id, a.at); }}><time>{timeOf(a.at)}</time><b>{a.name}</b><small>{a.company}</small><span>Open ›</span></button></li>)}</ul>
-        : <p className="xnote">Nothing booked for tomorrow yet.</p>}
+        : <><p className="xnote">Nothing booked for tomorrow yet.</p>
+          <div className="xacts">
+            {!!p.priority && p.onPriority && <button className="btn primary" onClick={() => { setDrawer(null); p.onPriority?.(); }}>Priority calls ({p.priority})</button>}
+            {p.onCalendar && <button className="btn" onClick={() => { setDrawer(null); p.onCalendar?.(); }}>View calendar</button>}
+          </div></>}
     </Drawer>
   </section>;
 }
@@ -252,7 +292,7 @@ function Switch({ v, pick }: { v: View; pick: (c: Partial<View>) => void }) {
 }
 
 /** Month: this production month's figures and chart (the same numbers Home always showed). */
-function MonthView(p: Omit<ExecProps, 'onGoal'> & { pmLabel: string; compare: boolean; toggleCompare: () => void; prevLabel: string; prevKnown: boolean; countKey: string; onGoal: () => void; switcher: React.ReactNode }) {
+function MonthView(p: Omit<ExecProps, 'onGoal'> & { nav: React.ReactNode; pmLabel: string; compare: boolean; toggleCompare: () => void; prevLabel: string; prevKnown: boolean; countKey: string; onGoal: () => void; switcher: React.ReactNode }) {
   const { now } = p, pm = prodMonth(now, TZ);
   const last = p.monthDays.at(-1) ?? { std: 0, trial: 0 };
   const alp = last.std + last.trial;
@@ -261,13 +301,13 @@ function MonthView(p: Omit<ExecProps, 'onGoal'> & { pmLabel: string; compare: bo
   const shown = useCountUp(alp, p.countKey);
   const sales = p.sales.filter(s => s.at >= pm.start && s.at < pm.next).length;
   const prev = p.compare && p.prevKnown ? prevMonthLine(p.sales, now, TZ) : undefined;
-  return <Figures label={`${p.pmLabel} ALP`} range={`${md(pm.start)} – ${md(pm.next - DAY)} · Production month`} shown={shown} std={last.std} trial={last.trial}
-    pc={pc} goalWord="monthly" onGoal={p.onGoal} switcher={p.switcher}
+  return <Figures nav={p.nav} label="Production ALP" range={`${md(pm.start)} – ${md(pm.next - DAY)}`} shown={shown} std={last.std} trial={last.trial}
+    opening={elapsed === 1 && alp === 0 && parts(now, TZ).h < 12} pc={pc} goalWord="monthly" onGoal={p.onGoal} switcher={p.switcher}
     chart={<>
       <div className="xctop">{p.prevKnown && <button type="button" className="xcmp" aria-pressed={p.compare} onClick={p.toggleCompare}>Compare {p.prevLabel}</button>}</div>
       <PaceChart days={p.monthDays} goal={p.goals.goal ?? 0} daysInMonth={days} label={p.pmLabel} start={p.monthStart} prev={prev} prevLabel={p.prevLabel} H={190} />
       <div className="xcfoot"><small>{sales} {sales === 1 ? 'sale' : 'sales'}{sales ? ` · ${money(alp / sales)} per sale` : ''}{pc ? ` · pace over ${days} production days, ${md(pm.start)} – ${md(pm.next - DAY)}` : ''}</small>
-        <button type="button" className="xlink" onClick={p.onResults}>View results →</button></div>
+        <button type="button" className="xlink" onClick={() => p.onResults()}>View results →</button></div>
     </>} />;
 }
 
@@ -282,7 +322,7 @@ function YearView(p: Omit<ExecProps, 'onGoal'> & { since: number | null; countKe
       <div className="xctop" />
       <YearChart months={y.months} goal={p.goals.yearGoal ?? 0} now={p.now} />
       <div className="xcfoot"><small>{y.ytd.sales} {y.ytd.sales === 1 ? 'sale' : 'sales'} · 12 production months{pc ? ` · pace over ${y.totalDays} days` : ''}</small>
-        <button type="button" className="xlink" onClick={p.onResults}>View results →</button></div>
+        <button type="button" className="xlink" onClick={() => p.onResults({ from: y.start, to: addDays(startOfDay(p.now, TZ), 1, TZ), label: y.y + ' YTD' })}>View results →</button></div>
     </>} />;
 }
 
@@ -309,24 +349,27 @@ function RangeView(p: Omit<ExecProps, 'onGoal'> & { v: View; pick: (c: Partial<V
       <div className="xctop" />
       {r ? <PaceChart key={v.from + v.to} days={r.shown} goal={0} daysInMonth={r.days} label="Range" start={r.start} soFar="Range so far" H={190} /> : null}
       <div className="xcfoot"><small>{sinceDay != null && r && r.start < sinceDay ? `Dispatch has sales from ${md(sinceDay)} on` : ''}</small>
-        <button type="button" className="xlink" onClick={p.onResults}>View results →</button></div>
+        <button type="button" className="xlink" disabled={!r} onClick={() => r && p.onResults({ from: r.start, to: addDays(r.start, r.days, TZ), label: 'Custom' })}>View results →</button></div>
     </>} />;
 }
 
 /** The left side of the panel: label, big figure, pace, goal bar, split, and To goal / Daily need / Days left. */
-function Figures({ label, range, shown, std, trial, pc, goalWord, onGoal, switcher, chart, extra }: { label: string; range: string; shown: number; std: number; trial: number;
-  pc: ReturnType<typeof pace>; goalWord?: string; onGoal?: () => void; switcher: React.ReactNode; chart: React.ReactNode; extra?: React.ReactNode }) {
+function Figures({ nav, opening, label, range, shown, std, trial, pc, goalWord, onGoal, switcher, chart, extra }: { label: string; range: string; shown: number; std: number; trial: number;
+  nav?: React.ReactNode; opening?: boolean; pc: ReturnType<typeof pace>; goalWord?: string; onGoal?: () => void; switcher: React.ReactNode; chart: React.ReactNode; extra?: React.ReactNode }) {
   const tot = std + trial, of = pc ? Math.max(pc.goal, tot) : Math.max(tot, 1);
   return <>
     <div className="xhead">
-      <div><h2>{label}</h2><small>{range}</small></div>
+      <div>{nav}<h2>{label}</h2><small>{range}</small></div>
       <div className="xctl">{onGoal && <button type="button" className="xlink" onClick={onGoal}>{pc ? `Edit ${goalWord} goal` : `Set a ${goalWord} goal`}</button>}{switcher}</div>
     </div>
     <div className="xsheet">
       <div className="xfig">
         <b className="xbig" aria-live="off">{money(shown)}</b>
         {pc && (pc.surplus > 0 ? <span className="xpace up">Goal hit · {money(pc.surplus)} over</span>
-          : <span className={`xpace ${pc.ahead >= 0 ? 'up' : 'under'}`}>{money(Math.abs(pc.ahead))} {pc.ahead >= 0 ? 'ahead of' : 'behind'} pace</span>)}
+          : !pc.toGo ? <span className="xpace up">Goal reached</span>
+          : opening ? <span className="xpace up" title={money(pc.expected) + ' by the end of today'}>New month · {money(pc.dailyNeed)} daily target</span>
+          : pc.ahead === 0 ? <span className="xpace up">On pace</span>
+          : <span className={`xpace ${pc.ahead >= 0 ? 'up' : 'under'}`}>{money(Math.abs(pc.ahead))} {pc.ahead >= 0 ? 'ahead of' : 'behind'} today’s pace</span>)}
         {extra}
         {pc ? <div className="xgoal"><span>Goal {money(pc.goal)}</span><b>{pc.pct}%</b></div> : null}
         <div className="xbar" role="img" aria-label={`${money(std)} standard and ${money(trial)} trial${pc ? `, ${pc.pct}% of ${money(pc.goal)}` : ''}`}>
@@ -442,7 +485,7 @@ export function TodayStrip({ s, dialGoal, presGoal, go, onGoals }: { s: { dials:
       <button type="button" onClick={() => go('appts')} title="Appointments booked today"><small>Booked</small><b>{s.scheduled}</b></button>
       <button type="button" onClick={() => go('appts')} title={`Presentations held today · target ${presGoal}`}><small>Presented</small><b>{s.presented}<span> / {presGoal}</span></b>{ticks(s.presented, presGoal, Math.min(10, Math.max(1, presGoal)))}</button>
       <button type="button" className="sold" onClick={() => go('results')}><small>Sold</small><b>{s.sold}</b></button>
-      <button type="button" onClick={() => go('today')}><small>Left</small><b>{s.left.toLocaleString('en-US')}</b></button>
+      <button type="button" onClick={() => go('today')}><small>To dial</small><b>{s.left.toLocaleString('en-US')}</b></button>
     </div>
   </section>;
 }
