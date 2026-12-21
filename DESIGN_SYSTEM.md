@@ -2,6 +2,8 @@
 
 George chose the Executive + Blend direction. Preserve the custom identity, information density and fast agent workflow. Evaluate refinements against the current screen before removing a detail.
 
+Use “contacts” throughout the interface. The approved Contacts scope lives in [business rules](BUSINESS_RULES.md). Additional recommendations are **proposed**.
+
 ## Visual language
 
 - Reuse the theme variables in `app/globals.css`. Use `--panel`, `--panel2`, `--line`, `--text`, `--muted` and `--accent`. Keep serif headings and tabular figures. Align amounts and counts for scanning.

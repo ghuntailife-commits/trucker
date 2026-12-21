@@ -19,6 +19,12 @@ At [main 7524dbd](https://github.com/ghuntailife-commits/trucker/tree/7524dbde56
 
 Created parallel entry points and shared guides on `docs/dispatch-shared-context` for independent review. This branch contains documentation only. Claude’s local edits remain unknown until reviewed. Dialer efficiency, calendar refinements, analytics and inventory reporting remain possible future work.
 
+## 2026-12-21 · Revised Contacts rules · Codex
+
+[ae73e23](https://github.com/ghuntailife-commits/trucker/commit/ae73e23b7ee6911da331429e040667b90e7f7d83) supersedes the earlier Contacts routing. See [approved rules and proposed details](BUSINESS_RULES.md). Kept the workspace and durable returns. Corrected hang-up retries, Hardcards, 75-day declines, backup rotation, sweep cadence, wording and voice outage handling. Added owner corrections and narrowed inbound opt-outs.
+
+32 targeted tests passed. Mocked registry permissions, synthetic UI and isolated migration checks passed. No production changes. George must approve release outside calling hours. Future ideas in prior entries remain **proposed**.
+
 ## Entry template
 
 Copy this section for each handoff. Do not paste private customer details.
