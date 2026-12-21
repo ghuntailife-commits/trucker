@@ -9,7 +9,8 @@ import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10, fmtPhone } from '../src/contacts/phones';
-import { mdTime, md, sameDay, dayKey, contactTz, startOfDay } from '../src/rules/time';
+import { mdTime, md, sameDay, dayKey, contactTz, startOfDay, addDays } from '../src/rules/time';
+import type { Goals } from '../src/team/goals';
 import { dialStreak, weekAhead } from '../src/home/glance';
 import { parseWhenFor } from '../src/rules/parseWhen';
 import { callContext } from '../src/brief/callContext';
@@ -933,6 +934,17 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     ...(isAdmin || canViewAs ? { setGoals: (dialGoal: number, bookGoal: number) => t.setAgent(agent, { dialGoal, bookGoal }) } : {}),
   };
   const first = d.today.find(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why));
+  // Executive Home (George, 2026-12-20): the viewed agent's own goals (they may change them), tomorrow's active
+  // bookings (the viewed agent's contacts, so moves and cancellations are already reflected) and priority calls due now
+  const tomorrowStart = addDays(startOfDay(d.now, TZ), 1, TZ), tomorrowEnd = addDays(tomorrowStart, 1, TZ);
+  const execHome = {
+    agent, dateLine,
+    goals: { goal: me.goal, yearGoal: me.yearGoal, dialGoal: me.dialGoal, bookGoal: me.bookGoal, presGoal: me.presGoal },
+    setGoals: (g: Goals) => t.setAgent(agent, g),
+    tomorrow: d.ready ? d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && c.callAt >= tomorrowStart && c.callAt < tomorrowEnd)
+      .sort((a, b) => a.callAt! - b.callAt!).map(c => ({ id: c.id, at: c.callAt!, name: `${c.first} ${c.last}`, company: c.company })) : null,
+    priority: d.today.filter(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why)).length,
+  };
   const note = dailyNote({ name: myName, now: d.now, tz: TZ, goal: me.goal, sales: d.sales, stats: s,
     apptsLeft: d.appts.filter(a => a.contact.callAt != null && a.contact.callAt >= d.now && sameDay(a.contact.callAt, d.now, TZ)).map(a => ({ name: `${a.contact.first} ${a.contact.last}`, at: a.contact.callAt! })).sort((a, b) => a.at - b.at),
     apptsTomorrow: d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && sameDay(c.callAt, d.now + 86_400_000, TZ)).length,
@@ -1012,7 +1024,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </div>}
 
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
-        health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales}
+        health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
