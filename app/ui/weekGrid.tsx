@@ -150,8 +150,23 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   };
 
   const nowMin = (now - today) / 60_000;
-  const dragging = drag?.moved ? blocks.find(x => x.key === drag.key) : undefined;
+  const dragging = drag?.moved && !drag.resize ? blocks.find(x => x.key === drag.key) : undefined;
   const ghostAt = dragging && drag ? slotAt(drag.day, drag.slot) : 0;
+  // Include the tail of long events. Adjacent appointments are not conflicts.
+  const conflicts = new Set(dragging ? blocks.filter(b => b.key !== dragging.key &&
+    b.at < ghostAt + dragging.len && b.at + b.len > ghostAt).map(b => b.key) : []);
+  const priorTimes = useRef(new Map<string, number>());
+  useEffect(() => {
+    const times = new Map(blocks.map(b => [b.key, b.at] as const));
+    const old = priorTimes.current;
+    priorTimes.current = times;
+    if (!old.size || typeof matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    scroller.current?.querySelectorAll<HTMLElement>('[data-block-key]').forEach(el => {
+      const key = el.dataset.blockKey!;
+      if (old.has(key) && old.get(key) !== times.get(key))
+        el.animate?.([{ transform: 'scale(.97)', opacity: .68 }, { transform: 'none', opacity: 1 }], { duration: 210, easing: 'ease-out' });
+    });
+  }, [items, mine, outside, team]);
 
   return (
     <section className={`panel wgrid ${solid ? 'solid' : ''}`} style={{ ['--wgn' as string]: days.length }}>
@@ -213,8 +228,8 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                 const stretching = drag?.resize && drag.key === b.key && drag.len;
                 const h = Math.max(1, (stretching ? drag.len! : b.len) / BLOCK_MS) * SLOT_PX;
                 return (
-                  <button key={b.key} type="button"
-                    className={`wg-ev ${b.kind} ${sel === b.key ? 'on' : ''} ${b.movable ? 'movable' : ''} ${b.len > BLOCK_MS ? 'tall' : ''} ${drag?.key === b.key && drag.moved ? 'lifted' : ''}`}
+                  <button key={b.key} type="button" data-block-key={b.key}
+                    className={`wg-ev ${conflicts.has(b.key) ? 'conflict' : ''} ${b.kind} ${sel === b.key ? 'on' : ''} ${b.movable ? 'movable' : ''} ${b.len > BLOCK_MS ? 'tall' : ''} ${drag?.key === b.key && drag.moved ? 'lifted' : ''}`}
                     style={{ top: top + 1, height: h - 2, left: `calc(${(100 / l.of) * l.lane}% + 2px)`, width: `calc(${100 / l.of}% - 4px)`, ['--ev' as string]: b.color, ['--evink' as string]: inkOn(b.color) }}
                     title={`${timeOnly(b.at)}${b.len > BLOCK_MS ? '–' + timeOnly(b.at + b.len) : ''} · ${b.name}${b.company ? ' · ' + b.company : ''} · ${b.label}${b.movable ? '\nDrag to move' : ''}`}
                     onPointerDown={e => startDrag(e, b)}
@@ -230,9 +245,10 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                 );
               })}
               {dragging && drag?.day === i && (() => {
-                const bad = ghostAt < now, ok = free(ghostAt);
-                return <div className={`wg-ghost ${bad ? 'bad' : ok ? '' : 'busy'}`} style={{ top: drag.slot * SLOT_PX + 1, height: Math.max(1, dragging.len / BLOCK_MS) * SLOT_PX - 2 }}>
-                  {timeOnly(ghostAt)} · {dragging.name}{bad ? ' (past)' : ok ? '' : ' (overlaps)'}</div>;
+                const bad = ghostAt < now, ok = conflicts.size === 0;
+                return <div className={`wg-ghost ${dragging.len <= BLOCK_MS && SLOT_PX < 32 ? 'compact-preview' : ''} ${bad ? 'bad' : ok ? '' : 'busy'}`} style={{ top: drag.slot * SLOT_PX + 1, height: Math.max(1, dragging.len / BLOCK_MS) * SLOT_PX - 2 }}>
+                  <b>{bad ? 'Past · ' : ok ? '' : 'Overlap · '}{timeOnly(ghostAt)}</b>
+                  <span>to {timeOnly(ghostAt + dragging.len)} · {dragging.name}</span></div>;
               })()}
             </div>
           );
