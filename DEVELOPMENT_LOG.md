@@ -53,6 +53,10 @@ Proposed UI work for Codex after review
 
 LIVE main 06952d1 (George tapped "Put it live now"; Vercel: Deployment has completed). [PR #6](https://github.com/ghuntailife-commits/trucker/pull/6) = PR #5 rules + Codex's PR #3 Contacts screens + Claude's fixes (Hung up in All active and Working with a retry step, lost deals addable to Today per George, Move-to-library wording). PR #3 and PR #5 content are on main; close them. Codex's refinement pass should branch from the latest main. PR #4 stays parked.
 
+## 2026-12-21 6:33 PM · Contacts polish release · Claude
+
+LIVE main 9fe78cf ([PR #7](https://github.com/ghuntailife-commits/trucker/pull/7), Codex's refinement pass). George tapped "Put it live now" after Claude's review (see CURRENT_WORK.md); Vercel reports the deployment completed. Next: PR #4 (suppression) stays parked until its review gaps are fixed and George OKs a 9 PM migration.
+
 ## Entry template
 
 Copy this section for each handoff. Do not paste private customer details.
