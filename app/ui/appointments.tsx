@@ -58,7 +58,8 @@ export function contactFor(d: D, it: Pick<CalItem, 'contactId' | 'key' | 'kind'>
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
 const dayHead = fmt({ weekday: 'short' }), dayNum = fmt({ month: 'short', day: 'numeric' }), longDay = fmt({ weekday: 'long', month: 'long', day: 'numeric' });
 const whenFull = fmt({ weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const TONE: Record<CalItem['kind'], string> = { appt: 'blue', callback: 'amber', followup: 'grey', sold: 'green', presented: 'violet', noshow: 'red' };
+// callbacks get their own pink so they don't look like "Did they show?" or "Confirm" (George, 2026-12-20)
+const TONE: Record<CalItem['kind'], string> = { appt: 'blue', callback: 'cb', followup: 'grey', sold: 'green', presented: 'violet', noshow: 'red' };
 const pillTone = (it: CalItem) => it.kind === 'appt' ? (it.label === 'Confirmed' ? 'teal' : it.label === 'Booked' ? 'blue' : 'amber') : TONE[it.kind];
 
 /** "Tuesday, December 1", "Nov 30 – Dec 6", "December 2026" */

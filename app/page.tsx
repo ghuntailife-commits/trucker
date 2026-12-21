@@ -760,7 +760,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const moStd = useMemo(() => monthStandard(d.sales, d.now, TZ), [d.sales, dayKey(d.now, TZ)]); // eslint-disable-line react-hooks/exhaustive-deps
   const moFun = useMemo(() => { const f = funnel(d.log, d.sales, rangeFor('month', d.now, TZ)); return { msold: f.sold, mpres: f.presented, mbook: f.scheduled, mdials: f.dials }; },
     [d.log, d.sales, Math.floor(d.now / 300_000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd, ...moFun },
+  const boardRows = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, pres: d.stats?.presented ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd, ...moFun },
     dayKey(d.now, TZ), !!d.ready);
   // each contact once: tagged Called into today, or still waiting for a result (George, 2026-11-28: one tap counted 2)
   const calledInto = useMemo(() => new Set([...todayLog.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId),
@@ -985,7 +985,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
       {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
-        allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined} />}
+        allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
+        whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}

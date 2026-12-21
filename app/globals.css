@@ -425,12 +425,14 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .ev .n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev .co { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev .spill { justify-self: start; margin-top: 3px; font-size: 11.5px; padding: 1px 8px; }
-.ev.callback { border-left-color: var(--amber); }
+.ev.callback { border-left-color: #d0457a; }
 .ev.followup { border-left-color: var(--faint); border-style: dashed; border-left-style: solid; }
 .ev.sold { border-left-color: var(--green); }
 .ev.presented { border-left-color: var(--violet); }
 .ev.noshow { border-left-color: var(--red); }
 .spill.red { background: var(--red-bg); color: var(--red); }
+.spill.cb { background: color-mix(in oklab, #d0457a 14%, var(--panel)); color: #b8336a; }
+.spill.cb::before { content: '\260E'; margin-right: 4px; font-size: .9em; }
 .apptside { display: grid; gap: 20px; }
 .adetail .dn { font: 600 28px/1.15 var(--serif); margin: 6px 0 2px; }
 .adetail .dsub { margin: 0 0 12px; color: var(--muted); }
@@ -1295,7 +1297,7 @@ tr.draggable { cursor: grab; }
 .wgrid .wg-ev.movable { cursor: grab; }
 .wgrid .wg-ev.lifted { opacity: .35; }
 .wgrid .wg-ev.on { outline: 2px solid var(--link); outline-offset: -1px; }
-.wgrid .wg-ev.callback, .wgrid .wg-chip.callback { border-left-color: var(--amber); }
+.wgrid .wg-ev.callback, .wgrid .wg-chip.callback { border-left-color: #d0457a; }
 .wgrid .wg-ev.sold, .wg-chip.sold { border-left-color: var(--green-ink); }
 .wgrid .wg-ev.presented, .wg-chip.presented { border-left-color: var(--violet); }
 .wgrid .wg-ev.noshow, .wg-chip.noshow { border-left-color: var(--red); }
@@ -1702,7 +1704,7 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .pod.me .nm { color: var(--link); }
 .pod.me .av { outline: 2px solid var(--link); outline-offset: 2px; }
 .brest { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
-.brest li { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) minmax(40px, 80px) 30px 62px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 12.5px; }
+.brest li { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) minmax(40px, 80px) 30px 62px 78px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 12.5px; }
 .brest li.me { background: var(--cur); }
 .brest li b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brest .rk { font: 600 11px var(--mono); color: var(--faint); text-align: right; }
@@ -1713,6 +1715,7 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .brest .n { font: 600 12px var(--mono); text-align: right; }
 .brest .bkn { font: 500 11px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; }
 .pod small .bk { font-weight: 600; }
+.pod small .pr, .brest .bkn.pr { font-weight: 600; color: var(--s-pres, #7c3aed); }
 @media (prefers-reduced-motion: reduce) { .hcard.board .blive i, .hcard.board .ldot { animation: none; } }
 @media (max-width: 1200px) { .hcard.board { grid-column: span 6; } }
 
@@ -2797,3 +2800,41 @@ p.err { color: var(--red); font-size: 13px; }
 .libhc { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .libhcb { margin-left: 6px; border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; font-size: 11px; padding: 0 6px; line-height: 18px; color: var(--muted); cursor: pointer; }
 .libhcb.has { font-size: 12px; background: transparent; border-color: transparent; }
+
+/* Contacts buttons, color-coded (George, 2026-12-20: option B) */
+.seg.deck2 { display: inline-flex; background: var(--panel2); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg.deck2 button { border: 0; background: transparent; border-radius: 9px; padding: 6px 16px; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.seg.deck2 button .n { margin-left: 4px; font-weight: 500; opacity: .75; }
+.seg.deck2 button:hover { color: var(--text); }
+.seg.deck2 button.on { background: var(--panel); color: var(--text); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.18), inset 0 -2px 0 var(--accent); }
+.views2 > button { --c: var(--accent); border-color: color-mix(in oklab, var(--c) 35%, transparent); background: color-mix(in oklab, var(--c) 12%, var(--panel));
+  color: color-mix(in oklab, var(--c) 70%, var(--text)); font-weight: 600; transition: box-shadow .12s, background .12s; }
+.views2 > button b { color: inherit; opacity: .75; }
+.views2 > button:hover { background: color-mix(in oklab, var(--c) 20%, var(--panel)); }
+.views2 > button.on { background: var(--c); border-color: var(--c); color: #fff; box-shadow: 0 2px 8px color-mix(in oklab, var(--c) 45%, transparent); }
+.views2 > button.on b { color: #fff; opacity: .85; }
+.whose { display: inline-flex; align-items: center; gap: 8px; margin-right: 12px; font-size: 13.5px; }
+.whose span { color: var(--muted); white-space: nowrap; }
+.whose select { font: inherit; font-weight: 600; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+/* rows open in place (George, 2026-12-20) */
+.qt .xbtn { border: 0; background: none; color: var(--muted); cursor: pointer; width: 20px; padding: 0; margin-right: 4px; font-size: 12px; }
+.qt .xbtn:hover { color: var(--text); }
+.qt.compact td.note { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.qt tr.xopen td { background: var(--cur); }
+.qt tr.xrow > td { background: var(--panel2); padding: 0; border-bottom: 2px solid var(--line); }
+.rowmore { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.4fr); gap: 14px 24px; padding: 14px 18px 16px 40px; cursor: default; position: sticky; left: 0; max-width: 900px; }
+.rowmore .rmfacts dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 13px; }
+.rowmore .rmfacts dt { color: var(--muted); }
+.rowmore .rmfacts dd { margin: 0; }
+.rowmore .rmnotes ul { margin: 6px 0 8px; padding-left: 16px; font-size: 13px; }
+.rowmore .rmnotes li { margin-bottom: 3px; }
+.rowmore .rmacts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.rowmore .rmacts select.btn { padding-right: 6px; width: auto; flex: none; }
+.rowmore .noteadd input { min-width: 0; flex: 1; }
+.rowmore .noteadd { display: flex; gap: 6px; }
+@media (max-width: 800px) { .rowmore { grid-template-columns: 1fr; padding-left: 14px; } }
+/* calendar settings: reminder chips and booking link rows (George, 2026-12-20 glitch) */
+.calset .schemes .chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; cursor: pointer; }
+.calset .schemes .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.calset .krow select { flex: none; width: auto; max-width: 55%; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+.calset .booklink a.btn { text-decoration: none; }

@@ -52,6 +52,10 @@ export function lostDeals(d: D): Map<string, Lost> {
 export const VIEWS: [View, string][] = [['now', 'Call now'], ['good', 'Good time now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['lost', 'Lost deals'],
   ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Sold'], ['notint', 'Not interested'], ['held', 'Paused · resting'], ['dnc', 'Do not call · bad'], ['all', 'All']];
 
+/** Each view's own color on the Contacts buttons (George, 2026-12-20: option B, color-coded). */
+export const VIEW_COLOR: Record<View, string> = { now: '#1f9d55', good: '#0d9488', callback: '#d97706', follow: '#ca8a04', appt: '#7c3aed', lost: '#db2777',
+  needs: '#64748b', hard: '#0369a1', sold: '#16a34a', notint: '#9f1239', held: '#6366f1', dnc: '#b91c1c', all: '#2c4a86' };
+
 export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number; good?: Set<string> }): boolean {
   const k = tagKind(c.tag), held = isHeld(c, ctx.now);
   switch (v) {
