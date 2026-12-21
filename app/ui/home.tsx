@@ -8,7 +8,7 @@ import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
 import { rankBoard, rankMonth, monthTotal, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
 import { productionWindow } from '../../src/rules/prodMonth';
-import { TZ } from './shared';
+import { Dialog, TZ } from './shared';
 import type { WeekDay } from '../../src/home/glance';
 import type { RangeSale } from '../../src/home/alpRange';
 import { PeriodNav, ExecOverview, TodayStrip, GoalDialog, PaceChart, type MonthDay } from './homeExec';
@@ -17,7 +17,7 @@ import type { Goals } from '../../src/team/goals';
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
 
-export interface HomeAppt { id: string; at: number | null; name: string; company: string; pill: string; tone: string; open?: boolean }
+export interface HomeAppt { id: string; at: number | null; name: string; company: string; pill: string; tone: string; confirmed?: boolean; open?: boolean }
 export interface HomeProps {
   note: DailyNote;
   stats: { dials: number; connects: number; scheduled: number; presented: number; sold: number; left: number };
@@ -43,6 +43,7 @@ export interface HomeProps {
   daysInMonth: number;
   go: (p: Page) => void;
   onPriority?: () => void;
+  onQueue?: (filter: 'Callback' | 'FollowUp' | 'NoShow' | 'NewNumber') => void;
   onResults?: (range?: { from: number; to: number; label: string }) => void;
   openHealth: () => void;
   onDial: (id: string) => void;
@@ -99,6 +100,13 @@ export function HomePage(h: HomeProps) {
   const now = h.board?.now ?? Date.now();
   // the first appointment still to come (today, else the next booked day) gets the "Next" mark
   const up = h.appts.find(a => a.open !== false && a.at != null && a.at >= now - 15 * 60_000 && a.tone !== 'green' && a.tone !== 'violet') ?? (h.appts.some(a => a.open !== false && (a.at ?? 0) >= now) ? undefined : h.nextAppts[0]);
+  const [chooseAt, setChooseAt] = useState<number | null>(null);
+  const activeToday = h.appts.filter(a => a.open !== false && a.at != null && a.tone !== 'green' && a.tone !== 'violet');
+  const shortcut = up && h.appts.includes(up) ? up : activeToday.find(a => a.at! < now);
+  const atTime = (at: number | null) => activeToday.filter(a => a.at === at).sort((a,b) => Number(!!b.confirmed) - Number(!!a.confirmed));
+  const group = atTime(shortcut?.at ?? null);
+  const choices = atTime(chooseAt);
+  const openSlot = (a: HomeAppt) => { setChooseAt(null); if (h.onAppt) h.onAppt(a.id, a.at); else h.go('appts'); };
   const nextKey = up ? up.id + '@' + up.at : undefined;
 
   const hero = <section className="hcard note" key="hero">
@@ -146,7 +154,7 @@ export function HomePage(h: HomeProps) {
     <header><Icon p="today" /><h2>Waiting on Today</h2></header>
     <div className="wgrid">
       {([['Callbacks', h.waiting.callbacks, 'amber'], ['Follow-ups', h.waiting.followUps, 'violet'], ['No-shows', h.waiting.noShows, 'red'], ['New numbers', h.waiting.newNumbers, 'blue']] as [string, number, string][])
-        .map(([l, v, t]) => <button key={l} className={`w-${t}`} onClick={() => h.go('today')}><b>{v}</b><span>{l}</span></button>)}
+        .map(([l, v, t], i) => <button key={l} className={`w-${t}`} onClick={() => h.onQueue ? h.onQueue((['Callback','FollowUp','NoShow','NewNumber'] as const)[i]) : h.go('today')}><b>{v}</b><span>{l}</span></button>)}
     </div>
   </section>;
 
@@ -193,7 +201,7 @@ export function HomePage(h: HomeProps) {
   // live in the panel (to goal, pace, days left), the summaries (this week, vs last month) and the strip (today).
   if (h.exec) {
     const x = h.exec;
-    const minutes = up?.at != null ? Math.ceil((up.at - now) / 60000) : null;
+    const minutes = shortcut?.at != null ? Math.ceil((shortcut.at - now) / 60000) : null;
     const head = <div className="xhello" key="head">
       <div className="xh1">
         <div className="xeye"><span className="xdate">{x.dateLine}</span><span className={`tchip ${note.theme.tone}`}>{note.theme.name}</span></div>
@@ -201,12 +209,22 @@ export function HomePage(h: HomeProps) {
         <p className="xmotto">{note.theme.message}</p>
       </div>
       <div className="xacts">
-        {up && up.at != null && minutes != null && h.appts.includes(up) &&
+        {shortcut && shortcut.at != null && minutes != null &&
           <button type="button" className={`btn dispatch-next${minutes <= 10 ? ' soon' : ''}`}
-            title="Open appointment" onClick={() => h.onAppt ? h.onAppt(up.id, up.at) : h.go('appts')}>
-            <Icon p="appts" /><span>{minutes <= 0 ? 'Due now' : minutes <= 60 ? 'In ' + minutes + ' min' : 'Next today'}</span>
-            <b>{h.timeOnly(up.at)}</b>
+            aria-haspopup={group.length > 1 ? 'dialog' : undefined}
+            title={group.length > 1 ? 'Choose an appointment' : 'Open appointment'}
+            onClick={() => group.length > 1 ? setChooseAt(shortcut.at) : openSlot(shortcut)}>
+            <Icon p="appts" /><span>{group.length > 1 && group.length + ' appointments · '}{minutes < -15 ? 'Needs result' : minutes <= 0 ? 'Due now' : minutes <= 60 ? 'In ' + minutes + ' min' : 'Next today'}</span>
+            <b>{h.timeOnly(shortcut.at)}</b>
           </button>}
+        {chooseAt != null && <Dialog title={'Appointments · ' + h.timeOnly(chooseAt)} onClose={() => setChooseAt(null)}>
+          <div className="slot-choices">{choices.map(a => <button key={a.id} type="button" onClick={() => openSlot(a)}>
+            <b>{a.name}</b><span>{a.confirmed ? 'Confirmed' : a.pill}</span><small>{a.company}</small></button>)}
+            <button type="button" onClick={() => setChooseAt(null)}>Close</button>
+            {!choices.length && <p>No open appointments remain at this time.</p>}
+            <button type="button" onClick={() => { setChooseAt(null); h.go('appts'); }}>Open calendar →</button>
+          </div>
+        </Dialog>}
         {x.priority > 0 && <button type="button" className="btn xprio" onClick={h.onPriority ?? (() => h.go('today'))} title="Callbacks, follow-ups and no-shows due now"><i aria-hidden="true" />{x.priority} priority {x.priority === 1 ? 'call' : 'calls'}</button>}
         <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button>
       </div>

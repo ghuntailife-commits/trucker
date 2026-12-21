@@ -1,6 +1,8 @@
 // Appointments page: the week on one screen (appointments, callbacks, follow-ups and results), what needs a result,
 // and the details and actions for the one picked. Replaces the APPOINTMENTS calendar check and the sync menu.
 'use client';
+import { BookingConflict } from './bookingConflict';
+import { calendarCheck } from '../../src/calendar/bookingCheck';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { DialerKey } from '../../src/rules/engine';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -213,15 +215,8 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
   const nextOpen = () => openings(1)[0] ?? startOfDay(d.now, TZ) + DAY_MS + mine.hours.start * 60_000;
   const [showOpen, setShowOpen] = useState(false);
   const [editHours, setEditHours] = useState(false);
-  const overlap = proposal && (() => {
-    const { at, it } = proposal;
-    const overlaps = (start: number, end: number) => start < at + BLOCK_MS && end > at;
-    if (d.contacts.some(c => c.id !== it.contactId && c.callAt != null &&
-        ['scheduled', 'callback'].includes(tagKind(c.tag)) && overlaps(c.callAt, c.callAt + BLOCK_MS))) return 'Another appointment or callback';
-    if (occ.some(o => overlaps(o.start, o.start + o.mins * 60_000))) return 'A personal event';
-    if (cal?.others?.some(g => !g.allDay && overlaps(g.start, g.end))) return 'A Google Calendar event';
-    return null;
-  })();
+  const checkBooking = calendarCheck(d.contacts, mine.events, cal?.others ?? [], mine.hours, TZ, d.now);
+  const overlap = proposal && checkBooking(proposal.at, proposal.it.contactId);
   const pickedMine = sel?.startsWith('m') ? occ.find(e => 'm' + e.id === sel) : undefined;
   const seriesOf = (o: Occurrence) => mine.events.find(e => e.id === o.seriesId);
   const moveMine = (id: string, at: number) => {
@@ -436,7 +431,7 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
           ...(open ? [[it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback', () => cancelItem(it), 'danger']] : []),
         ] as [string, () => void, string?][];
       })()} />}
-      {creating && <NewEvent at={creating.at} edit={creating.edit} copy={creating.copy} len={creating.len} kindColor={hexOf(kindColor(look, 'mine'))} contacts={d.contacts}
+      {creating && <NewEvent checkBooking={checkBooking} at={creating.at} edit={creating.edit} copy={creating.copy} len={creating.len} kindColor={hexOf(kindColor(look, 'mine'))} contacts={d.contacts}
         clash={(at, mins, skip) => {
           const end = at + mins * 60_000;
           const c2 = d.contacts.find(x => x.id !== skip && x.callAt != null && (tagKind(x.tag) === 'scheduled' || tagKind(x.tag) === 'callback') && x.callAt < end && x.callAt + BLOCK_MS > at);
@@ -452,11 +447,11 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
         <p><b>{d.byId.get(proposal.it.contactId)?.first} {d.byId.get(proposal.it.contactId)?.last}</b></p>
         <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
           <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>
-        {overlap && <p className="clash" role="alert">{overlap} overlaps this time.</p>}
+        <BookingConflict hit={overlap} pick={at => propose({ ...proposal, at })} />
         {(!canMove(proposal.it) || proposal.at < d.now) && <p role="alert">This booking or time has changed. Cancel and select it again.</p>}
         <div className="move-actions">
           <button className="btn" autoFocus onClick={() => propose(null)}>Cancel</button>
-          <button className="btn primary" disabled={!canMove(proposal.it) || proposal.at < d.now}
+          <button className="btn primary" disabled={!canMove(proposal.it) || proposal.at < d.now || proposal.at === proposal.it.at}
             onClick={() => { propose(null); moveTo(proposal.it, proposal.at); }}>{overlap ? 'Move anyway' : 'Confirm move'}</button>
         </div>
       </Dialog>}

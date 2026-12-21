@@ -1,6 +1,8 @@
 'use client';
 // New event on the Appointments calendar (George, 2026-11-26): book a contact's appointment or callback at a
 // time, or block time for yourself (lunch, team meeting). Opens from a click on open time or the New event button.
+import { BookingConflict } from './bookingConflict';
+import type { Check } from '../../src/calendar/bookingCheck';
 import { smartSearch, contactFields } from '../../src/search/smart';
 import { useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
@@ -19,12 +21,13 @@ const TIMES = Array.from({ length: 34 }, (_, i) => 6 * 60 + i * 30);   // 6:00 A
 const label = (m: number) => { const h = Math.floor(m / 60); return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`; };
 const lengthLabel = (m: number) => m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`;
 
-export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, onBook, onSave, clash }: {
+export function NewEvent({ checkBooking, at, contacts, edit, copy, len, kindColor, onClose, onBook, onSave, clash }: {
   at: number; contacts: Contact[]; edit?: MyEvent; onClose: () => void;
   /** Duplicate: start from `copy`'s details as a new event. */ copy?: MyEvent;
   /** Minutes dragged out on the calendar. */ len?: number;
   /** The color own events get when they have none. */ kindColor?: string;
   /** What's already at that time, if anything (double-booking warning). */
+  checkBooking?: Check;
   clash?: (at: number, mins: number, skipContact?: string) => string;
   onBook: (id: string, kind: 'appt' | 'callback', at: number, email?: string) => void;
   onSave: (e: Omit<MyEvent, 'id'>) => void;
@@ -55,6 +58,7 @@ export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, on
     return smartSearch(contacts, q, contactFields, 8).hits;
   }, [q, contacts]);
   const times = TIMES.includes(min) ? TIMES : [...TIMES, min].sort((a, b) => a - b);
+  const hit = kind !== 'mine' && Number.isFinite(when) ? checkBooking?.(when, who?.id) ?? null : null;
   const ok = !Number.isNaN(when) && (kind === 'mine' ? true : !!who);
   const save = () => {
     if (!ok) return;
@@ -110,12 +114,13 @@ export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, on
           {q.trim().length >= 2 && !found.length && <p className="hint">No contact matches. Add them on Contacts first.</p>}
         </div>
       </>}
-      {(() => { const hit = !Number.isNaN(when) && clash && !(kind === 'mine' && allDay) ? clash(when, kind === 'mine' ? mins : 30, who?.id) : ''; return hit ? <p className="clash">Heads up: this overlaps {hit}. You can still save it.</p> : null; })()}
+      <BookingConflict hit={hit} pick={at => { setDate(dateOf(at)); setMin(minOf(at)); }} />
+      {(kind === 'mine' || !checkBooking) && (() => { const hit = !Number.isNaN(when) && clash && !(kind === 'mine' && allDay) ? clash(when, kind === 'mine' ? mins : 30, who?.id) : ''; return hit ? <p className="clash">Heads up: this overlaps {hit}. You can still save it.</p> : null; })()}
       {!Number.isNaN(when) && when < Date.now() - 30 * 60_000 && <p className="clash">That time has already passed.</p>}
       <div className="bar">
         <span className="muted">{!Number.isNaN(when) && `${new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'short', day: 'numeric' }).format(when)}${kind === 'mine' && allDay ? ', all day' : ` at ${timeOnly(when)} ${TZ_ABBR}`}`}</span>
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={!ok} onClick={save}>{kind === 'mine' ? (edit ? 'Save' : 'Add to calendar') : kind === 'appt' ? 'Book appointment' : 'Set callback'}</button>
+        <button className="btn primary" disabled={!ok} onClick={save}>{kind === 'mine' ? (edit ? 'Save' : 'Add to calendar') : hit ? 'Book anyway' : kind === 'appt' ? 'Book appointment' : 'Set callback'}</button>
       </div>
     </div>
   </Dialog>;

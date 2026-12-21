@@ -272,6 +272,8 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
   const out = R.dialOutcomes(d.log, r);
   const answered = fu.presented + fu.noShows;
   const steps: [string, number, string][] = [['Dials', fu.dials, 'dials'], ['Connects', fu.connects, 'connects'], ['Scheduled', fu.scheduled, 'sched'], ['Presented', fu.presented, 'pres'], ['Sold', fu.sold, 'sold']];
+  const [rateMode, setRateMode] = useState(false);
+  const maxStage = Math.max(1, ...steps.map(step => step[1]));
   const drops = steps.slice(1).map((s, i) => ({ name: `${steps[i][0]} → ${s[0]}`, kept: R.pct(s[1], steps[i][1]) }));
   const worst = fu.dials ? drops.slice(1).filter((drop, i) => steps[i + 1][1] > 0 && drop.kept < 1)
     .sort((a, b) => a.kept - b.kept)[0] : undefined;
@@ -282,12 +284,17 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
       <Kpi label="Scheduled → presented" value={pctTxt(fu.presented, fu.scheduled)} sub={`${fu.presented} presented`} tone="c-pres" />
       <Kpi label="Closing rate" value={pctTxt(fu.sold, fu.presented)} sub={`${fu.sold} sales from ${fu.presented} presentations`} tone="c-sold" />
       <Kpi label="No-shows" value={fu.noShows} sub="booked, did not show" />
-      <Kpi label="No-show rate" value={pctTxt(fu.noShows, answered)} sub="of appointments answered" tone={R.pct(fu.noShows, answered) > .4 ? 'c-noshow' : ''} />
+      <Kpi label="No-show rate" value={pctTxt(fu.noShows, answered)} sub="of presentations + no-shows" tone={R.pct(fu.noShows, answered) > .4 ? 'c-noshow' : ''} />
       <Kpi label="Dials per sale" value={fu.sold ? Math.round(fu.dials / fu.sold) : '—'} sub={fu.dials ? `${fmt$(alp / fu.dials)} ALP per dial` : ''} />
       <Kpi label="ALP per sale" value={fu.sold ? fmt$(alp / fu.sold) : '—'} sub={`${fmt$(alp)} total`} tone="c-sold" />
     </div>
-    <Panel title="Funnel" meta={`${r.label} · dial to sale`} foot={!fu.dials ? "Your funnel will take shape as you dial." : worst && <>Biggest drop · <b>{worst.name}</b> · only {Math.round(worst.kept * 100)}% make it through</>}>
-      <Rows head={['Stage', 'Count', '', 'Kept']} rows={steps.map(([l, n, h], i) => ({ label: l, n: n.toLocaleString(), frac: R.pct(n, fu.dials) ** .35, hue: h as never,
+    <Panel title="Funnel" meta={`${r.label} · dial to sale`} foot={!fu.dials ? "Your funnel will take shape as you dial." : worst && <>Biggest drop after contact · <b>{worst.name}</b> · {Math.round(worst.kept * 100)}% stage ratio</>}>
+      <div className="seg mini funnel-switch" role="group" aria-label="Funnel bar scale">
+        <button type="button" className={!rateMode ? 'on' : ''} aria-pressed={!rateMode} onClick={() => setRateMode(false)}>Volume</button>
+        <button type="button" className={rateMode ? 'on' : ''} aria-pressed={rateMode} onClick={() => setRateMode(true)}>Stage ratios</button>
+      </div>
+      <p className="funnel-guide">{rateMode ? 'Bars compare each stage with the one above, capped at 100%.' : 'Bar length reflects event counts on one shared scale.'} Percentages use the previous stage. Bookings and presentations may fall in different periods.</p>
+      <Rows head={['Stage', 'Count', '', 'Ratio']} rows={steps.map(([l, n, h], i) => ({ label: l, n: n.toLocaleString(), frac: rateMode ? (i ? R.pct(n, steps[i-1][1]) : 0) : n / maxStage, hue: h as never,
         right: i ? pctTxt(n, steps[i - 1][1]) : '', tip: `${l}: ${n.toLocaleString()}` }))} />
     </Panel>
     <Panel title="What the numbers say" meta="All-time calling patterns · current production goal" className="insights">

@@ -164,6 +164,10 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
+  const shownIds = layout === 'record' && board ? bOrder : pickOrder;
+  const selectedHere = shownIds.filter(id => picked.has(id));
+  const outside = picked.size - selectedHere.length;
+  const dialCount = picked.size ? rows.filter(x => picked.has(x.id) && dialable(x, d.now)).length : 0;
   const boardPick = useRangePick(setPicked, bOrder);
   // the dialing list drop zone (George, 2026-12-10): drag ticked rows or picked board cards in, then Start dialing
   const [tray, setTray] = useState<string[]>([]);
@@ -201,7 +205,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const compact = (
     <table className="qt compact">
       <thead><tr>
-        <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
+        <th className="pickc"><input type="checkbox" ref={el => { if (el) el.indeterminate = selectedHere.length > 0 && selectedHere.length < pickOrder.length; }} aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
           onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
         {th('name', 'Contact')}{th('st', 'State')}{th('status', 'Status')}
         {isLost ? <><th>Presented</th><th>Why no</th><th>Wakes up</th></> : <><th>Next step</th>{th('last', 'Last', 'num')}{th('dials', 'Dials', 'num')}{th('added', 'Assigned', 'num')}</>}
@@ -213,7 +217,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
             <tr className={`${x.id === sel ? 'cur' : ''}${isOpen ? ' xopen' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
                 onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                 onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
+                onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
               <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
               <td className="cname"><button className="xbtn" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${x.first} ${x.last}`} title={isOpen ? 'Close' : 'More info and actions'}
                 onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
@@ -294,6 +298,10 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(f.view as View); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
+              {picked.size > 0 && <div className="pick-scope">
+                <span role="status">{picked.size} selected · {selectedHere.length} shown{outside > 0 && <b> · {outside} outside this view</b>}</span>
+                {outside > 0 && <button type="button" className="linkish" onClick={() => setPicked(new Set(selectedHere))}>Keep only shown</button>}
+              </div>}
               <div className="tbtns">
                 <button className="btn primary" onClick={() => setDialog('add')}>Add contact</button>
                 <button className="btn" onClick={() => setDialog('import')}>Import</button>
@@ -302,7 +310,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <button className="btn" onClick={() => setDialog('dial')} title="Mix groups (Texas callbacks 3+, Florida no-shows, fresh Tennessee…) into one list Today dials">Dialing list</button>
                 {picked.size > 0 && <button className="btn" onClick={() => { const ids = rows.map(x => x.id).filter(id => picked.has(id) && dialable(d.byId.get(id)!, d.now));
                   if (!ids.length) { d.say('None of the ticked contacts can be dialed.'); return; } d.startList(`${ids.length} picked`, ids); setPicked(new Set()); onDial(ids[0]); }}
-                  title="Today dials just the ticked contacts, in this order, until you end the list">Dial these {picked.size}</button>}
+                  title="Today dials just the ticked contacts, in this order, until you end the list">Dial eligible ({dialCount})</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => { for (const id of picked) d.pin(id); setPicked(new Set()); }} title="Put the ticked contacts on today's list, after the others added by hand">Add {picked.size} to Today</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => setLibIds([...picked])} title="Take the ticked contacts off this list and back to the contact library, notes and all">Back to library {picked.size}</button>}
                 {picked.size > 0 && <button className="btn" onClick={() => setHoldAsk([...picked])} title="Pause or rest the ticked contacts (or drag them onto Paused · resting)">Pause or rest {picked.size}</button>}
@@ -332,10 +340,10 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <button className="linkish" onClick={() => setHoldAsk(null)}>Cancel</button>
               </div>
             </div>}
-            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} picked={picked} onPick={boardPick} dragType={DRAG} /> : <div className="tscroll">
+            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} picked={picked} onPick={boardPick} dragType={DRAG} /> : <div className="tscroll contact-scroll">
               {next && (layout === 'record' || view === 'lost') ? compact : <table className="qt">
                 <thead><tr>
-                  <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
+                  <th className="pickc"><input type="checkbox" ref={el => { if (el) el.indeterminate = selectedHere.length > 0 && selectedHere.length < pickOrder.length; }} aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
                     onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
                   {th('name', 'Contact')}{th('phone', 'Phone')}{th('backup', 'Backup')}{th('list', 'List')}{th('loc', 'Location · Zone')}{th('company', 'Company — Role')}
                   {th('status', 'Status')}{th('dials', 'Dials', 'num')}{th('last', 'Last', 'num')}{th('next', 'Next', 'num')}{th('added', 'Date assigned', 'num')}{th('note', 'Notes (newest)')}{next && <th />}
@@ -347,7 +355,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                       <tr key={x.id} className={`${x.id === sel ? 'cur' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
                           onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                           onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
+                          onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
                         <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
                         <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}{(() => { const t = lastTexted(x.notes); return t ? <span className="pill Texted" title="Texted on this day (Quo or Dispatch)">Texted {t}</span> : null; })()}</td>
                         <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>

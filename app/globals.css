@@ -3452,3 +3452,59 @@ p.err { color: var(--red); font-size: 13px; }
 .myemails-frame { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .myemails-plain { white-space: pre-wrap; font: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; }
 @media (max-width: 760px) { .myemails { grid-template-columns: 1fr; } .myemails .mtlist { border-right: 0; padding-right: 0; } }
+
+/* Booking feedback and grouped reminders */
+.booking-stack.reminders { width:min(370px,calc(100vw - 32px)); z-index:38; max-height:calc(100dvh - 104px); pointer-events:none; gap:6px }
+.booking-stack.quiet { left:16px; right:auto; top:auto; bottom:54px }
+.booking-stack > * { pointer-events:auto }
+.reminder-toggle,.booking-group { background:linear-gradient(125deg,var(--panel),color-mix(in srgb,var(--link) 5%,var(--panel))); border:1px solid var(--line); color:var(--text); box-shadow:0 4px 14px #15274618; border-radius:14px }
+.reminder-toggle { display:flex; align-items:center; gap:16px; justify-content:space-between; align-self:flex-end; color:var(--link); padding:10px 14px; font-size:13px; font-weight:600 }
+.quiet .reminder-toggle { align-self:flex-start; order:1 }
+.reminder-scroll { overflow:auto; overscroll-behavior:contain; min-height:0; border-radius:14px; box-shadow:0 10px 26px #1027461a }
+.booking-group { padding:14px; margin-bottom:6px }
+.booking-heading,.slot-actions,.pick-scope,.booking-conflict > div { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.booking-heading { justify-content:space-between; font-variant-numeric:tabular-nums }
+.booking-heading strong { font:600 17px var(--serif) }
+.booking-heading small,.booking-open small { color:var(--link); font-size:12px; font-weight:600 }
+.booking-heading small { border-radius:7px; padding:4px 7px; background:var(--cur) }
+.slot-toggle,.booking-open,.slot-choices button { width:100%; text-align:left; color:var(--text); background:none; border:0; padding:8px 0 }
+.slot-toggle { color:var(--link); font-weight:600; margin-top:4px }
+.booking-open,.slot-choices button { display:grid; grid-template-columns:1fr auto; gap:4px 8px; overflow-wrap:anywhere; align-items:center }
+.booking-open span,.slot-choices small { grid-column:1/-1; font-size:12px; color:var(--muted) }
+.booking-person,.booking-group footer,.slot-choices button { margin-top:8px; border-top:1px solid var(--line) }
+.booking-group footer { padding-top:10px; justify-content:space-between }
+.slot-actions .btn { min-height:32px; font-size:12px; padding:5px 9px }
+.booking-stack button:hover,.slot-choices button:hover { border-color:var(--link); text-decoration:underline; text-underline-offset:3px }
+.booking-stack button:focus-visible,.slot-choices button:focus-visible,.booking-conflict button:focus-visible { outline:2px solid var(--link); outline-offset:1px }
+.booking-conflict { padding:12px; display:grid; gap:8px; margin:10px 0; color:var(--amber); background:var(--amber-bg); border-radius:12px; grid-column:1/-1 }
+.booking-conflict .btn { background:var(--panel); color:var(--text); font-variant-numeric:tabular-nums }
+.home3 .xacts .dispatch-next { white-space:normal; max-width:100%; flex-wrap:wrap }
+@media (pointer:coarse) { .booking-stack button,.slot-choices button,.booking-conflict button { min-height:44px } }
+@media (prefers-reduced-motion:no-preference) {
+  .booking-person,.booking-group,.booking-conflict { animation:dispatchReveal .18s ease-out }
+  .slot-actions .btn { transition:box-shadow .14s,border-color .14s }
+  .slot-actions .btn:active { transform:translateY(1px) }
+}
+/* Contacts and reporting */
+.pick-scope { flex-basis:100%; background:var(--cur); color:var(--text); border-radius:8px; padding:8px 12px; font-variant-numeric:tabular-nums; justify-content:space-between }
+.pick-scope b { color:var(--amber) }
+.contact-scroll { container-type:inline-size; isolation:isolate }
+.contact-scroll .qt tbody tr:focus-visible { outline:2px solid var(--link); outline-offset:-2px }
+.contact-scroll .qt tbody tr:has(.pickc input:checked) { background:var(--cur) }
+.contact-scroll .qt td.num,.contact-scroll .qt th.num { font-variant-numeric:tabular-nums }
+@container (min-width:560px) {
+  .contact-scroll .qt :is(th,td).pickc { position:sticky; left:0; width:44px; min-width:44px; max-width:44px; padding:8px 0; background:var(--panel); z-index:2 }
+  .contact-scroll .qt .pickc + :is(th,td) { position:sticky; left:44px; z-index:2; background:var(--panel); box-shadow:1px 0 var(--line),5px 0 8px #10274608 }
+  .contact-scroll .qt tr:hover :is(td.pickc,td.pickc + td) { background:var(--panel2) }
+  .contact-scroll .qt tr:is(.cur,:has(.pickc input:checked)) :is(td.pickc,td.pickc + td) { background:var(--cur) }
+  .contact-scroll .qt thead th { z-index:3 }
+  .contact-scroll .qt thead th.pickc,.contact-scroll .qt thead th.pickc + th { z-index:4 }
+}
+.funnel-guide { font-size:12px; color:var(--muted); line-height:1.5; margin:8px 0 14px }
+.seg.mini.funnel-switch button { min-height:32px; font-size:13px; padding:5px 12px }
+@media (prefers-reduced-motion:no-preference) {
+  .funnel-switch ~ .rows .track i { transition:width .23s ease-out }
+}
+.booking-person { touch-action:pan-y }
+.fieldset .row2:has(+ .booking-conflict) { grid-template-columns:minmax(0,1fr) auto }
+.fieldset .row2:has(+ .booking-conflict) input { min-width:0 }

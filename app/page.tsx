@@ -98,6 +98,8 @@ import { useMyTexts } from '../src/app-store/useMyTexts';
 import { FollowUpEmailDialog, SignatureDialog, type EmailStart } from './ui/followUpEmail';
 import { MeetingEmailDialog } from './ui/meetingEmail';
 import { IntroEmailDialog } from './ui/introEmail';
+import { calendarCheck, slotText } from '../src/calendar/bookingCheck';
+import { BookingConflict } from './ui/bookingConflict';
 import { Reminders } from './ui/reminders';
 import { HardcardPhotos } from './ui/hcPhotos';
 import { AddToToday } from './ui/contactsNext';
@@ -704,9 +706,20 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [vmOpen, setVmOpen] = useState(false);
   const [headsetOpen, setHeadsetOpen] = useState(false);
   const [ciAsk, setCiAsk] = useState<{ id: string; name: string } | null>(null);
-  const act = (key: DialerKey) => {
+  const checkBooking = calendarCheck(d.contacts, myCal.events, cal?.others ?? [], myCal.hours, TZ, d.now);
+  const draftTime = pending && when.trim() ? parseWhenFor(when, d.now, TZ, current?.zone ? contactTz(current) : null) : null;
+  const bookingHit = draftTime && 'date' in draftTime ? checkBooking(draftTime.date, current?.id) : null;
+  const act = (key: DialerKey, override = false) => {
     if (!current) return;
     if ((key === 'callback' || key === 'appt') && !when.trim()) { setPending(key); setTimeout(() => whenRef.current?.focus(), 0); return; }
+    if (key === 'appt' || key === 'callback') {
+      const proposed = parseWhenFor(when, d.now, TZ, current.zone ? contactTz(current) : null);
+      if (!proposed || 'error' in proposed || (!override && checkBooking(proposed.date, current.id))) {
+        setPending(key);
+        whenRef.current?.focus();
+        return;
+      }
+    }
     d.press(current.id, key, { when: key === 'callback' || key === 'appt' ? when : '', email: key === 'appt' ? email : '', note: noteText, backupMode });
     // just booked: the confirmation text opens to check and send (nothing goes out without Send)
     if (key === 'appt' && (current.phone || current.backup) && autoBooked(current)) { kickReminders(); setTimeout(() => d0.say(`${current.first}'s confirmation text goes out automatically.`), 1500); }
@@ -739,6 +752,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); d.undo(); return; }
+      if ((e.target as HTMLElement)?.closest?.('.booking-stack,.booking-conflict') || (tag === 'BUTTON' && e.key === 'Enter')) return;
       if (typing || modal || quo || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
       if (page !== 'today' || document.querySelector('.modal-bg')) return;
@@ -945,7 +959,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const lastSave = d.log.at(-1)?.at;
 
   // appointments plus today's closed-out sales and presentations
-  type ApptLine = { id: string; at: number | null; name: string; company: string; pill: string; tone: string; open: boolean; ci: boolean; confirm?: boolean; phone?: string; first?: string; tomorrow?: boolean };
+  type ApptLine = { id: string; at: number | null; name: string; company: string; pill: string; tone: string; open: boolean; ci: boolean; confirmed?: boolean; confirm?: boolean; phone?: string; first?: string; tomorrow?: boolean };
   const apptLines: ApptLine[] = [
     ...d.appts.map(a => {
       const c = a.contact, ci = tagKind(c.tag) === 'calledInto';
@@ -953,7 +967,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         : a.status.includes('Confirmed') ? [a.status.includes('tomorrow') ? 'Confirmed tmrw' : 'Confirmed', 'teal']
         : a.status.includes('Confirm') ? [a.status.includes('tomorrow') ? 'Confirm tmrw' : 'Confirm today', 'amber']
         : [a.status.replace('CALLED - ', ''), 'grey'];
-      return { id: c.id, at: c.callAt, name: `${c.first} ${c.last}`, company: c.company, pill, tone, open: true, ci,
+      return { id: c.id, at: c.callAt, name: `${c.first} ${c.last}`, company: c.company, pill, tone, open: ci || tagKind(c.tag) === 'scheduled', ci, confirmed: c.confirmedAt != null && c.confirmedAt >= startOfDay(d.now, TZ),
         confirm: a.status.includes('Confirm') && !a.status.includes('Confirmed'), phone: c.phone || c.backup, first: c.first,
         tomorrow: a.status.includes('tomorrow') };
     }),
@@ -1071,7 +1085,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
-        go={setPage} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
+        go={setPage} onQueue={filter => {
+          if (call || callRef.current) { d.say('Finish this call before switching queues.'); return; }
+          autoRef.current = false; setAuto(false); setCountdown(null); setAnchor(null); setPicked(null);
+          changeQueue(filter); setPage('today');
+        }} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
         onResults={range => { setHomeReport({ range }); setPage('results'); }} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
@@ -1352,12 +1370,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
               {pending && (
                 <div className="fieldset">
-                  <label>{pending === 'appt' ? 'Appointment' : 'Callback'} time{current?.zone && contactTz(current) !== TZ && <span className="opt"> in their time ({current.zone}) · add &ldquo;et&rdquo; for yours</span>}</label>
+                  <label>{pending === 'appt' ? 'Appointment' : 'Callback'} time{current?.zone && contactTz(current) !== TZ && <span className="opt"> in {TZ_ABBR} · add {current.zone} for their time</span>}</label>
                   <div className="row2">
                     <input ref={whenRef} placeholder="e.g. fri 10am" value={when} onChange={e => setWhen(e.target.value)}
                            onKeyDown={e => { if (e.key === 'Enter') act(pending); if (e.key === 'Escape') setPending(null); }} />
-                    <button className="btn primary" onClick={() => act(pending)}>Save</button>
+                    <button className="btn primary" onClick={() => act(pending, !!bookingHit)}>{bookingHit ? 'Book anyway' : 'Save'}</button>
                   </div>
+                  <BookingConflict hit={bookingHit} pick={at => setWhen(slotText(at, TZ))} />
                   <div className="sugg">
                     {preview && <span className="hint">{preview}</span>}
                     {farOut && <span className="warnline">More than 2 days out. Try to book it within 2 days.</span>}
@@ -1439,7 +1458,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         </div>
         <p className="hint">Sale and No sale count as a presentation. Answer later keeps them under Needs a result on Appointments.</p>
       </Dialog>}
-      {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} prior={modal.amend ? [] : d.sales.filter(x => x.contactId === modal.id && !x.spouse)} onClose={() => setModal(null)}
+      {modal && <ResultForm checkBooking={checkBooking} kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} prior={modal.amend ? [] : d.sales.filter(x => x.contactId === modal.id && !x.spouse)} onClose={() => setModal(null)}
         onSave={(form) => {
           if (!modal.amend && modal.kind === 'sold' && 'sale' in form && form.sale) {
             submittedSale.current = { id: modal.id, count: d.sales.filter(s => s.contactId === modal.id && !s.spouse).length,
@@ -1581,7 +1600,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       })()}
       {ringPickOpen && <RingPicker on={ringSound} tone={ringTone} setOn={v => { if (v !== ringSound) flipRing(); }} setTone={setRingTone} onClose={() => setRingPickOpen(false)} />}
       {supOpen && <SupportDialog s={support} where={page} onClose={() => setSupOpen(false)} />}
-      <Reminders contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} onCall={id => { setAnchor(null); callFromPage(id); }} onText={textContact} />
+      <Reminders key={agent} agent={agent} quiet={!!call || !!tw.live || auto || page === 'today'}
+        onMove={id => {
+          autoRef.current = false; setAuto(false); setCountdown(null); setModal({kind:'reschedule', id});
+        }} onCalendar={() => setPage('appts')} contacts={d.contacts} on={agent === me.id} apptAlerts={myCal.look.apptAlerts} events={myOcc} timeOf={timeOnly} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} onDial={id => { setAnchor(null); setPicked(id); setPage('today'); }} onCall={id => { setAnchor(null); callFromPage(id); }} onText={textContact} />
       <FeedToasts toasts={[...social.notes, ...feed.toasts]} me={agent} nameOf={nameOf} dismiss={id => { feed.dismiss(id); social.dismiss(id); }} onLeads={() => setPage('contacts')} />
       {headsetOpen && <HeadsetDialog onClose={() => setHeadsetOpen(false)} onSaved={() => d.say('Headset saved. Calls use it now.')} />}
       {licOpen && <LicensesDialog states={me.states} onClose={() => setLicOpen(false)} onSave={st => { t.setAgent(agent, { states: st }); d.say(`Licensed states saved: ${st.length}.`); }} />}

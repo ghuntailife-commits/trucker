@@ -1,6 +1,8 @@
 // The result forms: Sold, Presented (not sold) and Move appointment. Same fields and checks as the sheet's popups,
 // with a preview of the note that will be saved before anything is written.
 'use client';
+import { BookingConflict } from './bookingConflict';
+import { slotText, type Check } from '../../src/calendar/bookingCheck';
 import { useEffect, useRef, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import { money, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, spouseNote, type SaleRecord, type NoSaleRecord, type SaleSource, type SpouseSale } from '../../src/rules/results';
@@ -15,15 +17,15 @@ export type ResultSave = { sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledI
 /** Values to start from when changing a result that was already saved. */
 export type ResultInitial = { sale?: SaleRecord; noSale?: NoSaleRecord; title?: string; /** this sale already has the spouse's policy */ hasSpouse?: boolean };
 
-export function ResultForm({ kind, contact, now, onClose, onSave, initial, prior }: {
+export function ResultForm({ checkBooking, kind, contact, now, onClose, onSave, initial, prior }: {
   /** sales already saved for this contact (not spouse records): a new sale asks first, so one sale isn't saved twice */ prior?: SaleRecord[];
-  kind: ResultKind; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; initial?: ResultInitial;
+  checkBooking?: Check; kind: ResultKind; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; initial?: ResultInitial;
 }) {
   const who = contact ? `${contact.first} ${contact.last}` : '';
   const sub = contact ? [contact.phone || contact.backup, [contact.company, contact.job].filter(Boolean).join(' - ')].filter(Boolean).join(' · ') : '';
   if (kind === 'sold') return <SoldForm who={who} sub={sub} email={contact?.email ?? ''} now={now} onClose={onClose} onSave={onSave} init={initial?.sale} title={initial?.title} canSpouse={!initial?.sale?.spouse && !initial?.hasSpouse} last={contact?.last ?? ''} household={contact?.spouse ?? null} prior={initial?.sale ? [] : prior ?? []} />;
   if (kind === 'presented') return <NoSaleForm who={who} sub={sub} now={now} onClose={onClose} onSave={onSave} init={initial?.noSale} title={initial?.title} />;
-  return <MoveForm who={who} contact={contact} now={now} onClose={onClose} onSave={onSave} title={initial?.title} />;
+  return <MoveForm checkBooking={checkBooking} who={who} contact={contact} now={now} onClose={onClose} onSave={onSave} title={initial?.title} />;
 }
 
 type P = { who: string; sub: string; now: number; onClose: () => void; onSave: (f: ResultSave) => void };
@@ -205,18 +207,20 @@ function NoSaleForm({ who, sub, now, onClose, onSave, init, title }: P & { init?
   );
 }
 
-function MoveForm({ who, contact, now, onClose, onSave, title }: { who: string; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; title?: string }) {
+function MoveForm({ checkBooking, who, contact, now, onClose, onSave, title }: { checkBooking?: Check; who: string; contact?: Contact; now: number; onClose: () => void; onSave: (f: ResultSave) => void; title?: string }) {
   const [when, setWhen] = useState(''); const [err, setErr] = useState('');
   const w = when.trim() ? parseWhenFor(when, now, TZ, contact?.zone ? contactTz(contact) : null) : null;
   const ok = w && !('error' in w) ? w : null;
+  const hit = ok ? checkBooking?.(ok.date, contact?.id) ?? null : null;
   const save = () => { if (!ok) return setErr(w && 'error' in w ? w.error : 'Type a time like thu 6pm.'); onSave({ when: ok.date }); };
   return (
     <Dialog title={title ?? `Move appointment: ${who}`} onClose={onClose}>
-      <form className="rform" onSubmit={e => { e.preventDefault(); save(); }}>
+      <form className="rform" onSubmit={e => { e.preventDefault(); if (!hit) save(); }}>
         {contact?.callAt != null && <p className="sub">Now booked for {new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(contact.callAt)}</p>}
         <label className="fld"><span>New appointment time</span><input value={when} onChange={e => { setWhen(e.target.value); setErr(''); }} placeholder="e.g. thu 6pm" autoFocus /></label>
+        <BookingConflict hit={hit} pick={at => setWhen(slotText(at, TZ))} />
         <div className="preview">{ok ? <>Will move to <b>{ok.label}</b>{ok.date - now > 2 * DAY_MS && <span className="warnline"> · more than 2 days out</span>}</> : <span className={err ? 'err' : ''}>{err || 'The calendar event moves with it.'}</span>}</div>
-        <div className="bar"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Move</button></div>
+        <div className="bar"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type={hit ? 'button' : 'submit'} onClick={hit ? save : undefined} className="btn primary">{hit ? 'Move anyway' : 'Move'}</button></div>
       </form>
     </Dialog>
   );
