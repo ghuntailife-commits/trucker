@@ -6,7 +6,10 @@ import { searchContacts } from '../../src/search/conditions';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
-import { md, mdTime } from '../../src/rules/time';
+import {ContactInsights} from './contactInsights';
+import {contactSignals,signals,type Signal} from '../../src/contacts/signals';
+import { useContactDisplay, ContactGuide } from './contactDisplay';
+import { md, mdTime, contactTz, startOfDay } from '../../src/rules/time';
 import { lastTexted, notesNewestFirst } from '../../src/rules/notes';
 import { parseTable, toCsv } from '../../src/contacts/csv';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
@@ -26,7 +29,7 @@ import { Board, boardOrder, RecordPanel, VIEWS, VIEW_COLOR, inView, lostDeals, n
 type D = ReturnType<typeof useDialer>;
 type Group = 'all' | 'working' | 'callback' | 'appt' | 'notint' | 'bad' | 'needs' | 'dnc' | 'sold' | 'held';
 const GROUPS: [Group, string][] = [['all', 'All'], ['working', 'Working'], ['callback', 'Callbacks'], ['appt', 'Appointments'],
-  ['notint', 'Not interested'], ['bad', 'Bad number'], ['needs', 'Needs number'], ['dnc', 'Do not call'], ['sold', 'Sold'], ['held', 'Paused · resting']];
+  ['notint', 'Not interested'], ['bad', 'Bad number'], ['needs', 'Needs number'], ['dnc', 'Do not call'], ['sold', 'Sold'], ['held', 'Paused']];
 const PAGE = 100;
 
 function groupOf(c: Contact): Group {
@@ -52,7 +55,7 @@ const pillFor = (c: Contact) => {
     : k === 'scheduled' || k === 'calledInto' ? 'Confirm' : 'Done'];
 };
 /** The status picker's name for a contact: its pill, with every pause/rest date folded into one. */
-const statusKey = (c: Contact) => (groupOf(c) === 'held' ? 'Paused · resting' : pillFor(c)[0]);
+const statusKey = (c: Contact) => (groupOf(c) === 'held' ? 'Paused' : pillFor(c)[0]);
 const fieldsOf = (c: Contact) => editFieldsOf(c, TZ);
 /** Which form field a table column edits, for double-click (George, 2026-12-04). */
 const COL_FIELD: Record<string, keyof EditFields> = { name: 'first', phone: 'phone', backup: 'backup', list: 'list', loc: 'city', company: 'company',
@@ -60,18 +63,28 @@ const COL_FIELD: Record<string, keyof EditFields> = { name: 'first', phone: 'pho
 let idSeq = 0;
 const newId = () => `c-${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 
-export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
+export function ContactsPage(props: Parameters<typeof ContactsWorkspace>[0]) {
+  return <ContactsWorkspace key={props.d.agent} {...props} />;
+}
+
+function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
   /** admin only: imports also check every other agent's contacts */ allAgents?: { id: string; name: string }[];
   /** admin only: move the ticked contacts to another agent (George, 2026-11-27) */ onMove?: (ids: string[]) => void;
   /** admin only: whose contacts these are, and switch to another agent's without leaving Contacts (George, 2026-12-20) */
   whose?: { id: string; agents: { id: string; name: string }[]; onPick: (id: string) => void } }) {
+  const contacts = d.contacts;
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [group, setGroup] = useState<Group>('all');
   // New layouts on trial (George, 2026-12-10); admin only while he decides
   // George 2026-12-10: Record view is the Contacts layout for everyone (the trial switch is gone)
   const layout = 'record' as Layout;
   const next = layout !== 'current';
-  const [view, setView] = useState<View>('all');
+  const [view, setView] = useState<View>('active');
+  const display = useContactDisplay(d.agent, view);
+  const [guide, setGuide] = useState(false);
+  const [signal,setSignal]=useState<Signal|null>(null);
+  const [rail,setRail]=useState(true);
+  const [showStats,setStats]=useState(true);
   const [wide, setWide] = useState(false);
   const [board, setBoard] = useState(false);
   const onToday = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
@@ -82,7 +95,9 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const bestOf = useCallback((x: Contact) => bestTime(x, reached.get(x.id), rates), [reached, rates]);
   const isGood = useCallback((x: Contact) => goodNow(x, bestOf(x), d.now), [bestOf, d.now]);
   const good = useMemo(() => new Set(d.contacts.filter(x => dialable(x, d.now) && isGood(x)).map(x => x.id)), [d.contacts, d.now, isGood]);
-  const vctx = useMemo(() => ({ onToday, lost, now: d.now, good }), [onToday, lost, d.now, good]);
+  const clients = useMemo(() => new Set(d.sales.map(s => s.contactId)), [d.sales]);
+  const past = useMemo(() => new Set([...clients, ...d.noSales.map(s => s.contactId)]), [clients, d.noSales]);
+  const vctx = useMemo(() => ({ onToday, lost, now: d.now, good, clients, past }), [onToday, lost, d.now, good, clients, past]);
   const lostIds = useMemo(() => new Set(lost.keys()), [lost]);
   const [st, setSt] = useState('');
   const saved = useSavedFilters();
@@ -102,12 +117,12 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const editCell = (id: string, col: string) => { setSel(id); setFocus(f => ({ field: COL_FIELD[col] ?? 'first', n: (f?.n ?? 0) + 1 })); };
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos' | 'dial'>(null);
-  // Pick many (tick, or drag rows onto "Paused · resting") and pause or rest them (George, 2026-12-05)
+  // Pick many (tick, or drag rows onto "Paused") and pause or rest them (George, 2026-12-05)
   const [holdAsk, setHoldAsk] = useState<string[] | null>(null);
   const [libIds, setLibIds] = useState<string[] | null>(null);   // George 2026-12-08: move ticked contacts back to the library
   const [dropOver, setDropOver] = useState(false);
   const DRAG = 'application/x-dispatch-hold';
-  const dragIds = (id: string) => (picked.has(id) ? [...picked] : [id]);
+  const dragIds = (id: string) => (picked.has(id) ? visiblePicked : [id]);
   const holdNow = (kind: 'pause' | 'rest') => { if (!holdAsk) return; d.holdMany(holdAsk, kind); setHoldAsk(null); setPicked(new Set()); };
 
   // Hardcards apart from the trucker contacts, each on its own tab (George, 2026-12-05); remembered in this browser
@@ -117,24 +132,31 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const setDeck = (v: typeof deck) => { setDeck0(v); setList(''); try { localStorage.setItem('dispatch-contacts-deck', v); } catch { /* no storage */ } };
   const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards') === (c.list === 'Hardcards'), [hasHc, deck]);
   const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, all: d.contacts.length }), [d.contacts]);
+  const scoped=useMemo(()=>contacts.filter(c=>inDeck(c)&&inList(c)),[contacts,inDeck,inList]);
+  const flags=useMemo(()=>contactSignals(contacts,d.log,d.now,d.cfg.callHours),[contacts,d.log,d.now,d.cfg.callHours]);
+  const signalCounts=useMemo(()=>{
+    const counts={duplicate:0,fatigue:0,idle:0,quality:0,quiet:0};
+    for(const x of scoped)for(const flag of flags.get(x.id)??[])counts[flag]++;
+    return counts;
+  },[scoped,flags]);
   const lists = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => c.list))].sort(), [d.contacts, inDeck]);
   const states = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => (c.state || '').toUpperCase()).filter(x => /^[A-Z]{2}$/.test(x)))].sort(), [d.contacts, inDeck]);
   // each state with how many contacts it has in the view and list picked now
   const stateOpts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of d.contacts) if (inDeck(c) && inList(c) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+    for (const c of d.contacts) if ((!signal || flags.get(c.id)?.includes(signal)) && inDeck(c) && inList(c) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
       const s = (c.state || '').toUpperCase(); n.set(s, (n.get(s) ?? 0) + 1);
     }
     return states.map(x => [x, `${x} (${n.get(x) ?? 0})`] as const);
-  }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group]);
+  }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group, signal, flags]);
   const statOpts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of d.contacts) if (inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+    for (const c of d.contacts) if ((!signal || flags.get(c.id)?.includes(signal)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
       const k = statusKey(c); n.set(k, (n.get(k) ?? 0) + 1);
     }
     for (const k of statSet ?? []) if (!n.has(k)) n.set(k, 0);
     return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => [k, `${k} (${v})`] as const);
-  }, [d.contacts, inDeck, inList, stSet, statSet, next, layout, board, view, vctx, group]);
+  }, [d.contacts, inDeck, inList, stSet, statSet, next, layout, board, view, vctx, group, signal, flags]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
     for (const c of d.contacts) if (inDeck(c) && inList(c)) { m.all++; m[groupOf(c)]++; }
@@ -147,12 +169,12 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
   const found = useMemo(() => (qLate.trim() ? searchContacts(d.contacts, qLate, d.now) : null), [d.contacts, qLate]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtered = useMemo(() => {
-    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (!statSet || statSet.has(statusKey(c)))
+    const out = d.contacts.filter(c => (!signal || flags.get(c.id)?.includes(signal)) && (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (!statSet || statSet.has(statusKey(c)))
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
     return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
       : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet, statSet]);
-  const { sorted, sort, th } = useSort<Contact>(filtered, {
+  }, [signal, flags, d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet, statSet]);
+  const { sorted, sort, th, setSort } = useSort<Contact>(filtered, {
     name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`, st: c => (c.state || '').toUpperCase(),
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0]?.replace(/^\d{1,2}\/\d{1,2}:\s*/, '') ?? '' });
@@ -160,7 +182,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = found && sort === sortAtSearch ? filtered : sorted;
-  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st, stat]);
+  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st, stat, signal]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
@@ -173,7 +195,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
     window.addEventListener('dragstart', on); window.addEventListener('dragend', off); window.addEventListener('drop', off);
     return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); }; }, []);
   const toTray = (ids: string[]) => {
-    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && dialable(x, d.now); });
+    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && !lost.has(id) && dialable(x, d.now); });
     const add = ok.filter(id => !tray.includes(id));
     setTray(t => [...t, ...add.filter(id => !t.includes(id))]); setPicked(new Set());
     const skipped = ids.length - ok.length;
@@ -181,7 +203,15 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
   };
   useEffect(() => { const have = new Set(d.contacts.map(c => c.id)); setPicked(p => { const n = new Set([...p].filter(id => have.has(id))); return n.size === p.size ? p : n; }); }, [d.contacts]);
 
-  const c = sel ? d.byId.get(sel) : undefined;
+  const c = sel ? contacts.find(x => x.id === sel) : undefined;
+  const visibleIds = board ? bOrder : pickOrder;
+  const visiblePicked = visibleIds.filter(id => picked.has(id));
+  const eligible = visiblePicked.filter(id => dialable(d.byId.get(id)!, d.now) && !lost.has(id));
+  const outside = picked.size - visiblePicked.length;
+  useEffect(() => {
+    const have = new Set(contacts.map(x => x.id));
+    setTray(t => t.every(id => have.has(id)) ? t : t.filter(id => have.has(id)));
+  }, [contacts]);
   const exportCsv = () => saveText('contacts.csv', toCsv([
     ['List', 'First', 'Last', 'Phone', 'Backup', 'Job', 'Company', 'City', 'State', 'Zone', 'Tag', 'Dials', 'Last dialed', 'Call at', 'Status', 'LinkedIn', 'Qualifiers', 'Notes'],
     ...rows.map(c => [c.list, c.first, c.last, c.phone, c.backup, c.job, c.company, c.city, c.state, c.zone, c.tag, c.dials,
@@ -190,22 +220,35 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
 
   const rowActs = (x: Contact) => (
     <td className="ract" onClick={e => e.stopPropagation()}>
+      {lost.has(x.id) || isHeld(x,d.now) || tagKind(x.tag) === 'bad' ? <button className="btn sm" onClick={()=>setSel(x.id)}>Review</button> : <>
       {x.phone || x.backup ? <button className="btn sm callgo" onClick={() => (onCall ? onCall(x.id) : onDial(x.id))}>Call</button>
         : <button className="btn sm" onClick={() => setSel(x.id)}>Add number</button>}
-      {!onToday.has(x.id) && <button className="btn sm" onClick={() => d.pin(x.id)} title="Add to today's list">+ Today</button>}
+      {!onToday.has(x.id) && <button className="btn sm" onClick={() => d.pin(x.id)} title="Add to today's list">+ Today</button>}</>}
     </td>);
-  const isLost = view === 'lost';
+
   // each row opens in place for more info and actions, whatever its status (George, 2026-12-20)
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const chooseView=(v:View, flag:Signal|null=null)=>{
+    setView(v);setBoard(false);setSignal(flag);setSel(null);setSort(null);setShown(PAGE);
+    setQ('');setStat('');setSt('');
+  };
   const compact = (
-    <table className="qt compact">
+    <table className={`qt compact ctTable ct-${display.size}`}>
       <thead><tr>
-        <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
+        <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" ref={node=>{if(node)node.indeterminate=visiblePicked.length>0&&visiblePicked.length<pickOrder.length;}} checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
           onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
-        {th('name', 'Contact')}{th('st', 'State')}{th('status', 'Status')}
-        {isLost ? <><th>Presented</th><th>Why no</th><th>Wakes up</th></> : <><th>Next step</th>{th('last', 'Last', 'num')}{th('dials', 'Dials', 'num')}{th('added', 'Assigned', 'num')}</>}
-        {th('note', 'Notes (newest)')}<th />
+        <th className="ctName">{/* pinned identity */}<button className="linkish" onClick={() => setSort({key:'name',dir:sort?.key==='name'&&sort.dir===1?-1:1})}>Contact {sort?.key==='name'?(sort.dir===1?'↑':'↓'):''}</button></th>
+        {display.columns.map(k => {
+          const title = k === 'next' && view === 'missed' ? 'Missed meeting' : display.fields[k];
+          const sortable = !['step','reason','local','confirm','tries','at','signals','best','age'].includes(k);
+          const width = display.widths?.[k];
+          return <th key={k} style={width ? {minWidth:width,width,maxWidth:width} : undefined}>
+            {sortable ? <button className="linkish" onClick={()=>setSort(sort?.key===k ? (sort.dir===1?{key:k,dir:-1}:null) : {key:k,dir:1})}>{title}{sort?.key===k?(sort.dir===1?' ↑':' ↓'):''}</button> : title}
+            <span className="ctGrip" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.start=String(e.currentTarget.parentElement!.offsetWidth-e.clientX);}}
+              onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))display.resize(k, Number(e.currentTarget.dataset.start)+e.clientX);}}/>
+          </th>;
+        })}<th aria-label="Actions"/>
       </tr></thead>
       <tbody>
         {rows.slice(0, shown).map(x => { const [label, cls] = pillFor(x), l = lost.get(x.id), t = lastTexted(x.notes), isOpen = open.has(x.id);
@@ -213,24 +256,47 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
             <tr className={`${x.id === sel ? 'cur' : ''}${isOpen ? ' xopen' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
                 onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                 onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(x.id); } }}>
               <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
               <td className="cname"><button className="xbtn" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${x.first} ${x.last}`} title={isOpen ? 'Close' : 'More info and actions'}
-                onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
+                onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{!!flags.get(x.id)?.length && <span className="ctFlag" title={flags.get(x.id)!.map(f=>signals[f]).join(' · ')}>{signals[flags.get(x.id)![0]]}</span>}{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
                 <small>{[x.company, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}{x.phone ? ` · ${x.phone}` : ''}</small></td>
-              <td className="strong">{(x.state || '').toUpperCase()}</td>
-              <td><span className={`pill ${cls}`}>{label}</span></td>
-              {isLost && l ? <><td className="num">{md(l.at, TZ)}</td><td className="note muted">{[l.objections.join(', '), l.reason].filter(Boolean).join(': ') || '—'}</td><td className="num"><b>{md(l.wake, TZ)}</b></td></>
-                : <><td className="muted">{nextStep(x, l, d.now)}</td><td className="num muted">{x.lastDialed ? md(x.lastDialed, TZ) : '—'}</td><td className="num">{x.dials}</td><td className="num muted">{x.addedAt ? md(x.addedAt, TZ) : '—'}</td></>}
-              <td className="note muted" title={notesNewestFirst(x.notes)[0] ?? ''}>{(notesNewestFirst(x.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ')}</td>
+              {display.columns.map(k=>{
+                const stamp=x.callAt;
+                const note=(k === "note" ? notesNewestFirst(x.notes)[0] : "") ?? '';
+                const value = () => {
+                  switch(k){
+                    case 'best': {const best=bestOf(x);return best?<span title={best.why}>{best.label}</span>:'Insufficient data';}
+                    case 'age': return x.addedAt ? Math.max(0,Math.floor((d.now-x.addedAt)/86400000))+'d' : null;
+                    case 'signals': return (flags.get(x.id)??[]).map(f=>signals[f]).join(' · ');
+                    case 'st': return x.state?.toUpperCase();
+                    case 'status': return <span className={`pill ${cls}`}>{label}</span>;
+                    case 'step': return nextStep(x,l,d.now);
+                    case 'last': return x.lastDialed ? <span title={mdTime(x.lastDialed,TZ)}>{md(x.lastDialed,TZ)}</span> : null;
+                    case 'added': return x.addedAt ? md(x.addedAt,TZ) : null;
+                    case 'dials': return x.dials;
+                    case 'note': return <span title={note}>{note.replace(/^\d{1,2}\/\d{1,2}:\s*/, '')}</span>;
+                    case 'at': return l ? md(l.at,TZ) : null;
+                    case 'reason': return l && [...l.objections,l.reason].filter(Boolean).join(' · ');
+                    case 'next': return stamp ? mdTime(stamp,TZ) : null;
+                    case 'local': return stamp && x.zone && x.zone!=='?' ? mdTime(stamp,contactTz(x))+' '+x.zone : null;
+                    case 'confirm': return tagKind(x.tag)==='calledInto'?'Needs result': x.confirmedAt && x.confirmedAt>=startOfDay(d.now,TZ)?<span className="pill Sold">Confirmed</span>:'Pending';
+                    case 'tries': return view==='missed'? x.noShowTries : (x.followUpTries??0)+' / '+d.cfg.followUpTries;
+                    default: return x[k];
+                  }
+                };
+                const width=display.widths?.[k];
+                const content=value();
+                return <td key={k} className={k==='note'||k==='reason'?'note muted':''} style={width?{minWidth:width,width,maxWidth:width}:undefined}>{content==null||content===''?'—':content}</td>;
+              })}
               {rowActs(x)}
             </tr>
-            {isOpen && <tr className="xrow"><td colSpan={12}><RowMore c={x} d={d} pill={[label, cls]} next={nextStep(x, l, d.now)} onToday={onToday.has(x.id)}
+            {isOpen && <tr className="xrow"><td colSpan={display.columns.length+3}><RowMore c={x} d={d} pill={[label, cls]} next={nextStep(x, l, d.now)} onToday={onToday.has(x.id)}
               onDial={onDial} onCall={onCall} onText={onText} onMail={onMail} onFull={() => setSel(x.id)} onMove={onMove ? () => onMove([x.id]) : undefined}
               onLibrary={() => setLibIds([x.id])} /></td></tr>}
           </Fragment>);
         })}
-        {!rows.length && <tr><td colSpan={12} className="emptyrow">No contacts here.</td></tr>}
+        {!rows.length && <tr><td colSpan={display.columns.length+3} className="emptyrow">No contacts here.</td></tr>}
       </tbody>
     </table>);
 
@@ -240,17 +306,26 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
         <div className="title">
           <div className="eyebrow">{d.contacts.length} contacts · {lists.length} lists</div>
           <h1>Contacts</h1>
-          <div className="passbar"><span>Every contact on every list. Click one for details and edits.</span></div>
+          <div className="ctSwitch">
+            <button className="linkish" aria-pressed={rail} onClick={()=>setRail(!rail)}>{rail?'Compact navigation':'Show sidebar'}</button>
+            <button className="linkish" aria-pressed={showStats} onClick={()=>setStats(!showStats)}>{showStats?'Hide overview':'Show overview'}</button>
+          </div>
         </div>
-        {!next && <div className="strip">
-          {([['Total', counts.all, ''], ['Working', counts.working, 'blue'], ['Callbacks', counts.callback, 'amber'], ['Appointments', counts.appt, ''],
-            ['Needs number', counts.needs, ''], ['Not interested', counts.notint, ''], ['Do not call', counts.dnc, ''], ['Sold / presented', counts.sold, 'green'],
-          ] as [string, number, string][]).map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}</b></div>)}
-        </div>}
+        {showStats && <ContactInsights counts={vcount} contacts={scoped} now={d.now} log={d.log} pick={v=>chooseView(v)}/>}
       </section>
 
       <main className={`work${next ? ' nxl' : ''}${next && c ? ` nx ${layout}${wide ? ' wide' : ''}` : ''}`}>
-        <div className="leftcol">
+        <div className={rail?'leftcol ctLayout':'leftcol ctLayout ctFlat'}>
+<div className="panel ctRail"><nav className="views2" aria-label="Smart views">
+              <span className="eyebrow">My pipeline</span>
+              {VIEWS.map(([v, label]) => <Fragment key={v}>{v==='lost' && <span className="eyebrow">Book &amp; history</span>}<button className={!signal && view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={!signal && view === v} onClick={() => chooseView(v)}
+                {...(v === 'held' ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault(); },
+                  onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
+                {label} <b> {vcount[v].toLocaleString('en-US')}</b></button></Fragment>)}
+              <span className="eyebrow">Review</span>
+              {(Object.keys(signals) as Signal[]).map(f=><button key={f} className={signal===f?'on':''} aria-pressed={signal===f} onClick={()=>chooseView('all',f)}>{signals[f]} <b>{signalCounts[f]}</b></button>)}
+              {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => {chooseView('all');setBoard(true);}}>Board</button></span>}
+            </nav></div>
           <section className="panel queue">
             {(hasHc || whose) && <div className="toolbar">
               {whose && <label className="whose"><span>Contacts of</span><select aria-label="Whose contacts" value={whose.id} onChange={e => { setPicked(new Set()); setSel(null); whose.onPick(e.target.value); }}>
@@ -260,13 +335,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                   <button key={k} role="tab" aria-selected={deck === k} className={deck === k ? 'on' : ''} onClick={() => setDeck(k)}>{label} <span className="n">{n.toLocaleString('en-US')}</span></button>)}
               </div>}
             </div>}
-            {next ? <div className="toolbar"><nav className="views2" aria-label="Smart views">
-              {VIEWS.map(([v, label]) => <button key={v} className={view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={view === v} onClick={() => setView(v)}
-                {...(v === 'held' ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault(); },
-                  onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
-                {label} <b>{vcount[v].toLocaleString('en-US')}</b></button>)}
-              {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => setBoard(true)}>Board</button></span>}
-            </nav></div> : <div className="toolbar">
+            {next ? null : <div className="toolbar">
               <div className="tabs" role="tablist">
                 {GROUPS.map(([g, label]) => (
                   <button key={g} role="tab" aria-selected={group === g} className={`${group === g ? 'on' : ''} ${g === 'held' && dropOver ? 'dropover' : ''}`} onClick={() => setGroup(g)}
@@ -279,34 +348,43 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
             </div>}
             <div className="toolbar sub">
               <div className="filters">
-                <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
+                {signal && <button className="chip" onClick={()=>setSignal(null)}>{signals[signal]} ×</button>}
+                <input className="filter" aria-label="Search contacts" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
                 <MultiPick options={statOpts} value={stat ? stat.split('\n') : []} onChange={v => setStat(v.join('\n'))} any="All statuses" none="No contacts" />
                 {list && <span className="chip">List: {list.split('\n').join(', ')} <button className="bkx" aria-label="Show every list" onClick={() => setList('')}>✕</button></span>}
                 <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
-                {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
-                  : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck, status: stat }); setSaveAs(null); d.say('Filter saved.'); } }} />
+                {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Save this view, review flag, list, status, state and search">Save filter</button>
+                  : <span className="savef"><input autoFocus aria-label="Filter name" placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { const filter = { name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck, status: stat, review: signal }; saved.put(filter); setSaveAs(null); d.say('Filter saved.'); } }} />
                     <button className="linkish" onClick={() => setSaveAs(null)}>Cancel</button></span>}
               </div>
               {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
-                <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(f.view as View); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
+                <span key={f.name} className="chip"><button className="linkish" onClick={() => { const review = 'review' in f && typeof f.review === 'string' && Object.hasOwn(signals, f.review) ? f.review as Signal : null;
+                  if (next) chooseView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all', review);
+                  else setGroup(f.view as Group);
+                  setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
+              {picked.size > 0 && <div className="ctScope" role="status">{picked.size} selected · {visiblePicked.length} shown
+                {outside > 0 && <><b>{outside} outside this view</b><button className="btn sm" onClick={() => setPicked(new Set(visiblePicked))}>Keep only shown</button></>}
+              </div>}
               <div className="tbtns">
+                {!board && display.control}
+                <button className="btn" onClick={() => setGuide(true)}>Contacts guide</button>
                 <button className="btn primary" onClick={() => setDialog('add')}>Add contact</button>
                 <button className="btn" onClick={() => setDialog('import')}>Import</button>
                 {d.contacts.some(c => c.list === 'Hardcards') && <button className="btn" onClick={() => setDialog('hcphotos')} title="Upload photos of hardcards; matched to contacts by file name">Hardcard photos</button>}
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
                 <button className="btn" onClick={() => setDialog('dial')} title="Mix groups (Texas callbacks 3+, Florida no-shows, fresh Tennessee…) into one list Today dials">Dialing list</button>
-                {picked.size > 0 && <button className="btn" onClick={() => { const ids = rows.map(x => x.id).filter(id => picked.has(id) && dialable(d.byId.get(id)!, d.now));
+                {picked.size > 0 && <button className="btn" onClick={() => { const ids = eligible;
                   if (!ids.length) { d.say('None of the ticked contacts can be dialed.'); return; } d.startList(`${ids.length} picked`, ids); setPicked(new Set()); onDial(ids[0]); }}
-                  title="Today dials just the ticked contacts, in this order, until you end the list">Dial these {picked.size}</button>}
-                {picked.size > 0 && <button className="btn" onClick={() => { for (const id of picked) d.pin(id); setPicked(new Set()); }} title="Put the ticked contacts on today's list, after the others added by hand">Add {picked.size} to Today</button>}
-                {picked.size > 0 && <button className="btn" onClick={() => setLibIds([...picked])} title="Take the ticked contacts off this list and back to the contact library, notes and all">Back to library {picked.size}</button>}
-                {picked.size > 0 && <button className="btn" onClick={() => setHoldAsk([...picked])} title="Pause or rest the ticked contacts (or drag them onto Paused · resting)">Pause or rest {picked.size}</button>}
-                {onMove && <button className="btn" disabled={!picked.size} onClick={() => onMove([...picked])}
+                  title="Today dials just the ticked contacts, in this order, until you end the list">Dial eligible {eligible.length}</button>}
+                {picked.size > 0 && <button className="btn" onClick={() => { for (const id of eligible) d.pin(id); setPicked(new Set()); }} title="Put the ticked contacts on today's list, after the others added by hand">Add {eligible.length} to Today</button>}
+                {picked.size > 0 && <button className="btn" disabled={outside > 0} onClick={() => setLibIds([...picked])} title="Take the ticked contacts off this list and back to the contact library, notes and all">Back to library {picked.size}</button>}
+                {picked.size > 0 && <button className="btn" disabled={outside > 0} onClick={() => setHoldAsk([...picked])} title="Pause or rest the ticked contacts (or drag them onto Paused)">Pause or rest {picked.size}</button>}
+                {onMove && <button className="btn" disabled={!picked.size || outside > 0} onClick={() => onMove([...picked])}
                   title="Tick contacts (shift-click picks a range), then move them to another agent">{picked.size ? `Move ${picked.size} to another agent` : 'Move to another agent'}</button>}
                 {picked.size > 0 && <button className="linkish" onClick={() => setPicked(new Set())}>Clear</button>}
               </div>
@@ -320,22 +398,22 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                 <details className="dlpeek"><summary>See list</summary><div>{tray.map((id, i) => { const x = d.byId.get(id); return x && <span key={id} className="chip">{i + 1}. {x.first} {x.last}
                   <button className="bkx" aria-label={`Take ${x.first} ${x.last} off the list`} onClick={() => setTray(t => t.filter(y => y !== id))}>✕</button></span>; })}</div></details>
                 <button className="linkish" onClick={() => setTray([])}>Clear</button>
-                <button className="btn primary" onClick={() => { const ids = tray.filter(id => d.byId.has(id)); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
-              {picked.size > 0 && <button className="btn" onClick={() => toTray(rows.map(x => x.id).filter(id => picked.has(id)))}>Add {picked.size} ticked</button>}
+                <button className="btn primary" onClick={() => { const ids = tray.filter(id => { const x=d.byId.get(id); return x && !lost.has(id) && dialable(x,d.now); }); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
+              {picked.size > 0 && <button className="btn" onClick={() => toTray(eligible)}>Add {eligible.length} ticked</button>}
             </div>
             {holdAsk && <div className="toolbar sub holdask" role="alertdialog" aria-label="Pause or rest">
-              <span><b>{holdAsk.length} contact{holdAsk.length === 1 ? '' : 's'}</b> to Paused · resting:</span>
+              <span><b>{holdAsk.length} contact{holdAsk.length === 1 ? '' : 's'}</b> to Paused:</span>
               <div className="tbtns">
                 <button className="btn" onClick={() => holdNow('pause')} title="Off Today and the automatic list until you resume them">Pause until I resume</button>
                 <button className="btn" onClick={() => holdNow('rest')} title="Off your list: back to the contact library to rest for 75 days">Rest 75 days</button>
-                <button className="btn" onClick={() => { setLibIds(holdAsk); setHoldAsk(null); }} title="Off this list now, back to the contact library (no rest)">Back to the library now</button>
+                <button className="btn" onClick={() => { setLibIds(holdAsk); setHoldAsk(null); }} title="Return to aged inventory with notes and history">Back to the library now</button>
                 <button className="linkish" onClick={() => setHoldAsk(null)}>Cancel</button>
               </div>
             </div>}
-            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} picked={picked} onPick={boardPick} dragType={DRAG} /> : <div className="tscroll">
+            {layout === 'record' && board ? <Board rows={rows} lost={lost} sel={sel} onOpen={setSel} now={d.now} picked={new Set(visiblePicked)} onPick={boardPick} dragType={DRAG} /> : <div className="tscroll">
               {next && (layout === 'record' || view === 'lost') ? compact : <table className="qt">
                 <thead><tr>
-                  <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
+                  <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" ref={node=>{if(node)node.indeterminate=visiblePicked.length>0&&visiblePicked.length<pickOrder.length;}} checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
                     onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
                   {th('name', 'Contact')}{th('phone', 'Phone')}{th('backup', 'Backup')}{th('list', 'List')}{th('loc', 'Location · Zone')}{th('company', 'Company — Role')}
                   {th('status', 'Status')}{th('dials', 'Dials', 'num')}{th('last', 'Last', 'num')}{th('next', 'Next', 'num')}{th('added', 'Date assigned', 'num')}{th('note', 'Notes (newest)')}{next && <th />}
@@ -347,7 +425,7 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
                       <tr key={x.id} className={`${x.id === sel ? 'cur' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
                           onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                           onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(x.id); } }}>
+                          onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(x.id); } }}>
                         <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
                         <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}{(() => { const t = lastTexted(x.notes); return t ? <span className="pill Texted" title="Texted on this day (Quo or Dispatch)">Texted {t}</span> : null; })()}</td>
                         <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>
@@ -400,6 +478,8 @@ export function ContactsPage({ d, onDial, onCall, onText, agentName = 'agent', a
 
       {dialog === 'add' && <AddDialog d={d} onClose={() => setDialog(null)} onAdded={id => { setSel(id); setDialog(null); }} />}
       {dialog === 'hcphotos' && <HardcardPhotoUpload agent={d.agent} contacts={d.contacts} onClose={() => setDialog(null)} say={d.say} />}
+      {guide && <ContactGuide close={() => setGuide(false)} />}
+      {display.dialog}
       {dialog === 'dial' && <DialListBuilder d={d} lost={lostIds} goodNow={isGood} onClose={() => setDialog(null)} onStarted={onDial} />}
       {dialog === 'import' && <ImportDialog d={d} onClose={() => setDialog(null)} allAgents={allAgents} />}
       {libIds && <RemoveDialog d={d} ids={libIds} agentName={agentName} onMoved={() => { setPicked(new Set()); if (c && libIds.includes(c.id)) setSel(null); }} onClose={() => setLibIds(null)} />}
