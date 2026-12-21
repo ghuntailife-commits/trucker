@@ -37,3 +37,43 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, id });
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 }
+
+/** Remove someone from Dispatch, or bring them back (George, 2026-12-20). Removing clears their sign-in email so they
+ *  can't get in, and turns them off in the team settings; every contact, call, note and sale stays. Admin only. */
+export async function PATCH(req: Request) {
+  try {
+    const db = adminDb();
+    const me = await whoIsCalling(db, req.headers.get('authorization'));
+    if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
+    if (me.role !== 'admin') return NextResponse.json({ error: 'Only the admin can remove people.' }, { status: 403 });
+    const b = await req.json().catch(() => ({})) as { id?: string; action?: string };
+    const id = String(b.id ?? '');
+    const team = await teamSettings(db);
+    const a = team?.agents.find(x => x.id === id);
+    if (!team || !a) return NextResponse.json({ error: 'No one with that id.' }, { status: 404 });
+    if (a.role === 'admin') return NextResponse.json({ error: 'The admin can\'t be removed.' }, { status: 400 });
+    const { data: row } = await db.from('people').select('email').eq('agent_id', id).maybeSingle();
+    const now = new Date().toISOString();
+    let next: AgentSetting;
+    if (b.action === 'remove') {
+      const email = (row as { email: string | null } | null)?.email ?? a.removedEmail ?? '';
+      const { error } = await db.from('people').update({ email: null, updated_at: now }).eq('agent_id', id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      next = { ...a, active: false, removedAt: Date.now(), ...(email ? { removedEmail: email } : {}) };
+    } else if (b.action === 'restore') {
+      const email = a.removedEmail ?? '';
+      if (email) {
+        const { data: taken } = await db.from('people').select('agent_id').ilike('email', email);
+        if ((taken ?? []).some((r: { agent_id: string }) => r.agent_id !== id)) return NextResponse.json({ error: `${email} now signs in as someone else.` }, { status: 409 });
+        const { error } = await db.from('people').update({ email, updated_at: now }).eq('agent_id', id);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      const { removedAt: _r, removedEmail: _e, ...rest } = a; void _r; void _e;
+      next = { ...rest, active: true };
+    } else return NextResponse.json({ error: 'Remove or restore?' }, { status: 400 });
+    const { error: e2 } = await db.from('kv').update({ value: { ...team, agents: team.agents.map(x => (x.id === id ? next : x)) }, updated_at: now })
+      .eq('key', 'trucker-team-v1').eq('part', 'all');
+    if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
+    return NextResponse.json({ ok: true, agent: next });
+  } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
+}

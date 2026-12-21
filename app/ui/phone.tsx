@@ -157,7 +157,10 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
   const [hcPics, setHcPics] = useState<string[]>([]);
   useEffect(() => { setHcPics([]); if (!mms || !contact) return; let live = true; loadHcPhotos(p.me.id, contact.id).then(x => { if (live) setHcPics(x); }).catch(() => {}); return () => { live = false; }; }, [mms, p.me.id, contact?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickPic = (v: string) => { setPic(v); if (v && p.textVia !== 'dispatch') p.onVia?.('dispatch'); };
-  const [hist, setHist] = useState(false);
+  // contact info open by default (George, 2026-12-20: "a way to open more info about the contact being texted"); remembered
+  const [hist, setHist0] = useState(false);
+  useEffect(() => { try { setHist0(localStorage.getItem('dispatch-text-info') !== '0'); } catch { setHist0(true); } }, []);
+  const setHist = (v: boolean) => { setHist0(v); try { localStorage.setItem('dispatch-text-info', v ? '1' : '0'); } catch { /* */ } };
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [c.phone, c.msgs.length]);
@@ -187,16 +190,17 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
   return <>
     <header className="mthead">
       <button className="linkish mback" onClick={p.onBack} aria-label={p.inWindow ? 'Close' : 'Back to conversations'}>{p.inWindow ? '×' : '‹'}</button>
-      <span className="mav">{initials(c.who, c.phone)}</span>
-      <span className="mtwho"><b>{name}</b><small>{prettyPhone(c.phone)}</small></span>
+      <button className="mtwhobtn" onClick={() => contact && setHist(!hist)} disabled={!contact} title={contact ? 'Show or hide their info' : undefined}>
+        <span className="mav">{initials(c.who, c.phone)}</span>
+        <span className="mtwho"><b>{name}</b><small>{prettyPhone(c.phone)}</small></span></button>
       <span className="mtbtns">
-        <button className="btn sm" onClick={() => p.call(c.phone)}>Call</button>
-        {contact && <button className={`btn sm ${hist ? 'on' : ''}`} onClick={() => setHist(!hist)} title="Calls, no-shows and notes for this contact">History</button>}
+        <button className="btn sm callgo" disabled={p.inCall} onClick={() => p.call(c.phone)}><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>Call</button>
+        {contact && <button className={`btn sm ${hist ? 'on' : ''}`} onClick={() => setHist(!hist)} title="Their details, calls, no-shows and notes">{hist ? 'Hide info' : 'Contact info'}</button>}
         {c.who && <button className="btn sm" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
         {p.extra}
       </span>
     </header>
-    {hist && contact && <ContactHistory c={contact} onClose={() => setHist(false)} />}
+    {hist && contact && <ContactHistory c={contact} onClose={() => setHist(false)} onCall={p.call} inCall={p.inCall} onOpen={() => p.openContact(contact.id)} />}
     <div className={`mbody ${dropping ? 'dropping' : ''}`} ref={box}
       onDragOver={e => { if (p.textVia && [...e.dataTransfer.items].some(i => i.type.startsWith('image/'))) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={() => setDropping(false)}
@@ -245,14 +249,20 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
 }
 
 /** The contact's record at a glance, over the texts: where they stand, then every note newest first (calls, no-shows, texts). */
-function ContactHistory({ c, onClose }: { c: Contact; onClose: () => void }) {
+function ContactHistory({ c, onClose, onCall, inCall, onOpen }: { c: Contact; onClose: () => void; onCall: (p: string) => void; inCall: boolean; onOpen: () => void }) {
   const notes = notesNewestFirst(c.notes);
   const fmtAt = (t: number | null) => (t ? new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t) : '');
   const facts: [string, string][] = ([['Result', c.tag || 'None yet'], ['Dials', String(c.dials)], ['Last dialed', fmtAt(c.lastDialed)], ['Next', c.callAt ? fmtAt(c.callAt) : ''],
-    ['No-shows', c.noShowTries ? String(c.noShowTries) : ''], ['Company', c.company], ['Job', c.job], ['Where', [c.city, c.state].filter(Boolean).join(', ')]] as [string, string][]).filter(([, v]) => v);
+    ['No-shows', c.noShowTries ? String(c.noShowTries) : ''], ['Company', c.company], ['Job', c.job], ['Where', [c.city, c.state].filter(Boolean).join(', ')], ['Email', c.email ?? '']] as [string, string][]).filter(([, v]) => v);
+  const phones = [c.phone, c.backup].filter(x => digits10(x ?? '').length === 10);
   return <div className="mhist">
-    <div className="mhhead"><b>{c.first} {c.last}</b><button className="linkish" onClick={onClose}>Hide history</button></div>
+    <div className="mhhead"><b>{c.first} {c.last}</b>{c.tag && <span className="mhtag">{c.tag}</span>}<span className="mhsp" />
+      <button className="linkish" onClick={onOpen}>Open full record</button><button className="linkish" onClick={onClose}>Hide</button></div>
+    {phones.length > 0 && <div className="mhphones">{phones.map((ph, i) => <button key={ph} className="mhph" disabled={inCall} onClick={() => onCall(ph)} title={`Call ${i ? 'backup' : 'main'} number`}>
+      <i aria-hidden>☎</i>{prettyPhone(digits10(ph))}<small>{i ? 'backup' : 'main'}</small></button>)}
+      {c.linkedin && <a className="mhph li" href={c.linkedin.startsWith('http') ? c.linkedin : `https://${c.linkedin}`} target="_blank" rel="noopener noreferrer">LinkedIn</a>}</div>}
     <div className="mhfacts">{facts.map(([k, v]) => <span key={k}><small>{k}</small>{v}</span>)}</div>
+    <div className="mhnotesh">Notes, newest first</div>
     {notes.length ? notes.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/); return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })
       : <p className="hint">No notes yet.</p>}
   </div>;

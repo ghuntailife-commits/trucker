@@ -12,6 +12,9 @@ import { demoLibrary } from '../library/demoLibrary';
 import { loadState, saveState } from './store';
 import { loadAgentData } from './useTeam';
 import { returnKey, type Returned } from './libraryReturns';
+import { addNote } from '../rules/engine';
+import { tagKind } from '../rules/tags';
+import { REST_RULES } from '../library/resting';
 
 const KEY = 'dispatch-library-v1';
 export interface Inbox { contacts: Contact[]; removed: string[]; [k: string]: unknown }
@@ -125,6 +128,26 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     return ok.length;
   }, [me, mine]);
 
+  /** An agent leaves Dispatch (George, 2026-12-20): their contacts come back to the library's Aged tab with notes and
+   *  history. Sold clients stay on the agent's record so their sales and policy history keep their home. */
+  const retire = useCallback(async (from: AgentId, fromName: string, now: number) => {
+    const cur = stRef.current;
+    if (!admin || !cur || from === me) return { moved: 0, kept: 0 };
+    const all = await contactsOf(from, now);
+    const go = all.filter(c => tagKind(c.tag) !== 'sold'), kept = all.length - go.length;
+    if (!go.length) return { moved: 0, kept };
+    const day = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'numeric', day: 'numeric' }).format(now);
+    const items = go.map(c => ({ contact: { ...c, notes: addNote(c.notes, `${day}: Back to the library, ${fromName} left Dispatch`) }, by: from, byName: fromName, at: now,
+      reason: `${fromName} left Dispatch`, restUntil: now + REST_RULES.days * 86_400_000 }));
+    const m = mergeReturns(cur, items, i => `lib-r${now.toString(36)}-x${i}`);
+    setSt(m.state);
+    const inbox = (await loadState<Inbox>(inboxKey(from))) ?? { contacts: [], removed: [] };
+    const rm = new Set(go.map(c => c.id));
+    await saveState(inboxKey(from), { ...inbox, contacts: inbox.contacts.filter(c => !rm.has(c.id)), removed: [...inbox.removed, ...rm] });
+    carryPhotos(m.links.filter(l => l.hardcard && l.by).map(l => ({ from: { agent: l.by, id: l.contactId }, to: { agent: LIB_PHOTOS, id: l.libId } })));
+    return { moved: go.length, kept };
+  }, [admin, me, contactsOf, tz]);
+
   /** Adds contacts to the library (after a previewed CSV import or the Lead Library move). */
   const addToLibrary = useCallback((cs: LibraryContact[]) => setSt(x => x ? { ...x, contacts: [...x.contacts, ...cs] } : x), []);
 
@@ -137,7 +160,7 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
   const markHardcard = useCallback((ids: string[]) => { if (!ids.length) return; const on = new Set(ids); setSt(x => x ? { ...x, contacts: x.contacts.map(c => on.has(c.id) && !c.hardcard ? { ...c, hardcard: true } : c) } : x); }, []);
   const removeContacts = useCallback((ids: string[]) => { const gone = new Set(ids); setSt(x => x ? { ...x, contacts: x.contacts.filter(c => !gone.has(c.id)) } : x); }, []);
 
-  return { ready: !!st, pullReturns, editContact, markGiven, markHardcard, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer,
+  return { ready: !!st, pullReturns, editContact, markGiven, markHardcard, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer, retire,
     resetLibrary: () => setSt({ v: 1, contacts: demoLibrary(tz), handouts: [] }) };
 }
 export type Library = ReturnType<typeof useLibrary>;

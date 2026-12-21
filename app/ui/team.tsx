@@ -63,22 +63,28 @@ export function boardRow(a: AgentSetting, s: Seed, r: R.Range, now: number): Boa
 }
 const showRate = (b: BoardRow) => { const shows = b.presented - b.calledInto; return shows + b.noShows ? shows / (shows + b.noShows) : 0; };
 
-export function TeamPage({ t, now, live, onViewAs, onDial }: {
+/** Inside Results (George, 2026-12-20): Results picks the people and loads their data; this draws the Team overview or daily history. */
+export interface TeamEmbed { view: 'overview' | 'daily'; data: Partial<Record<AgentId, Seed>>; only: Set<AgentId> }
+
+export function TeamPage({ t, now, live, onViewAs, onDial, embedded }: {
   t: Team; now: number; live?: { id: AgentId; data: Seed };
-  onViewAs?: (id: AgentId) => void; onDial?: (id: string) => void;
+  onViewAs?: (id: AgentId) => void; onDial?: (id: string) => void; embedded?: TeamEmbed;
 }) {
   const allVisible = visibleAgents({ id: t.viewer, role: t.role }, t.team);
   const [grp, setGrp] = useState<string>('all');
   const groups = [...new Set(allVisible.map(groupOf))];
-  const agents = grp === 'all' ? allVisible : allVisible.filter(a => groupOf(a) === grp);
-  const [data, setData] = useState<Partial<Record<AgentId, Seed>>>({});
+  const agents = embedded ? allVisible.filter(a => embedded.only.has(a.id)) : grp === 'all' ? allVisible : allVisible.filter(a => groupOf(a) === grp);
+  const [data0, setData] = useState<Partial<Record<AgentId, Seed>>>({});
+  const data = embedded ? embedded.data : data0;
   const [rk, setRk] = useState<RangeKind>('month');
   const [sel, setSel] = useState<AgentId>(agents[0]?.id ?? 'george');
-  const [view, setView] = useState<'overview' | 'daily' | 'numbers' | 'costs'>('overview');
+  const [view0, setView] = useState<'overview' | 'daily' | 'numbers' | 'costs'>('overview');
+  const view = embedded ? embedded.view : view0;
   const boss = t.role === 'boss';
   useTips();
 
   useEffect(() => {
+    if (embedded) return;
     let alive = true;
     Promise.all(agents.filter(a => a.id !== live?.id).map(async a => [a.id, await loadAgentData(a.id, now, TZ)] as const))
       .then(rows => { if (alive) setData(d => ({ ...d, ...Object.fromEntries(rows) })); });
@@ -91,11 +97,12 @@ export function TeamPage({ t, now, live, onViewAs, onDial }: {
 
   const board = useMemo(() => (ready ? agents.map(a => boardRow(a, all[a.id]!, r, now)).sort((x, y) => y.alp - x.alp || y.presented - x.presented) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, rk, now, data, live?.data, t.team, grp]);
+    [ready, rk, now, data, live?.data, t.team, grp, agents.map(a => a.id).join()]);
   const { sorted: boardS, th } = useSort(board, { alp: b => b.alp, name: b => b.a.name, sold: b => b.sold, presented: b => b.presented,
     close: b => b.presented ? b.sold / b.presented : null, booked: b => b.scheduled, show: b => b.presented - b.calledInto + b.noShows ? showRate(b) : null,
     dials: b => b.dials, reached: b => b.dials ? b.connects / b.dials : null, goal: b => b.a.goal ? b.monthAlp / b.a.goal : null });
-  if (!ready) return <div className="respage"><div className="empty">Loading the team…</div></div>;
+  if (!ready) return embedded ? <div className="empty span4">Loading the team…</div> : <div className="respage"><div className="empty">Loading the team…</div></div>;
+  if (!agents.length) return <div className="empty span4">Tick at least one person to see their numbers.</div>;
 
   const tot = board.reduce((acc, b) => ({ alp: acc.alp + b.alp, sold: acc.sold + b.sold, presented: acc.presented + b.presented,
     scheduled: acc.scheduled + b.scheduled, dials: acc.dials + b.dials, connects: acc.connects + b.connects }),
@@ -132,8 +139,10 @@ export function TeamPage({ t, now, live, onViewAs, onDial }: {
     sales: myTeam.flatMap(a => all[a.id]!.sales), noSales: myTeam.flatMap(a => all[a.id]!.noSales) }) : null;
 
   return (
-    <div className="respage teampage">
-      <section className="hero">
+    <div className={embedded ? 'span4 teamembed' : 'respage teampage'}>
+      {embedded && embedded.view === 'overview' && <div className="teambar"><div className="seg mini" role="group" aria-label="Date range">
+        {RANGES.map(([k, l]) => <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}</div></div>}
+      {!embedded && <section className="hero">
         <div className="title">
           <div className="eyebrow">{boss ? 'Results and totals' : `${agents.length} agents${grp === 'all' ? '' : ` · ${groupName(grp, t.team.agents)}`}`}</div>
           <h1>Team</h1>
@@ -153,7 +162,7 @@ export function TeamPage({ t, now, live, onViewAs, onDial }: {
             {RANGES.map(([k, l]) => <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}
           </div>}
         </div>
-      </section>
+      </section>}
       {view === 'numbers' ? <NumbersReport now={now} /> : view === 'costs' ? <CostsReport now={now} /> : view === 'daily' ? <div className="rgrid"><DailyHistory agents={agents} all={all} now={now} /></div> :
       <div className="rgrid">
         <div className="span4 kgrid k6" aria-label="Team totals">

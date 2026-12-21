@@ -18,7 +18,7 @@ import { quoNumbers } from '../../src/team/agents';
 
 const hourOpt = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
-export function SettingsPage({ t }: { t: Team }) {
+export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this part, no page header (George, 2026-12-20) */ only?: 'team' | 'phone' | 'rules' }) {
   const [agents, setAgents] = useState<AgentSetting[]>(() => structuredClone(t.team.agents));
   const [rules, setRules] = useState<RuleSettings>(() => structuredClone(t.team.rules));
   const [hour, setHour] = useState(t.team.coachingHour);
@@ -43,7 +43,8 @@ export function SettingsPage({ t }: { t: Team }) {
   });
   const [review, setReview] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [tab, setTab] = useState<'team' | 'phone' | 'rules'>('team');   // George 2026-11-28: tidier Settings
+  const [tab0, setTab] = useState<'team' | 'phone' | 'rules'>('team');
+  const tab = only ?? tab0;   // George 2026-11-28: tidier Settings
   const [goalText, setGoalText] = useState<Record<string, string>>(() => Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)])));
 
   const setA = (id: string, ch: Partial<AgentSetting>) => setAgents(xs => xs.map(a => (a.id === id ? { ...a, ...ch } : a)));
@@ -75,18 +76,18 @@ export function SettingsPage({ t }: { t: Team }) {
     setGoalText(Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)]))); };
 
   return (
-    <div className="respage setpage">
-      <section className="hero">
-        <div className="title"><div className="eyebrow">Admin</div><h1>Settings</h1></div>
+    <div className={only ? 'setpage' : 'respage setpage'}>
+      <section className={only ? 'adminbar' : 'hero'}>
+        {!only && <div className="title"><div className="eyebrow">Admin</div><h1>Settings</h1></div>}
         <div className="rtools">
           <button className="btn" disabled={!changes.length} onClick={undoAll}>Discard changes</button>
           <button className="btn primary" disabled={!changes.length} onClick={() => setReview(true)}>Review {changes.length || ''} change{changes.length === 1 ? '' : 's'}</button>
         </div>
       </section>
       <div className="rgrid">
-        <div className="settabs seg" role="tablist" aria-label="Settings">
+        {!only && <div className="settabs seg" role="tablist" aria-label="Settings">
           {([['team', 'Team'], ['phone', 'Calling & texting'], ['rules', 'Dialing rules']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-        </div>
+        </div>}
         {tab === 'team' && <>
         {LIVE && <Signups onApproved={a => { t.addAgent(a); setAgents(xs => (xs.some(x => x.id === a.id) ? xs : [...xs, a])); setGoalText(g => ({ ...g, [a.id]: String(a.goal) })); }} />}
         <Panel span={4} title="Agents" meta={<button className="btn sm" disabled={!LIVE} onClick={() => setAdding(true)}>Add agent</button>}>
