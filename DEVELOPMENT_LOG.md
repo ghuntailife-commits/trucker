@@ -10,7 +10,7 @@ At [main 7524dbd](https://github.com/ghuntailife-commits/trucker/tree/7524dbde56
 
 [PR #1](https://github.com/ghuntailife-commits/trucker/pull/1) at [7943739](https://github.com/ghuntailife-commits/trucker/commit/79437392e23b78ea226b939482aee8e6c116f29b) spans four commits and 35 files.
 
-- Added work views, configurable columns and density, record details, saved filters, optional sidebar, clickable summaries and seven-day activity. Review flags surface shared numbers, repeated calls, untouched leads, missing details and local calling hours.
+- Added work views, configurable columns and density, record details, saved filters, optional sidebar, clickable summaries and seven-day activity. Review flags surface shared numbers, repeated calls, untouched contacts, missing details and local calling hours.
 - Distinguished explicit declines, hang-ups, transfers, rest and DNC. Added Library handout protections and agency suppression checks for imports, outbound communication and provider opt-outs.
 - Corrected expanded-record layout and state/status counts when a review filter is active.
 - Preview build and targeted tests passed. The production migration was declined. No app merge or registry backfill occurred in this session. See [release dependencies](CURRENT_WORK.md).
@@ -24,6 +24,14 @@ Created parallel entry points and shared guides on `docs/dispatch-shared-context
 [ae73e23](https://github.com/ghuntailife-commits/trucker/commit/ae73e23b7ee6911da331429e040667b90e7f7d83) supersedes the earlier Contacts routing. See [approved rules and proposed details](BUSINESS_RULES.md). Kept the workspace and durable returns. Corrected hang-up retries, Hardcards, 75-day declines, backup rotation, sweep cadence, wording and voice outage handling. Added owner corrections and narrowed inbound opt-outs.
 
 32 targeted tests passed. Mocked registry permissions, synthetic UI and isolated migration checks passed. No production changes. George must approve release outside calling hours. Future ideas in prior entries remain **proposed**.
+
+## 2026-12-21 · Codex · Split Contacts for cross-review
+
+The earlier combined branch is superseded and #1 was closed without merging. Recorded scope first in 7a9c175. Both replacement PRs branch from main 7524dbd. No migration, deployment to production, live outreach or edits to Claude’s branches.
+
+- [A · #3](https://github.com/ghuntailife-commits/trucker/pull/3) · b67a5a2 · Interface only. Preserved the existing engine and fixed review-flag restoration in saved filters. 19 targeted tests plus a synthetic component exercise passed.
+- [B · #4](https://github.com/ghuntailife-commits/trucker/pull/4) · fd1d8fe · Draft registry and checks. Five targeted tests, isolated database checks including a second admin, and mocked API correction tests passed. No hosted staging or real provider tests. Confirm integration with Claude’s DNC check queue before release.
+- A local three-way merge of the shared Contacts component succeeded. Recheck after any changes. Claude reviews A and B. Codex reviews the rules branch when published. See CURRENT_WORK.md for previews.
 
 ## 2026-12-21 · Live work and dialing rules · Claude
 

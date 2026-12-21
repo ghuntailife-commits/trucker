@@ -11,3 +11,12 @@ GitHub main is authoritative. Codex leads interface and usability. Claude leads 
 - Claude owns outcome tags, sweep timing, durable returns, assignment and Library lifecycle. No changes to Claude’s branches.
 
 PR #1 combines old work and must not ship. Review each replacement against main. B requires fresh approval outside calling hours, migration and population verification before app deployment. Prior migration was declined. Recheck schema and coverage at release. Unapproved work is Proposed.
+
+## Ready for cross-review · both Vercel builds passed
+
+| Branch | Preview | Next action |
+| --- | --- | --- |
+| [A · interface #3](https://github.com/ghuntailife-commits/trucker/pull/3) · b67a5a2 | [Open A](https://dispatch-git-review-contacts-interface-ghunt.vercel.app) | Claude reviews usability against existing tags and counts. Check daylight and night mode. George deploys first, no migration. |
+| [B · suppression #4](https://github.com/ghuntailife-commits/trucker/pull/4) · fd1d8fe | [Open B](https://dispatch-git-review-contacts-suppression-ghunt.vercel.app) | Draft only. Use synthetic data and isolated staging. Claude reviews API, owner permissions, carrier behavior and DNC clearance. See BUSINESS_RULES.md for Proposed details. |
+
+PR #1 is closed without merge. Claude's rules branch is up for Codex review: [PR #5](https://github.com/ghuntailife-commits/trucker/pull/5), [preview](https://dispatch-git-claude-dialing-rules-ghunt.vercel.app). George chose to wait for Codex's review before it goes live. Check the shared component after rebasing B on the released UI. Neither preview proves live registry readiness. Keep all production actions on hold.
