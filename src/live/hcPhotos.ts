@@ -6,6 +6,22 @@ import { loadState, saveState } from '../app-store/store';
 
 export const HC_KEY = (agent: string) => `dispatch-hcphoto-${agent}`;
 export const HC_MAX = 4;
+/** The contact library's photos live under this "agent" (George, 2026-12-20): dispatch-hcphoto-library, part = library id. */
+export const LIB_PHOTOS = 'library';
+
+/** Moves a contact's photos to where the contact went (library -> agent, agent -> agent, agent -> library).
+ *  Photos already at the new place are kept first. Nothing to move = nothing happens. Returns how many moved. */
+export async function moveHcPhotos(from: { agent: string; id: string }, to: { agent: string; id: string }): Promise<number> {
+  if (from.agent === to.agent && from.id === to.id) return 0;
+  const got = await loadHcPhotos(from.agent, from.id);
+  if (!got.length) return 0;
+  const have = await loadHcPhotos(to.agent, to.id);
+  const all = [...have, ...got.filter(p => !have.includes(p))];
+  await saveHcPhotos(to.agent, to.id, all);
+  await saveHcPhotos(from.agent, from.id, []);
+  return got.length;
+}
+
 
 /** The contacts that have photos (ids only: cheap, for the camera badge and the bulk upload). */
 export async function hcPhotoIds(agent: string): Promise<Set<string>> {

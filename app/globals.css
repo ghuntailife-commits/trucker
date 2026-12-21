@@ -2793,3 +2793,7 @@ p.err { color: var(--red); font-size: 13px; }
 .modal .ringopt input { width: auto; margin: 0; flex: none; }
 .modal .ringopt span { flex: 1; text-align: left; }
 .modal .ringopt.on { border-color: var(--accent); background: var(--panel2); }
+/* hardcards in the contact library (George, 2026-12-20) */
+.libhc { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.libhcb { margin-left: 6px; border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; font-size: 11px; padding: 0 6px; line-height: 18px; color: var(--muted); cursor: pointer; }
+.libhcb.has { font-size: 12px; background: transparent; border-color: transparent; }

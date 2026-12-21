@@ -24,6 +24,9 @@ export interface LibraryContact {
   history?: { dials: number; tag: string; lastDialed: number | null; returnedBy: string; returnedAt: number; reason: string };
   /** Resting in the library until this time (src/library/resting.ts); can't be handed out before then. */
   restUntil?: number | null;
+  /** A union hardcard contact (George, 2026-12-20): goes to the agent's Hardcards list, and its photos travel with it
+   *  (kv dispatch-hcphoto-library, part = library id). */
+  hardcard?: boolean;
 }
 
 /** One send, so it can be undone. */
@@ -136,6 +139,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
   send.forEach((c, i) => {
     const line = out.find(l => l.libId === c.id)!, p = lines[i];
     line.ok = p.ok; line.contact = p.contact && c.history?.dials ? { ...p.contact, priorDials: c.history.dials } : p.contact;   // earlier agents' dials, out of sight
+    if (line.contact && c.hardcard) line.contact = { ...line.contact, list: 'Hardcards' };
     line.result = p.ok ? p.result.replace('Will import to', 'Will add to') : p.result;
   });
   return out;
@@ -234,11 +238,14 @@ export function planLibraryAdd(incoming: LibraryContact[], lib: LibraryContact[]
 /** Contacts an agent sent back from their own list (useDialer.removeToLibrary). The library takes them back as not
  *  given out, with the agent's notes (all the call history lines) and a summary of where they got to. A contact the
  *  library already has (it was handed out from here, or same phone or name and company) is updated, not doubled. */
-export function mergeReturns(state: LibraryState, items: { contact: Contact; byName: string; at: number; reason: string; restUntil?: number }[], nextId: (i: number) => string): { state: LibraryState; added: number; updated: number } {
+/** Which library contact each returned contact became (for moving hardcard photos along). */
+export interface ReturnLink { by: string; contactId: string; libId: string; hardcard: boolean }
+export function mergeReturns(state: LibraryState, items: { contact: Contact; by?: string; byName: string; at: number; reason: string; restUntil?: number }[], nextId: (i: number) => string): { state: LibraryState; added: number; updated: number; links: ReturnLink[] } {
   const contacts = state.contacts.map(c => ({ ...c }));
   const handed = new Map<string, string>();
   for (const h of state.handouts) for (const it of h.items) handed.set(it.contactId, it.libId);
   let added = 0, updated = 0;
+  const links: ReturnLink[] = [];
   items.forEach((r, i) => {
     const c = r.contact, ph = digits10(c.phone || c.backup), nm = norm(`${c.first}|${c.last}|${c.company}`);
     const hit = contacts.find(l => l.id === handed.get(c.id))
@@ -246,14 +253,16 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; byN
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
     const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
     const rest = r.restUntil ? { restUntil: r.restUntil } : { restUntil: null };
-    if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest }); updated++; }
+    const hc = c.list === 'Hardcards';
+    if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest, ...(hc ? { hardcard: true } : {}) }); updated++; links.push({ by: r.by ?? '', contactId: c.id, libId: hit.id, hardcard: hc || !!hit.hardcard }); }
     else {
-      contacts.push({ id: nextId(i), first: c.first, last: c.last, phone: c.phone, job: c.job, company: c.company, city: c.city, state: c.state,
-        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, addedAt: r.at, history, ...rest });
-      added++;
+      const id = nextId(i);
+      contacts.push({ id, first: c.first, last: c.last, phone: c.phone, job: c.job, company: c.company, city: c.city, state: c.state,
+        linkedin: c.linkedin, backup: c.backup, notes: c.notes, givenTo: '', givenAt: null, addedAt: r.at, history, ...rest, ...(hc ? { hardcard: true } : {}) });
+      added++; links.push({ by: r.by ?? '', contactId: c.id, libId: id, hardcard: hc });
     }
   });
-  return { state: { ...state, contacts }, added, updated };
+  return { state: { ...state, contacts }, added, updated, links };
 }
 
 /** When a library contact was uploaded. Contacts uploaded before Dispatch kept the date (11/30) still carry the time in
