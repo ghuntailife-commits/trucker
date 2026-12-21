@@ -52,7 +52,6 @@ const LIMRA26 = { name: 'LIMRA and Life Happens, 2026 Insurance Barometer: Facts
 const CALIBRATED = { name: 'The Black Swan Group (Chris Voss): The Power of Calibrated Questions', url: 'https://www.blackswanltd.com/newsletter/the-power-of-calibrated-questions-shaping-conversations-with-precision' };
 const CALIBRATED2 = { name: 'MasterClass: How to Use Calibrated Questions (Chris Voss)', url: 'https://www.masterclass.com/articles/how-to-use-calibrated-questions-to-negotiate-strategically' };
 const AUTHORITY = { name: 'Influence at Work (Robert Cialdini): The Science of Persuasion, Authority', url: 'https://www.influenceatwork.com/6-principles-of-persuasion/' };
-const LOSSAV = { name: 'Scientific American: What Is Loss Aversion? (Russell Poldrack)', url: 'https://www.scientificamerican.com/article/what-is-loss-aversion/' };
 const WEI = { name: 'Gong Labs: Persuasive Language Techniques Used by Top Sales Reps (23,363 deals)', url: 'https://www.gong.io/resources/labs/persuasive-language-techniques/' };
 const LIMRAGAP = { name: 'LIMRA and Bain: How to Convert Intent to Action, Closing the Life Insurance Coverage Gap (2025)', url: 'https://www.limra.com/en/newsroom/industry-trends/2025/how-to-convert-intent-to-action-closing-the-life-insurance-coverage-gap/' };
 const PERSPECTIVE = { name: 'Association for Psychological Science: It Pays to Know Your Opponent (Galinsky et al., 2008)', url: 'https://www.psychologicalscience.org/news/releases/it-pays-to-know-your-opponent-success-in-negotiations-improved-by-perspective-taking-but-limited-by-empathy.html' };
@@ -222,10 +221,10 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In a study Cialdini describes, a real estate office had the person answering the phone mention each agent\'s experience before passing the call on. Appointments rose 20% and signed contracts 15%. Credentials land better when someone else says them, and early.',
     try: 'When a teammate books for you, have them say your real experience: "I\'m putting you with Maria, she\'s been helping drivers\' families get covered for years." Do the same for your teammates, and keep it true.',
     sources: [AUTHORITY], group: 'dial', added: '2026-12-20' },
-  { id: 'lossframe', topic: 'Show what they lose', number: 'Losses feel about 2x gains',
-    what: 'Since Kahneman and Tversky, studies keep finding that most people need a possible win about twice the size of a possible loss before they take a coin-flip bet. Losing something weighs more than gaining the same thing.',
-    try: 'Frame the gap as a loss, not a bonus: "Right now, if something happened, your family loses your paycheck and the house payment goes with it. This keeps that from happening."',
-    sources: [LOSSAV], group: 'call', added: '2026-12-20' },
+  { id: 'sitdown', topic: 'Get the sit-down', number: '86% who sit down buy',
+    what: 'LIMRA and Bain report that financial professionals say 86% of clients who talk with them about life insurance end up buying. Of people who only browsed a carrier\'s website, just 6% went on to ask for a meeting. The conversation is what turns intent into a policy.',
+    try: 'Sell the meeting, not the policy, on the first call: "It\'s 20 minutes on a video call. I\'ll show you what you qualify for, and you decide from there."',
+    sources: [LIMRAGAP], group: 'dial', added: '2026-12-20' },
   { id: 'wethenI', topic: 'Say we, then I', number: '"We": 2.1 vs 1.4 a minute',
     what: 'Gong studied 23,363 sales deals. Winning sellers said "we" more early in calls, and when other options came up (2.1 times a minute vs 1.4 for losing sellers). Later, and at price, they switched to "I", so the buyer feels they are dealing with a person, not a company.',
     try: 'Open with "we": "We work with a lot of union drivers." At the price, make it personal: "I\'d start you at this one, and I\'ll be the one you call."',
