@@ -32,7 +32,7 @@ export const GUIDE = `
 - The Contacts page lists every contact on your list. The colored view buttons filter by status. The deck switch flips between Truckers and Hardcards.
 - Tick States and Status to filter. Click a row's ▸ to open it in place: Call, Set a result, Text, Add to Today, Call next, Pause, Rest, Resume, Email & forms, Full record & edit, Move to another agent, Back to library.
 - "Import" adds contacts from CSV or Excel files (several files or a whole folder at once).
-- Back to library sends ticked contacts to the admin's contact library (Aged tab) with their notes and history.
+- Back to library sends ticked contacts to the admin's contact library (With numbers tab, tagged Aged) with their notes and history.
 - The Notes column shows the latest note. Edit any column in the full record.
 
 ## Phone (texts and calls)

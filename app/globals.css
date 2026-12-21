@@ -3452,3 +3452,8 @@ p.err { color: var(--red); font-size: 13px; }
 .myemails-frame { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .myemails-plain { white-space: pre-wrap; font: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; }
 @media (max-width: 760px) { .myemails { grid-template-columns: 1fr; } .myemails .mtlist { border-right: 0; padding-right: 0; } }
+/* With numbers tab: All · Fresh · Aged switch (George, 2026-12-21) */
+.libkind { display:inline-flex; gap:2px; padding:2px; border-radius:8px; background:var(--panel2); }
+.libkind button { border:0; background:none; padding:4px 10px; border-radius:6px; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; }
+.libkind button.on { background:var(--panel, #fff); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.08); font-weight:500; }
+.qt.lib td.libkindc { text-align:left; } .qt.lib td.libkindc .spill.mini { display:inline-flex; margin-left:0; }
