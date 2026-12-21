@@ -41,8 +41,9 @@ export function useSupport(on: boolean) {
 export type SupportState = ReturnType<typeof useSupport>;
 
 export function SupportButton({ s, onOpen }: { s: SupportState; onOpen: () => void }) {
-  return <button className="healthbtn supbtn" onClick={onOpen} title={s.admin ? 'Problems and ideas from the team' : 'Report a problem or send an idea'}>
-    Help &amp; ideas{s.unread > 0 && <b className="supcount">{s.unread}</b>}
+  // a big navy question mark so everyone can find it (George, 2026-12-20)
+  return <button className="supbtn" onClick={onOpen} aria-label="Help and ideas" title={s.admin ? 'Help & ideas: problems and ideas from the team' : 'Help & ideas: report a problem or send an idea'}>
+    <span aria-hidden="true">?</span>{s.unread > 0 && <b className="supcount">{s.unread}</b>}
   </button>;
 }
 
