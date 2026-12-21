@@ -3351,7 +3351,7 @@ p.err { color: var(--red); font-size: 13px; }
 
 /* Dispatch • keep motion on feedback, away from live call controls. */
 .home3 .xacts .dispatch-next {
-  gap:7px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--link);
+  display:inline-flex; align-items:center; gap:7px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--link);
   background:linear-gradient(120deg,var(--panel),color-mix(in srgb,var(--link) 8%,var(--panel)));
 }
 .dispatch-next svg { width:16px; height:16px }
