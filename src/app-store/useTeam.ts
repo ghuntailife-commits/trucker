@@ -2,6 +2,7 @@
 // The team settings (agents, goals, Quo, coaching, rules) and who is signed in. In the demo there is no sign-in:
 // a "Viewing as" switch shows each person's screen. With the database connected, the role comes from Google sign-in.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { GOAL_FIELDS, pickGoals, cleanGoals } from '../team/goals';
 import { defaultTeam, withRoster, managerMayView, type TeamSettings, type ViewerId, type AgentId, type AgentSetting, type RuleSettings, configFor } from '../team/agents';
 import { loadState, saveState } from './store';
 import { LIVE, db, type Person } from '../live/supabase';
@@ -27,6 +28,12 @@ export function useTeam(person?: Person) {
         team = { ...team, agents: team.agents.map(a => (Array.isArray(lic.get(a.id)) ? { ...a, states: lic.get(a.id)! } : a)) };
         setTeam(team);
       });
+      // live: each agent sets their own goals (George, 2026-12-20), saved apart from the admin's team settings
+      if (LIVE) db().from('kv').select('key,value').like('key', 'dispatch-goals-%').then(({ data }) => {
+        if (!live || !data?.length) return;
+        const g = new Map(data.map((r: { key: string; value: unknown }) => [r.key.slice('dispatch-goals-'.length), cleanGoals(r.value)]));
+        setTeam(t => (t ? { ...t, agents: t.agents.map(a => (g.has(a.id) ? { ...a, ...g.get(a.id) } : a)) } : t));
+      });
       if (!person) try { const v = localStorage.getItem(VIEW); if (v && (v === 'boss' || team.agents.some(a => a.id === v))) setViewerState(v); } catch { /* */ }
     });
     return () => { live = false; };
@@ -41,7 +48,13 @@ export function useTeam(person?: Person) {
   }, [person, team]);
   const setAgent = useCallback((id: AgentId, change: Partial<AgentSetting>) => {
     if (LIVE && change.states) saveState(`dispatch-lic-${id}`, change.states);
-    setTeam(t => (t ? { ...t, agents: t.agents.map(a => (a.id === id ? { ...a, ...change } : a)) } : t));
+    setTeam(t => {
+      if (!t) return t;
+      const agents = t.agents.map(a => (a.id === id ? { ...a, ...change } : a));
+      // goals are the agent's own to change (George, 2026-12-20): kept in their own row so they can save them
+      if (LIVE && GOAL_FIELDS.some(f => f in change)) { const a = agents.find(x => x.id === id); if (a) queueMicrotask(() => saveState(`dispatch-goals-${id}`, pickGoals(a))); }
+      return { ...t, agents };
+    });
   }, []);
   /** Settings > Team > Add agent (George, 2026-11-30). */
   const addAgent = useCallback((a: AgentSetting) => setTeam(t => (t && !t.agents.some(x => x.id === a.id) ? { ...t, agents: [...t.agents, a] } : t)), []);
