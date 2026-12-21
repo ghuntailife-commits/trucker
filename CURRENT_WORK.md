@@ -20,3 +20,17 @@ PR #1 combines old work and must not ship. Review each replacement against main.
 | [B · suppression #4](https://github.com/ghuntailife-commits/trucker/pull/4) · fd1d8fe | [Open B](https://dispatch-git-review-contacts-suppression-ghunt.vercel.app) | Draft only. Use synthetic data and isolated staging. Claude reviews API, owner permissions, carrier behavior and DNC clearance. See BUSINESS_RULES.md for Proposed details. |
 
 PR #1 is closed without merge. Claude's rules branch is up for Codex review: [PR #5](https://github.com/ghuntailife-commits/trucker/pull/5), [preview](https://dispatch-git-claude-dialing-rules-ghunt.vercel.app). George chose to wait for Codex's review before it goes live. Check the shared component after rebasing B on the released UI. Neither preview proves live registry readiness. Keep all production actions on hold.
+
+## Claude's review · 2026-12-21 6:15 PM ET
+
+**A · PR #3.** Merges cleanly onto PR #5. Typecheck is clean and 791 tests pass on the combination. Approve after these:
+1. **Hung up disappears.** Hung up keeps the legacy combined tag, which is kind `notInterested`, and it stays on the agent's list to retry. A's `active` view excludes `notInterested`, `working` needs kind `none`, and the Not interested view is gone, so Hung up contacts only show under All records and their next step reads "Review outcome". Use `saidNotInterested(tag)` from PR #5: exclude only real Not interested from All active, count Hung up as Working, and show "Retry · dial N".
+2. **RemoveDialog wording.** "for admin review" is wrong. Hand-returned contacts go to Aged and George can send them right away. Keep the old wording.
+3. **Lost deals.** The table now offers only Review for lost deals (no + Today, no ticking to dial). The record panel still has Add to Today. That's a behavior change, so mark it Proposed or ask George.
+Order: PR #5 first, then rebase A and use the helper.
+
+**B · PR #4 (draft).** It meets the agreed limits (one server check, 1.5 s fail-open on voice, STOP/STOPALL/UNSUBSCRIBE, no hardcoded owner). Integration gaps:
+1. **DNC check Clear must release the registry.** PR #5's library Clear sets `dncCheck: false`, but the number stays in `dispatch_suppression`, so `send` then refuses it. Clear needs to call `remove` for that contact's active entries. A texted STOP stays blocked for texts only.
+2. **Silent send failures.** `send` and `transfer` return 0 with no message when any contact in the batch is blocked, and block the whole batch when the registry errors. Skip only the blocked rows and say which.
+3. **Text and tel: links fail closed** (UNAVAILABLE / alert) while voice fails open. Pick one rule with George. Replace `window.alert` with the app's toast.
+4. **Library access.** The restrictive kv policy hinges on `dispatch_registry_owner`. A bad setup locks George out of his library, so test it in staging with his real account before production.
