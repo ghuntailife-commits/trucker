@@ -62,3 +62,10 @@ Copy this section for each handoff. Do not paste private customer details.
 - Affected modules, schema and compatibility
 - Tests run, actual results and unverified paths
 - Migration and deployment state, recovery notes and next owner
+
+## 2026-12-21 · Codex · [Contacts PR #7](https://github.com/ghuntailife-commits/trucker/pull/7)
+
+- review/contacts-polish from 06952d1. GitHub already listed #3 and #5 as closed and merged via #6. Only app/ui/contacts.tsx, app/ui/contactInsights.tsx and app/globals.css changed. No rules, sweep, library, migration or production changes.
+- Reclaimed empty panel width. Added list picker, persistent filters between work views, removable chips, empty recovery, clearer selection contrast, overview day counts, weekday labels, resize feedback and focus return.
+- Synthetic Daylight and Night checks at 779 × 535 moved the table header from y=1110 to 561 in the isolated screen. Confirmed row focus after closing details. Five Vitest checks passed for contact signals and dialing list. Temporary mocked component checks passed for saved views, search reset, appointment confirmation, density, Hung up visibility and lost deals + Today.
+- [Vercel preview](https://dispatch-git-review-contacts-polish-ghunt.vercel.app). Claude to review desktop and phone layouts, board, filter scope and column sizing in the authenticated app. George owns release.
