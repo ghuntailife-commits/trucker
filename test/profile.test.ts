@@ -49,3 +49,14 @@ describe('appointment prep notes', () => {
     expect(briefKey(c, 'appt')).not.toBe(briefKey({ ...c, notes: c.notes + ' | 11/26: VM' }, 'appt'));
   });
 });
+
+describe('brief key ignores routine dials (George, 2026-12-20: cost)', () => {
+  const base = { id: 'x1', first: 'Pat', last: 'Test', notes: '11/20: Talked, call back Friday', tag: '', callAt: 1 } as never as Parameters<typeof briefKey>[0];
+  it('a no-answer try or a new retry time keeps the same brief', () => {
+    expect(briefKey({ ...base, notes: base.notes + ' | 11/21: Callback try 1 of 3, no answer', callAt: 99 }, 'retry')).toBe(briefKey(base, 'retry'));
+  });
+  it('a real note makes a new brief, and a callback time matters for a callback brief', () => {
+    expect(briefKey({ ...base, notes: base.notes + ' | 11/21: Wife answered, he works nights' }, 'retry')).not.toBe(briefKey(base, 'retry'));
+    expect(briefKey({ ...base, callAt: 99 }, 'callback')).not.toBe(briefKey(base, 'callback'));
+  });
+});
