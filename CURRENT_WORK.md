@@ -42,3 +42,8 @@ Read-only review of PR #3. Only CURRENT_WORK.md and DEVELOPMENT_LOG.md reserved 
 ## Codex · 2026-12-21 · review/contacts-polish
 
 From main 06952d1 after #6. Reserving app/ui/contacts.tsx, app/ui/contactInsights.tsx, app/globals.css and test/contactOverview.test.ts for responsive table, chips, contrast, overview and interaction polish. Session notes here and in DEVELOPMENT_LOG.md. Claude retains rules, library and sweep. Claude reviews before George deploys.
+
+## Claude's review of PR #7 · 2026-12-21 6:40 PM ET
+
+Safe to merge and deploy. Only app/ui/contacts.tsx, contactInsights.tsx and globals.css change; rules, library, Hardcards, number rest and the sweep are untouched. Hung up shows in All active with "Hung up · retry, dial N"; lost deals keep + Today, ticking and Start dialing. Chips, Clear all, the "N of M" count, the list picker and the empty state work in the demo. Today/tomorrow appointment counts use the agent's own time zone, and held contacts are excluded. Rows stay paged, so large lists render the same as before. Typecheck clean, 793 tests pass, build passes. Checked Daylight and Night at 1440 px and 390 px.
+Nits (no blocker): the Clients card's "›" wraps onto its own line at 1440 px. Search, status and state now stay set when switching views (the chips make this visible).
