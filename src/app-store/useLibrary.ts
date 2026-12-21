@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIB_PHOTOS, moveHcPhotos } from '../live/hcPhotos';
 import type { Contact } from '../rules/types';
 import type { AgentId } from '../team/agents';
+import {blockedRows} from '../suppression/client';
 import { applyHandout, undoHandout, mergeReturns, type HandoutLine, type LibraryState, type LibraryContact, type Recipient } from '../library/library';
 import { demoLibrary } from '../library/demoLibrary';
 import { loadState, saveState } from './store';
@@ -61,6 +62,8 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
 
   const send = useCallback(async (plan: HandoutLine[], to: Recipient & { id: AgentId }, now: number) => {
     if (!st) return 0;
+    const batchContacts=plan.flatMap(l=>l.ok && l.contact?[l.contact]:[]);
+    if ((await blockedRows(batchContacts).catch(()=>new Set(batchContacts))).size) return 0;
     const r = applyHandout(st, plan, to, now, `h-${now.toString(36)}`);
     if (!r.added.length) return 0;
     // take them off any other agent who had them but had not called them yet (checkOtherAgents)
@@ -113,6 +116,7 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     const ok = lines.filter(l => l.ok && l.contact);
     if (!ok.length) return 0;
     const ids = ok.map(l => l.id), add = ok.map(l => l.contact!);
+    if ((await blockedRows(add).catch(()=>new Set(add))).size) return 0;
     if (from === me) mine.batch('Moved to another agent', { removed: ids }, `${ids.length} contacts moved to ${toName}.`);
     else {
       const inbox = (await loadState<Inbox>(inboxKey(from))) ?? { contacts: [], removed: [] };

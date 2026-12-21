@@ -1,6 +1,9 @@
 'use client';
-// Contact library (admin, George 2026-11-26): the Lead Library sheet, living in the app. Pick contacts, pick the agent,
+// Contact library (admin, George 2026-11-26): the Contact Library sheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
+import { blockedRows } from '../../src/suppression/client';
+import { UNAVAILABLE } from '../../src/suppression/rules';
+import { SuppressionRegistry } from './suppressionRegistry';
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -213,7 +216,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   };
   const readSheet = async (resume = false) => {
     if (!resume) try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
-    setReading('Reading your Lead Library sheet (read only)…');
+    setReading('Reading your Contact Library sheet (read only)…');
     try {
       const { data } = await db().auth.getSession();
       const token = data.session?.provider_token;
@@ -227,7 +230,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
       const all = tabs.flatMap(x => fromSheet(x.tab, x.rows, i => `${newId()}-${i}`));
       setReading('');
-      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Lead Library sheet (${tabs.length} tabs)` });
+      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Contact Library sheet (${tabs.length} tabs)` });
     } catch (e) { setReading(''); say((e as Error).message, 'warn'); }
   };
   // back from Google's permission screen: carry on reading the sheet
@@ -237,8 +240,16 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     if (go) void readSheet(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const addNow = () => {
+  const addNow = async () => {
     if (!adding) return;
+    try {
+      const denied=await blockedRows(adding.add);
+      if (denied.size) {
+        setAdding({...adding,add:adding.add.filter(c=>!denied.has(c))});
+        say(denied.size+' restricted contacts excluded. Review before adding.', 'warn');
+        return;
+      }
+    } catch {say(UNAVAILABLE,'warn');return;}
     lib.addToLibrary(adding.add);
     say(`${adding.add.length.toLocaleString('en-US')} contacts added to the library.`);
     setAdding(null);
@@ -261,9 +272,10 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     <>
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">Admin · was the Lead Library sheet</div>
+          <div className="eyebrow">Admin · was the Contact Library sheet</div>
           <h1>Contact library</h1>
           <div className="passbar"><span>Pick contacts, pick the agent, review, send. Agents only get states they are licensed in.</span></div>
+          <SuppressionRegistry />
           <div className="seg coachtabs libview" role="tablist" aria-label="Library view">
             {([['library', 'Library'], ['agents', 'Agents’ lists']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
           </div>
@@ -362,7 +374,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             </table>
           </div>
           <div className="tfoot"><span>{rows.length > 100 && <ShowCount value={limit} total={rows.length} onChange={setLimit} />} {Math.min(limit, rows.length).toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')}</span>
-            <span>{LIVE ? 'Import a CSV any time. "Bring over Lead Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
+            <span>{LIVE ? 'Import a CSV any time. "Bring over Contact Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
           {recent.length > 0 && <div className="handouts">
             <h3>Recent sends</h3>
             {recent.map(h => <div key={h.id} className="hrow"><span>{mdTime(h.at, TZ)}</span><b>{h.items.length} to {h.agentName}</b>
@@ -390,11 +402,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </Dialog>
       )}
       {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
-        <p>Add contacts to the library from a file, or from your Lead Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
+        <p>Add contacts to the library from a file, or from your Contact Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
         <div className="bar left">
           <label className="btn primary">Choose CSV or Excel files<input type="file" accept={TABLE_FILES} multiple hidden onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
           <label className="btn">Choose a folder<input type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
-          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">Bring over Lead Library sheet</button>}
+          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Contact Library sheet once, read only. Contacts already given out are left out.">Bring over Contact Library sheet</button>}
         </div>
         <p className="hint">Pick as many files as you like (Ctrl-click or Shift-click), or a whole folder; folders inside it are read too. People in more than one file are added once. Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}

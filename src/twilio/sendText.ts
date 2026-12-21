@@ -1,3 +1,4 @@
+import {outreachError} from '../suppression/server';
 // Sending one text from Dispatch's numbers, shared by the screen (/api/twilio/sms) and the Claude connector
 // (/api/mcp, George 2026-12-01). Twilio or Telnyx, whichever Settings says; from the number the contact last heard from.
 import { adminDb, teamSettings } from '../live/server';
@@ -62,6 +63,8 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
     const to = twilioE164(rawTo ?? '');
     const body = String(content ?? '').trim();
     if (!to) return { error: 'That number is not a full 10-digit number.', status: 400 };
+    const restriction=await outreachError(db,to);
+    if(restriction)return {error:restriction,status:403};
     if (media && !agent.twilioMms) return { error: 'Picture texts are not turned on for you in Settings.', status: 400 };
     const pic = media ? readPicture(media) : null;
     if (pic && 'error' in pic) return { error: pic.error, status: 400 };

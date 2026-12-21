@@ -2,6 +2,8 @@
 // Contacts: every contact on every list, with search, filters, details, edits, add, import and delete.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {blockedRows, recordDnc} from '../../src/suppression/client';
+import {RESTRICTED,UNAVAILABLE} from '../../src/suppression/rules';
 import { searchContacts } from '../../src/search/conditions';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
@@ -471,7 +473,15 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists, formOnly
     <label className={half ? 'half' : ''}><span>{EDIT_LABELS[k]}</span>
       <input data-f={k} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
   );
-  const save = () => { if (!plan.error && plan.changes.length) { d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); setF(fieldsOf(plan.contact)); } };
+  const save = async () => { if (!plan.error && plan.changes.length) {
+    if (tagKind(plan.contact.tag)==='dnc') {
+      const ok=await recordDnc(plan.contact.phone||plan.contact.backup,plan.contact.first+' '+plan.contact.last);
+      if(!ok){d.say(UNAVAILABLE,'warn');return;}
+    } else if(plan.contact.phone!==c.phone || plan.contact.backup!==c.backup) {
+      try {if((await blockedRows([plan.contact])).size){d.say(RESTRICTED,'warn');return;}}
+      catch {d.say(UNAVAILABLE,'warn');return;}
+    }
+    d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); setF(fieldsOf(plan.contact)); } };
   return (
     <section className="panel line">
       {!formOnly && <>
@@ -560,8 +570,10 @@ function AddDialog({ d, onClose, onAdded }: { d: D; onClose: () => void; onAdded
   const [v, setV] = useState<string[]>(IMPORT_COLUMNS.map(() => ''));
   const plan: ImportLine | undefined = v.some(x => x.trim())
     ? planImport([v], d.contacts, { now: d.now, nextId: newId })[0] : undefined;
-  const add = () => {
+  const add = async () => {
     if (!plan?.contact) return;
+    try { if ((await blockedRows([plan.contact])).size) {d.say(RESTRICTED,'warn');return;} }
+    catch {d.say(UNAVAILABLE,'warn');return;}
     const ev = { at: Date.now(), contactId: plan.contact.id, list: plan.contact.list, first: plan.contact.first, last: plan.contact.last,
       phone: plan.contact.phone, kind: 'Import' as const, count: 1, tag: '', dials: 0 };
     d.batch('add contact', { added: [plan.contact], events: [ev] }, `${plan.name} added to ${plan.contact.list}.`);
@@ -612,7 +624,15 @@ function ImportDialog({ d, onClose, allAgents }: { d: D; onClose: () => void; al
     d.say(`Read ${files.length - bad.length} files: ${rows.length.toLocaleString('en-US')} rows.`);
   };
   const good = plan?.filter(x => x.ok) ?? [];
-  const run = () => {
+  const run = async () => {
+    try {
+      const denied=await blockedRows(good.map(x=>x.contact!));
+      if(denied.size){
+        setPlan((plan??[]).map(x=>x.contact && denied.has(x.contact)?{...x,ok:false,result:RESTRICTED}:x));
+        d.say(denied.size+' restricted rows excluded. Review the remaining rows before importing.','warn');
+        return;
+      }
+    } catch {d.say(UNAVAILABLE,'warn');return;}
     const added = good.filter(x => !x.update).map(x => x.contact!);
     const changed = good.filter(x => x.update).map(x => x.contact!);
     const byList = new Map<string, number>();
