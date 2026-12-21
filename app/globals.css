@@ -3273,58 +3273,40 @@ p.err { color: var(--red); font-size: 13px; }
 /* Today tabs wrap instead of hiding Fresh off the edge (the Priority tab made the row longer) */
 .panel.queue > .toolbar .tabs { flex-wrap: wrap; overflow: visible; }
 
-/* Home production panel in explicit and automatic daylight. */
-:root[data-theme="light"] .xpanel {
-  --panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f;
-  --line:#233f6429; --line2:#233f6417; --accent:#254f83;
-  --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442;
-  --green-ink:#086646; --red:#aa3548;
-  background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb);
-  box-shadow:inset 0 1px #fff,inset 0 -1px var(--line);
-  & .phint, & .tick { --faint:#52677f; color:var(--faint) }
-  & .xbar { background:#dfe7ed }
-  & .xpace { color:var(--green-ink); background:#dff3eb }
-  & .xpace.under { color:#815110; background:#fcf0d7 }
-  & .xswitch { background:#2545660c }
-  & .xswitch button[aria-pressed=true], & .xpre button[aria-pressed=true] {
-    background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224;
-  }
-  & .xlink:hover, & .xcmp:hover, & .xpre button:hover { background:#2446670f; color:var(--text) }
-  & .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
-  & .xrange input { color-scheme:light; background:white }
-  & .pace .alpdot { stroke:white }
-  & .pace .pacedot { fill:white }
-  & .pace .prevline { stroke:#7452ac }
-  & .sw.prev { border-top-color:#7452ac }
-  & .pace .before rect { fill:#24466709 }
-  & .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
-  & .ptip .prevrow { color:#614398 }
-}
+/* Home production panel in explicit and automatic daylight (flat rules: no CSS nesting, so older Safari/Edge read them too). */
+:root[data-theme="light"] .xpanel {--panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f; --line:#233f6429; --line2:#233f6417; --accent:#254f83; --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442; --green-ink:#086646; --red:#aa3548; background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb); box-shadow:inset 0 1px #fff,inset 0 -1px var(--line); }
+:root[data-theme="light"] .xpanel .phint, :root[data-theme="light"] .xpanel .tick { --faint:#52677f; color:var(--faint) }
+:root[data-theme="light"] .xpanel .xbar { background:#dfe7ed }
+:root[data-theme="light"] .xpanel .xpace { color:var(--green-ink); background:#dff3eb }
+:root[data-theme="light"] .xpanel .xpace.under { color:#815110; background:#fcf0d7 }
+:root[data-theme="light"] .xpanel .xswitch { background:#2545660c }
+:root[data-theme="light"] .xpanel .xswitch button[aria-pressed=true], :root[data-theme="light"] .xpanel .xpre button[aria-pressed=true] { background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224; }
+:root[data-theme="light"] .xpanel .xlink:hover, :root[data-theme="light"] .xpanel .xcmp:hover, :root[data-theme="light"] .xpanel .xpre button:hover { background:#2446670f; color:var(--text) }
+:root[data-theme="light"] .xpanel .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
+:root[data-theme="light"] .xpanel .xrange input { color-scheme:light; background:white }
+:root[data-theme="light"] .xpanel .pace .alpdot { stroke:white }
+:root[data-theme="light"] .xpanel .pace .pacedot { fill:white }
+:root[data-theme="light"] .xpanel .pace .prevline { stroke:#7452ac }
+:root[data-theme="light"] .xpanel .sw.prev { border-top-color:#7452ac }
+:root[data-theme="light"] .xpanel .pace .before rect { fill:#24466709 }
+:root[data-theme="light"] .xpanel .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
+:root[data-theme="light"] .xpanel .ptip .prevrow { color:#614398 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .xpanel {
-    --panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f;
-    --line:#233f6429; --line2:#233f6417; --accent:#254f83;
-    --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442;
-    --green-ink:#086646; --red:#aa3548;
-    background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb);
-    box-shadow:inset 0 1px #fff,inset 0 -1px var(--line);
-    & .phint, & .tick { --faint:#52677f; color:var(--faint) }
-    & .xbar { background:#dfe7ed }
-    & .xpace { color:var(--green-ink); background:#dff3eb }
-    & .xpace.under { color:#815110; background:#fcf0d7 }
-    & .xswitch { background:#2545660c }
-    & .xswitch button[aria-pressed=true], & .xpre button[aria-pressed=true] {
-      background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224;
-    }
-    & .xlink:hover, & .xcmp:hover, & .xpre button:hover { background:#2446670f; color:var(--text) }
-    & .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
-    & .xrange input { color-scheme:light; background:white }
-    & .pace .alpdot { stroke:white }
-    & .pace .pacedot { fill:white }
-    & .pace .prevline { stroke:#7452ac }
-    & .sw.prev { border-top-color:#7452ac }
-    & .pace .before rect { fill:#24466709 }
-    & .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
-    & .ptip .prevrow { color:#614398 }
-  }
+:root:not([data-theme]) .xpanel {--panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f; --line:#233f6429; --line2:#233f6417; --accent:#254f83; --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442; --green-ink:#086646; --red:#aa3548; background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb); box-shadow:inset 0 1px #fff,inset 0 -1px var(--line); }
+:root:not([data-theme]) .xpanel .phint, :root:not([data-theme]) .xpanel .tick { --faint:#52677f; color:var(--faint) }
+:root:not([data-theme]) .xpanel .xbar { background:#dfe7ed }
+:root:not([data-theme]) .xpanel .xpace { color:var(--green-ink); background:#dff3eb }
+:root:not([data-theme]) .xpanel .xpace.under { color:#815110; background:#fcf0d7 }
+:root:not([data-theme]) .xpanel .xswitch { background:#2545660c }
+:root:not([data-theme]) .xpanel .xswitch button[aria-pressed=true], :root:not([data-theme]) .xpanel .xpre button[aria-pressed=true] { background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224; }
+:root:not([data-theme]) .xpanel .xlink:hover, :root:not([data-theme]) .xpanel .xcmp:hover, :root:not([data-theme]) .xpanel .xpre button:hover { background:#2446670f; color:var(--text) }
+:root:not([data-theme]) .xpanel .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
+:root:not([data-theme]) .xpanel .xrange input { color-scheme:light; background:white }
+:root:not([data-theme]) .xpanel .pace .alpdot { stroke:white }
+:root:not([data-theme]) .xpanel .pace .pacedot { fill:white }
+:root:not([data-theme]) .xpanel .pace .prevline { stroke:#7452ac }
+:root:not([data-theme]) .xpanel .sw.prev { border-top-color:#7452ac }
+:root:not([data-theme]) .xpanel .pace .before rect { fill:#24466709 }
+:root:not([data-theme]) .xpanel .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
+:root:not([data-theme]) .xpanel .ptip .prevrow { color:#614398 }
 }
