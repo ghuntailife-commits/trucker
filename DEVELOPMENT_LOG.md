@@ -40,6 +40,15 @@ The earlier combined branch is superseded and #1 was closed without merging. Rec
 - Branch-only, keep off main: 86d3bd1 auto-hangup, a0b4d02 Zoom, 20a2384 + 2719ba8 hide George from Victor, 6ae1682 Twilio ringback. Claude's working branch is wip/auto-results.
 - Typecheck note: main has an old tsc error in test/nonEnglish.test.ts; ignore it.
 
+## 2026-12-21 · Codex · PR #3 b67a5a2 visual review
+
+Daylight and Night checked with 48 synthetic contacts in an isolated component at 779 × 535. Google returned to production. Authenticated preview, full shell, record detail and integrations remain unverified. The isolated record failed to open with stubbed dependencies. No application, data, schema or deployment changes.
+
+Proposed UI work for Codex after review
+
+- Collapse the empty inspector and group secondary views on narrow screens. Header started at y=1110. Keep next step and actions visible within 706px of available table width (1197px content).
+- Improve active filter contrast, label chart days, separate no-shows from Booked and offer a reset for filtered empty results. Verify Hung up visibility with Claude's branch before release.
+
 ## Entry template
 
 Copy this section for each handoff. Do not paste private customer details.

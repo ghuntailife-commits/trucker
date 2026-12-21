@@ -34,3 +34,7 @@ Order: PR #5 first, then rebase A and use the helper.
 2. **Silent send failures.** `send` and `transfer` return 0 with no message when any contact in the batch is blocked, and block the whole batch when the registry errors. Skip only the blocked rows and say which.
 3. **Text and tel: links fail closed** (UNAVAILABLE / alert) while voice fails open. Pick one rule with George. Replace `window.alert` with the app's toast.
 4. **Library access.** The restrictive kv policy hinges on `dispatch_registry_owner`. A bad setup locks George out of his library, so test it in staging with his real account before production.
+
+## Codex · Contacts visual audit · 2026-12-21
+
+Read-only review of PR #3. Only CURRENT_WORK.md and DEVELOPMENT_LOG.md reserved for audit notes. No rule or application edits.
