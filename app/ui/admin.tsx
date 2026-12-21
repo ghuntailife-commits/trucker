@@ -86,8 +86,9 @@ function TreeEditor({ t }: { t: Team }) {
         <b className="tname">{a.name}</b>
         <input className="tcode" placeholder="Code" defaultValue={a.code ?? ''} aria-label={`${a.name} agent code`} maxLength={12}
           onBlur={e => { const v = e.target.value.trim().toUpperCase(); if (v !== (a.code ?? '')) t.setAgent(a.id, { code: v || undefined }); }} />
-        <select value={a.rank ?? ''} aria-label={`${a.name} rank`} onChange={e => t.setAgent(a.id, { rank: (e.target.value || undefined) as Rank | undefined })}>
-          <option value="">Rank…</option>{RANKS.map(([k, l]) => <option key={k} value={k}>{k} · {l}</option>)}
+        {/* everyone is an AGT unless set otherwise (George, 2026-12-20) */}
+        <select value={a.rank ?? 'AGT'} aria-label={`${a.name} rank`} onChange={e => t.setAgent(a.id, { rank: e.target.value as Rank })}>
+          {RANKS.map(([k, l]) => <option key={k} value={k}>{k} · {l}</option>)}
         </select>
         <span className="tsp" />
         {all > 0 && <small className="tunder">{all} under</small>}

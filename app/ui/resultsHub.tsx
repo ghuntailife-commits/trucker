@@ -108,7 +108,7 @@ function PeoplePick({ visible, all, picked, onPick, me }: { visible: AgentSettin
       </div>
       <div className="ppboxes">
         {visible.map(a => <label key={a.id} className="check"><input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} /> {a.name}
-          {a.rank && <small className="muted"> · {a.rank}</small>}</label>)}
+          <small className="muted"> · {a.rank ?? 'AGT'}</small></label>)}
       </div>
       <p className="hint">Every chart on every tab adds up the people ticked here.</p>
     </div>}
