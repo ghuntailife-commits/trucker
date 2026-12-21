@@ -9,7 +9,7 @@ import { saidNotInterested, tagKind, tagShort } from '../../src/rules/tags';
 import {ContactInsights} from './contactInsights';
 import {contactSignals,signals,type Signal} from '../../src/contacts/signals';
 import { useContactDisplay, ContactGuide } from './contactDisplay';
-import { md, mdTime, contactTz, startOfDay } from '../../src/rules/time';
+import { addDays, md, mdTime, contactTz, startOfDay } from '../../src/rules/time';
 import { lastTexted, notesNewestFirst } from '../../src/rules/notes';
 import { parseTable, toCsv } from '../../src/contacts/csv';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
@@ -83,6 +83,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   const display = useContactDisplay(d.agent, view);
   const [guide, setGuide] = useState(false);
   const [signal,setSignal]=useState<Signal|null>(null);
+  const [moreViews, setMoreViews] = useState(false);
   const [rail,setRail]=useState(true);
   const [showStats,setStats]=useState(true);
   const [wide, setWide] = useState(false);
@@ -140,6 +141,19 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
     return counts;
   },[scoped,flags]);
   const lists = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => c.list))].sort(), [d.contacts, inDeck]);
+  const listOptions = useMemo(() => {
+    const totals = new Map<string, { total: number; missing: number }>();
+    for (const x of contacts) if (inDeck(x)) {
+      const count = totals.get(x.list) ?? { total: 0, missing: 0 };
+      count.total++;
+      if (!x.phone) count.missing++;
+      totals.set(x.list, count);
+    }
+    return lists.map(l => {
+      const count = totals.get(l)!;
+      return [l, l + ' (' + count.total + ')' + (count.missing ? ' · ' + count.missing + ' need a number' : '')] as const;
+    });
+  }, [contacts, inDeck, lists]);
   const states = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => (c.state || '').toUpperCase()).filter(x => /^[A-Z]{2}$/.test(x)))].sort(), [d.contacts, inDeck]);
   // each state with how many contacts it has in the view and list picked now
   const stateOpts = useMemo(() => {
@@ -204,6 +218,14 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   useEffect(() => { const have = new Set(d.contacts.map(c => c.id)); setPicked(p => { const n = new Set([...p].filter(id => have.has(id))); return n.size === p.size ? p : n; }); }, [d.contacts]);
 
   const c = sel ? contacts.find(x => x.id === sel) : undefined;
+  const inspector = useRef<HTMLElement>(null);
+  const origin = useRef<HTMLTableRowElement | null>(null);
+  useEffect(() => {
+    if (sel && window.matchMedia?.('(max-width:1120px)').matches) {
+      inspector.current?.scrollIntoView({block:'start'});
+      inspector.current?.focus({preventScroll:true});
+    }
+  }, [sel]);
   const visibleIds = board ? bOrder : pickOrder;
   const visiblePicked = visibleIds.filter(id => picked.has(id));
   const eligible = visiblePicked.filter(id => dialable(d.byId.get(id)!, d.now));   // lost deals too (George, 2026-12-21)
@@ -231,32 +253,79 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const chooseView=(v:View, flag:Signal|null=null)=>{
     setView(v);setBoard(false);setSignal(flag);setSel(null);setSort(null);setShown(PAGE);
-    setQ('');setStat('');setSt('');
+    setWide(false);
+  };
+  const clearFilters = () => {
+    setQ(''); setStat(''); setSt(''); setList(''); setSignal(null);
+  };
+  const chips = [
+    ...(signal ? [{label: signals[signal], remove: () => setSignal(null)}] : []),
+    ...(q ? [{label: 'Search · ' + q, remove: () => setQ('')}] : []),
+    ...([['List',list,'\n',setList],['Status',stat,'\n',setStat],['State',st,',',setSt]] as const)
+      .flatMap(([name,value,sep,set]) => value ? value.split(sep).map(item => ({
+        label: name + ' · ' + item,
+        remove: () => set(value.split(sep).filter(v => v !== item).join(sep))
+      })) : [])
+  ];
+  const meetingDays = useMemo(() => {
+    const start = startOfDay(d.now, TZ), tomorrow = addDays(start, 1, TZ), end = addDays(start, 2, TZ);
+    let todayCount = 0, tomorrowCount = 0;
+    for (const x of scoped) {
+      if (x.callAt == null || x.callAt < start || x.callAt >= end || !inView('appt', x, vctx)) continue;
+      if (x.callAt < tomorrow) todayCount++;
+      else tomorrowCount++;
+    }
+    return { todayCount, tomorrowCount };
+  }, [d.now, scoped, vctx]);
+  const empty = (
+    <div className="ctEmpty">
+      {chips.length ? 'No contacts match these filters.' : 'No contacts in this view.'}
+      <button className="linkish" onClick={chips.length ? clearFilters : () => chooseView('all')}>
+        {chips.length ? 'Clear filters' : 'Show all records'}
+      </button>
+    </div>
+  );
+  const sortState = (key: string) => {
+    if (!sort || sort.key !== key || (found && sort === sortAtSearch)) return undefined;
+    return sort.dir === 1 ? 'ascending' as const : 'descending' as const;
   };
   const compact = (
     <table className={`qt compact ctTable ct-${display.size}`}>
       <thead><tr>
         <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" ref={node=>{if(node)node.indeterminate=visiblePicked.length>0&&visiblePicked.length<pickOrder.length;}} checked={!!pickOrder.length && pickOrder.every(id => picked.has(id))}
           onChange={e => setPicked(x => { const n = new Set(x); for (const id of pickOrder) { if (e.target.checked) n.add(id); else n.delete(id); } return n; })} /></th>
-        <th className="ctName">{/* pinned identity */}<button className="linkish" onClick={() => setSort({key:'name',dir:sort?.key==='name'&&sort.dir===1?-1:1})}>Contact {sort?.key==='name'?(sort.dir===1?'↑':'↓'):''}</button></th>
+        <th className="ctName" aria-sort={sortState('name')}>{/* pinned identity */}<button className="linkish" onClick={() => setSort({key:'name',dir:sort?.key==='name'&&sort.dir===1?-1:1})}>Contact {sort?.key==='name'?(sort.dir===1?'↑':'↓'):''}</button></th>
         {display.columns.map(k => {
           const title = k === 'next' && view === 'missed' ? 'Missed meeting' : display.fields[k];
           const sortable = !['step','reason','local','confirm','tries','at','signals','best','age'].includes(k);
           const width = display.widths?.[k];
-          return <th key={k} style={width ? {minWidth:width,width,maxWidth:width} : undefined}>
+          return <th key={k} aria-sort={sortState(k)} style={width ? {minWidth:width,width,maxWidth:width} : undefined}>
             {sortable ? <button className="linkish" onClick={()=>setSort(sort?.key===k ? (sort.dir===1?{key:k,dir:-1}:null) : {key:k,dir:1})}>{title}{sort?.key===k?(sort.dir===1?' ↑':' ↓'):''}</button> : title}
             <span className="ctGrip" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.start=String(e.currentTarget.parentElement!.offsetWidth-e.clientX);}}
-              onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))display.resize(k, Number(e.currentTarget.dataset.start)+e.clientX);}}/>
+              onPointerMove={e=>{
+                const grip=e.currentTarget;
+                if (!grip.hasPointerCapture(e.pointerId)) return;
+                const width=Math.min(520,Math.max(68,Number(grip.dataset.start)+e.clientX));
+                grip.style.transform='translateX('+(width-grip.parentElement!.offsetWidth)+'px)';
+              }}
+              onLostPointerCapture={e=>{e.currentTarget.style.transform='';}}
+              onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))display.resize(k, Number(e.currentTarget.dataset.start)+e.clientX);}}
+              title="Drag to resize. Double-click to fit."
+              onDoubleClick={e=>{
+                const th=e.currentTarget.parentElement as HTMLTableCellElement;
+                const cells=Array.from(th.closest('table')!.rows).map(row=>row.cells[th.cellIndex]).filter(Boolean);
+                display.resize(k,Math.max(...cells.map(cell=>cell.scrollWidth))+4);
+              }}/>
           </th>;
         })}<th aria-label="Actions"/>
       </tr></thead>
       <tbody>
         {rows.slice(0, shown).map(x => { const [label, cls] = pillFor(x), l = lost.get(x.id), t = lastTexted(x.notes), isOpen = open.has(x.id);
           return (<Fragment key={x.id}>
-            <tr className={`${x.id === sel ? 'cur' : ''}${isOpen ? ' xopen' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
+            <tr className={`${x.id === sel ? 'cur' : ''}${isOpen ? ' xopen' : ''} draggable`} tabIndex={0} onClick={e => { origin.current=e.currentTarget; setSel(x.id); }} draggable
                 onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                 onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(x.id); } }}>
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); origin.current=e.currentTarget; setSel(x.id); } }}>
               <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
               <td className="cname"><button className="xbtn" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${x.first} ${x.last}`} title={isOpen ? 'Close' : 'More info and actions'}
                 onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{!!flags.get(x.id)?.length && <span className="ctFlag" title={flags.get(x.id)!.map(f=>signals[f]).join(' · ')}>{signals[flags.get(x.id)![0]]}</span>}{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
@@ -296,7 +365,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
               onLibrary={() => setLibIds([x.id])} /></td></tr>}
           </Fragment>);
         })}
-        {!rows.length && <tr><td colSpan={display.columns.length+3} className="emptyrow">No contacts here.</td></tr>}
+        {!rows.length && <tr><td colSpan={display.columns.length+3} className="emptyrow">{empty}</td></tr>}
       </tbody>
     </table>);
 
@@ -311,19 +380,20 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
             <button className="linkish" aria-pressed={showStats} onClick={()=>setStats(!showStats)}>{showStats?'Hide overview':'Show overview'}</button>
           </div>
         </div>
-        {showStats && <ContactInsights counts={vcount} contacts={scoped} now={d.now} log={d.log} pick={v=>chooseView(v)}/>}
+        {showStats && <ContactInsights meetingDays={meetingDays} counts={vcount} contacts={scoped} now={d.now} log={d.log} pick={v=>chooseView(v)}/>}
       </section>
 
-      <main className={`work${next ? ' nxl' : ''}${next && c ? ` nx ${layout}${wide ? ' wide' : ''}` : ''}`}>
+      <main className={`work${c ? '' : ' ctBrowse'}${next ? ' nxl' : ''}${next && c ? ` nx ${layout}${wide ? ' wide' : ''}` : ''}`}>
         <div className={rail?'leftcol ctLayout':'leftcol ctLayout ctFlat'}>
-<div className="panel ctRail"><nav className="views2" aria-label="Smart views">
+<div className="panel ctRail"><nav className="views2" aria-label="Smart views" data-expanded={moreViews}>
+              <button className="ctMore" aria-expanded={moreViews} onClick={()=>setMoreViews(!moreViews)}>{moreViews?'Fewer views':'More views'}</button>
               <span className="eyebrow">My pipeline</span>
-              {VIEWS.map(([v, label]) => <Fragment key={v}>{v==='lost' && <span className="eyebrow">Book &amp; history</span>}<button className={!signal && view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={!signal && view === v} onClick={() => chooseView(v)}
+              {VIEWS.map(([v, label]) => <Fragment key={v}>{v==='lost' && <span className="eyebrow">Book &amp; history</span>}<button data-extra={!['active','fresh','working','now','callback','follow','appt'].includes(v)} className={!signal && view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={!signal && view === v} onClick={() => chooseView(v)}
                 {...(v === 'held' ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault(); },
                   onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
                 {label} <b> {vcount[v].toLocaleString('en-US')}</b></button></Fragment>)}
               <span className="eyebrow">Review</span>
-              {(Object.keys(signals) as Signal[]).map(f=><button key={f} className={signal===f?'on':''} aria-pressed={signal===f} onClick={()=>chooseView('all',f)}>{signals[f]} <b>{signalCounts[f]}</b></button>)}
+              {(Object.keys(signals) as Signal[]).map(f=><button data-extra="true" key={f} className={signal===f?'on':''} aria-pressed={signal===f} onClick={()=>chooseView('all',f)}>{signals[f]} <b>{signalCounts[f]}</b></button>)}
               {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => {chooseView('all');setBoard(true);}}>Board</button></span>}
             </nav></div>
           <section className="panel queue">
@@ -348,12 +418,12 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
             </div>}
             <div className="toolbar sub">
               <div className="filters">
-                {signal && <button className="chip" onClick={()=>setSignal(null)}>{signals[signal]} ×</button>}
-                <input className="filter" aria-label="Search contacts" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
+
+                <input className="filter" aria-label="Search contacts" placeholder="Search contacts…" title="Try a name, last four digits, under 30, or callbacks in central" value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
                 <MultiPick options={statOpts} value={stat ? stat.split('\n') : []} onChange={v => setStat(v.join('\n'))} any="All statuses" none="No contacts" />
-                {list && <span className="chip">List: {list.split('\n').join(', ')} <button className="bkx" aria-label="Show every list" onClick={() => setList('')}>✕</button></span>}
+                <MultiPick options={listOptions} value={list ? list.split('\n') : []} onChange={v => setList(v.join('\n'))} any="All lists" none="No lists" />
                 <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
                 {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Save this view, review flag, list, status, state and search">Save filter</button>
                   : <span className="savef"><input autoFocus aria-label="Filter name" placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
@@ -367,6 +437,11 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
                   setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
+              {!!chips.length && <div className="ctChips">
+                <strong role="status">{rows.length.toLocaleString()} of {counts.all.toLocaleString()} in selected lists</strong>
+                {chips.map(chip=><button key={chip.label} className="chip" title={chip.label} aria-label={'Remove '+chip.label} onClick={chip.remove}><span>{chip.label}</span> ×</button>)}
+                <button className="linkish" onClick={clearFilters}>Clear all</button>
+              </div>}
               {picked.size > 0 && <div className="ctScope" role="status">{picked.size} selected · {visiblePicked.length} shown
                 {outside > 0 && <><b>{outside} outside this view</b><button className="btn sm" onClick={() => setPicked(new Set(visiblePicked))}>Keep only shown</button></>}
               </div>}
@@ -422,10 +497,10 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
                   {rows.slice(0, shown).map(x => {
                     const [label, cls] = pillFor(x);
                     return (
-                      <tr key={x.id} className={`${x.id === sel ? 'cur' : ''} draggable`} tabIndex={0} onClick={() => setSel(x.id)} draggable
+                      <tr key={x.id} className={`${x.id === sel ? 'cur' : ''} draggable`} tabIndex={0} onClick={e => { origin.current=e.currentTarget; setSel(x.id); }} draggable
                           onDragStart={e => { e.dataTransfer.setData(DRAG, dragIds(x.id).join(',')); e.dataTransfer.effectAllowed = 'move'; }}
                           onContextMenu={e => { e.preventDefault(); setSel(x.id); setMenu({ id: x.id, x: e.clientX, y: e.clientY }); }}
-                          onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(x.id); } }}>
+                          onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); origin.current=e.currentTarget; setSel(x.id); } }}>
                         <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
                         <td onDoubleClick={() => editCell(x.id, 'name')} className="strong">{x.first} {x.last}{(() => { const t = lastTexted(x.notes); return t ? <span className="pill Texted" title="Texted on this day (Quo or Dispatch)">Texted {t}</span> : null; })()}</td>
                         <td onDoubleClick={() => editCell(x.id, 'phone')} className="tnum">{x.phone || '—'}</td>
@@ -454,26 +529,17 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
           </section>
         </div>
 
-        <aside className="sidecol">
-          {c ? (next ? <RecordPanel key={c.id} best={bestOf(c)} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
-              wide={wide} onWide={() => setWide(w => !w)} onClose={() => { setSel(null); setWide(false); }} onToday={onToday.has(c.id)}
+        {c && <aside ref={inspector} tabIndex={-1} aria-label="Contact details" className="sidecol">
+          {next ? <RecordPanel key={c.id} best={bestOf(c)} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
+              wide={wide} onWide={() => setWide(w => !w)} onClose={() => {
+                setSel(null); setWide(false);
+                const row = origin.current;
+                if (row?.classList.contains('cur')) requestAnimationFrame(() => row.focus());
+                origin.current = null;
+              }} onToday={onToday.has(c.id)}
               editor={<Detail formOnly key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />} />
-            : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />)
-            : (
-              <section className="panel line">
-                <div className="eyebrow">Contact details</div>
-                <h2 className="serif name">Pick a contact</h2>
-                <p className="hint">Click any row to see the full record, edit it, add a note, or open it in the dialer.</p>
-                <div className="hist">
-                  <div className="eyebrow">By list</div>
-                  {lists.map(l => {
-                    const all = d.contacts.filter(x => x.list === l);
-                    return <button className="nl" key={l} onClick={() => setList(l)}><span>{l}</span><span className="muted">{all.length} · {all.filter(x => !x.phone).length} need a number</span></button>;
-                  })}
-                </div>
-              </section>
-            )}
-        </aside>
+            : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />}
+        </aside>}
       </main>
 
       {dialog === 'add' && <AddDialog d={d} onClose={() => setDialog(null)} onAdded={id => { setSel(id); setDialog(null); }} />}
