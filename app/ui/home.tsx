@@ -6,7 +6,7 @@ import type { DailyNote } from '../../src/home/dailyNote';
 import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
-import { rankBoard, rankMonth, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
+import { rankBoard, rankMonth, monthTotal, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
 import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 import type { WeekDay } from '../../src/home/glance';
@@ -334,7 +334,7 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
   });
   const pick = (m: MonthMetric) => { setMetric(m); try { localStorage.setItem('dispatch-board-metric', m); } catch { /* private window */ } };
   const pm = prodMonth(now, 'America/New_York');
-  const list = rankMonth(rows, pm.y * 100 + pm.m, metric).slice(0, 10);
+  const ranked = rankMonth(rows, pm.y * 100 + pm.m, metric), list = ranked.slice(0, 10);
   const val = (r: BoardRow) => metricValue(r, metric);
   const lead = Math.max(0.0001, list[0] ? val(list[0]) : 1);
   const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -348,9 +348,10 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
     return `${r.mbook ?? 0} booked`;
   };
   const meta = MONTH_METRICS.find(m => m.key === metric)!;
-  const total = list.reduce((a, r) => a + val(r), 0);
-  const teamNote = metric === 'alp' ? `Standard + trial · ${usd(total)} team` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
-    : `${total.toLocaleString('en-US')} for the team`;
+  const total = monthTotal(ranked, metric) ?? 0;   // the whole team, not just the 10 shown
+  const of = ranked.length > list.length ? ` · top ${list.length} of ${ranked.length}` : '';
+  const teamNote = metric === 'alp' ? `Standard + trial · ${usd(total)} team${of}` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
+    : `${total.toLocaleString('en-US')} for the team${of}`;
   const empty = metric === 'alp' ? 'No sales yet this month. The first one takes the top spot.' : `No ${meta.title.toLowerCase()} on the board yet this month.`;
   return (
     <section className="hcard board alpboard">

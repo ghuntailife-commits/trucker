@@ -63,6 +63,13 @@ export function rankMonth(rows: BoardRow[], mo: number, m: MonthMetric): BoardRo
     .sort((a, b) => metricValue(b, m) - metricValue(a, m) || (b.mstd ?? 0) - (a.mstd ?? 0));
 }
 
+/** The board's total for the whole ranked team, not just the rows shown (consultant review 2026-12-20: Home summed only
+ *  the top 10). Close rate is never summed: returns null for it. */
+export function monthTotal(ranked: BoardRow[], m: MonthMetric): number | null {
+  if (m === 'close') return null;
+  return Math.round(ranked.reduce((a, r) => a + metricValue(r, m), 0) * 100) / 100;
+}
+
 /** This month's ALP board: Standard ALP, highest first. */
 export function rankAlpMonth(rows: BoardRow[], mo: number): BoardRow[] {
   return rows.filter(r => r && r.mo === mo && (r.mstd ?? 0) > 0).sort((a, b) => (b.mstd ?? 0) - (a.mstd ?? 0) || (b.mstdN ?? 0) - (a.mstdN ?? 0));
