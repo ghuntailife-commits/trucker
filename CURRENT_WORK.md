@@ -26,7 +26,7 @@ PR #1 is closed without merge. Claude's rules branch is up for Codex review: [PR
 **A · PR #3.** Merges cleanly onto PR #5. Typecheck is clean and 791 tests pass on the combination. Approve after these:
 1. **Hung up disappears.** Hung up keeps the legacy combined tag, which is kind `notInterested`, and it stays on the agent's list to retry. A's `active` view excludes `notInterested`, `working` needs kind `none`, and the Not interested view is gone, so Hung up contacts only show under All records and their next step reads "Review outcome". Use `saidNotInterested(tag)` from PR #5: exclude only real Not interested from All active, count Hung up as Working, and show "Retry · dial N".
 2. **RemoveDialog wording.** "for admin review" is wrong. Hand-returned contacts go to Aged and George can send them right away. Keep the old wording.
-3. **Lost deals.** The table now offers only Review for lost deals (no + Today, no ticking to dial). The record panel still has Add to Today. That's a behavior change, so mark it Proposed or ask George.
+3. **Lost deals.** George decided 2026-12-21 6:12 PM: lost deals stay addable to Today from the table (+ Today, ticking, Add to Today, Start dialing). Restore that in A.
 Order: PR #5 first, then rebase A and use the helper.
 
 **B · PR #4 (draft).** It meets the agreed limits (one server check, 1.5 s fail-open on voice, STOP/STOPALL/UNSUBSCRIBE, no hardcoded owner). Integration gaps:
