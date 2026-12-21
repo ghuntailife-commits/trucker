@@ -3041,3 +3041,8 @@ p.err { color: var(--red); font-size: 13px; }
 .home2 .hcard.board .podium small { font-size: 11px; }
 .home2 .hcard.board .brest li { column-gap: 6px; }
 .home2 .hlist b, .home2 .hlist small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* Home chart: draws in once when the page opens; keyboard focus ring (consultant review 2026-12-20) */
+.home2 .pace .pdraw { animation: pdraw .52s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes pdraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.home2 .pace:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px; }
+.home2 .ptip { transition: left .12s ease; }
