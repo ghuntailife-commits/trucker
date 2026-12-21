@@ -17,6 +17,7 @@ import { TZ } from './shared';
 import { Panel, Kpi, Legend, Columns, fmt$, fmtK, pctTxt, type Hue } from './charts';
 import { useTips } from './results';
 import { TodayNow, DailyHistory } from './teamDaily';
+import { TeamTree } from './teamTree';
 import { NumbersReport } from './numbers';
 import { CostsReport } from './costs';
 
@@ -173,6 +174,8 @@ export function TeamPage({ t, now, live, onViewAs, onDial, embedded }: {
             <Kpi label="Dials" value={tot.dials.toLocaleString('en-US')} />
             <Kpi label="Reached" value={pctTxt(tot.connects, tot.dials)} sub={`${tot.connects} people`} />
         </div>
+        {/* the team tree with each person's month ALP, right under the totals it breaks down (George, 2026-12-21) */}
+        <TeamTree t={t} agents={agents} all={all} now={now} />
         <TodayNow agents={agents} all={all} now={now} onPick={boss ? undefined : setSel} />
 
         <Panel span={4} title="Leaderboard" meta={boss ? "Ranked by ALP" : "Ranked by ALP · click an agent for their health check"}>
