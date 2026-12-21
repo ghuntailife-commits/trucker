@@ -3502,10 +3502,10 @@ p.err { color: var(--red); font-size: 13px; }
 .ctSwitch,.ctTrend{display:flex;align-items:center;gap:10px}
 .ctSwitch{font-size:12px;flex-wrap:wrap}
 .ctSummary{flex:1 1 760px;min-width:0;display:grid;gap:9px;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(230px,2fr)}
-.ctSummary>button,.ctTrend{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;color:var(--text);background:linear-gradient(130deg,color-mix(in srgb,var(--tone,var(--accent)) 8%,var(--panel)),var(--panel));box-shadow:0 2px 6px #10284309}
+.ctMetric,.ctTrend{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;color:var(--text);background:linear-gradient(130deg,color-mix(in srgb,var(--tone,var(--accent)) 8%,var(--panel)),var(--panel));box-shadow:0 2px 6px #10284309}
 .ctSummary strong{display:block;font:600 26px/1.25 var(--serif);font-variant-numeric:tabular-nums}
 .ctSummary small,.ctSummary button span{display:block;color:var(--muted);font-size:12px}
-.ctSummary button:hover,.ctSummary button:focus-visible{border-color:var(--tone)}
+.ctMetric:hover,.ctMetric:focus-within{border-color:var(--tone)}
 .ctTrend{gap:5px;font-size:13px}
 .ctTrend>div{margin-right:6px;line-height:1.65}
 .ctTrend>span{position:relative;height:56px;flex:1;display:flex;gap:2px;align-items:end;border-bottom:1px solid var(--line)}
@@ -3531,4 +3531,72 @@ p.err { color: var(--red); font-size: 13px; }
  .ctLayout:not(.ctFlat) .views2 .bsw{margin:8px auto}
 }
 @media(max-width:900px){.ctSummary{grid-template-columns:repeat(2,minmax(0,1fr))}.ctTrend{grid-column:1/-1}.ctTrend>span:nth-child(-n+4) em{left:-70px;right:auto}}
-@media(prefers-reduced-motion:no-preference){.ctSummary>button{transition:transform .16s,border-color .16s}.ctSummary>button:hover{transform:translateY(-2px)}.ctTrend i{transition:height .24s}}
+@media(prefers-reduced-motion:no-preference){.ctMetric{transition:transform .16s,border-color .16s}.ctMetric:hover{transform:translateY(-2px)}.ctTrend i{transition:height .24s}}
+
+/* Contacts workspace. Keep the full table until a record opens. */
+.work.nxl.ctBrowse {grid-template-columns:minmax(0,1fr)}
+.work.nxl .views2>button {
+  color:var(--text); background:color-mix(in srgb,var(--c) 5%,var(--panel));
+  border-color:var(--line); min-height:32px
+}
+.work.nxl .views2>button:hover {background:color-mix(in srgb,var(--c) 12%,var(--panel))}
+.work.nxl .views2>button.on {
+  background:color-mix(in srgb,var(--c) 14%,var(--panel)); color:var(--text);
+  border-color:color-mix(in srgb,var(--c) 50%,var(--line)); box-shadow:inset 3px 0 var(--c)
+}
+.work.nxl .views2>button b {color:inherit;opacity:1;font-variant-numeric:tabular-nums}
+.work.nxl .views2>button.ctMore {display:none}
+.work.nxl .ctEmpty,.ctChips {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ctChips {flex:1 1 100%;font-size:12px}
+.ctChips .chip {color:var(--text);min-height:28px;gap:6px}
+.ctChips .chip span {max-width:18ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ctChips .chip:hover {border-color:var(--link)}
+.work.nxl .ctEmpty {justify-content:center;white-space:normal;padding:14px}
+.ctTable:has(.ctEmpty) {min-width:0;width:100%}
+.ctTable:has(.ctEmpty) thead {display:none}
+.qt.ctTable tr.cur .cname {box-shadow:inset 3px 0 var(--link),1px 0 var(--line)}
+.qt.ctTable td.ract .btn {opacity:1}
+.qt.ctTable th {color:var(--text)}
+.qt.ctTable .ctGrip:active {background:var(--link);z-index:6}
+.qt.ctTable th:has(.ctGrip:active) {z-index:7;overflow:visible}
+.work.nxl :is(.ctTable,.views2,.ctChips) :focus-visible,.ctSummary :focus-visible {outline:2px solid var(--link);outline-offset:-2px}
+@container (min-width:640px) {
+  .qt.ctTable td.ract,.qt.ctTable th:last-child {position:sticky;right:0;box-shadow:-1px 0 var(--line)}
+  .qt.ctTable td.ract {background:var(--panel);z-index:1}
+  .qt.ctTable tr.cur td.ract {background:var(--cur)}
+  .qt.ctTable .cname {max-width:clamp(170px,29cqi,260px)}
+}
+@container (max-width:889px) {
+  .work.nxl .views2>button.ctMore {display:inline-flex;align-items:center;order:1;color:var(--link)}
+  .views2[data-expanded="false"]>button[data-extra="true"]:not(.on) {display:none}
+  .work.nxl .views2 .bsw {order:2}
+}
+@media(max-width:1120px) {
+  .work.nxl.nx.record {grid-template-columns:minmax(0,1fr)}
+  .work.nxl.nx.record>.sidecol {grid-template-columns:minmax(0,1fr);order:-1;position:static}
+}
+.ctMetric {padding:0;display:flex;flex-direction:column;overflow:hidden}
+.ctMetric button {background:transparent;border:0;text-align:left;padding:10px 12px 0;color:var(--text);flex:1}
+.ctMetric .ctRelated {font-size:12px;color:var(--link);padding:3px 12px 9px;flex:0 0 auto;min-height:28px}
+.ctMetric .ctRelated:hover {text-decoration:underline}
+.ctMetric small {margin:3px 0 9px}
+.ctMetric small,.ctMetric button span,.ctTrend>span>b {color:color-mix(in srgb,var(--text) 35%,var(--muted))}
+.ctTrend>span {margin-bottom:14px;height:44px}
+.ctTrend>span>b {position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);font:500 10px system-ui}
+.ctTrend>span:last-child>b {color:var(--link);font-weight:750;left:auto;right:-6px;transform:none}
+.ctTrend>span:last-child {border-color:var(--link);border-bottom-width:2px}
+@media(min-width:621px) and (max-width:900px) {
+  .ctSummary {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:900px) {
+  .ctSummary {gap:6px}
+  .ctMetric button {padding:6px 8px 0}
+  .ctMetric .ctRelated {padding:2px 8px 6px}
+  .ctSummary strong {font-size:22px}
+  .ctTrend {padding:6px 12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .ctMetric:hover {box-shadow:0 5px 13px #10284313}
+  .ctMetric:active {transform:translateY(0)}
+  .ctChips,.work.nxl .ctScope {animation:ctEnter .15s ease-out}
+}
