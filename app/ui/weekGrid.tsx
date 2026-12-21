@@ -110,20 +110,35 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
       const w = moved ? where(e.clientX, e.clientY, d.grab) : null;
       setDrag({ ...d, moved, ...(w ?? {}) });
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
       const d = dragRef.current; setDrag(null);
       if (!d) return;
       const b = blocks.find(x => x.key === d.key);
       if (!d.moved || !b) { onPick(d.key); return; }
       if (d.resize) { if (d.len && d.len !== b.len) onResizeMine(b.key.slice(1), d.len / 60_000); return; }
-      const at = slotAt(d.day, d.slot);
+      const target = where(event.clientX, event.clientY, d.grab);
+      const rect = scroller.current?.getBoundingClientRect();
+      if (!target || !rect || event.clientY < rect.top || event.clientY >= rect.bottom || event.clientX < rect.left || event.clientX >= rect.right) return;
+      const at = slotAt(target.day, target.slot);
       if (at === b.at) { onPick(d.key); return; }
       if (b.kind === 'mine') onMoveMine(b.key.slice(1), at);
       else { const it = items.find(x => x.key === b.key); if (it) onMove(it, at); }
     };
+    const cancel = () => { dragRef.current = null; setDrag(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel(); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
-    return () => { document.body.classList.remove('dragging'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
+    window.addEventListener('keydown', escape);
+    return () => {
+      document.body.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('keydown', escape);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!drag]);
 

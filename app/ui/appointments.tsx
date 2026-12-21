@@ -153,8 +153,16 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
   // Only booked appointments and callbacks can be dragged, and only while they're still open.
   const canMove = (it: CalItem) => {
     const x = d.byId.get(it.contactId); if (!x) return false;
+    if (x.callAt !== it.at || it.label === 'Called into') return false;
     const k = tagKind(x.tag);
     return (it.kind === 'appt' && k === 'scheduled') || (it.kind === 'callback' && k === 'callback');
+  };
+  const [proposal, propose] = useState<{ it: CalItem; at: number } | null>(null);
+  const previewMove = (it: CalItem, at: number | null) => {
+    if (at === null) return d.say('That local time does not exist on this day. Choose another time.', 'warn');
+    if (at === it.at || !canMove(it)) return;
+    if (at < d.now) return d.say('Choose a time still ahead.', 'warn');
+    propose({ it, at });
   };
   const moveTo = (it: CalItem, at: number) => {
     const x = d.byId.get(it.contactId); if (!x || !canMove(it)) return;
@@ -206,6 +214,15 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
   const nextOpen = () => openings(1)[0] ?? startOfDay(d.now, TZ) + DAY_MS + mine.hours.start * 60_000;
   const [showOpen, setShowOpen] = useState(false);
   const [editHours, setEditHours] = useState(false);
+  const overlap = proposal && (() => {
+    const { at, it } = proposal;
+    const overlaps = (start: number, end: number) => start < at + BLOCK_MS && end > at;
+    if (d.contacts.some(c => c.id !== it.contactId && c.callAt != null &&
+        ['scheduled', 'callback'].includes(tagKind(c.tag)) && overlaps(c.callAt, c.callAt + BLOCK_MS))) return 'Another appointment or callback';
+    if (occ.some(o => overlaps(o.start, o.start + o.mins * 60_000))) return 'A personal event';
+    if (cal?.others?.some(g => !g.allDay && overlaps(g.start, g.end))) return 'A Google Calendar event';
+    return null;
+  })();
   const pickedMine = sel?.startsWith('m') ? occ.find(e => 'm' + e.id === sel) : undefined;
   const seriesOf = (o: Occurrence) => mine.events.find(e => e.id === o.seriesId);
   const moveMine = (id: string, at: number) => {
@@ -335,12 +352,12 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
         {others.map(a => <label key={a.id} title={`Show ${a.name}'s appointments and callbacks`}><input type="checkbox" checked={!hideAgents.includes(a.id)}
           onChange={() => setHideAgents(h => h.includes(a.id) ? h.filter(x => x !== a.id) : [...h, a.id])} /><i style={{ ['--sw' as string]: agentHex(a.id) }} />{a.name}</label>)}</div>}
       <main className="apptwork">
-        {view === 'month' ? <MonthGrid days={days} month={calRange('month', anchor, TZ, firstDay).month!.m} items={items} mine={occ} outside={gEvents} team={teamBlocks} firstDay={firstDay} today={today} sel={sel} onPick={setSel}
+        {view === 'month' ? <MonthGrid canMove={canMove} onMove={previewMove} days={days} month={calRange('month', anchor, TZ, firstDay).month!.m} items={items} mine={occ} outside={gEvents} team={teamBlocks} firstDay={firstDay} today={today} sel={sel} onPick={setSel}
           onSlot={t => t < today ? d.say('That day has passed. Pick a day still ahead.', 'warn') : setCreating({ at: Math.max(t + mine.hours.start * 60_000, Math.ceil(d.now / BLOCK_MS) * BLOCK_MS) })}
           onDay={t => goDay(t, 'day')} paint={paint} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} />
         : view === 'grid' || view === 'day' ? <WeekGrid key={view + (look.density ?? '')} days={days} items={items} mine={occ} outside={gEvents} team={teamBlocks} hours={mine.hours} onResizeMine={resizeMine} onMoveMine={moveMine}
           onMenu={(key, x, y) => setMenu({ key, x, y })} paint={paint} slotPx={SLOT_HEIGHT[look.density ?? 'comfy']} solid={look.style === 'solid'}
-          onSlot={(at, len) => at < d.now - BLOCK_MS ? d.say('That time has passed. Pick a time still ahead.', 'warn') : setCreating({ at, len })} today={today} now={d.now} sel={sel} onPick={setSel} canMove={canMove} onMove={moveTo}
+          onSlot={(at, len) => at < d.now - BLOCK_MS ? d.say('That time has passed. Pick a time still ahead.', 'warn') : setCreating({ at, len })} today={today} now={d.now} sel={sel} onPick={setSel} canMove={canMove} onMove={previewMove}
           tone={pillTone} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} /> :
         <section className="panel week">
           {days.map((t, i) => {
@@ -433,6 +450,18 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
         }} onClose={() => setCreating(null)}
         onBook={(id, kind, at, email) => { d.book(id, kind, at, email); setSel((kind === 'appt' ? 'a' : 'c') + id); }}
         onSave={saveMine} />}
+      {proposal && <Dialog title={proposal.it.kind === 'appt' ? 'Move appointment?' : 'Move callback?'} onClose={() => propose(null)}>
+        <p><b>{d.byId.get(proposal.it.contactId)?.first} {d.byId.get(proposal.it.contactId)?.last}</b></p>
+        <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
+          <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>
+        {overlap && <p className="clash" role="alert">{overlap} overlaps this time.</p>}
+        {(!canMove(proposal.it) || proposal.at < d.now) && <p role="alert">This booking or time has changed. Cancel and select it again.</p>}
+        <div className="move-actions">
+          <button className="btn" autoFocus onClick={() => propose(null)}>Cancel</button>
+          <button className="btn primary" disabled={!canMove(proposal.it) || proposal.at < d.now}
+            onClick={() => { propose(null); moveTo(proposal.it, proposal.at); }}>{overlap ? 'Move anyway' : 'Confirm move'}</button>
+        </div>
+      </Dialog>}
       {editHours && <HoursDialog hours={mine.hours} onClose={() => setEditHours(false)} onSave={h => { mine.setHours(h); d.say('Working hours saved.'); }} />}
     </div>
   );

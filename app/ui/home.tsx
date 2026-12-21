@@ -7,11 +7,11 @@ import type { CoachNote } from '../../src/team/coaching';
 import { NAV_ICON } from './sidebar';
 import type { Recent } from '../../src/home/recent';
 import { rankBoard, rankMonth, monthTotal, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
-import { prodMonth } from '../../src/rules/prodMonth';
+import { productionWindow } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 import type { WeekDay } from '../../src/home/glance';
 import type { RangeSale } from '../../src/home/alpRange';
-import { ExecOverview, TodayStrip, GoalDialog, PaceChart, type MonthDay } from './homeExec';
+import { PeriodNav, ExecOverview, TodayStrip, GoalDialog, PaceChart, type MonthDay } from './homeExec';
 import type { Goals } from '../../src/team/goals';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -42,6 +42,8 @@ export interface HomeProps {
   nextAppts: HomeAppt[]; nextLabel: string;
   daysInMonth: number;
   go: (p: Page) => void;
+  onPriority?: () => void;
+  onResults?: (range?: { from: number; to: number; label: string }) => void;
   openHealth: () => void;
   onDial: (id: string) => void;
   /** appointments open their card on the Appointments page (George, 2026-11-27) */
@@ -49,7 +51,7 @@ export interface HomeProps {
   timeOnly: (ms: number) => string;
   md: (ms: number) => string;
   /** Top dialers today: everyone's numbers (George, 2026-11-28). */
-  board?: { rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> };
+  board?: { loadRanking?: (from: number, to: number) => Promise<BoardRow[]>; rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> };
   /** Executive Home (George, 2026-12-20): the viewed agent, their goals, tomorrow's bookings, priority calls. */
   exec?: { agent: string; goals: Goals; setGoals: (g: Goals) => void; tomorrow: { id: string; at: number; name: string; company: string }[] | null; priority: number; dateLine: string };
   glance?: HomeGlance;
@@ -73,12 +75,23 @@ function ApptList({ list, h, next }: { list: HomeAppt[]; h: HomeProps; next?: st
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, 6);
   return <><ul className="hlist">{shown.map((a, i) => { const isNext = next === a.id + '@' + a.at;
+    const mins = a.at == null ? null : Math.ceil((a.at - (h.board?.now ?? Date.now())) / 60000);
+    const timing = mins == null || mins > 60 ? 'Next' : mins <= 0 ? 'Due now' : 'In ' + mins + ' min';
     return <li key={a.id + i} className={isNext ? 'next' : ''}><button onClick={() => (h.onAppt ? h.onAppt(a.id, a.at ?? null) : h.onDial(a.id))}><span className="t">{a.at ? h.timeOnly(a.at) : '—'}</span><b>{a.name}</b><small>{a.company}</small>
-      <span className={`spill ${isNext ? 'nextpill' : a.tone}`}>{isNext ? 'Next' : a.pill}</span></button></li>; })}</ul>
+      <span className="appointment-flags">{isNext && <span className="spill nextpill">{timing}</span>}
+        {a.pill && <span className={`spill ${a.tone}`}>{a.pill}</span>}</span></button></li>; })}</ul>
     {list.length > 6 && <button className="linkish hmore" aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? 'Show fewer' : `See all ${list.length} appointments`}</button>}</>;
 }
 
 export function HomePage(h: HomeProps) {
+  const recentGroups: (Recent & { count: number })[] = [];
+  for (const r of h.recent) {
+    const last = recentGroups.at(-1);
+    if (last && last.text === r.text && last.sub === r.sub && last.go === r.go &&
+        last.mine === r.mine && last.tone === r.tone && h.ago(last.at) === h.ago(r.at)) last.count++;
+    else if (recentGroups.length < 8) recentGroups.push({ ...r, count: 1 });
+    else break;
+  }
   const { note, stats: s } = h, m = note.month;
   const g = Math.max(m.goal, 1), stdW = Math.min(100, (m.std / g) * 100), trialW = Math.min(100 - stdW, (m.trial / g) * 100);
   const narrow = useNarrow(915);
@@ -149,8 +162,8 @@ export function HomePage(h: HomeProps) {
 
   const recent = <section className="hcard recent" key="recent">
     <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>
-    {h.recent.length ? <ul className="rfeed">{h.recent.slice(0, 8).map((r, i) => <li key={i} className={r.mine ? 'mine' : ''}><button onClick={() => r.go && h.go(r.go)}>
-      <i className={`dot ${r.tone}`} /><b>{r.text}</b>{r.sub && <small>{r.sub}</small>}<span className="t">{h.ago(r.at)}</span></button></li>)}</ul>
+    {h.recent.length ? <ul className="rfeed">{recentGroups.map((r, i) => <li key={i} className={r.mine ? 'mine' : ''}><button onClick={() => r.go && h.go(r.go)}>
+      <i className={`dot ${r.tone}`} /><b>{r.text}{r.count > 1 && ` ×${r.count}`}</b>{r.sub && <small>{r.sub}</small>}<span className="t">{h.ago(r.at)}</span></button></li>)}</ul>
       : <p className="hint">Nothing new this week yet.</p>}
   </section>;
 
@@ -187,12 +200,13 @@ export function HomePage(h: HomeProps) {
         <p className="xmotto">{note.theme.message}</p>
       </div>
       <div className="xacts">
-        {x.priority > 0 && <button type="button" className="btn xprio" onClick={() => h.go('today')} title="Callbacks, follow-ups and no-shows due now"><i aria-hidden="true" />{x.priority} priority {x.priority === 1 ? 'call' : 'calls'}</button>}
+        {x.priority > 0 && <button type="button" className="btn xprio" onClick={h.onPriority ?? (() => h.go('today'))} title="Callbacks, follow-ups and no-shows due now"><i aria-hidden="true" />{x.priority} priority {x.priority === 1 ? 'call' : 'calls'}</button>}
         <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button>
       </div>
     </div>;
     const over = <ExecOverview key="over" agent={x.agent} sales={h.alpSales ?? []} now={now} monthDays={h.monthDays} daysInMonth={h.daysInMonth} monthStart={h.monthStart}
-      goals={x.goals} setGoals={x.setGoals} tomorrow={x.tomorrow} onAppt={(id, at) => (h.onAppt ? h.onAppt(id, at) : h.onDial(id))} onResults={() => h.go('results')} onGoal={w => setGoalOpen(w)} />;
+      goals={x.goals} setGoals={x.setGoals} tomorrow={x.tomorrow} onAppt={(id, at) => (h.onAppt ? h.onAppt(id, at) : h.onDial(id))} priority={x.priority} onPriority={h.onPriority} onCalendar={() => h.go('appts')}
+      onResults={h.onResults ?? (() => h.go('results'))} onGoal={w => setGoalOpen(w)} />;
     const strip = <TodayStrip key="strip" s={s} dialGoal={x.goals.dialGoal ?? 100} presGoal={x.goals.presGoal ?? 2} go={p => h.go(p)} onGoals={() => setGoalOpen('month')} />;
     const wisdom = <section className="hcard xwis" key="wis"><MorningWisdom w={note.quote} /></section>;
     const sched = <section className="hcard appts" key="appts">
@@ -329,14 +343,26 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
 
 /** This production month's leaderboard (George, 2026-12-02 weekly ALP; 2026-12-08 monthly, rank by ALP, sales,
  *  presentations, booked, dials or close rate). The pick is remembered per browser. */
-function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string; now: number; photos?: Record<string, string> }) {
+function AlpBoard({ rows, me, now, photos = {}, loadRanking }: Omit<NonNullable<HomeProps['board']>, 'day'>) {
   const face = (r: BoardRow) => photos[r.agent] ? <img src={photos[r.agent]} alt="" /> : initials(r.name);
   const [metric, setMetric] = useState<MonthMetric>(() => {
     try { const v = localStorage.getItem('dispatch-board-metric'); return MONTH_METRICS.some(m => m.key === v) ? v as MonthMetric : 'alp'; } catch { return 'alp'; }
   });
   const pick = (m: MonthMetric) => { setMetric(m); try { localStorage.setItem('dispatch-board-metric', m); } catch { /* private window */ } };
-  const pm = prodMonth(now, 'America/New_York');
-  const ranked = rankMonth(rows, pm.y * 100 + pm.m, metric), list = ranked.slice(0, 10);
+  const [selected, select] = useState<number | null>(null);
+  const pm = productionWindow(now, loadRanking ? selected : null, TZ);
+  const [history, setHistory] = useState<{ start: number; source: typeof loadRanking; data: BoardRow[] | null } | null>(null);
+  useEffect(() => {
+    if (pm.current || !loadRanking) return;
+    let active = true;
+    const handle = setTimeout(() => {
+      const finish = (data: BoardRow[] | null) => { if (active) setHistory({ start: pm.start, source: loadRanking, data }); };
+      loadRanking(pm.start, pm.next).then(finish, () => finish(null));
+    }, 180);
+    return () => { active = false; clearTimeout(handle); };
+  }, [pm.current, pm.start, pm.next, loadRanking]);
+  const source = pm.current ? rows : history?.start === pm.start && history.source === loadRanking ? history.data : undefined;
+  const ranked = rankMonth(source ?? [], pm.y * 100 + pm.m, metric), list = ranked.slice(0, 10);
   const val = (r: BoardRow) => metricValue(r, metric);
   const lead = Math.max(0.0001, list[0] ? val(list[0]) : 1);
   const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -353,16 +379,19 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
   const flip = useFlip(metric);
   const total = monthTotal(ranked, metric) ?? 0;   // the whole team, not just the 10 shown
   const of = ranked.length > list.length ? ` · top ${list.length} of ${ranked.length}` : '';
-  const teamNote = metric === 'alp' ? `Standard + trial · ${usd(total)} team${of}` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
+  const teamNote = source == null ? '' : metric === 'alp' ? `Standard + trial · ${usd(total)} team${of}` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
     : `${total.toLocaleString('en-US')} for the team${of}`;
-  const empty = metric === 'alp' ? 'No sales yet this month. The first one takes the top spot.' : `No ${meta.title.toLowerCase()} on the board yet this month.`;
+  const empty = source === undefined ? 'Loading production month…' : source === null ? 'Could not load this month. Return to Current and try again.' :
+    !pm.current ? 'No qualifying results in your team for this period.' : metric === 'alp' ? 'No sales yet this month. The first one takes the top spot.' : `No ${meta.title.toLowerCase()} on the board yet this month.`;
   return (
     <section className="hcard board alpboard">
       <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
         <h2>{pm.label} {metric === 'alp' ? 'ALP' : 'leaders'}</h2><span className="alpsub">{teamNote}</span></header>
+      {loadRanking && <PeriodNav now={now} selected={selected} select={select} context="Team" />}
+      {!pm.current && <small className="hint">Your Results team · historical totals</small>}
       <div className="seg mini alpmetric" role="group" aria-label="Rank by">
-        {MONTH_METRICS.map(m => <button key={m.key} className={metric === m.key ? 'on' : ''} title={`Rank by ${m.title.toLowerCase()}`} onClick={() => pick(m.key)}>{m.label}</button>)}
+        {MONTH_METRICS.map(m => <button key={m.key} aria-pressed={metric === m.key} className={metric === m.key ? 'on' : ''} title={`Rank by ${m.title.toLowerCase()}`} onClick={() => pick(m.key)}>{m.label}</button>)}
       </div>
       {!list.length ? <p className="hint">{empty}</p> :
         <ol className="alpb" ref={flip}>{list.map((r, i) => <li key={r.agent} data-k={r.agent} className={`${r.agent === me ? 'me' : ''} ${i === 0 ? 'top' : ''}`}>

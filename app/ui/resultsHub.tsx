@@ -37,13 +37,13 @@ export function mergeSeeds(d: D, picked: AgentSetting[], all: Partial<Record<Age
     goal: picked.reduce((n, a) => n + (a.goal || 0), 0), setGoal: noop, addOutsideSale: noop, setNoProd: noop } as unknown as D;
 }
 
-export function ResultsHub({ t, d, agent, onDial, onResult, onText, onMail, onViewAs }: { t: Team; d: D; agent: AgentId;
+export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, onMail, onViewAs }: { homeReport?: { range?: { from: number; to: number; label: string } } | null; t: Team; d: D; agent: AgentId;
   onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: Parameters<typeof ResultsPage>[0]['onMail']; onViewAs?: (id: AgentId) => void }) {
   const visible = useMemo(() => visibleAgents({ id: t.viewer, role: t.role }, t.team), [t.viewer, t.role, t.team]);
   const canTeam = visible.length > 1;
   const [mode, setMode0] = useState<Mode>('me');
   const [people, setPeople0] = useState<Set<AgentId> | null>(null);
-  useEffect(() => { if (read(MODE_KEY) === 'team') setMode0('team');
+  useEffect(() => { if (!homeReport && read(MODE_KEY) === 'team') setMode0('team');
     const p = read(PEOPLE_KEY); if (p) setPeople0(new Set(p.split(',').filter(Boolean))); }, []);
   const setMode = (m: Mode) => { setMode0(m); write(MODE_KEY, m); };
   const picked = useMemo(() => { const ok = people ? visible.filter(a => people.has(a.id)) : visible; return ok.length || !people ? ok : visible; }, [people, visible]);
@@ -76,7 +76,7 @@ export function ResultsHub({ t, d, agent, onDial, onResult, onText, onMail, onVi
     {team && <PeoplePick visible={visible} all={t.team.agents} picked={only} onPick={setPeople} me={t.viewer as AgentId} />}
   </> : null;
 
-  if (!team) return <ResultsPage d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
+  if (!team) return <ResultsPage homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
   if (!ready) return <ResultsPage d={d} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
     team={{ overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
   return <AgentOf.Provider value={nameOf}>

@@ -6,6 +6,8 @@ import { Fragment, createContext, useContext, useEffect, useMemo, useState, type
 import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
+import { PeriodNav } from './homeExec';
+import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
 import { TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
@@ -32,28 +34,40 @@ type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
-const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' }), monthYear = f({ month: 'long', year: 'numeric' });
+const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' });
 const wkLabel = (a: number, b: number) => { const e = parts(b - 1, TZ).d; return e === parts(a, TZ).d ? mdShort.format(a) : `${mdShort.format(a)}–${e}`; };
 const rate = (b: { reached: number; dials: number }) => Math.min(1, R.pct(b.reached, b.dials));
 const MIN = 30;   // trust a rate once it has about 30 dials
 
 type OnMail = (c: Contact, kind: 'sale' | 'forms' | 'cv') => void;
-export function ResultsPage({ d, onDial, onResult, onText, onMail, head, team, title }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
+export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, head, team, title }: { homeReport?: { range?: R.Range } | null; d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
   /** the Me / Team switch and the people picker (George, 2026-12-20) */ head?: ReactNode;
   /** set when showing a team: the Team overview and daily history panels */ team?: { overview: ReactNode; daily: ReactNode }; title?: string }) {
   const key = team ? 'dispatch-results-tab-team' : 'trucker-results-tab';
   const tabs = team ? TEAM_TABS : TABS;
-  const [tab0, setTab] = useState<Tab>(() => { try { return (localStorage.getItem(key) as Tab) || tabs[0][0]; } catch { return tabs[0][0]; } });
-  useEffect(() => { try { setTab((localStorage.getItem(key) as Tab) || tabs[0][0]); } catch { setTab(tabs[0][0]); } }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [tab0, setTab] = useState<Tab>(() => { if (homeReport) return 'overview'; try { return (localStorage.getItem(key) as Tab) || tabs[0][0]; } catch { return tabs[0][0]; } });
+  useEffect(() => { if (homeReport) return; try { setTab((localStorage.getItem(key) as Tab) || tabs[0][0]); } catch { setTab(tabs[0][0]); } }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const tab: Tab = tabs.some(x => x[0] === tab0) ? tab0 : tabs[0][0];
-  const [rk, setRk] = useState<RangeKind>('month');
+  const origin = homeReport?.range;
+  const historicalMonth = origin && origin.from === prodMonth(origin.from, TZ).start &&
+    origin.to === prodMonth(origin.from, TZ).next && origin.label !== 'Custom' ? origin.from : null;
+  const [rk, setRk] = useState<RangeKind | 'home'>(homeReport?.range && historicalMonth == null ? 'home' : 'month');
   const [drill, setDrill] = useState<DrillT | null>(null);
   const pickR: Pick = (title, sp, np, sub) => setDrill({ title, sub,
     sales: sp ? d.sales.flatMap((x, i) => (sp(x) ? [i] : [])).reverse() : [],
     noSales: np ? d.noSales.flatMap((x, i) => (np(x) ? [i] : [])).reverse() : [] });
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(key, t); } catch { /* */ } };
   const first = d.log[0]?.at ?? d.now;
-  const range = useMemo(() => R.rangeFor(rk, d.now, TZ, first), [rk, d.now, first]);
+  const [selectedMonth, selectMonth] = useState<number | null>(historicalMonth);
+  const pm = productionWindow(d.now, selectedMonth, TZ);
+  const range = useMemo(() => rk === 'home' && homeReport?.range ? homeReport.range :
+    rk === 'month' && !pm.current ? { from: pm.start, to: pm.next, label: pm.title } :
+    R.rangeFor(rk === 'home' ? 'month' : rk, d.now, TZ, first), [rk, d.now, first, homeReport, pm.current, pm.start, pm.next, pm.title]);
+  const period = rk === 'month' ? pm.label + ' ' + pm.y + ' · Production month' : range.label;
+  const bounds = (at: number) => f({ month: 'short', day: 'numeric', year: 'numeric' }).format(at);
+  const lastDay = addDays(range.to, -1, TZ);
+  // This month (live) and All time keep the Sales tab as it was: goal panel, charts and the all-time "Latest sales" ledger.
+  const liveLedger = rk === 'all' || (rk === 'month' && pm.current);
   const all = useMemo(() => R.rangeFor('all', d.now, TZ, first), [d.now, first]);
   const who = useMemo(() => {
     const fromLog = new Map(d.log.map(e => [e.contactId, e]));
@@ -72,15 +86,18 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail, head, team, t
     <div className="respage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{monthYear.format(d.now)} · What&rsquo;s working</div>
+          <div className="eyebrow">{tab === 'history' || tab === 'team' ? 'Results' : <>{period} · {bounds(range.from)}{lastDay > range.from && ' – ' + bounds(lastDay)}</>}</div>
           <h1>{title ?? 'Results'}</h1>
+          {rk === 'month' && tab !== 'history' && tab !== 'team' && <PeriodNav now={d.now} selected={selectedMonth}
+            select={value => { selectMonth(value); setRk('month'); }} context={tab === 'sales' ? 'Sales ledger' : 'Results'} />}
         </div>
         <div className="rtools">
           {head}
-          {tab !== 'sales' && tab !== 'history' && tab !== 'team' && (
+          {tab !== 'history' && tab !== 'team' && (
             <div className="seg mini" role="group" aria-label="Date range">
+              {historicalMonth == null && homeReport?.range && <button className={rk === 'home' ? 'on' : ''} aria-pressed={rk === 'home'} onClick={() => setRk('home')}>{homeReport.range.label}</button>}
               {([['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['30d', 'Last 30 days'], ['all', 'All time']] as [RangeKind, string][]).map(([k, l]) =>
-                <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}
+                <button key={k} aria-pressed={rk === k && (k !== 'month' || pm.current)} className={rk === k && (k !== 'month' || pm.current) ? 'on' : ''} onClick={() => { selectMonth(null); setRk(k); }}>{l}</button>)}
             </div>
           )}
         </div>
@@ -92,7 +109,7 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail, head, team, t
       <div className="rgrid">
         {tab === 'team' && team?.overview}
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
-        {tab === 'sales' && <Sales d={d} who={who} all={all} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
+        {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={d} r={range} />}
         {tab === 'history' && (team ? team.daily : <History d={d} />)}
@@ -256,7 +273,8 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
   const answered = fu.presented + fu.noShows;
   const steps: [string, number, string][] = [['Dials', fu.dials, 'dials'], ['Connects', fu.connects, 'connects'], ['Scheduled', fu.scheduled, 'sched'], ['Presented', fu.presented, 'pres'], ['Sold', fu.sold, 'sold']];
   const drops = steps.slice(1).map((s, i) => ({ name: `${steps[i][0]} → ${s[0]}`, kept: R.pct(s[1], steps[i][1]) }));
-  const worst = drops.slice(1).reduce((m, x) => (x.kept < m.kept ? x : m), drops[1]);
+  const worst = fu.dials ? drops.slice(1).filter((drop, i) => steps[i + 1][1] > 0 && drop.kept < 1)
+    .sort((a, b) => a.kept - b.kept)[0] : undefined;
   return <>
     <div className="span2 kgrid">
       <Kpi label="Dial → connect" value={pctTxt(fu.connects, fu.dials)} sub={`${fu.connects.toLocaleString()} connects of ${fu.dials.toLocaleString()} dials`} tone="c-connects" />
@@ -268,11 +286,11 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
       <Kpi label="Dials per sale" value={fu.sold ? Math.round(fu.dials / fu.sold) : '—'} sub={fu.dials ? `${fmt$(alp / fu.dials)} ALP per dial` : ''} />
       <Kpi label="ALP per sale" value={fu.sold ? fmt$(alp / fu.sold) : '—'} sub={`${fmt$(alp)} total`} tone="c-sold" />
     </div>
-    <Panel title="Funnel" meta={`${r.label} · dial to sale`} foot={worst && <>Biggest drop · <b>{worst.name}</b> · only {Math.round(worst.kept * 100)}% make it through</>}>
+    <Panel title="Funnel" meta={`${r.label} · dial to sale`} foot={!fu.dials ? "Your funnel will take shape as you dial." : worst && <>Biggest drop · <b>{worst.name}</b> · only {Math.round(worst.kept * 100)}% make it through</>}>
       <Rows head={['Stage', 'Count', '', 'Kept']} rows={steps.map(([l, n, h], i) => ({ label: l, n: n.toLocaleString(), frac: R.pct(n, fu.dials) ** .35, hue: h as never,
         right: i ? pctTxt(n, steps[i - 1][1]) : '', tip: `${l}: ${n.toLocaleString()}` }))} />
     </Panel>
-    <Panel title="What the numbers say" meta="Updates as you dial" className="insights">
+    <Panel title="What the numbers say" meta="All-time calling patterns · current production goal" className="insights">
       <ol>{tips.map((t, i) => <li key={i}><b>{i + 1}</b><p>{t}</p></li>)}</ol>
       {!tips.length && <p className="hint">Needs a few more days of dialing.</p>}
     </Panel>
@@ -333,14 +351,18 @@ function ReachByDialPanel({ d, r, span = 1 }: { d: D; r: R.Range; span?: number 
 }
 
 // ---------- Sales ----------
-function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; live?: boolean; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const s = R.salesSummary(d.sales, d.log, d.now, TZ, d.goal);
   const teamView = useContext(TeamView);
   const [showAll, setShowAll] = useState(false);
+  useEffect(() => { setShowAll(false); setSelKey(null); }, [all.from, all.to]);
   const [editGoal, setEditGoal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [selKey, setSelKey] = useState<string | null>(null);
+  const liveMonth = live ?? (all.from === s.month.from && all.to === s.month.to);
   const list0 = R.salesIn(d.sales, all, who);
+  const sum = (type: string) => list0.reduce((n, x) => n + (x.alpType === type ? x.alp : 0), 0);
+  const standard = sum('Standard'), trial = sum('Trial');
   const { sorted: list, th } = useSort(list0, { at: x => x.at, name: x => `${x.who.last} ${x.who.first}`, phone: x => x.who.phone, co: x => x.who.company,
     alp: x => x.alp, monthly: x => x.monthly, type: x => x.alpType, wl: x => x.wholeLife || null, adb: x => x.adb || null, email: x => x.email, note: x => x.note });
   const monthSales = R.salesIn(d.sales, s.month, who);
@@ -352,7 +374,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
   const bestT = byT.reduce((m, x) => (x.count > m.count ? x : m), byT[0]);
   const bestDay = cum.reduce((m, x) => (x.std + x.trial > m.std + m.trial ? x : m), cum[0]);
   const goalPct = R.pct(s.alp, s.goal);
-  const inMonth = (x: { at: number }) => x.at >= s.month.from && x.at < s.month.to;
+  const inMonth = (x: SaleRecord) => pAt(x) >= s.month.from && pAt(x) < s.month.to;
   const dayAt = (n: number) => addDays(s.month.from, n - 1, TZ);
   const one = (x: R.SaleView) => pick(`${x.who.first} ${x.who.last}`, y => y.at === x.at && y.contactId === x.contactId, null, `${x.alpType} sale · ${mdShort.format(x.at)}`);
   const saveGoal = () => { const g = Number(String(editGoal).replace(/[$,\s]/g, '')); if (g > 0) d.setGoal(Math.round(g)); setEditGoal(null); };
@@ -364,7 +386,12 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
   // Layout A (George, 2026-12-11): the month and its goal on top, a short ledger with the picked sale open beside it, charts below
   return <>
     {adding && <OutsideSaleForm now={d.now} onClose={() => setAdding(false)} onSave={d.addOutsideSale} />}
-    <Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={teamView ? <span className="muted">Team goal {fmt$(s.goal)}</span> : editGoal == null
+    {!liveMonth ? <div className="span4 kgrid">
+      <Kpi label="ALP" value={fmt$(standard + trial)} sub={all.label} />
+      <Kpi label="Standard" value={fmt$(standard)} sub={all.label} />
+      <Kpi label="Trial" value={fmt$(trial)} sub={all.label} />
+      <Kpi label="Sales" value={list0.filter(x => !x.spouse).length} sub={all.label} />
+    </div> : <><Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={teamView ? <span className="muted">Team goal {fmt$(s.goal)}</span> : editGoal == null
       ? <button className="linkish goal" onClick={() => setEditGoal(String(s.goal))}>Monthly goal {fmt$(s.goal)} ✎</button>
       : <span className="goaled"><input autoFocus inputMode="decimal" value={editGoal} onChange={e => setEditGoal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGoal(); if (e.key === 'Escape') setEditGoal(null); }} /><button className="btn sm" onClick={saveGoal}>Save</button></span>}>
       <div className="bigrow"><b className="c-sold herob">{fmt$(s.alp)}</b><b className="c-dials">{Math.round(goalPct * 100)}%</b></div>
@@ -375,14 +402,14 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
         <span>{s.toGo > 0 ? <>{fmt$(s.toGo)} to go · {fmt$(s.perDayNeeded)}/day needed · </> : 'Goal reached · '}on pace for <b>{fmt$(s.pace)}</b></span></div>
     </Panel>
     <div className="span2 kgrid k2">
-      <Kpi label="Sales this month" value={s.count} sub={`${s.today.count} today · ${s.allTime} all time`} />
+      <Kpi label={`Sales · ${s.month.label} (live)`} value={s.count} sub={`${s.today.count} today · ${s.allTime} all time`} />
       <Kpi label="Avg ALP per sale" value={s.count ? fmt$(s.avg) : '—'} sub={`Biggest ${fmt$(s.biggest)}`} />
       <Kpi label="Close rate" value={pctTxt(s.count, s.presented)} sub={`${s.count} sold of ${s.presented} presented`} tone="c-dials" />
       <Kpi label="Monthly premium" value={fmt$(s.monthly)} sub={`${fmt$(s.today.alp)} ALP written today`} tone="c-sold" />
-    </div>
+    </div></>}
 
     <div className="span4 ledgerwrap">
-      <Panel title="Latest sales" meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
+      <Panel title={liveMonth ? 'Latest sales' : `Sales · ${all.label}`} meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
         {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button>}</span>}
         foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
           <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
@@ -405,7 +432,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
       {sel && selIdx >= 0 && <SalePanel key={keyOf(sel)} d={d} sale={d.sales[selIdx]} i={selIdx} who={who} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
     </div>
 
-    <Panel span={2} title="Cumulative ALP" meta={<span className="goalkey">- - - Goal {fmt$(s.goal)}</span>}
+    {liveMonth && <><Panel span={2} title="Cumulative ALP" meta={<span className="goalkey">- - - Goal {fmt$(s.goal)}</span>}
       foot={<span className={s.aheadOfPace >= 0 ? 'up' : 'down'}>{s.aheadOfPace >= 0 ? '▲' : '▼'} {fmt$(Math.abs(s.aheadOfPace))} {s.aheadOfPace >= 0 ? 'ahead of' : 'behind'} goal pace</span>}>
       <div className="goalwrap">
         <Columns height={170} labelEvery={7} max={Math.max(s.goal, s.alp)} onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, `${fmt$(cum[i].total ?? 0)} written by the end of the day`)} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
@@ -419,7 +446,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
       <Columns height={170} labelEvery={7} stacked onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, 'Sales that day')} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
         tip: `${mdShort.format(dayAt(x.day))}: ${fmt$(x.std + x.trial)}` + (x.trial ? ` (trial ${fmt$(x.trial)})` : ''),
         bars: [{ v: x.std, hue: 'sold' }, { v: x.trial, hue: 'trial' }] }))} />
-    </Panel>
+    </Panel></>}
     <Panel span={2} title="Sales by weekday" meta="All time" foot={bestWd.count > 0 && <>Best day · <b>{bestWd.label}</b> · {bestWd.count} sales</>}>
       <Columns height={150} showValues onPick={i => pick(`Sales on ${R.WEEKDAYS[i]}`, x => wdOf(x.at) === i, null, 'All time')} cols={byWd.map(x => ({ label: x.label, sub: x.alp ? fmtK(x.alp) : '', tip: `${x.label}: ${x.count} sales, ${fmt$(x.alp)}`,
         bars: [{ v: x.count, hue: x.count === bestWd.count && x.count > 0 ? 'pres' : 'sched' }] }))} />
@@ -428,12 +455,12 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
       <Columns height={150} showValues onPick={i => pick(`Sales at ${R.TIME_BLOCKS[i][2]}`, x => { const h = parts(x.at, TZ).h; return h >= R.TIME_BLOCKS[i][0] && h < R.TIME_BLOCKS[i][1]; }, null, 'Eastern · all time')} cols={byT.map(x => ({ label: x.label, sub: x.alp ? fmtK(x.alp) : '', tip: `${x.label}: ${x.count} sales, ${fmt$(x.alp)}`,
         bars: [{ v: x.count, hue: x.count === bestT.count && x.count > 0 ? 'pres' : 'trial' }] }))} />
     </Panel>
-    <Panel span={2} title="Biggest sales this month" meta={s.month.label} foot={s.count > 0 && <>Average sale · <b>{fmt$(s.avg)}</b> · Top sale is {pctTxt(s.biggest, s.alp)} of the month</>}>
+    {liveMonth && <Panel span={2} title="Biggest sales this month" meta={s.month.label} foot={s.count > 0 && <>Average sale · <b>{fmt$(s.avg)}</b> · Top sale is {pctTxt(s.biggest, s.alp)} of the month</>}>
       <div className="rank">{top.map((x, i) => (
         <div className="rk pick" key={i} role="button" tabIndex={0} onClick={() => one(x)} onKeyDown={e => { if (e.key === 'Enter') one(x); }} data-tip={`${x.who.first} ${x.who.last}: ${x.alpType} ${fmt$(x.alp)}`}><span className="muted">{i + 1}</span><span>{x.who.first} {x.who.last}</span>
           <span className="track"><i className={x.alpType === 'Trial' ? 'trial' : 'sold'} style={{ width: R.pct(x.alp, top[0].alp) * 100 + '%' }} /></span><b className="num">{fmt$(x.alp)}</b></div>
       ))}</div>
-    </Panel>
+    </Panel>}
     <Panel span={2} title="Where the sales come from" meta="ALP by list · all time" foot={src[0] && <>Top source · <b>{src[0].label}</b> · {pctTxt(src[0].alp, src.reduce((a, x) => a + x.alp, 0))} of all ALP</>}>
       <Rows head={['List', 'Sales', '', 'ALP']} hue="dials" onPick={i => pick(`Sales from ${src[i].label}`, x => (who(x.contactId).list || '(none)') === src[i].label, null, 'All time')} rows={src.map(x => ({ label: x.label, n: x.count, frac: R.pct(x.alp, src[0].alp), right: fmt$(x.alp) }))} />
     </Panel>

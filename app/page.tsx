@@ -37,11 +37,11 @@ import { StatusPage } from './ui/status';
 import { useUpdateCheck } from '../src/live/useUpdateCheck';
 import { MoveContacts } from './ui/transfer';
 import { Dialog, TZ, TZ_ABBR, TZ_NAME, ZONE_TZ, chipClass, localTime, Ico, IC, fmtSecs, ZONE_NAME, timeOnly, saveText, NoteText, useBackdropClose, SpouseLine, SwipeAway } from './ui/shared';
-import { useTeam, type Team } from '../src/app-store/useTeam';
+import { loadAgentData, useTeam, type Team } from '../src/app-store/useTeam';
 import { useMyEvents } from '../src/app-store/useMyEvents';
 import { HeadsetDialog } from './ui/headset';
 import { occurrencesBetween } from '../src/calendar/myEvents';
-import { pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
+import { visibleAgents, pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
@@ -224,8 +224,11 @@ type Modal = null | { kind: ResultKind; id: string; amend?: AmendTarget; initial
 type QuoModal = null | { id: string; apptAt?: number | null; first?: TextKey | 'reply'; afterBook?: boolean };
 const UNDO_LABEL: Record<string, string> = { noanswer: 'No answer', voicemail: 'Voicemail', callback: 'Callback', notint: 'Not interested',
   bad: 'Bad number', appt: 'Appointment', hungup: 'Hung up', calledinto: 'Called into', dnc: 'Do not call', note: 'note', sold: 'Sold', presented: 'Presented', noshow: 'No-show', reschedule: 'Move', confirm: 'Confirmed', tag: 'Qualifier' };
-type Filter = 'All' | 'Callback' | 'FollowUp' | 'NoShow' | 'NewNumber' | 'Retry' | 'Fresh';
-const FILTERS: [Filter, string][] = [['All', 'All'], ['Callback', 'Callbacks'], ['FollowUp', 'Follow-ups'], ['NoShow', 'No-shows'], ['NewNumber', 'New numbers'], ['Retry', 'Retry'], ['Fresh', 'Fresh']];
+function priorityDue(row: { done: boolean; category: number; why: string }) {
+  return !row.done && row.category === 1 && /^(Callback|Follow-up|No-show)/.test(row.why);
+}
+type Filter = 'Priority' | 'All' | 'Callback' | 'FollowUp' | 'NoShow' | 'NewNumber' | 'Retry' | 'Fresh';
+const FILTERS: [Filter, string][] = [['All', 'All'], ['Priority', 'Priority'], ['Callback', 'Callbacks'], ['FollowUp', 'Follow-ups'], ['NoShow', 'No-shows'], ['NewNumber', 'New numbers'], ['Retry', 'Retry'], ['Fresh', 'Fresh']];
 type TodayRowLike = { contact: Contact; why: string; done: boolean };
 const baseWhy = (why: string) => why.replace(/^DONE TODAY - /, '');
 const groupOf = (why: string): Filter => {
@@ -533,6 +536,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // Today keeps its tab, sort and Start-here row after a refresh or a trip to another page (George, 2026-12-05)
   const viewKey = `dispatch-today-view:${agent}`;
   const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
+  const [homeReport, setHomeReport] = useState<{ range?: { from: number; to: number; label: string } } | null>(null);
   const [page, setPage0] = useState<Page>('home');
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
@@ -541,7 +545,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
   const [rebKey, setRebKey] = useState(0);
   infoRef.current = { viewing: agent, page };
-  const setPage = (p: Page) => { setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
+  const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
   const sb = useSidebar();
   const [chartBy, setChartBy] = useState<'hour' | 'dial'>('hour');
   const [, tick] = useState(0);
@@ -560,11 +564,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return seenGroup.current.get(r.contact.id) ?? groupOf(r.was ?? r.why);
   }, []);
   const counts = useMemo(() => {
-    const m: Record<Filter, number> = { All: 0, Callback: 0, FollowUp: 0, NoShow: 0, NewNumber: 0, Retry: 0, Fresh: 0 };
-    for (const r of d.today) { m.All++; m[groupOfRow(r)]++; }
+    const m: Record<Filter, number> = { Priority: 0, All: 0, Callback: 0, FollowUp: 0, NoShow: 0, NewNumber: 0, Retry: 0, Fresh: 0 };
+    for (const r of d.today) { m.All++; if (priorityDue(r)) m.Priority++; m[groupOfRow(r)]++; }
     return m;
   }, [d.today, groupOfRow]);
-  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'All' || groupOfRow(r) === filter), [d.today, filter, groupOfRow]);
+  const rows0 = useMemo(() => d.today.map((r, i) => ({ ...r, n: i + 1 })).filter(r => filter === 'Priority' ? priorityDue(r) : filter === 'All' || groupOfRow(r) === filter), [d.today, filter, groupOfRow]);
   const { sorted: rows, th: qth, sort: sortState } = useSort(rows0, {
     n: r => r.n, why: r => r.why, name: r => `${r.contact.last} ${r.contact.first}`, phone: r => r.contact.phone || r.contact.backup,
     loc: r => `${r.contact.state} ${r.contact.city}`, company: r => r.contact.company, dials: r => r.contact.dials, last: r => r.contact.lastDialed,
@@ -597,14 +601,35 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     const open = new Map(d.today.filter(r => !r.done).map(r => [r.contact.id, r]));
     const view = sortState || filter !== 'All' ? rows.filter(r => !r.done) : d.queue;
     let out = view as TodayRowLike[];
-    if (anchorIds) { const down = anchorIds.map(id => open.get(id)).filter((r): r is NonNullable<typeof r> => !!r); if (down.length) out = down; }
+    if (anchorIds) {
+      const down = anchorIds.map(id => open.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
+      if (down.length) {
+        const anchored = new Set(anchorIds);
+        out = filter === 'Priority' ? [...down.filter(priorityDue), ...view.filter(r => !anchored.has(r.contact.id))] : down;
+      }
+    }
     // a callback already due when the agent picked a row waits its turn; one that comes due after still cuts in
-    const dueCb = d.queue.find(r => tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now && (!anchorIds || r.contact.callAt > anchorAt));
+    const dueCb = d.queue.find(r => (filter !== 'Priority' || priorityDue(r)) && tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now && (!anchorIds || r.contact.callAt > anchorAt));
     return dueCb ? [dueCb, ...out.filter(r => r.contact.id !== dueCb.contact.id)] : out;
   }, [anchorIds, anchorAt, d.today, d.queue, d.now, rows, sortState, filter]);
   const fromAnchor = anchorIds ? line[0]?.contact : undefined;
   // clicking a row that's still to call starts dialing there and goes on down the list; a done row just opens (George, 2026-12-03)
   const pickRow = (id: string, done: boolean) => { if (done) { setPicked(id); return; } setAnchor(id); setPicked(null); };
+  // Entering a focused queue must never initiate a call or carry over an auto-dial timer.
+  const changeQueue = (f: Filter) => {
+    if (filter === 'Priority' || f === 'Priority') {
+      if (call || callRef.current) { d.say('Finish this call before changing the priority queue.'); return; }
+      autoRef.current = false; setAuto(false); setCountdown(null); setAnchor(null); setPicked(null);
+      if (tableRef.current) tableRef.current.scrollTop = 0;
+    }
+    if (f === 'Priority') setFilter0(f);
+    else setFilter(f);
+  };
+  useEffect(() => {
+    if (filter === 'Priority' && counts.Priority === 0 && !call) {
+      autoRef.current = false; setAuto(false); setCountdown(null);
+    }
+  }, [filter, counts.Priority, call]);
   const current: Contact | undefined = (picked ? d.byId.get(picked) : undefined) ?? line[0]?.contact;
   const currentRef = useRef(current); currentRef.current = current;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
@@ -719,7 +744,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (countdown != null && countdown <= 0) {
       setCountdown(null);
       const next = currentRef.current;   // the next one in the dialing order (picked row down, or the sorted list)
-      if (auto && next && !tw.incoming) startCall(next);   // a call ringing in waits for the agent
+      if (auto && autoRef.current && next && !tw.incoming) startCall(next);   // a call ringing in waits for the agent
     }
   }, [countdown]);
 
@@ -783,6 +808,19 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const moStd = useMemo(() => monthStandard(d.sales, d.now, TZ), [d.sales, dayKey(d.now, TZ)]); // eslint-disable-line react-hooks/exhaustive-deps
   const moFun = useMemo(() => { const f = funnel(d.log, d.sales, rangeFor('month', d.now, TZ)); return { msold: f.sold, mpres: f.presented, mbook: f.scheduled, mdials: f.dials }; },
     [d.log, d.sales, Math.floor(d.now / 300_000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Past rankings are calculated on demand from the same scope as Team Results.
+  // They are never posted back to the shared live board.
+  const historyAgents = useMemo(() => visibleAgents({ id: t.viewer, role: t.role }, t.team), [t.viewer, t.role, t.team]);
+  const loadRanking = useCallback(async (from: number, to: number) => {
+    const rows = await Promise.all(historyAgents.map(async a => {
+      // one agent that can't load leaves a blank row instead of failing the whole board
+      const data = a.id === agent ? { log: d.log, sales: d.sales } : await loadAgentData(a.id, Date.now(), TZ).catch(() => ({ log: [], sales: [] }));
+      const f = funnel(data.log, data.sales, { from, to, label: '' });
+      return { agent: a.id, name: a.name, day: 0, at: 0, dials: 0, connects: 0, booked: 0,
+        ...monthStandard(data.sales, from, TZ), msold: f.sold, mpres: f.presented, mbook: f.scheduled, mdials: f.dials };
+    }));
+    return rows;
+  }, [agent, historyAgents, d.log, d.sales]);
   const boardRows0 = useDialBoard({ id: agent, name: myName }, { dials: d.stats?.dials ?? 0, connects: d.stats?.connects ?? 0, booked: d.stats?.scheduled ?? 0, pres: d.stats?.presented ?? 0, last: lastDial, wk: weekKey(d.now, TZ), ...wkStd, ...moStd, ...moFun },
     dayKey(d.now, TZ), !!d.ready);
   const boardRows = useMemo(() => (hiddenIds.size ? boardRows0.filter(r => !hiddenIds.has(r.agent)) : boardRows0), [boardRows0, hiddenIds]);
@@ -933,7 +971,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     nextAppt: (() => { const a = homeAppts.find(x => x.open && (x.at ?? 0) >= d.now - 15 * 60_000); return a ? { at: a.at!, name: a.name } : null; })(),
     ...(isAdmin || canViewAs ? { setGoals: (dialGoal: number, bookGoal: number) => t.setAgent(agent, { dialGoal, bookGoal }) } : {}),
   };
-  const first = d.today.find(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why));
+  const first = d.today.find(priorityDue);
   // Executive Home (George, 2026-12-20): the viewed agent's own goals (they may change them), tomorrow's active
   // bookings (the viewed agent's contacts, so moves and cancellations are already reflected) and priority calls due now
   const tomorrowStart = addDays(startOfDay(d.now, TZ), 1, TZ), tomorrowEnd = addDays(tomorrowStart, 1, TZ);
@@ -943,7 +981,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     setGoals: (g: Goals) => t.setAgent(agent, g),
     tomorrow: d.ready ? d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && c.callAt >= tomorrowStart && c.callAt < tomorrowEnd)
       .sort((a, b) => a.callAt! - b.callAt!).map(c => ({ id: c.id, at: c.callAt!, name: `${c.first} ${c.last}`, company: c.company })) : null,
-    priority: d.today.filter(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why)).length,
+    priority: counts.Priority,
   };
   const note = dailyNote({ name: myName, now: d.now, tz: TZ, goal: me.goal, sales: d.sales, stats: s,
     apptsLeft: d.appts.filter(a => a.contact.callAt != null && a.contact.callAt >= d.now && sameDay(a.contact.callAt, d.now, TZ)).map(a => ({ name: `${a.contact.first} ${a.contact.last}`, at: a.contact.callAt! })).sort((a, b) => a.at - b.at),
@@ -990,7 +1028,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             </select>
           </label>}
           <button className={`healthbtn ${hc.fix ? 'h-fix' : hc.check ? 'h-check' : 'h-ok'}`} onClick={() => setHealthOpen(true)}
-            title="Daily health check: things in your contacts to fix or look at">
+            title={`Contact health · ${hc.fix} to fix · ${hc.check} to review`}>
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
@@ -1023,9 +1061,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
-      {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
-        go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
+        go={setPage} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
+        onResults={range => { setHomeReport({ range }); setPage('results'); }} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
@@ -1039,7 +1078,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
-      {page === 'results' && <ResultsHub t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
+      {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} onTranscript={setTrFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
@@ -1054,12 +1093,16 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       <section className="hero">
         <div className="title">
           <div className="eyebrow">{dateLine} · {states.size > 1 ? 'All states' : [...states][0] ?? 'All states'} · Pass {d.pass}</div>
-          <h1>Today&rsquo;s Call Queue</h1>
-          <div className="passbar"><div className="progress"><i style={{ width: pct + '%' }} /></div><span><b>{s.done}</b> of {s.total} dialed this pass</span></div>
+          <h1>{filter === 'Priority' ? 'Priority calls' : 'Today’s Call Queue'}</h1>
+          {filter === 'Priority' && <div className="priority-context" role="status">
+            {counts.Priority ? `${counts.Priority} due · callbacks, follow-ups and no-shows` : 'Priority queue complete'}
+            <button className="linkish" onClick={() => changeQueue('All')}>View all {counts.All} →</button>
+          </div>}
+          <div className="passbar"><div className="progress"><i style={{ width: pct + '%' }} /></div><span><b>{s.done}</b> of {s.total} dialed this pass · {pct}%</span></div>
         </div>
         <div className="strip">
           {([
-            ['Left to dial', s.left, ''], ['Dials', s.dials, 'blue'], ['Connects', s.connects, 'blue'], ['Scheduled', s.scheduled, 'amber'],
+            ['Left to dial', s.left, ''], ['Dials', s.dials, 'blue'], ['Connects', s.connects, 'blue'], ['Booked', s.scheduled, 'amber'],
             ['Called into', calledInto, ''], ['Presented', s.presented, ''], ['Sold', s.sold, 'green'], ['ALP today', money(alp), 'green'],
           ] as [string, string | number, string][]).map(([l, v, tone]) => (
             <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}</b></div>
@@ -1073,13 +1116,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             <div className="toolbar">
               <div className="tabs" role="tablist">
                 {FILTERS.map(([f, label]) => (
-                  <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
+                  <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => changeQueue(f)}>
                     {label} <span>{counts[f]}</span>
                   </button>
                 ))}
               </div>
               <div className="tbtns">
-                <button className={`btn auto ${auto ? 'on' : ''}`} onClick={() => {
+                <button disabled={filter === 'Priority' && !counts.Priority && !auto} className={`btn auto ${auto ? 'on' : ''}`} onClick={() => {
                   if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
                   else { autoRef.current = true; setAuto(true); if (current && !call) startCall(current); }
                 }}><span className="led" />{auto ? (countdown != null ? `Next in ${countdown}…` : 'Auto-dial on') : 'Auto-dial'}</button>
@@ -1108,6 +1151,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <tbody>
                   {rows.map(r => {
                     const c = r.contact, isCur = c.id === current?.id, sold = soldIds.has(c.id) || c.tag.startsWith('SOLD');
+                    const lastNote = notesNewestFirst(c.notes)[0] ?? '';
+                    const stamp = lastNote.match(/^(\d{1,2}\/\d{1,2}):\s*/);
                     const label = r.done ? `Done · ${baseWhy(r.why)}` : r.why;
                     return (
                       <tr key={c.id} data-row={c.id} className={`${r.done ? 'done' : ''} ${isCur ? 'cur' : ''} ${sold ? 'sold' : ''} ${r.quiet ? 'quiet' : ''}`}
@@ -1122,12 +1167,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                         <td className="num">{c.dials}</td>
                         <td className="num muted">{c.lastDialed ? md(c.lastDialed, TZ) : '—'}</td>
                         <td className="num muted">{c.callAt ? md(c.callAt, TZ) : r.nextAction ? md(r.nextAction, TZ) : '—'}</td>
-                        <td className="note muted">{(notesNewestFirst(c.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ')}</td>
+                        <td className="note muted">{stamp && stamp[1] + ' '}<span onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}><NoteText text={lastNote.slice(stamp?.[0].length ?? 0)} /></span></td>
                         <td className="rowact"><button aria-label={`More for ${c.first} ${c.last}`} onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setRowMenu({ id: c.id, x: r.left - 160, y: r.bottom }); }}>⋯</button></td>
                       </tr>
                     );
                   })}
-                  {!rows.length && <tr><td colSpan={11} className="emptyrow">Nothing in this group right now.</td></tr>}
+                  {!rows.length && <tr><td colSpan={11} className="emptyrow">{filter === 'Priority' ? 'No priority calls left. Choose All to continue.' : 'Nothing in this group right now.'}</td></tr>}
                 </tbody>
               </table>
             </div>

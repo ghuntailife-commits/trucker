@@ -25,8 +25,9 @@ export function prodMonth(now: number, tz: string, starts = PROD_STARTS): { y: n
   if (now >= prodStart(y, m + 1, tz, starts)) [y, m] = norm(y, m + 1);
   else if (now < prodStart(y, m, tz, starts)) [y, m] = norm(y, m - 1);
   const start = prodStart(y, m, tz, starts), next = prodStart(y, m + 1, tz, starts), prevStart = prodStart(y, m - 1, tz, starts);
+  const opening = parts(start, tz);
   const label = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 15));
-  return { y, m, start, next, prevStart, label, day: Math.floor((now - start) / 86_400_000) + 1 };
+  return { y, m, start, next, prevStart, label, day: Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(opening.y, opening.m - 1, opening.d)) / 86_400_000) + 1 };
 }
 
 /** The months a sale can count for (George, 2026-12-03): the month it was sold in, one before and two after. Picking
@@ -40,4 +41,13 @@ export function monthChoices(soldAt: number, tz: string, starts = PROD_STARTS): 
     const at = k > 0 ? prodStart(y, m, tz, starts) + 12 * 3_600_000 : prodStart(y, m + 1, tz, starts) - 12 * 3_600_000;
     return { key: key(y, m), label, natural: false, prodAt: at };
   });
+}
+
+/** Closed periods have an exclusive upper bound at the next production start.
+ * Null follows the current period, including when a new month opens mid-session. */
+export function productionWindow(now: number, selected: number | null, tz: string, starts = PROD_STARTS) {
+  const live = prodMonth(now, tz, starts);
+  const pm = selected != null && selected < live.start ? prodMonth(selected, tz, starts) : live;
+  return { ...pm, current: pm.start === live.start, title: pm.label + ' ' + pm.y,
+    days: Math.round((pm.next - pm.start) / 86_400_000) };
 }

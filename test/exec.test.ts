@@ -78,3 +78,18 @@ describe('pace', () => {
   it('over goal shows a surplus', () => expect(pace(1000, 1250, 5, 30, 25)!.surplus).toBe(250));
   it('no goal = no pace', () => expect(pace(0, 500, 3, 30, 27)).toBeNull());
 });
+
+describe('year-end comparison', () => {
+  it('keeps prior days on January 1 and resumes calendar dates as they catch up', () => {
+    const sales = [s(2026, 12, 8, 150), s(2026, 12, 11, 30)];
+    const run = (day: number) => monthCompare(sales, at(2027, 1, day), TZ);
+    const end = monthCompare(sales, at(2026, 12, 31), TZ);
+    expect(end.opening).toBe(true);
+    expect(run(1).prevThrough).toBe(end.prevThrough);
+    expect(run(1).carry).toBe(true);
+    expect(run(1).prev.alp).toBe(150);
+    expect(run(11).carry).toBe(false);
+    expect(run(11).prev.alp).toBe(180);
+    expect(run(20).prevThrough).toBe(at(2026, 12, 20, 0));
+  });
+});
