@@ -450,7 +450,7 @@ function Spark({ sales, now }: { sales: RangeSale[]; now: number }) {
  *  yearly goal never touches the monthly one. */
 export function GoalDialog({ open, goals, onClose, onSave }: { open: null | 'month' | 'year'; goals: Goals; onClose: () => void; onSave: (g: Goals) => void }) {
   const [f, setF] = useState<Record<string, string>>({});
-  useEffect(() => { if (open) setF({ goal: String(goals.goal ?? ''), yearGoal: goals.yearGoal ? String(goals.yearGoal) : '', dialGoal: String(goals.dialGoal ?? 100), presGoal: String(goals.presGoal ?? 2), bookGoal: String(goals.bookGoal ?? 3) }); }, [open, goals]);
+  useEffect(() => { if (open) setF({ goal: String(goals.goal ?? ''), yearGoal: goals.yearGoal ? String(goals.yearGoal) : '', dialGoal: String(goals.dialGoal ?? 100), presGoal: String(goals.presGoal ?? 2), bookGoal: String(goals.bookGoal ?? 3) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- fill only when it opens, so a background refresh never wipes what is being typed
   const num = (k: string) => Math.round(Number(String(f[k] ?? '').replace(/[$,\s]/g, '')));
   const bad = (k: string, min: number) => f[k] !== '' && !(num(k) >= min);
   const err = bad('goal', 1) || bad('yearGoal', 0) || bad('dialGoal', 1) || bad('presGoal', 1) || bad('bookGoal', 1);
