@@ -998,7 +998,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
-      {(page === 'today' || page === 'phone') && <>
+      {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
+      {page !== 'arc' && pages.includes('arc') && <>
         <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
         {!spotOpen && <button className="spotdock rebdock" onClick={() => { setRebKey(k => k + 1); setSpotOpen(true); }} title="Quick rebuttals: type what the client said">Rebuttals</button>}
         <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
