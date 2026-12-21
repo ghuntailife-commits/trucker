@@ -7,12 +7,14 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { accessToken } from '../../../../src/calendar/google';
-import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, personInText, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
+import { PRES_PROMPT, PRES_TOOL, PRES_TYPE, docPerson, docTitleBase, presNote, type PresTags, guessPerson, matchEvent, meetDocs, nameFromNote, notAPresentation, pairLooseDocs, personByName, personInText, readPresTool, type CalEvent, type DriveDoc, type Person } from '../../../../src/meet/present';
 import { aiClient } from '../../../../src/ai/spend';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
 
 export const maxDuration = 300;
 const DAY = 86_400_000, PER_RUN = 2;
+
+const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 export async function POST(req: Request) {
   try {
@@ -102,7 +104,7 @@ export async function POST(req: Request) {
         const { data: savedDocs } = await db.from('quo_events').select('id,payload').eq('agent_id', agent).eq('type', PRES_TYPE).limit(3000);
         const docOwner = new Map<string, string>();
         for (const r of savedDocs ?? []) { const f = /\/d\/([^/]+)/.exec(String((r.payload as { doc?: string } | null)?.doc ?? ''))?.[1]; if (f) docOwner.set(f, String(r.id).replace(/^meet:/, '')); }
-        const paired = pairLooseDocs(docs, candidates, attached, e => !!matchEvent(e, people ?? []))
+        const paired = pairLooseDocs(docs, candidates, attached, e => !!matchEvent(e, people ?? []), e => matchEvent(e, people ?? [])?.id ?? null)
           .filter(e => !meetDocs(e).some(d => { const o = docOwner.get(d.fileId ?? ''); return o && o !== e.id; }));
         loose = paired.length;
         for (const e of paired) events.push(e);
@@ -174,17 +176,24 @@ export async function POST(req: Request) {
     }
     // presentations already read: put each on the contact whose name was said on it, when the time slot picked another
     // (George, 2026-12-05: "go from the name said in the transcripts"). The agent's own picks (Wrong contact?) stay.
-    const moved: { eventId: string; contact: Person; from: { phone: string; at: number } }[] = [];
+    const moved: { eventId: string; contact: Person; from: { phone: string; at: number }; note?: string }[] = [];
     if (people?.length) {
       const { data: mine } = await db.from('quo_events').select('id,phone,at,ai_note,ai_tags,payload').eq('agent_id', agent).eq('type', PRES_TYPE)
         .gte('at', new Date(now - 180 * DAY).toISOString()).limit(2000);
       for (const r of (mine ?? []) as { id: string; phone: string | null; at: string; ai_note: string | null; ai_tags: { clientName?: string } | null; payload: Record<string, unknown> | null }[]) {
         const eventId = r.id.replace(/^meet:/, '');
         if (pins[eventId]) continue;
-        const hit = personByName(r.ai_tags?.clientName || nameFromNote(r.ai_note ?? ''), people);
+        // the Meet file's own name (the appointment it was held from) wins over the time slot it was paired by
+        // (George, 2026-12-21: Tony Mathews's presentation on Erik Morris's 4 PM no-show)
+        // only for a file held from ANOTHER appointment: a file on its own event says nothing the slot didn't, and the
+        // name said on the call stays in charge there (Mass Ndao on Nelson Shendow's appointment)
+        const docTitle = String(r.payload?.docTitle ?? ''), fromOther = !!docTitle && squash(docTitleBase(docTitle)) !== squash(String(r.payload?.title ?? ''));
+        const byDoc = fromOther ? docPerson(docTitle, people) : null;
+        const hit = byDoc ?? personByName(r.ai_tags?.clientName || nameFromNote(r.ai_note ?? ''), people);
         if (!hit || hit.id === r.payload?.contactId) continue;
-        await db.from('quo_events').update({ phone: hit.p, applied: false, payload: { ...(r.payload ?? {}), contactId: hit.id, matchedBy: 'name', slotContact: r.payload?.contactId ?? null } }).eq('id', r.id);
-        moved.push({ eventId, contact: hit, from: { phone: r.phone ?? '', at: Date.parse(r.at) } });
+        await db.from('quo_events').update({ phone: hit.p, applied: false, payload: { ...(r.payload ?? {}), contactId: hit.id, matchedBy: byDoc ? 'doc title' : 'name', slotContact: r.payload?.contactId ?? null } }).eq('id', r.id);
+        // the note line it left on the wrong contact comes off with it
+        moved.push({ eventId, contact: hit, from: { phone: r.phone ?? '', at: Date.parse(r.at) }, note: presNote(r.ai_note ?? '', Array.isArray((r.ai_tags as { whyNot?: unknown } | null)?.whyNot) ? r.ai_tags as unknown as PresTags : null) });
       }
     }
     if (!todo.length) return NextResponse.json({ connected: true, saved: 0, waiting: 0, found: events.length, loose, unmatched, done: matched.length, moved });
