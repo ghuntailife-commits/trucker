@@ -144,19 +144,19 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   // each state with how many contacts it has in the view and list picked now
   const stateOpts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of d.contacts) if (inDeck(c) && inList(c) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+    for (const c of d.contacts) if ((!signal || flags.get(c.id)?.includes(signal)) && inDeck(c) && inList(c) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
       const s = (c.state || '').toUpperCase(); n.set(s, (n.get(s) ?? 0) + 1);
     }
     return states.map(x => [x, `${x} (${n.get(x) ?? 0})`] as const);
-  }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group]);
+  }, [states, d.contacts, inDeck, list, next, layout, board, view, vctx, group, signal, flags]);
   const statOpts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of d.contacts) if (inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
+    for (const c of d.contacts) if ((!signal || flags.get(c.id)?.includes(signal)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group))) {
       const k = statusKey(c); n.set(k, (n.get(k) ?? 0) + 1);
     }
     for (const k of statSet ?? []) if (!n.has(k)) n.set(k, 0);
     return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => [k, `${k} (${v})`] as const);
-  }, [d.contacts, inDeck, inList, stSet, statSet, next, layout, board, view, vctx, group]);
+  }, [d.contacts, inDeck, inList, stSet, statSet, next, layout, board, view, vctx, group, signal, flags]);
   const counts = useMemo(() => {
     const m = Object.fromEntries(GROUPS.map(([g]) => [g, 0])) as Record<Group, number>;
     for (const c of d.contacts) if (inDeck(c) && inList(c)) { m.all++; m[groupOf(c)]++; }

@@ -3516,7 +3516,7 @@ p.err { color: var(--red); font-size: 13px; }
 .ctTrend em{display:none;position:absolute;bottom:100%;right:-8px;background:var(--panel);border:1px solid var(--line);padding:6px 9px;border-radius:8px;white-space:nowrap;font:12px system-ui;z-index:5}
 .ctTrend>span:is(:focus,:hover) em{display:block}
 .ctFlag{margin-left:5px;font-size:11px;color:var(--amber);background:var(--amber-bg);padding:2px 5px;border-radius:6px}
-.work.nxl .leftcol.ctLayout{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start;gap:12px;container-type:inline-size;min-width:0}
+.work.nxl:where(:not(.wide)) .leftcol.ctLayout{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start;gap:12px;container-type:inline-size;min-width:0}
 .ctLayout>.ctRail,.ctLayout>.queue{grid-column:1/-1;min-width:0}
 .ctRail{padding:9px}
 .ctRail .views2{display:flex;flex-wrap:wrap;align-items:center}
