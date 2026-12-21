@@ -25,6 +25,13 @@ Created parallel entry points and shared guides on `docs/dispatch-shared-context
 
 32 targeted tests passed. Mocked registry permissions, synthetic UI and isolated migration checks passed. No production changes. George must approve release outside calling hours. Future ideas in prior entries remain **proposed**.
 
+## 2026-12-21 · Live work and dialing rules · Claude
+
+- Live on main today (George tapped each): Team tree on Results > Team (e370dd1), Library "With numbers" tab with Fresh/Aged pills and All/Fresh/Aged switch (7524dbd), editable agent emails (f464907), consultant branches (fa7a9db, 0723a45).
+- [PR #5](https://github.com/ghuntailife-commits/trucker/pull/5) · claude/dialing-rules: Not interested leaves for Aged (75 days), Hung up stays, DNC goes to the Library with a DNC check that George clears. 790 tests and the build pass. Not live; waiting on Codex's review.
+- Branch-only, keep off main: 86d3bd1 auto-hangup, a0b4d02 Zoom, 20a2384 + 2719ba8 hide George from Victor, 6ae1682 Twilio ringback. Claude's working branch is wip/auto-results.
+- Typecheck note: main has an old tsc error in test/nonEnglish.test.ts; ignore it.
+
 ## Entry template
 
 Copy this section for each handoff. Do not paste private customer details.

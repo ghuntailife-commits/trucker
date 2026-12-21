@@ -23,9 +23,9 @@ Keep overview cards, work views, side panel, saved filters, columns, density, re
 | No-show | Preserve recovery until five tries or 14 days since the latest relevant timestamp. |
 | Pause and manual rest | Pause preserves ownership. Explicit rest returns ordinary contacts to the Library. Run the existing opening check and sweep every ten minutes. No tab-switch sweep. |
 | Appointments, callbacks, presentations and clients | Preserve scheduled work, dedicated views and attribution. Keep sale and activity history through transfers. |
-| Do Not Call | Only DNC permanently blocks a number. Suppression is agency-wide until corrected. A transfer, bad number or ordinary decline alone cannot create a DNC. |
+| Do Not Call | George 2026-12-21 5:57 PM: DNC is **not** a forever block, because it may be a wrong number or an agent mix-up. A DNC contact leaves the agent's list (after the 10-minute Undo window) for the Library with a **DNC check** label. It cannot be picked or handed out until George clears it. A real DNC stays held, or George deletes it. Any number-level suppression holds until George corrects it, and clearing a DNC check should clear that contact's suppression. A transfer, bad number or ordinary decline alone cannot create a DNC. |
 
-Use returnOutcome to distinguish explicit actions. Avoid guessing from legacy combined tags. See src/rules/engine.ts, src/library/resting.ts and src/library/library.ts.
+Claude's [PR #5](https://github.com/ghuntailife-commits/trucker/pull/5) implements Not interested, Hung up and the DNC check on main's model: Not interested has its own tag (`TAGS.saidNo`), Hung up keeps the legacy combined tag and stays, and the library holds `dncCheck`. Contacts already carrying the legacy combined tag stay with their agent. If PR #1 lands returnOutcome later, map it onto these tags rather than adding a second routing path. See src/rules/engine.ts, src/library/resting.ts and src/library/library.ts.
 
 ## Approved suppression requirements
 
