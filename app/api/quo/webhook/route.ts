@@ -73,10 +73,10 @@ export async function POST(req: Request) {
   }
 
   if (ev.type==='message.received' && phone) {
-    type Message = {text?:string;body?:string;content?:string};
+    type Message = {text?:string;body?:string;content?:string;optOut?:boolean;optOutType?:string};
     const data=(body as {data?:{resource?:Message;object?:Message}}).data;
     const message=data?.resource ?? data?.object;
-    if (stopRequest(message?.text ?? message?.body ?? message?.content)) await suppress(db,phone,agentId??'inbound','Quo','SMS opt-out');
+    if (stopRequest(message?.text ?? message?.body ?? message?.content,message?.optOutType ?? message?.optOut)) await suppress(db,phone,agentId??'inbound','Quo','SMS opt-out');
   }
   let ai: string | null = null, tags: CallTags | null = null;
   if (ev.type === 'call.transcript.completed' && process.env.ANTHROPIC_API_KEY) {

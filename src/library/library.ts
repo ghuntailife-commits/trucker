@@ -8,7 +8,8 @@ import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
 import { zoned } from '../rules/time';
 import { digits10, norm } from '../contacts/phones';
-import { isAged, isResting } from './resting';
+import { DAY_MS } from '../rules/time';
+import { isAged, isResting, REST_RULES } from './resting';
 
 export interface LibraryContact {
   id: string;
@@ -126,7 +127,11 @@ export function checkOtherAgents(plan: HandoutLine[], others: { id: string; name
 
 /** What sending these library contacts to this agent would do, before anything is saved. Same duplicate check as Import. */
 export function restriction(c: LibraryContact) {
-  return c.restriction ?? (tagKind(c.history?.tag) === 'dnc' ? 'Do not call' : null);
+  return c.restriction === 'Do not call' || tagKind(c.history?.tag) === 'dnc' ? 'Do not call' : null;
+}
+
+export function declined(c: LibraryContact) {
+  return c.history?.tag === 'Not interested' || c.restriction === 'Not interested';
 }
 
 export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient, theirs: Contact[], opts: { now: number; nextId: (i: number) => string; resting?: boolean }): HandoutLine[] {
@@ -137,7 +142,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
     const name = `${c.first} ${c.last}`.trim();
     if (restriction(c)) out.push({ libId:c.id, name, state:c.state, ok:false, result:'Skipped — '+restriction(c) });
     else if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
-    else if (!opts.resting && isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
+    else if ((!opts.resting || declined(c)) && isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
     else if (!licensed(to.states, c.state)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - ${to.name} is not licensed in ${parseState(c.state)?.name ?? c.state}` });
     else { out.push({ libId: c.id, name, state: c.state, ok: true, result: '' }); send.push(c); }
   }
@@ -154,7 +159,7 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
 
 /** Marks the sent contacts as given and records the send for Undo. */
 export function applyHandout(state: LibraryState, plan: HandoutLine[], to: Recipient, now: number, id: string): { state: LibraryState; handout: Handout; added: Contact[] } {
-  const blocked = new Set(state.contacts.filter(restriction).map(c => c.id));
+  const blocked = new Set(state.contacts.filter(c => restriction(c) || (declined(c) && isResting(c, now))).map(c => c.id));
   const ok = plan.filter(l => l.ok && l.contact && !blocked.has(l.libId));
   const given = new Set(ok.map(l => l.libId));
   const handout: Handout = { id, at: now, agent: to.id, agentName: to.name, items: ok.map(l => ({ libId: l.libId, contactId: l.contact!.id })) };
@@ -259,10 +264,10 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; by?
     const hit = contacts.find(l => l.id === handed.get(c.id))
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
-    const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
+    const history = { dials: totalDials(c), tag: c.returnOutcome === 'notint' ? 'Not interested' : c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
     const prior = hit && restriction(hit);
-    const block = tagKind(c.tag)==='dnc' || prior==='Do not call' ? 'Do not call' : prior || (c.returnOutcome==='notint' ? 'Not interested' : undefined);
-    const rest: Pick<LibraryContact, 'restUntil'|'restriction'> = {restUntil: r.restUntil ?? null, ...(block ? {restriction:block} : {})};
+    const block = tagKind(c.tag)==='dnc' || prior==='Do not call' ? 'Do not call' : undefined;
+    const rest: Pick<LibraryContact, 'restUntil'|'restriction'> = {restUntil: r.restUntil ?? (c.returnOutcome === 'notint' ? r.at + REST_RULES.days * DAY_MS : null), restriction:block};
     const hc = c.list === 'Hardcards';
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest, ...(hc ? { hardcard: true } : {}) }); updated++; links.push({ by: r.by ?? '', contactId: c.id, libId: hit.id, hardcard: hc || !!hit.hardcard }); }
     else {

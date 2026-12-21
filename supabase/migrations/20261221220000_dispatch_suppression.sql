@@ -5,11 +5,14 @@ create table if not exists public.dispatch_suppression (
  phone text not null check(phone ~ '^[0-9]{10}$'),
  agent text not null, source text not null, reason text not null,
  contact_name text not null default '', recorded_at timestamptz not null default now(),
+ released_at timestamptz, released_by text,
  unique(phone,agent,source,reason)
 );
 alter table public.dispatch_suppression enable row level security;
 revoke all on public.dispatch_suppression from public,anon,authenticated;
-grant select,insert on public.dispatch_suppression to service_role;
+-- Retain corrections so re-saving an old contact slice cannot revive that same row.
+-- A fresh explicit opt-out upserts the source and clears its correction.
+grant select,insert,update on public.dispatch_suppression to service_role;
 drop policy if exists dispatch_library_admin on public.kv;
 create policy dispatch_library_admin on public.kv as restrictive for all to authenticated,anon
  using (key <> 'dispatch-library-v1' or exists

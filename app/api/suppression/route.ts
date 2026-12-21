@@ -1,6 +1,6 @@
 import {NextResponse} from 'next/server';
 import {adminDb,whoIsCalling} from '../../../src/live/server';
-import {lookup,suppress} from '../../../src/suppression/server';
+import {callError,lookup,suppress} from '../../../src/suppression/server';
 import {phoneKey,UNAVAILABLE} from '../../../src/suppression/rules';
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function POST(req:Request){
@@ -8,9 +8,24 @@ export async function POST(req:Request){
   const db=adminDb(),me=await whoIsCalling(db,req.headers.get('authorization'));
   if('error' in me || me.role==='boss')return json({error:'Access denied'},403);
   const body=await req.json();
+  if(body.action==='call' && phoneKey(body.phone)){
+   return json({problem:await callError(db,body.phone)});
+  }
+  if(body.action==='remove'){
+   if(me.agentId!=='george'||me.role!=='admin')return json({error:'Access denied'},403);
+   if(!Number.isSafeInteger(body.id)||!phoneKey(body.phone)||typeof body.recordedAt!=='string')
+     return json({error:'Invalid entry'},400);
+   const {data,error}=await db.from('dispatch_suppression')
+     .update({released_at:new Date().toISOString(),released_by:me.agentId})
+     .eq('id',body.id).eq('phone',phoneKey(body.phone)).eq('recorded_at',body.recordedAt)
+     .is('released_at',null).select('id');
+   if(error)throw error;
+   if(data?.length!==1)return json({error:'Entry changed. Refresh first.'},409);
+   return json({ok:true});
+  }
   if(body.action==='list'){
    if(me.agentId!=='george'||me.role!=='admin')return json({error:'Access denied'},403);
-   let query=db.from('dispatch_suppression').select('*').order('id',{ascending:false}).limit(100);
+   let query=db.from('dispatch_suppression').select('*').is('released_at',null).order('id',{ascending:false}).limit(100);
    if(Number.isSafeInteger(body.before))query=query.lt('id',body.before);
    const digits=String(body.search??'').replace(/\D/g,'').slice(-10);
    if(digits)query=query.like('phone','%'+digits+'%');

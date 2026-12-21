@@ -62,9 +62,9 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
     case 'all': return true;
     case 'past': return !!ctx.past?.has(c.id);
     case 'fresh': return !held && k === 'none' && !c.dials && !!(c.phone || c.backup) && !ctx.lost.has(c.id);
-    case 'working': return !held && k === 'none' && c.dials > 0 && !ctx.lost.has(c.id);
+    case 'working': return !held && (k === 'none' || c.returnOutcome === 'hungup') && c.dials > 0 && !ctx.lost.has(c.id);
     case 'missed': return k === 'noshow' && !held;
-    case 'active': return !held && !ctx.lost.has(c.id) && !['sold','notInterested','dnc','given'].includes(k);
+    case 'active': return !held && !ctx.lost.has(c.id) && (c.returnOutcome === 'hungup' || !['sold','notInterested','dnc','given'].includes(k));
     case 'now': return ctx.onToday.has(c.id) && !held && !ctx.lost.has(c.id);
     case 'good': return !!ctx.good?.has(c.id) && !ctx.lost.has(c.id);
     case 'callback': return k === 'callback' && !held;
@@ -92,7 +92,7 @@ export function nextStep(c: Contact, lost: Lost | undefined, now: number): strin
   if (k === 'noshow') return 'No-show · rebook';
   if (k === 'presented') return `Follow-up · try ${(c.followUpTries ?? 0) + 1}`;
   if (k === 'sold') return 'Client';
-  if (k === 'notInterested') return 'Not interested';
+  if (k === 'notInterested') return c.returnOutcome === 'hungup' ? 'Hung up' : 'Not interested';
   if (k === 'dnc' || k === 'bad' || k === 'given') return '—';
   return c.dials ? `Dial ${c.dials + 1}` : 'First dial';
 }

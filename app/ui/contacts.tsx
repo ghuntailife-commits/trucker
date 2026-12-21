@@ -54,7 +54,7 @@ const pillFor = (c: Contact) => {
   if (g === 'needs') return ['Needs number', 'NewNumber'];
   if (!c.tag) return [c.dials ? 'Retry' : 'Fresh', c.dials ? 'Retry' : 'Fresh'];
   const k = tagKind(c.tag);
-  return [tagShort(c.tag), k === 'callback' ? 'Callback' : k === 'noshow' || k === 'bad' || k === 'dnc' ? 'NoShow' : k === 'sold' ? 'Sold'
+  return [c.returnOutcome === 'hungup' ? 'Hung up' : tagShort(c.tag), k === 'callback' ? 'Callback' : k === 'noshow' || k === 'bad' || k === 'dnc' ? 'NoShow' : k === 'sold' ? 'Sold'
     : k === 'scheduled' || k === 'calledInto' ? 'Confirm' : 'Done'];
 };
 /** The status picker's name for a contact: its pill, with every pause/rest date folded into one. */

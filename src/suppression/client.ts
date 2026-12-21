@@ -15,6 +15,13 @@ export async function blockedRows<T extends PhoneRow>(rows:T[]){
  }
  return new Set(rows.filter(c=>numbersOf(c).some(p=>blocked.has(p))));
 }
+// Native tel links have no carrier webhook. Ask the server once at handoff.
+export async function checkNativeCall(phone:string){
+ if(!LIVE)return null;
+ if(!phoneKey(phone))return 'Use a valid ten-digit number.';
+ try{return (await registry<{problem:string|null}>({action:'call',phone})).problem;}
+ catch{return UNAVAILABLE;}
+}
 export async function checkNumber(phone:string){
  if(!LIVE)return null;
  if(!phoneKey(phone))return 'Use a valid ten-digit number.';

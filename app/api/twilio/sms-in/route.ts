@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   }
   const team = await within(5000, teamSettings(db), null);
   const from = twilioE164(tw.p.From ?? '') || tw.p.From || '';
-  if (tw.p.OptOutType === 'STOP' || stopRequest(tw.p.Body)) await suppress(db,from,'inbound','Twilio','SMS opt-out');
+  if (stopRequest(tw.p.Body,tw.p.OptOutType)) await suppress(db,from,'inbound','Twilio','SMS opt-out');
   const agent = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
   const row = inboundRow(tw.p, agent);
   if (row) { const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }); if (error) console.error('twilio sms in:', error.message); }

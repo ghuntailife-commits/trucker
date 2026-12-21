@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from './shared';
 import type { View } from './contactsNext';
 
-const fields = { best:'Best time', signals:'Review', age:'Lead age', st:'State', status:'Status', step:'Next step', last:'Last call', dials:'Dials', added:'Assigned', note:'Latest note',
+const fields = { best:'Best time', signals:'Review', age:'Contact age', st:'State', status:'Status', step:'Next step', last:'Last call', dials:'Dials', added:'Assigned', note:'Latest note',
   phone:'Phone', list:'List', company:'Company', next:'Scheduled', local:'Contact time', confirm:'Confirmation', tries:'Attempts', at:'Presented', reason:'Objection / reason' };
 type Field = keyof typeof fields;
 const presets: Partial<Record<View, Field[]>> = {
@@ -44,9 +44,10 @@ export function ContactGuide({close}:{close:()=>void}) {
       ['No-show','Keep for recovery. Return after five tries or 14 days without activity.'],
       ['Presented','Follow-ups stay with you. Closed opportunities appear in Lost deals. Sales appear in Clients.'],
       ['Pause','Keep the contact and take it off Today until resumed.'],
-      ['Rest · Aged','Leave Contacts. Returns keep their notes and prior agent. Manual rest is 75 days. Automatic number rests keep their scheduled end date. Untouched leads with 9+ dials can return after 14 days. Unreached leads with 14+ dials can return sooner. Hardcards are exempt from automatic aging.'],
-      ['Hung up · Not interested','New hang-ups rest. Declines are restricted. Language referrals keep their existing routing.'],
-      ['Do not call','Remove from Contacts and block Library handout. Never treat a transfer as an opt-out.'],
+      ['Rest · Aged','At eight dials the number rests. The contact stays with you for the next round using the backup if available. Manual rest is 75 days. Untouched contacts with 9+ dials can return after 14 days. Unreached contacts return at 14+ dials. Hardcards never return automatically.'],
+      ['Hung up','Keep working the contact. A hang-up alone never sends it back.'],
+      ['Not interested','Return to Aged with history and dials. Eligible for reassignment after 75 days. Hardcards stay with you.'],
+      ['Do not call','Block the number agency-wide until the owner corrects a mistake. Transfers are not opt-outs.'],
       ['Bad number','Keep for number research. Verify a replacement before calling.']
     ].map(([title,body])=><section key={title}><b>{title}</b><p>{body}</p></section>)}
   </div></Dialog>;

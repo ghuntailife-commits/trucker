@@ -1,5 +1,5 @@
 'use client';
-// Contact library (admin, George 2026-11-26): the Lead Library sheet, living in the app. Pick contacts, pick the agent,
+// Contact library (admin, George 2026-11-26): the Contact Library sheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
 import { blockedRows } from '../../src/suppression/client';
 import { UNAVAILABLE } from '../../src/suppression/rules';
@@ -11,7 +11,7 @@ import { searchContacts } from '../../src/search/conditions';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
-import { restriction, alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
+import { declined, restriction, alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
 import type { Contact } from '../../src/rules/types';
 import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
@@ -137,7 +137,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   // on the Resting tab, resting contacts can be picked and sent to an agent straight from there, without making them
   // ready first (George, 2026-12-18: "keep them in the resting tab but allow them to be moved anyways")
-  const canPick = (c: typeof rows[number]) => !restriction(c) && !c.givenTo && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
+  const canPick = (c: typeof rows[number]) => !restriction(c) && !c.givenTo && ((show === 'numbers' && !declined(c)) || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
   const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
@@ -216,7 +216,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   };
   const readSheet = async (resume = false) => {
     if (!resume) try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
-    setReading('Reading your Lead Library sheet (read only)…');
+    setReading('Reading your Contact Library sheet (read only)…');
     try {
       const { data } = await db().auth.getSession();
       const token = data.session?.provider_token;
@@ -230,7 +230,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
       const all = tabs.flatMap(x => fromSheet(x.tab, x.rows, i => `${newId()}-${i}`));
       setReading('');
-      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Lead Library sheet (${tabs.length} tabs)` });
+      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Contact Library sheet (${tabs.length} tabs)` });
     } catch (e) { setReading(''); say((e as Error).message, 'warn'); }
   };
   // back from Google's permission screen: carry on reading the sheet
@@ -272,7 +272,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     <>
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">Admin · was the Lead Library sheet</div>
+          <div className="eyebrow">Admin · was the Contact Library sheet</div>
           <h1>Contact library</h1>
           <div className="passbar"><span>Pick contacts, pick the agent, review, send. Agents only get states they are licensed in.</span></div>
           <SuppressionRegistry />
@@ -374,7 +374,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             </table>
           </div>
           <div className="tfoot"><span>{rows.length > 100 && <ShowCount value={limit} total={rows.length} onChange={setLimit} />} {Math.min(limit, rows.length).toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')}</span>
-            <span>{LIVE ? 'Import a CSV any time. "Bring over Lead Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
+            <span>{LIVE ? 'Import a CSV any time. "Bring over Contact Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
           {recent.length > 0 && <div className="handouts">
             <h3>Recent sends</h3>
             {recent.map(h => <div key={h.id} className="hrow"><span>{mdTime(h.at, TZ)}</span><b>{h.items.length} to {h.agentName}</b>
@@ -402,11 +402,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </Dialog>
       )}
       {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
-        <p>Add contacts to the library from a file, or from your Lead Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
+        <p>Add contacts to the library from a file, or from your Contact Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
         <div className="bar left">
           <label className="btn primary">Choose CSV or Excel files<input type="file" accept={TABLE_FILES} multiple hidden onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
           <label className="btn">Choose a folder<input type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
-          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">Bring over Lead Library sheet</button>}
+          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Contact Library sheet once, read only. Contacts already given out are left out.">Bring over Contact Library sheet</button>}
         </div>
         <p className="hint">Pick as many files as you like (Ctrl-click or Shift-click), or a whole folder; folders inside it are read too. People in more than one file are added once. Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}
@@ -507,7 +507,7 @@ function KindPill({ c, now }: { c: LibraryContact; now: number }) {
   if (restriction(c)) return <span className="spill mini red">{restriction(c)}</span>;
   if (!isAged(c, now)) return <span className="spill mini green" title="Never given out">Fresh</span>;
   const d = c.history?.dials ?? 0;
-  return <span className="spill mini amber" title={c.history ? `${c.history.reason || 'Returned'} · from ${c.history.returnedBy}` : 'Came back from an agent'}>Aged · {d} {d === 1 ? 'dial' : 'dials'}</span>;
+  return <span className="spill mini amber" title={c.history ? `${c.history.reason || 'Returned'} · from ${c.history.returnedBy}` : 'Came back from an agent'}>Aged{declined(c) ? ' · Not interested' : ''} · {d} {d === 1 ? 'dial' : 'dials'}</span>;
 }
 
 /** With numbers tab: when it came into the library (back from an agent, or uploaded) and where its rest stands. */
@@ -520,6 +520,6 @@ function NumberCells({ c, now }: { c: LibraryContact; now: number }) {
     </td>
     <td className="muted">{h?.lastDialed ? md(h.lastDialed) : h ? 'Never' : ''}</td>
     <td className="libkindc">{c.restUntil == null ? <span className="muted">—</span>
-      : <span className={`spill mini ${resting ? 'amber' : 'grey'}`} title={resting ? 'Still resting: you can send it anyway' : 'Rest is over'}>{resting ? `Resting till ${md(c.restUntil)}` : `Ready since ${md(c.restUntil)}`}</span>}</td>
+      : <span className={`spill mini ${resting ? 'amber' : 'grey'}`} title={resting ? (declined(c) ? 'Eligible after the 75-day rest' : 'Still resting: you can send it anyway') : 'Rest is over'}>{resting ? `Resting till ${md(c.restUntil)}` : `Ready since ${md(c.restUntil)}`}</span>}</td>
   </>;
 }

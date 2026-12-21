@@ -1,6 +1,6 @@
 // Live storage: the same load/save calls the demo uses, but kept in the database, in parts (see parts.ts).
 // Saves wait a moment so a burst of clicks becomes one save, and only parts that changed are sent.
-import {checkNumber} from '../suppression/client';
+import {checkNumber,checkNativeCall} from '../suppression/client';
 import { db } from './supabase';
 import { split, join, ownerOf, mergePart } from './parts';
 
@@ -125,7 +125,7 @@ export function openExternal(href: string) {
 async function checkedExternal(href:string) {
   const match = /^(?:tel|sms):([+0-9(). -]+)(?:\?.*)?$/i.exec(href);
   if(!match) {window.alert('Choose one valid phone number.');return;}
-  const message=await checkNumber(match[1]);
+  const message=await (/^tel:/i.test(href)?checkNativeCall:checkNumber)(match[1]);
   if(message){window.alert(message);return;}
   externalAt=Date.now();
   window.location.assign(href);

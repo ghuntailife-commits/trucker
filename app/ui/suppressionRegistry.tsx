@@ -19,6 +19,15 @@ export function SuppressionRegistry(){
   }catch{setError('Unable to load the registry. Check access and database setup.');}
   finally{setBusy(false);}
  };
+ const remove=async(row:RegistryEntry)=>{
+   if(busy||!window.confirm('Remove the mistaken '+row.source+' restriction for '+fmtPhone(row.phone)+'? Other entries, contact dispositions and carrier blocks stay in place. This may allow calls and texts.'))return;
+   setBusy(true);setError('');
+   try{
+     await registry({action:'remove',id:row.id,phone:row.phone,recordedAt:row.recorded_at});
+     await load(query);
+   }catch{setError('Could not confirm removal. Refresh before trying again.');}
+   finally{setBusy(false);}
+ };
  return <><button className="btn" disabled={busy} onClick={()=>{setOpen(true);void load(search);}}>Suppression registry</button>
  {open&&<Dialog title="Suppression registry" wide onClose={()=>setOpen(false)}>
  <p className="hint">Admin only · Calls and texts blocked across Dispatch. Restrictions have no automatic expiration. A number can have multiple recorded sources.</p>
@@ -26,8 +35,8 @@ export function SuppressionRegistry(){
  <input style={{flex:1}} aria-label="Search registry by phone" placeholder="Search by number or last four" value={search} onChange={e=>setSearch(e.target.value)}/>
  <button className="btn" disabled={busy}>Search</button></form>
  <div role="status">{busy?'Checking…':error||(!rows.length?'No matching restrictions.':'')}</div>
- {!!rows.length&&<div className="tscroll"><table className="qt"><thead><tr><th>Number</th><th>Name</th><th>Reason</th><th>Agent / source</th><th>Recorded</th></tr></thead>
- <tbody>{rows.map(r=><tr key={r.id}><td>{fmtPhone(r.phone)}</td><td>{r.contact_name||'—'}</td><td>{r.reason}</td><td>{r.agent} · {r.source}</td><td>{new Date(r.recorded_at).toLocaleString()}</td></tr>)}</tbody>
+ {!!rows.length&&<div className="tscroll"><table className="qt"><thead><tr><th>Number</th><th>Name</th><th>Reason</th><th>Agent / source</th><th>Recorded</th><th>Correction</th></tr></thead>
+ <tbody>{rows.map(r=><tr key={r.id}><td>{fmtPhone(r.phone)}</td><td>{r.contact_name||'—'}</td><td>{r.reason}</td><td>{r.agent} · {r.source}</td><td>{new Date(r.recorded_at).toLocaleString()}</td><td><button className="btn sm" disabled={busy} onClick={()=>void remove(r)}>Remove entry</button></td></tr>)}</tbody>
  </table></div>}
  {more&&<button className="btn" disabled={busy} onClick={()=>void load(query,rows[rows.length-1].id)}>Load more</button>}
  </Dialog>}</>;

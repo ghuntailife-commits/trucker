@@ -9,7 +9,7 @@ export function ContactInsights({counts,log,contacts,now,pick}:{counts:Record<Vi
  const week=useMemo(()=>weekOfCalls(log,new Set(contacts.map(c=>c.id)),now,TZ),[log,contacts,now]);
  const max=Math.max(1,...week.flatMap(d=>[d.dials,d.reached]));
  return <div className="ctSummary" aria-label="Current deck and lists">
-   {([['active','Active leads'],['appt','Booked'],['follow','To follow up'],['sold','Clients']] as const).map(([key,label])=>
+   {([['active','Active contacts'],['appt','Booked'],['follow','To follow up'],['sold','Clients']] as const).map(([key,label])=>
    <button type="button" key={key} style={{'--tone':VIEW_COLOR[key]} as React.CSSProperties} onClick={()=>pick(key)}>
     <span>{label}</span><strong>{counts[key].toLocaleString()}</strong>
     <small>{key==='active'?counts.fresh+' fresh':key==='appt'?counts.missed+' no-shows':key==='follow'?counts.callback+' callbacks':counts.past+' presented'}</small>

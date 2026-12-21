@@ -7,23 +7,44 @@ import {mergeReturns,planHandout,restriction} from '../src/library/library';
 import {dialable} from '../src/contacts/dialList';
 const now = et(10,14);
 describe('Contacts ownership',()=>{
-  it.each(['notint','hungup','dnc'] as const)('routes %s after undo time',key=>{
-    const c=dialerAction(contact(),key,now).contact;
+  const day=86400000;
+  it('keeps a hang-up assigned and dialable even after the idle threshold',()=>{
+    const c=dialerAction(contact({dials:12}),'hungup',now).contact;
+    expect(c.returnOutcome).toBe('hungup');
+    expect(inAgentContacts(c,now)).toBe(true);
+    expect(dialable(c,now)).toBe(true);
+    expect(restWhy(c,now+90*day)).toBeNull();
+  });
+  it.each(['notint','hungup','dnc'] as const)('keeps Hardcards for %s',key=>{
+    const c=dialerAction(contact({list:'Hardcards'}),key,now).contact;
+    expect(inAgentContacts(c,now)).toBe(true);
+    expect(restWhy({...c,holdKind:'rest',holdUntil:now+day},now+SETTLE_MS)).toBeNull();
+    expect(restWhy(c,now+90*day)).toBeNull();
+    if(key==='dnc')expect(dialable(c,now)).toBe(false);
+  });
+  it.each(['notint','dnc'] as const)('returns %s with history, only DNC remains blocked',key=>{
+    const c=dialerAction(contact({dials:4}),key,now).contact;
+    const at=now+SETTLE_MS;
     expect(inAgentContacts(c,now)).toBe(false);
     expect(dialable(c,now)).toBe(false);
-    expect(restWhy(c,now+SETTLE_MS)).toBe(({dnc:'suppressed',hungup:'hangup',notint:'declined'})[key]);
-    const lib=mergeReturns({v:1,contacts:[],handouts:[]},[{contact:c,byName:'Agent',at:now,reason:key}],()=> 'one').state.contacts;
-    expect(lib[0].history?.returnedBy).toBe('Agent');
+    expect(restWhy(c,at)).toBe(key==='dnc'?'suppressed':'declined');
+    const lib=mergeReturns({v:1,contacts:[],handouts:[]},[{contact:c,byName:'Agent',at,reason:key}],()=> 'one').state.contacts;
+    expect(lib[0].history).toMatchObject({returnedBy:'Agent',dials:c.dials});
     expect(lib[0].notes).toBe(c.notes);
-    expect(restriction(lib[0])).toBe(key==='hungup'?null:key==='dnc'?'Do not call':'Not interested');
-    if(key!=='hungup')expect(planHandout(['one'],lib,{id:'other',name:'Other',states:['TX']},[],{now,nextId:()=> 'new',resting:true})[0].ok).toBe(false);
+    expect(restriction(lib[0])).toBe(key==='dnc'?'Do not call':null);
+    if(key==='notint')expect(lib[0].history?.tag).toBe('Not interested');
+    const canSend=(t:number)=>planHandout(['one'],lib,{id:'other',name:'Other',states:['TX']},[],{now:t,nextId:()=> 'new',resting:true})[0].ok;
+    expect(canSend(at+75*day-1)).toBe(false);
+    expect(canSend(at+75*day)).toBe(key==='notint');
   });
-  it('returns a number rest after the undo window without treating callbacks as aged',()=>{
-    const c = contact({dials:8,newNumberMark:8.5,lastDialed:now,callAt:now+7*86400000});
-    expect(inAgentContacts(c,now)).toBe(false);
-    expect(restWhy(c,now)).toBeNull();
-    expect(restWhy(c,now+SETTLE_MS)).toBe('dialRest');
-    expect(restWhy({...c,tag:TAGS.callback},now+SETTLE_MS)).toBeNull();
+  it('rests the number on dial eight, swaps to backup and stays assigned',()=>{
+    const backup='2145550199';
+    const c=dialerAction(contact({dials:7,backup}),'noanswer',now).contact;
+    expect(c.dials).toBe(8);
+    expect(c.phone.replace(/\D/g,'')).toBe(backup);
+    expect(c.callAt).toBeGreaterThan(now);
+    expect(inAgentContacts(c,now+SETTLE_MS)).toBe(true);
+    expect(restWhy(c,now+SETTLE_MS)).toBeNull();
   });
   it('distinguishes pausing from returning and excludes transfers',()=>{
     expect(inAgentContacts(contact({holdKind:'pause',holdUntil:now+100}),now)).toBe(true);

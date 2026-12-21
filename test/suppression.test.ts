@@ -1,13 +1,13 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {numbersOf,phoneKey,stopRequest,RESTRICTED,UNAVAILABLE} from '../src/suppression/rules';
-import {lookup,outreachError} from '../src/suppression/server';
+import {lookup,outreachError,callError} from '../src/suppression/server';
 import {contactSignals,weekOfCalls} from '../src/contacts/signals';
 import {contact,et,TZ} from './helpers';
 import type {LogEvent} from '../src/rules/types';
 
 const phone='2025550100';
 function database(fail=false){
- return {from:()=>({select:()=>({in:(_:string,keys:string[])=>{
+ return {from:()=>({select:()=>({is(){return this},in:(_:string,keys:string[])=>{
   if(fail)throw Error('offline');
   if(keys.length>100)throw Error('oversized');
   return {data:keys.filter(n=>n===phone).map(phone=>({phone})),error:null};
@@ -18,8 +18,10 @@ it('matches shared and secondary numbers, including country code',()=>{
  expect(phoneKey('44'+phone)).toBe('');
 });
 it('handles opt-out keywords without treating ordinary messages as opt-outs',()=>{
- for(const text of ['Stop!', ' STOPALL ','opt out','Quit','REVOKE','unsubscribe'])expect(stopRequest(text)).toBe(true);
- for(const text of ['START','when should I stop by?',''])expect(stopRequest(text)).toBe(false);
+ for(const text of ['Stop', ' STOPALL ','unsubscribe'])expect(stopRequest(text)).toBe(true);
+ expect(stopRequest('cancel','STOP')).toBe(true);
+ expect(stopRequest('end',true)).toBe(true);
+ for(const text of ['cancel','end','quit','Stop!','revoke','opt out','START','when should I stop by?',''])expect(stopRequest(text)).toBe(false);
 });
 it('checks every batch, including the final phone',async()=>{
  const keys=Array.from({length:205},(_,i)=>String(3035550000+i));
@@ -42,4 +44,23 @@ it('flags both shared rows and scopes the chart to current contacts and dates',(
  expect(week).toHaveLength(7);
  expect(week[5]).toMatchObject({dials:3,reached:1});
  expect(week.reduce((n,x)=>n+x.dials,0)).toBe(3);
+});
+
+it('uses one bounded lookup for voice and logs outages without numbers',async()=>{
+ vi.useFakeTimers();
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const read=vi.fn().mockResolvedValueOnce({data:[{phone}],error:null})
+   .mockRejectedValueOnce(Error('offline')).mockReturnValueOnce(new Promise(()=>{}));
+ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,limit:()=>chain,abortSignal:read};
+ const db={from:()=>chain} as unknown as Parameters<typeof callError>[0];
+ try{
+   expect(await callError(db,phone)).toBe(RESTRICTED);
+   expect(await callError(db,phone)).toBeNull();
+   const pending=callError(db,phone);
+   await vi.advanceTimersByTimeAsync(1500);
+   expect(await pending).toBeNull();
+   expect(read).toHaveBeenCalledTimes(3);
+   expect(warn).toHaveBeenCalledTimes(2);
+   expect(JSON.stringify(warn.mock.calls)).not.toContain(phone);
+ }finally{warn.mockRestore();vi.useRealTimers();}
 });

@@ -8,7 +8,7 @@ import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
-import { checkNumber,recordDnc } from '../src/suppression/client';
+import { recordDnc } from '../src/suppression/client';
 import { digits10, fmtPhone } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay, addDays } from '../src/rules/time';
 import type { Goals } from '../src/team/goals';
@@ -252,9 +252,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   useEffect(() => {
     if (!d0.ready) return;
     const go = () => { if (!document.hidden) void sweepRef.current(me.name).catch(() => {}); };
-    const first = setTimeout(go, 5_000), id = setInterval(go, 60_000);
-    document.addEventListener('visibilitychange', go);
-    return () => { clearTimeout(first); clearInterval(id); document.removeEventListener('visibilitychange', go); };
+    const first = setTimeout(go, 5_000), id = setInterval(go, 10 * 60_000);
+    return () => { clearTimeout(first); clearInterval(id); };
   }, [d0.ready, agent]); // eslint-disable-line react-hooks/exhaustive-deps
   const [licOpen, setLicOpen] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
@@ -666,22 +665,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (c) d.noteFacts(c.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${text.slice(0, 300)}"`, [], Date.now());
     return null;
   };
-  const checkingCall = useRef(false);
-  const allowed = async (num:string) => {
-    if (checkingCall.current) return false;
-    checkingCall.current=true;
-    const problem=await checkNumber(num);
-    checkingCall.current=false;
-    if (!problem) return true;
-    autoRef.current=false; setAuto(false); setCountdown(null);
-    d0.say(problem,'warn');
-    return false;
-  };
   const phoneCall = async (num: string) => {
     const c = matchContact(d.contacts, num);
     if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
     const n = digits10(num);
-    if (!await allowed(n)) return;
+    if (!n) return;
     if (tw.ready) void tw.start(n, '');
     else if (LIVE && me.twilio) d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : ''}. Reload the page and allow the microphone, then call again.`, 'warn');
     else openExternal(`tel:${n}`);
@@ -693,8 +681,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   /** Call: opens the phone app (or the web dialer) and starts the call timer. */
   const startCall = async (c: Contact, useBackup = false) => {
     const num = (useBackup && c.backup ? c.backup : c.phone || c.backup).replace(/[^\d+]/g, '');
-    const automatic=autoRef.current;
-    if (!num || !await allowed(num) || (automatic && !autoRef.current) || callNow.current) return;
+    if (!num || callNow.current) return;
     setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);
     if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim(), autoRef.current).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
