@@ -14,7 +14,7 @@ import type { WeekDay } from '../../src/home/glance';
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
 
-export interface HomeAppt { id: string; at: number | null; name: string; company: string; pill: string; tone: string }
+export interface HomeAppt { id: string; at: number | null; name: string; company: string; pill: string; tone: string; open?: boolean }
 export interface HomeProps {
   note: DailyNote;
   stats: { dials: number; connects: number; scheduled: number; presented: number; sold: number; left: number };
@@ -145,112 +145,144 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
   );
 }
 
-function ApptList({ list, h }: { list: HomeAppt[]; h: HomeProps }) {
-  return <ul className="hlist">{list.slice(0, 6).map((a, i) => (
-    <li key={a.id + i}><button onClick={() => (h.onAppt ? h.onAppt(a.id, a.at ?? null) : h.onDial(a.id))}><span className="t">{a.at ? h.timeOnly(a.at) : '—'}</span><b>{a.name}</b><small>{a.company}</small>
-      <span className={`spill ${a.tone}`}>{a.pill}</span></button></li>))}
-    {list.length > 6 && <li className="more">and {list.length - 6} more</li>}</ul>;
+/** One day's appointments. The next one coming up is marked (consultant review 2026-12-20); a long list opens in place. */
+function ApptList({ list, h, next }: { list: HomeAppt[]; h: HomeProps; next?: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? list : list.slice(0, 6);
+  return <><ul className="hlist">{shown.map((a, i) => { const isNext = next === a.id + '@' + a.at;
+    return <li key={a.id + i} className={isNext ? 'next' : ''}><button onClick={() => (h.onAppt ? h.onAppt(a.id, a.at ?? null) : h.onDial(a.id))}><span className="t">{a.at ? h.timeOnly(a.at) : '—'}</span><b>{a.name}</b><small>{a.company}</small>
+      <span className={`spill ${isNext ? 'nextpill' : a.tone}`}>{isNext ? 'Next' : a.pill}</span></button></li>; })}</ul>
+    {list.length > 6 && <button className="linkish hmore" aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? 'Show fewer' : `See all ${list.length} appointments`}</button>}</>;
 }
 
 export function HomePage(h: HomeProps) {
   const { note, stats: s } = h, m = note.month;
   const g = Math.max(m.goal, 1), stdW = Math.min(100, (m.std / g) * 100), trialW = Math.min(100 - stdW, (m.trial / g) * 100);
+  const narrow = useNarrow(915);
+  const now = h.board?.now ?? Date.now();
+  // the first appointment still to come (today, else the next booked day) gets the "Next" mark
+  const up = h.appts.find(a => a.open !== false && a.at != null && a.at >= now - 15 * 60_000 && a.tone !== 'green' && a.tone !== 'violet') ?? (h.appts.some(a => a.open !== false && (a.at ?? 0) >= now) ? undefined : h.nextAppts[0]);
+  const nextKey = up ? up.id + '@' + up.at : undefined;
+
+  const hero = <section className="hcard note" key="hero">
+    <div className={`ntheme ${note.theme.tone}`}><span className="tchip">{note.theme.name}</span><p>{note.theme.message}</p></div>
+    <div className="nhello"><h1>{note.hello}</h1>
+      <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button></div>
+    <MorningWisdom w={note.quote} />
+    <div className="nhead"><b className={m.alp >= m.goal && m.goal ? 'green' : ''}>{money(m.alp)}</b>
+      <span>{m.label} so far · <em>{m.pct}%</em> of your {money(m.goal)} goal · {m.daysLeft} {m.daysLeft === 1 ? 'day' : 'days'} left</span></div>
+    <div className="goalbar" role="img" aria-label={`${m.pct}% of the monthly goal: ${money(m.std)} standard and ${money(m.trial)} trial`}>
+      <i className="std" style={{ width: stdW + '%' }} />
+      {m.trial > 0 && <i className="trial" style={{ width: trialW + '%' }} />}
+    </div>
+    <div className="glegend"><span><i className="sw std" />Standard {money(m.std)}</span><span><i className="sw trial" />Trial {money(m.trial)}</span>
+      <span className="gpct">{m.pct}% of {money(m.goal)}</span></div>
+    <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} start={h.monthStart} />
+    <div className="ntiles" style={{ gridTemplateColumns: `repeat(${note.tiles.length === 4 ? 2 : 3}, minmax(0, 1fr))` }}>
+      {note.tiles.map(t => <button key={t.key} type="button" className={`ntile ${t.tone ?? ''}`} title={`Open ${TILE_PAGE[t.key]?.[1] ?? 'Results'}`}
+        onClick={() => h.go(TILE_PAGE[t.key]?.[0] ?? 'results')}><span>{t.label}<i aria-hidden>›</i></span><b>{t.big}</b><small>{t.sub}</small></button>)}
+    </div>
+    <div className="nbtns"><button className="linkish nres" onClick={() => h.go('results')}>See results →</button></div>
+  </section>;
+
+  const today = <section className="hcard today" key="today">
+    <header><Icon p="today" /><h2>Today</h2><button className="linkish" onClick={() => h.go('today')}>Open</button></header>
+    <div className="hstats">
+      {([['Left to dial', s.left], ['Dials', s.dials], ['Connects', s.connects], ['Booked', s.scheduled], ['Presented', s.presented], ['Sold', s.sold]] as [string, number][])
+        .map(([l, v]) => <div key={l}><span>{l}</span><b>{v.toLocaleString('en-US')}</b></div>)}
+    </div>
+  </section>;
+
+  const appts = <section className="hcard appts" key="appts">
+    <header><Icon p="appts" /><h2>Appointments today</h2><button className="linkish" onClick={() => h.go('appts')}>Open</button></header>
+    {h.appts.length ? <ApptList list={h.appts} h={h} next={nextKey} /> : <p className="hint">Nothing booked today.</p>}
+    {h.nextAppts.length > 0 && <>
+      <div className="nextday">{h.nextLabel} · {h.nextAppts.length} booked</div>
+      <ApptList list={h.nextAppts} h={h} next={nextKey} />
+    </>}
+  </section>;
+
+  const week = h.glance ? <WeekAhead key="week" week={h.glance.week} go={() => h.go('appts')} /> : null;
+  const dial = h.board ? <DialBoard key="dial" {...h.board} /> : null;
+
+  const waiting = <section className="hcard waiting" key="waiting">
+    <header><Icon p="today" /><h2>Waiting on Today</h2></header>
+    <div className="wgrid">
+      {([['Callbacks', h.waiting.callbacks, 'amber'], ['Follow-ups', h.waiting.followUps, 'violet'], ['No-shows', h.waiting.noShows, 'red'], ['New numbers', h.waiting.newNumbers, 'blue']] as [string, number, string][])
+        .map(([l, v, t]) => <button key={l} className={`w-${t}`} onClick={() => h.go('today')}><b>{v}</b><span>{l}</span></button>)}
+    </div>
+  </section>;
+
+  const coach = h.coach && !h.coach.quiet ? <section className="hcard coach" key="coach">
+    <header><Icon p="results" /><h2>This week&rsquo;s focus</h2></header>
+    <b className="ftitle">{h.coach.focus.title}</b>
+    <p>{h.coach.focus.why}</p>
+    {h.coach.bestTime && <p className="hint">{h.coach.bestTime}</p>}
+  </section> : null;
+
+  const sales = h.salesCard ? <div className="hsales" key="sales">{h.salesCard}</div> : null;
+  const alpBoard = h.board ? <AlpBoard key="alpb" {...h.board} /> : null;
+
+  const recent = <section className="hcard recent" key="recent">
+    <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>
+    {h.recent.length ? <ul className="rfeed">{h.recent.slice(0, 8).map((r, i) => <li key={i} className={r.mine ? 'mine' : ''}><button onClick={() => r.go && h.go(r.go)}>
+      <i className={`dot ${r.tone}`} /><b>{r.text}</b>{r.sub && <small>{r.sub}</small>}<span className="t">{h.ago(r.at)}</span></button></li>)}</ul>
+      : <p className="hint">Nothing new this week yet.</p>}
+  </section>;
+
+  const wins = <section className="hcard wins" key="wins">
+    <header><Icon p="results" /><h2>Recent sales</h2><button className="linkish" onClick={() => h.go('results')}>Results</button></header>
+    {h.wins.length ? <ul className="hlist">{h.wins.map((w, i) => <li key={i}><button onClick={() => h.onDial(w.id)}><span className="t">{h.md(w.at)}</span><b>{w.name}</b><span className="alp">{money(w.alp)}</span></button></li>)}</ul>
+      : <p className="hint">No sales yet.</p>}
+  </section>;
+
+  const health = <section className="hcard health" key="health">
+    <header><Icon p="contacts" /><h2>Health check</h2></header>
+    <p>{h.health.fix + h.health.check ? <><b>{h.health.fix}</b> to fix and <b>{h.health.check}</b> to look at in your contacts.</> : 'All clear today.'}</p>
+    <button className="btn sm" onClick={h.openHealth}>Open health check</button>
+  </section>;
+
+  const sheet = <section className="hcard sheet" key="sheet">
+    <header><Icon p="needs" /><h2>Numbers</h2><button className="linkish" onClick={() => h.go('needs')}>Needs Number</button></header>
+    <div className="wgrid three">
+      <button onClick={() => h.go('needs')}><b>{h.sheet.needs.toLocaleString('en-US')}</b><span>Need a number</span></button>
+      <button onClick={() => h.go('needs')}><b>{h.sheet.waiting}</b><span>On your number sheet</span></button>
+      <button className={h.sheet.look ? 'w-red' : ''} onClick={() => h.go('needs')}><b>{h.sheet.look}</b><span>Need a look</span></button>
+    </div>
+  </section>;
+
+  // Two independent columns (consultant review 2026-12-20): no shared rows, so no half-empty panels. On a phone it is
+  // one column in reading order (real DOM order, so the keyboard never jumps), with Today and appointments up top.
+  if (narrow) return <div className="home home2 one">
+    {h.glance && <StartDay g={h.glance} s={s} h={h} />}
+    {hero}{today}{appts}{week}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}
+  </div>;
   return (
-    <div className="home">
+    <div className="home home2">
       {h.glance && <StartDay g={h.glance} s={s} h={h} />}
-      <section className="hcard note">
-        <div className={`ntheme ${note.theme.tone}`}><span className="tchip">{note.theme.name}</span><p>{note.theme.message}</p></div>
-        <h1>{note.hello}</h1>
-        <MorningWisdom w={note.quote} />
-        <div className="nhead"><b className={m.alp >= m.goal && m.goal ? 'green' : ''}>{money(m.alp)}</b>
-          <span>{m.label} so far · <em>{m.pct}%</em> of your {money(m.goal)} goal · {m.daysLeft} {m.daysLeft === 1 ? 'day' : 'days'} left</span></div>
-        <div className="goalbar" role="img" aria-label={`${m.pct}% of the monthly goal: ${money(m.std)} standard and ${money(m.trial)} trial`}>
-          <i className="std" style={{ width: stdW + '%' }} />
-          {m.trial > 0 && <i className="trial" style={{ width: trialW + '%' }} />}
-        </div>
-        <div className="glegend"><span><i className="sw std" />Standard {money(m.std)}</span><span><i className="sw trial" />Trial {money(m.trial)}</span>
-          <span className="gpct">{m.pct}% of {money(m.goal)}</span></div>
-        <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} start={h.monthStart} />
-        <div className="ntiles" style={{ gridTemplateColumns: `repeat(${note.tiles.length === 4 ? 2 : 3}, minmax(0, 1fr))` }}>
-          {note.tiles.map(t => <button key={t.key} type="button" className={`ntile ${t.tone ?? ''}`} title={`Open ${TILE_PAGE[t.key]?.[1] ?? 'Results'}`}
-            onClick={() => h.go(TILE_PAGE[t.key]?.[0] ?? 'results')}><span>{t.label}<i aria-hidden>›</i></span><b>{t.big}</b><small>{t.sub}</small></button>)}
-        </div>
-        <div className="nbtns"><button className="btn primary" onClick={() => h.go('today')}>Start calling</button>
-          <button className="btn" onClick={() => h.go('results')}>See results</button></div>
-      </section>
-
-      <section className="hcard today">
-        <header><Icon p="today" /><h2>Today</h2><button className="linkish" onClick={() => h.go('today')}>Open</button></header>
-        <div className="hstats">
-          {([['Left to dial', s.left], ['Dials', s.dials], ['Connects', s.connects], ['Booked', s.scheduled], ['Presented', s.presented], ['Sold', s.sold]] as [string, number][])
-            .map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}
-        </div>
-      </section>
-
-      <section className="hcard appts">
-        <header><Icon p="appts" /><h2>Appointments today</h2><button className="linkish" onClick={() => h.go('appts')}>Open</button></header>
-        {h.appts.length ? <ApptList list={h.appts} h={h} /> : <p className="hint">Nothing booked today.</p>}
-        {h.nextAppts.length > 0 && <>
-          <div className="nextday">{h.nextLabel} · {h.nextAppts.length} booked</div>
-          <ApptList list={h.nextAppts} h={h} />
-        </>}
-      </section>
-
-      {h.glance && <WeekAhead week={h.glance.week} go={() => h.go('appts')} />}
-
-      {h.board && <DialBoard {...h.board} />}
-
-      <section className="hcard waiting">
-        <header><Icon p="today" /><h2>Waiting on Today</h2></header>
-        <div className="wgrid">
-          {([['Callbacks', h.waiting.callbacks, 'amber'], ['Follow-ups', h.waiting.followUps, 'violet'], ['No-shows', h.waiting.noShows, 'red'], ['New numbers', h.waiting.newNumbers, 'blue']] as [string, number, string][])
-            .map(([l, v, t]) => <button key={l} className={`w-${t}`} onClick={() => h.go('today')}><b>{v}</b><span>{l}</span></button>)}
-        </div>
-      </section>
-
-      {h.coach && !h.coach.quiet && (
-        <section className="hcard coach">
-          <header><Icon p="results" /><h2>This week&rsquo;s focus</h2></header>
-          <b className="ftitle">{h.coach.focus.title}</b>
-          <p>{h.coach.focus.why}</p>
-          {h.coach.bestTime && <p className="hint">{h.coach.bestTime}</p>}
-        </section>
-      )}
-
-      <div className="hstack">
-        {h.salesCard}
-        {h.board && <AlpBoard {...h.board} />}
+      <div className="hcol main">
+        {hero}
+        <div className={`hpair${coach ? '' : ' solo'}`}>{waiting}{coach}</div>
+        {recent}
+        <div className="hpair">{health}{sheet}</div>
+        {alpBoard}
       </div>
-
-      <section className="hcard recent">
-        <header><Icon p="team" /><h2>Recent</h2><span className="hint">The whole team</span></header>
-        {h.recent.length ? <ul className="rfeed">{h.recent.slice(0, 8).map((r, i) => <li key={i} className={r.mine ? 'mine' : ''}><button onClick={() => r.go && h.go(r.go)}>
-          <i className={`dot ${r.tone}`} /><b>{r.text}</b>{r.sub && <small>{r.sub}</small>}<span className="t">{h.ago(r.at)}</span></button></li>)}</ul>
-          : <p className="hint">Nothing new this week yet.</p>}
-      </section>
-
-      <section className="hcard wins">
-        <header><Icon p="results" /><h2>Recent sales</h2><button className="linkish" onClick={() => h.go('results')}>Results</button></header>
-        {h.wins.length ? <ul className="hlist">{h.wins.map((w, i) => <li key={i}><button onClick={() => h.onDial(w.id)}><span className="t">{h.md(w.at)}</span><b>{w.name}</b><span className="alp">{money(w.alp)}</span></button></li>)}</ul>
-          : <p className="hint">No sales yet.</p>}
-      </section>
-
-      <section className="hcard health">
-        <header><Icon p="contacts" /><h2>Health check</h2></header>
-        <p>{h.health.fix + h.health.check ? <><b>{h.health.fix}</b> to fix and <b>{h.health.check}</b> to look at in your contacts.</> : 'All clear today.'}</p>
-        <button className="btn sm" onClick={h.openHealth}>Open health check</button>
-      </section>
-
-      <section className="hcard sheet">
-        <header><Icon p="needs" /><h2>Numbers</h2><button className="linkish" onClick={() => h.go('needs')}>Needs Number</button></header>
-        <div className="wgrid three">
-          <button onClick={() => h.go('needs')}><b>{h.sheet.needs.toLocaleString('en-US')}</b><span>Need a number</span></button>
-          <button onClick={() => h.go('needs')}><b>{h.sheet.waiting}</b><span>On your number sheet</span></button>
-          <button className={h.sheet.look ? 'w-red' : ''} onClick={() => h.go('needs')}><b>{h.sheet.look}</b><span>Need a look</span></button>
-        </div>
-      </section>
+      <div className="hcol rail">
+        {today}{appts}{week}{dial}{sales}{wins}
+      </div>
     </div>
   );
+}
+
+/** True on narrow screens (phones), so Home can lay out one column in reading order. */
+function useNarrow(px: number) {
+  const [n, setN] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia(`(max-width: ${px}px)`);
+    const f = () => setN(q.matches); f();
+    q.addEventListener('change', f); return () => q.removeEventListener('change', f);
+  }, [px]);
+  return n;
 }
 
 /** Morning Wisdom (George, 2026-11-26): the quote with its source, what it means, a reflection and today's intention. */
