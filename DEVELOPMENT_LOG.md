@@ -49,6 +49,10 @@ Proposed UI work for Codex after review
 - Collapse the empty inspector and group secondary views on narrow screens. Header started at y=1110. Keep next step and actions visible within 706px of available table width (1197px content).
 - Improve active filter contrast, label chart days, separate no-shows from Booked and offer a reset for filtered empty results. Verify Hung up visibility with Claude's branch before release.
 
+## 2026-12-21 6:20 PM · Contacts release · Claude
+
+LIVE main 06952d1 (George tapped "Put it live now"; Vercel: Deployment has completed). [PR #6](https://github.com/ghuntailife-commits/trucker/pull/6) = PR #5 rules + Codex's PR #3 Contacts screens + Claude's fixes (Hung up in All active and Working with a retry step, lost deals addable to Today per George, Move-to-library wording). PR #3 and PR #5 content are on main; close them. Codex's refinement pass should branch from the latest main. PR #4 stays parked.
+
 ## Entry template
 
 Copy this section for each handoff. Do not paste private customer details.
