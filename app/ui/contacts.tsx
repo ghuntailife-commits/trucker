@@ -349,19 +349,22 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
             <div className="toolbar sub">
               <div className="filters">
                 {signal && <button className="chip" onClick={()=>setSignal(null)}>{signals[signal]} ×</button>}
-                <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
+                <input className="filter" aria-label="Search contacts" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
                 <MultiPick options={statOpts} value={stat ? stat.split('\n') : []} onChange={v => setStat(v.join('\n'))} any="All statuses" none="No contacts" />
                 {list && <span className="chip">List: {list.split('\n').join(', ')} <button className="bkx" aria-label="Show every list" onClick={() => setList('')}>✕</button></span>}
                 <MultiPick options={stateOpts} value={st ? st.split(',') : []} onChange={v => setSt(v.join(','))} any="All states" none="No states" />
-                {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Keep this view, list, state and search as a one-click filter">Save filter</button>
-                  : <span className="savef"><input autoFocus placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { saved.put({ name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck, status: stat }); setSaveAs(null); d.say('Filter saved.'); } }} />
+                {saveAs == null ? <button className="linkish" onClick={() => setSaveAs('')} title="Save this view, review flag, list, status, state and search">Save filter</button>
+                  : <span className="savef"><input autoFocus aria-label="Filter name" placeholder="Name it, press Enter" value={saveAs} onChange={e => setSaveAs(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Escape') setSaveAs(null); if (e.key === 'Enter' && saveAs.trim()) { const filter = { name: saveAs.trim(), view: next ? view : group, list, q, state: st, deck, status: stat, review: signal }; saved.put(filter); setSaveAs(null); d.say('Filter saved.'); } }} />
                     <button className="linkish" onClick={() => setSaveAs(null)}>Cancel</button></span>}
               </div>
               {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
-                <span key={f.name} className="chip"><button className="linkish" onClick={() => { setBoard(false); setSignal(null); if (next) setView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all'); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
+                <span key={f.name} className="chip"><button className="linkish" onClick={() => { const review = 'review' in f && typeof f.review === 'string' && Object.hasOwn(signals, f.review) ? f.review as Signal : null;
+                  if (next) chooseView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all', review);
+                  else setGroup(f.view as Group);
+                  setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
               {picked.size > 0 && <div className="ctScope" role="status">{picked.size} selected · {visiblePicked.length} shown
