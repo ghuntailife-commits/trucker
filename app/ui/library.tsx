@@ -20,7 +20,7 @@ import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
-import { isResting } from '../../src/library/resting';
+import { isAged, isResting } from '../../src/library/resting';
 import { LeadOverview } from './leadOverview';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
 import { LIB_PHOTOS, hcPhotoIds, moveHcPhotos } from '../../src/live/hcPhotos';
@@ -111,18 +111,18 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
 
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
-  const restingN = useMemo(() => lib.lib.filter(c => isResting(c, now)).length, [lib.lib, now]);
-  const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isResting(c, now)).length, [lib.lib, now]);
+  const restingN = useMemo(() => lib.lib.filter(c => isAged(c, now)).length, [lib.lib, now]);
+  const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now)).length, [lib.lib, now]);
   // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
   const found = useMemo(() => (qLate.trim() ? searchContacts(lib.lib, qLate, Date.now()) : null), [lib.lib, qLate]);
   const rows = useMemo(() => {
-    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo)));
+    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isAged(c, now) : show === 'resting' ? isAged(c, now) : !!c.givenTo)));
     return out;
   }, [lib.lib, state, show, found, now, hcOnly, photoIds]);
   const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
-    phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
+    phone: c => c.phone, given: c => (show === 'resting' ? c.history?.returnedAt ?? c.restUntil ?? null : c.givenTo), at: c => (show === 'resting' ? c.history?.lastDialed ?? null : c.givenAt), up: c => uploadedAt(c) });
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
@@ -296,7 +296,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             <div className="tabs" role="tablist">
               {([['open', 'Not given out'], ['resting', `Aged${restingN ? ` ${restingN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
                 <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}
-                  title={k === 'resting' ? 'Contacts agents rested, wore out (14+ dials, nobody reached) or left untouched (over 8 dials, not dialed in 14 days, nothing open). They rest here until their date. Pick them and send them to an agent any time: they arrive as fresh contacts.' : undefined}>{l}</button>)}
+                  title={k === 'resting' ? 'Contacts agents rested, wore out (14+ dials, nobody reached) or left untouched (over 8 dials, not dialed in 14 days, nothing open). Everything that comes back from an agent stays here, with the date it came back and when it was last worked. Pick them and send them to an agent any time: they arrive as fresh contacts.' : undefined}>{l}</button>)}
             </div>
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
               <option value="all">All states</option>
@@ -326,7 +326,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               <thead><tr>
                 <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={allPicked}
                   onChange={e => setPicked(x => { const s = new Set(x); for (const c of pickable) { if (e.target.checked) s.add(c.id); else s.delete(c.id); } return s; })} /></th>
-                {th('name', 'Contact')}{th('up', 'Date uploaded', 'num')}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{th('given', 'Given to')}{th('at', 'Date given', 'num')}
+                {th('name', 'Contact')}{show !== 'resting' && th('up', 'Date uploaded', 'num')}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{show === 'resting' ? <>{th('given', 'Returned', 'num')}{th('at', 'Last activity', 'num')}</> : <>{th('given', 'Given to')}{th('at', 'Date given', 'num')}</>}
               </tr></thead>
               <tbody>
                 {winFrom > 0 && <tr aria-hidden style={{ height: winFrom * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
@@ -336,13 +336,14 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
                     <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
-                    <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>
+                    {show !== 'resting' && <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>}
                     <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
                     <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>
                     <td onDoubleClick={() => edit(c, 'phone')} className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
+                    {show === 'resting' ? <AgedCells c={c} now={now} /> : <>
                     <td onDoubleClick={() => edit(c, 'givenTo')}>{isResting(c, now) ? <span className="librest"><span className="spill mini amber" title={c.history ? `${c.history.reason || 'Rested'} · from ${c.history.returnedBy} · ${c.history.dials} dials` : 'Resting'}>Resting until {md(c.restUntil!)}</span></span> : c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
-                    <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td>
+                    <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td></>}
                   </tr>;
                 })}
                 {winTo < shownRows.length && <tr aria-hidden style={{ height: (shownRows.length - winTo) * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
@@ -477,4 +478,16 @@ function EditLibContact({ c, onClose, onSave, onDelete, focus }: { c: LibraryCon
       <button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={!!bad || !changed.length} onClick={() => onSave(out())}>Save</button></div>
   </Dialog>;
+}
+
+/** Aged tab (George, 2026-12-21): when the contact came back, from whom and why, and when it was last worked. */
+function AgedCells({ c, now }: { c: LibraryContact; now: number }) {
+  const h = c.history, resting = isResting(c, now);
+  return <>
+    <td title={h ? `${h.reason || 'Returned'} · from ${h.returnedBy}` : undefined}>
+      <span className="strong">{h ? md(h.returnedAt) : '—'}</span>{h && <small className="muted"> {h.returnedBy}</small>}<br />
+      <span className={`spill mini ${resting ? 'amber' : 'green'}`}>{resting ? `Rests till ${md(c.restUntil!)}` : 'Ready'}</span>
+    </td>
+    <td className="muted">{h?.lastDialed ? <>{md(h.lastDialed)}<br /><small>{h.dials} {h.dials === 1 ? 'dial' : 'dials'}</small></> : h ? `Never dialed` : '—'}</td>
+  </>;
 }

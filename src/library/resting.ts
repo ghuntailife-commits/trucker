@@ -49,3 +49,7 @@ export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { 
 
 /** A library contact still resting. */
 export const isResting = (c: { restUntil?: number | null; givenTo?: string }, now: number) => !c.givenTo && c.restUntil != null && c.restUntil > now;
+/** A contact that came back to the library from an agent (handed back, worn out, untouched, or the agent left) and
+ *  isn't out again. It stays in Aged even after its rest date (George, 2026-12-21: anything that comes back is Aged). */
+export const isAged = (c: { restUntil?: number | null; givenTo?: string; history?: unknown }, now: number) =>
+  !c.givenTo && (!!c.history || isResting(c, now));
