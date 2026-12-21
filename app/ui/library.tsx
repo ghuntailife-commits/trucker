@@ -189,11 +189,21 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   // adding to the library: preview first, then add
   // every agent's contacts, so nothing already on someone's list comes into the library again
   const everyone = async () => (await Promise.all(t.team.agents.map(async a => (await lib.contactsOf(a.id, now)).map(c => ({ ...c, agent: a.name }))))).flat();
-  const importCsv = async (f: File) => {
-    let text = '';
-    try { text = await readTableFile(f); } catch (e) { say((e as Error).message, 'warn'); return; }
-    const rows = parseTable(text);
-    setAdding({ ...planLibraryAdd(libraryFromTable(rows, i => `${newId()}-${i}`), lib.lib, await everyone().catch(() => mine)), from: f.name });
+  /** One file, many files, or whole folders at once (George, 2026-12-20). Every file is read with its own header row;
+   *  people in more than one file are added once. Files that aren't tables (pictures, PDFs…) are passed over. */
+  const importCsv = async (picked: File[]) => {
+    const files = picked.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
+    if (!files.length) { say('No CSV or Excel files in what you picked.', 'warn'); return; }
+    const all: LibraryContact[] = [], bad: string[] = [];
+    for (const [k, f] of files.entries()) {
+      setReading(`Reading ${k + 1} of ${files.length}…`);
+      try { all.push(...libraryFromTable(parseTable(await readTableFile(f)), i => `${newId()}-${k}-${i}`)); }
+      catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
+    }
+    setReading('');
+    if (bad.length) say(`Couldn't read ${bad.length} file${bad.length === 1 ? '' : 's'}: ${bad.slice(0, 2).join('; ')}${bad.length > 2 ? '…' : ''}`, 'warn');
+    if (!all.length) return;
+    setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: files.length === 1 ? files[0].name : `${files.length} files` });
   };
   const readSheet = async (resume = false) => {
     if (!resume) try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
@@ -371,10 +381,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
         <p>Add contacts to the library from a file, or from your Lead Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
         <div className="bar left">
-          <label className="btn primary">Choose a CSV or Excel file<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setImporting(false); void importCsv(f); } }} /></label>
+          <label className="btn primary">Choose CSV or Excel files<input type="file" accept={TABLE_FILES} multiple hidden onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
+          <label className="btn">Choose a folder<input type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
           {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">Bring over Lead Library sheet</button>}
         </div>
-        <p className="hint">Excel files: Dispatch reads the first sheet.</p>
+        <p className="hint">Pick as many files as you like (Ctrl-click or Shift-click), or a whole folder; folders inside it are read too. People in more than one file are added once. Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}
       {editing && <EditLibContact c={editing} focus={editFocus} onClose={() => setEditing(null)} onSave={p => { lib.editContact(editing.id, p); setEditing(null); say(`Saved ${p.first ?? editing.first} ${p.last ?? editing.last}.`); }}
         onDelete={() => { setDeleting([editing]); setEditing(null); }} />}
