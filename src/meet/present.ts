@@ -172,7 +172,24 @@ export function docStart(d: DriveDoc): number {
 const evStart = (e: CalEvent) => Date.parse(e.start?.dateTime ?? '') || 0;
 /** Puts loose Meet files on the appointment that starts within 45 minutes of the meeting (closest first). Files no
  *  appointment fits become an event of their own, named after the file, so the agent can pick the contact. Pure. */
-export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Set<string>, isAppt: (e: CalEvent) => boolean = () => true): CalEvent[] {
+/** A Meet file's name without the meeting time and the "- Notes by Gemini" / "- Transcript" ending. A meeting held from
+ *  a calendar event is named after it ("Tony Mathews - UPS - (832) 555-0101 - TX - 2026/12/20 16:09 EST - Notes by Gemini"). */
+export function docTitleBase(name: string): string {
+  return String(name ?? '').replace(/\s*-\s*(transcript|notes by gemini)\s*$/i, '')
+    .replace(/\s*-?\s*\(?\d{4}[/-]\d{2}[/-]\d{2}\s+\d{1,2}:\d{2}(\s*(GMT[+-]\d{1,2}(:?\d{2})?|[A-Z]{3,4}))?\)?\s*$/, '').trim();
+}
+/** The contact a Meet file's own name points to (their phone or full name, as in the appointment's title). An instant
+ *  meeting ("Meeting started …", "abc-defg-hij") names nobody: null. */
+export function docPerson(name: string, people: Person[]): Person | null {
+  const base = docTitleBase(name);
+  if (!base || /^meeting started\b/i.test(base) || /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/i.test(base)) return null;
+  return matchEvent({ id: '', summary: base }, people);
+}
+/** who: which contact an event (or a file's name, as an event's title) is for. A file whose name names a contact only
+ *  goes on that contact's appointment, never on whoever else had the slot (George, 2026-12-21: Tony Mathews's
+ *  presentation, moved to Saturday afterwards, landed on Erik Morris's 4 PM no-show). */
+export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Set<string>, isAppt: (e: CalEvent) => boolean = () => true,
+                              who?: (e: CalEvent) => string | null): CalEvent[] {
   const groups = new Map<number, DriveDoc[]>();
   for (const d of docs) {
     if (attached.has(d.id) || !/transcript|notes by gemini/i.test(d.name)) continue;
@@ -184,7 +201,8 @@ export function pairLooseDocs(docs: DriveDoc[], events: CalEvent[], attached: Se
   const used = new Set<string>();
   for (const [at, ds] of groups) {
     const files = ds.map(d => ({ fileId: d.id, title: d.name, mimeType: GDOC }));
-    const near = events.filter(e => !used.has(e.id) && !meetDocs(e).length && evStart(e) && Math.abs(evStart(e) - at) <= 45 * 60_000)
+    const named = who ? who({ id: '', summary: docTitleBase(ds[0].name) }) : null;
+    const near = events.filter(e => !used.has(e.id) && !meetDocs(e).length && evStart(e) && Math.abs(evStart(e) - at) <= 45 * 60_000 && (!named || who?.(e) === named))
       // a contact's appointment beats a work block or reminder at the same time (George, 2026-11-30: "Reset • walk" at 3:00)
       .sort((a, b) => Number(isAppt(b)) - Number(isAppt(a)) || Math.abs(evStart(a) - at) - Math.abs(evStart(b) - at))[0];
     if (near) { used.add(near.id); out.push({ ...near, attachments: [...(near.attachments ?? []), ...files] }); }

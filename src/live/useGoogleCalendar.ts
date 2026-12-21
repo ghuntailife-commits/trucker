@@ -51,7 +51,7 @@ export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] =
 export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string, ready: boolean,
   apply: (changed: Contact[], message: string) => void,
   /** Presentations the sync moved to the contact named on the call: what they taught us moves too (George, 2026-12-05). */
-  onMeetMoved?: (moved: { eventId: string; contact: { id: string; n: string; p: string }; from: { phone: string; at: number } }[]) => void) {
+  onMeetMoved?: (moved: { eventId: string; contact: { id: string; n: string; p: string }; from: { phone: string; at: number }; note?: string }[]) => void) {
   const movedRef = useRef(onMeetMoved); movedRef.current = onMeetMoved;
   const mine = useMyEvents(agent);
   const mineRef = useRef(mine.events); mineRef.current = mine.events;

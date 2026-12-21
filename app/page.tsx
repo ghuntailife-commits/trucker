@@ -276,7 +276,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const calApply = useCallback((changed: Contact[], msg: string) => d0.batch('Moved in Google Calendar', { changed }, msg), [d0.batch]);
   const dRef0 = useRef(d0); dRef0.current = d0;
   const cal = useGoogleCalendar(agent, d0.contacts ?? [], TZ, !!d0.ready, calApply, moved => {
-    for (const m of moved) { const old = matchContact(dRef0.current.contacts ?? [], m.from.phone); if (old && old.id !== m.contact.id) dRef0.current.moveFacts(old.id, m.contact.id, m.from.at); }
+    for (const m of moved) { const old = matchContact(dRef0.current.contacts ?? [], m.from.phone); if (old && old.id !== m.contact.id) dRef0.current.moveFacts(old.id, m.contact.id, m.from.at, m.note); }
   });
   // matching a presentation to another contact also moves what it taught us about them (George, 2026-12-03)
   const zoom = useZoom(agent, d0.contacts ?? [], !!d0.ready);   // Zoom presentations (George, 2026-12-07)

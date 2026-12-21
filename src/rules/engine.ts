@@ -14,6 +14,16 @@ export const addNote = (notes: string, line: string): string => {
   return cur ? `${cur} | ${line}` : line;
 };
 
+/** Takes a dated line ("12/20: <text>") back off the notes, e.g. a presentation that was put on the wrong contact.
+ *  Only an exact copy of the text goes; anything else stays as it was. */
+export const dropNoteLine = (notes: string, text: string): string => {
+  const cur = String(notes || ''), want = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!want) return cur;
+  const parts = cur.split(' | ');
+  const keep = parts.filter(p => p.replace(/\s+/g, ' ').trim().replace(/^\d{1,2}\/\d{1,2}:\s*/, '') !== want);
+  return keep.length === parts.length ? cur : keep.join(' | ');
+};
+
 /** Removes `line` from the end of the notes (used when an automatic swap is undone). */
 export function stripNote(notes: string, line: string): string {
   const cur = String(notes || '');

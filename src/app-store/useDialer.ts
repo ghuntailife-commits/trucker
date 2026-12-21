@@ -13,7 +13,7 @@ import { buildToday, buildAppointments, joinOrder, type TodayRow, type ApptRow }
 import { TAGS, tagKind, tagShort } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
-import { addNote } from '../rules/engine';
+import { addNote, dropNoteLine } from '../rules/engine';
 import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
@@ -325,14 +325,17 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, []);
   /** A presentation matched to the wrong contact (George, 2026-12-03: Eva Jones's facts on Jestyn Williams): what it
    *  taught us moves to the right contact. Facts learned within 2 hours of the presentation's start come along. */
-  const moveFacts = useCallback((fromId: string, toId: string, at: number) => {
+  const moveFacts = useCallback((fromId: string, toId: string, at: number, note?: string) => {
     if (fromId === toId) return;
     setS(prev => {
       if (!prev) return prev;
       const from = prev.contacts.find(c => c.id === fromId);
       const moving = (from?.profile ?? []).filter(f => f.at != null && f.at >= at - 10 * 60_000 && f.at <= at + 2 * 3_600_000);
-      if (!from || !moving.length) return prev;
-      return { ...prev, contacts: prev.contacts.map(c => c.id === fromId ? { ...c, profile: (c.profile ?? []).filter(f => !moving.includes(f)) }
+      // the presentation's note line comes off the wrong contact too; the right one gets it when the moved presentation
+      // is applied again (George, 2026-12-21: Tony Mathews's notes on Erik Morris)
+      const notes = from && note ? dropNoteLine(from.notes, note) : from?.notes;
+      if (!from || (!moving.length && notes === from.notes)) return prev;
+      return { ...prev, contacts: prev.contacts.map(c => c.id === fromId ? { ...c, notes: notes ?? c.notes, profile: (c.profile ?? []).filter(f => !moving.includes(f)) }
         : c.id === toId ? { ...c, profile: mergeFacts(c.profile, moving.map(f => ({ topic: f.topic, fact: f.fact })), at) } : c) };
     });
   }, []);

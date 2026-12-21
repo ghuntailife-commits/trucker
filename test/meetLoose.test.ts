@@ -65,3 +65,33 @@ describe('No answer after Dispatch already logged it', () => {
     expect(v.ignored).toBeFalsy(); expect(v.contact.dials).toBe(3); expect(v.contact.notes).toMatch(/Left voicemail/);
   });
 });
+
+// George, 2026-12-21: Tony's presentation (his appointment moved to Saturday afterwards) landed on Erik's 4 PM no-show.
+describe('a Meet file named after another appointment', () => {
+  it("goes on the named contact, not on whoever had the slot", async () => {
+    const { docPerson, docTitleBase, pairLooseDocs, matchEvent } = await import('../src/meet/present');
+    const people = [{ id: 'erik', n: 'Erik Morrow', p: '(757) 555-0181' }, { id: 'tony', n: 'Tony Mathis', p: '(832) 555-0121' }];
+    const name = 'Tony Mathis - UPS - (832) 555-0121 - TX - 2026/12/20 16:09 EST - Notes by Gemini';
+    expect(docTitleBase(name)).toBe('Tony Mathis - UPS - (832) 555-0121 - TX');
+    expect(docTitleBase('abc-defg-hij (2026-11-30 14:57 GMT-5) - Transcript')).toBe('abc-defg-hij');
+    expect(docPerson(name, people)?.id).toBe('tony');
+    expect(docPerson('Meeting started 2026/11/30 14:57 EST - Notes by Gemini', people)).toBeNull();
+    const erik4pm: CalEvent = { id: 'e1', summary: 'Erik Morrow - Waste Co - (757) 555-0181 - VA', start: { dateTime: '2026-12-20T16:00:00-05:00' } };
+    const who = (e: CalEvent) => matchEvent(e, people)?.id ?? null;
+    const out = pairLooseDocs([{ id: 'n1', name }], [erik4pm], new Set(), e => !!who(e), who);
+    expect(out).toHaveLength(1);
+    expect(out[0].id).toBe('doc-n1');
+    expect(who(out[0])).toBe('tony');
+    // an instant meeting names nobody: still paired by time
+    expect(pairLooseDocs([{ id: 'n2', name: 'Meeting started 2026/12/20 16:09 EST - Notes by Gemini' }], [erik4pm], new Set(), e => !!who(e), who)[0].id).toBe('e1');
+  });
+});
+
+describe('taking a note line back off', () => {
+  it('removes only the exact dated line', async () => {
+    const { dropNoteLine } = await import('../src/rules/engine');
+    const n = '12/19: Dispatch call: 0m 39s | 12/20: Presentation notes (AI): Tony joined.  Why it didn\'t close: x. | 12/20: Called back';
+    expect(dropNoteLine(n, "Presentation notes (AI): Tony joined. Why it didn't close: x.")).toBe('12/19: Dispatch call: 0m 39s | 12/20: Called back');
+    expect(dropNoteLine(n, 'Presentation notes (AI): someone else')).toBe(n);
+  });
+});
