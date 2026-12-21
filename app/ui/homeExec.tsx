@@ -63,10 +63,13 @@ function niceStep(max: number) {
 export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Month so far', prev, prevLabel, H = 200 }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string; start?: number; soFar?: string;
   /** Last period's running total by day, drawn as a solid line to compare (Executive Home, 2026-12-20). */
   prev?: { at: number; total: number }[]; prevLabel?: string; H?: number }) {
+  // Short production months can also straddle two calendar months.
+  const crossMonth = start != null && isoDay(start, TZ).slice(0, 7) !== isoDay(addDays(start, daysInMonth - 1, TZ), TZ).slice(0, 7);
   const long = daysInMonth > 31, hasGoal = goal > 0;
   const dayName = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : `${label} ${n}`;
-  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', long ? { timeZone: TZ, month: 'numeric', day: 'numeric' } : { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
+  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', long || crossMonth ? { timeZone: TZ, month: 'numeric', day: 'numeric' } : { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
   const [hover, setHover] = useState<number | null>(null);
+  const [keyboard, setKeyboard] = useState(false);
   const [explored, setExplored] = useState(false);
   useEffect(() => { if (hover !== null) setExplored(true); }, [hover]);
   // drawn at the real width on screen, so text is always true size (11px) and never scales up
@@ -99,13 +102,19 @@ export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Mont
   const paceAt = (d: number) => (goal * d) / daysInMonth;
   const tipLeft = hover != null ? (x(hover) / W) * 100 : 0;
   const every = Math.ceil(daysInMonth / 6);
-  const xt = (long ? Array.from({ length: 6 }, (_, i) => 1 + i * every) : [1, 5, 10, 15, 20, 25]).filter(d => daysInMonth - d > (long ? every / 2 : 2)).concat(daysInMonth);
+  const candidates = (long ? Array.from({ length: 6 }, (_, i) => 1 + i * every) : [1, 5, 10, 15, 20, 25]).filter(d => daysInMonth - d > (long ? every / 2 : 2)).concat(daysInMonth);
+  // Keep both endpoints, even on a narrow chart with a long date range.
+  const gap = crossMonth || long ? 42 : 25;
+  const xt = candidates.reduce<number[]>((kept, d) => {
+    if (!kept.length || d === daysInMonth || (x(d) - x(kept[kept.length - 1]) >= gap && x(daysInMonth) - x(d) >= gap)) kept.push(d);
+    return kept;
+  }, []);
   return (
     <div className="pacewrap" ref={box}>
       <div className="plegend" aria-hidden="true">
         {hasGoal ? <span><i className="sw pace" />Even pace to your goal</span> : <span>Running total by day</span>}
         {prev && <span className="prevkey"><i className="sw prev" />{prevLabel ?? 'Last period'}</span>}
-        <span className="phint" style={{ opacity: explored ? 0 : 1 }}>Hover or tap a day</span>
+        <span className="phint" style={{ opacity: explored && !keyboard ? 0 : 1 }}>{keyboard ? '← → Explore days · Esc to clear' : 'Hover or tap a day'}</span>
       </div>
       <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
         onKeyDown={e => {   // arrows walk the days, Home/End jump, Escape clears (consultant review 2026-12-20)
@@ -115,14 +124,15 @@ export function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Mont
           if (go == null) return;
           e.preventDefault(); setHover(Math.max(1, Math.min(daysInMonth, go)));
         }}
-        onBlur={() => setHover(null)}
+        onFocus={e => setKeyboard(e.currentTarget.matches(':focus-visible'))}
+        onBlur={() => { setKeyboard(false); setHover(null); }}
         aria-label={`${label} ALP so far: ${money(last.std + last.trial)} (${money(last.std)} standard, ${money(last.trial)} trial) ${hasGoal ? ` against a ${money(goal)} goal` : ''}`}>
         {ticks.map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t ? 'grid' : 'axis'} />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="tick">{kfmt(t)}</text></g>)}
         {hasGoal && <><line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
         <text x={W - pad.r + 6} y={y(goal) + 4} className="goallbl">Goal</text>
         <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" /></>}
-        {prev && prev.length > 0 && <polyline className="prevline" points={[`${x(0)},${y(0)}`, ...prev.slice(0, daysInMonth).map((p, i) => `${x(Math.min(i + 1, daysInMonth))},${y(p.total)}`)].join(' ')} />}
+        {prev && prev.length > 0 && <polyline className="prevline" pathLength={1} points={[`${x(0)},${y(0)}`, ...prev.slice(0, daysInMonth).map((p, i) => `${x(Math.min(i + 1, daysInMonth))},${y(p.total)}`)].join(' ')} />}
         {days.length > 0 && <g className="pdraw">
           <polygon points={`${stdTop.join(' ')} ${base}`} className="area std" />
           {last.trial > 0 && <polygon points={trialArea} className="area trial" />}
@@ -219,11 +229,12 @@ export function ExecOverview(p: ExecProps) {
             switcher={<Switch v={v} pick={pick} />}
             extra={<p className="closed-stats">{salesText(history.sales)} · {history.sales ? money((history.std + history.trial) / history.sales) + ' per sale' : 'No recorded sales'}</p>}
             chart={<>
+              <div className="xctop">{since != null && since < pm.start && <button type="button" className="xcmp" aria-pressed={v.compare}
+                onClick={() => pick({ compare: !v.compare })}>Compare {previous.label}</button>}</div>
               <PaceChart key={pm.start} days={history.shown} daysInMonth={pm.days} goal={0} label={pm.title} start={pm.start}
                 soFar="Running ALP" H={190} prevLabel={previous.label}
                 prev={v.compare && since != null && since < pm.start ? prevMonthLine(sales, pm.start, TZ) : undefined} />
-              <div className="xcfoot">{since != null && since < pm.start && <button type="button" className="xcmp" aria-pressed={v.compare}
-                onClick={() => pick({ compare: !v.compare })}>Compare {previous.label}</button>}
+              <div className="xcfoot"><small>{pm.days} production days</small>
                 <button className="xlink" type="button" onClick={() => p.onResults({ from: pm.start, to: pm.next, label: pm.title })}>View results →</button></div>
             </>} />
         : <MonthView {...p} nav={nav} pmLabel={pm.label} compare={v.compare} toggleCompare={() => pick({ compare: !v.compare })} prevLabel={mo.prevLabel} prevKnown={mo.known}
