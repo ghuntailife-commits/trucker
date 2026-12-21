@@ -49,12 +49,12 @@ export function RemoveDialog({ d, ids, agentName, onClose, onMoved }: { d: D; id
   const names = ids.map(id => d.byId.get(id)).filter(Boolean).map(c => `${c!.first} ${c!.last}`);
   return <Dialog title={names.length === 1 ? `Move ${names[0]} back to the contact library?` : `Move ${names.length} contacts back to the contact library?`} onClose={onClose}>
     <div className="newev">
-      <p className="hint">They come off this list and go back to the contact library with all their notes and call history, ready to give to someone else. Undo works right after.</p>
+      <p className="hint">They come off this list and go back to the contact library with all their notes and call history, for admin review.</p>
       <div className="chips">{REASONS.map(r => <button key={r} className={`chip ${reason === r ? 'on' : ''}`} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}</div>
       <label className="nefull"><span>Why (optional)</span><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Helps whoever gets them next" /></label>
       <div className="bar"><span className="muted" />
         <button className="btn" onClick={onClose}>Keep</button>
-        <button className="btn danger" disabled={busy} onClick={async () => { setBusy(true); await d.removeToLibrary(ids, reason.trim(), agentName); onMoved?.(); onClose(); }}>{busy ? 'Moving…' : names.length === 1 ? 'Move to library' : `Move ${names.length} to library`}</button>
+        <button className="btn danger" disabled={busy} onClick={async () => { setBusy(true); try { await d.removeToLibrary(ids, reason.trim(), agentName); onMoved?.(); onClose(); } catch { d.say('Return failed. Your contacts are still here.', 'warn'); setBusy(false); } }}>{busy ? 'Moving…' : names.length === 1 ? 'Move to library' : `Move ${names.length} to library`}</button>
       </div>
     </div>
   </Dialog>;
