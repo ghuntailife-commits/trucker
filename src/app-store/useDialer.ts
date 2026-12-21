@@ -583,11 +583,12 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     sweeping.current = true;
     try {
       const day = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(ms);
-      for (const why of ['rested', 'worn', 'idle', 'noshow'] as const) {
+      for (const why of ['rested', 'worn', 'idle', 'noshow', 'notint', 'dnc'] as const) {
         const grp = out.filter(o => o.why === why);
         if (!grp.length) continue;
         const until = new Map(grp.map(o => [o.c.id, o.until]));
-        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, `${day(t)}: Back to the contact library to rest until ${day(o.until)} (${REST_REASON[why].toLowerCase()})`) }));
+        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, why === 'dnc' ? `${day(t)}: Back to the contact library for a DNC check (marked Do not call)`
+          : `${day(t)}: Back to the contact library to rest until ${day(o.until)} (${REST_REASON[why].toLowerCase()})`) }));
         await returnToLibrary(agent, agentName, noted, REST_REASON[why], t, c => until.get(c.id));
       }
       batch('Resting to library', { removed: out.map(o => o.c.id) }, out.length === 1 ? `${out[0].c.first} ${out[0].c.last} went back to the contact library to rest.`

@@ -372,8 +372,9 @@ export function quickNote(c: Contact, text: string, now: number, cfg: Config = D
 // ---------- Dialer buttons 1-6 ----------
 export type DialerKey = 'noanswer' | 'voicemail' | 'callback' | 'notint' | 'bad' | 'appt' | 'hungup' | 'calledinto' | 'dnc';
 export const DIALER_TAG: Partial<Record<DialerKey, string>> = {
-  callback: TAGS.callback, notint: TAGS.notInterested, bad: TAGS.bad, appt: TAGS.scheduled,
-  // George 2026-11-26: Hung up (same tag as the sheet's "HUNG UP/ NOT INTERESTED", noted as a hang-up), Called into, Do not call
+  callback: TAGS.callback, notint: TAGS.saidNo, bad: TAGS.bad, appt: TAGS.scheduled,
+  // George 2026-11-26: Hung up keeps the sheet's "HUNG UP/ NOT INTERESTED" tag (stays on the list); since 2026-12-21
+  // Not interested has its own tag (TAGS.saidNo) and goes back to the library. Called into, Do not call
   hungup: TAGS.notInterested, calledinto: TAGS.calledInto, dnc: TAGS.dnc,
 };
 
