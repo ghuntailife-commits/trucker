@@ -1,7 +1,7 @@
 'use client';
 // The team settings (agents, goals, Quo, coaching, rules) and who is signed in. In the demo there is no sign-in:
 // a "Viewing as" switch shows each person's screen. With the database connected, the role comes from Google sign-in.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultTeam, withRoster, managerMayView, type TeamSettings, type ViewerId, type AgentId, type AgentSetting, type RuleSettings, configFor } from '../team/agents';
 import { loadState, saveState } from './store';
 import { LIVE, db, type Person } from '../live/supabase';
@@ -49,12 +49,17 @@ export function useTeam(person?: Person) {
   const setTeamField = useCallback((change: Partial<Pick<TeamSettings, 'coachingHour' | 'coachingCopyTo' | 'twilioNumbers' | 'twilioRecord' | 'twilioNotice' | 'twilioDailyCap' | 'twilioTranscribe' | 'carrier' | 'textCarrier' | 'autoReminders'>>) => setTeam(t => (t ? { ...t, ...change } : t)), []);
   const reset = useCallback(() => setTeam(defaultTeam()), []);
 
+  // agents always show A to Z, in every list and picker (George, 2026-12-20)
+  const sorted = useMemo(() => (team ? { ...team, agents: byName(team.agents) } : defaultTeam()), [team]);
   const me = team?.agents.find(a => a.id === viewer);
   const role = viewer === 'boss' ? 'boss' : me?.role ?? (person?.agent_id === viewer ? person.role : 'agent');
-  return { ready: !!team, team: team ?? defaultTeam(), viewer, role, me, person, setViewer, setAgent, addAgent, setRules, setTeamField, reset,
+  return { ready: !!team, team: sorted, viewer, role, me, person, setViewer, setAgent, addAgent, setRules, setTeamField, reset,
     cfg: configFor(team?.rules) } as const;
 }
 export type Team = ReturnType<typeof useTeam>;
+
+/** Agents in alphabetical order by name. */
+export const byName = <T extends { name: string }>(list: T[]): T[] => [...list].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
 
 /** Each agent's saved lists for the Team page (log, sales, no-sales, contacts), straight from this browser. */
 export async function loadAgentData(id: AgentId, now: number, tz: string): Promise<Seed> {

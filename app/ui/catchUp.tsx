@@ -28,7 +28,7 @@ function fromLocal(v: string): number {
 }
 
 export function CatchUpDialog({ onClose, say, preset }: { onClose: () => void; say: (m: string, tone?: 'ok' | 'warn') => void; preset?: string }) {
-  const agents = ROSTER.filter(r => r.sheetId);
+  const agents = ROSTER.filter(r => r.sheetId).sort((a, b) => a.name.localeCompare(b.name));
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem(RESUME) ?? 'null') as { agent: string; since: string } | null; } catch { return null; } })();
   const [agent, setAgent] = useState(saved?.agent ?? preset ?? 'austin');
   const [since, setSince] = useState(saved?.since ?? startOfToday());

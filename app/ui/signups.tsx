@@ -18,7 +18,7 @@ export function Signups({ onApproved }: { onApproved?: (a: AgentSetting) => void
   const [list, setList] = useState<Signup[]>([]);
   const [busy, setBusy] = useState(''), [err, setErr] = useState('');
   const [leads, setLeads] = useState<{ agent_id: string; name: string }[]>([]), [under, setUnder] = useState<Record<string, string>>({});
-  const load = async () => { const { ok, j } = await api('GET'); if (ok) { setList(j.signups ?? []); setLeads(j.leads ?? []); } };
+  const load = async () => { const { ok, j } = await api('GET'); if (ok) { setList(j.signups ?? []); setLeads([...(j.leads ?? [])].sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))); } };
   useEffect(() => { void load(); const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, []);
   const act = async (s: Signup, action: 'approve' | 'decline') => {
     setBusy(s.uid); setErr('');
