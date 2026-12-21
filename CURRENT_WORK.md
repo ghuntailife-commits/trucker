@@ -38,3 +38,7 @@ Order: PR #5 first, then rebase A and use the helper.
 ## Codex · Contacts visual audit · 2026-12-21
 
 Read-only review of PR #3. Only CURRENT_WORK.md and DEVELOPMENT_LOG.md reserved for audit notes. No rule or application edits.
+
+## Codex · 2026-12-21 · review/contacts-polish
+
+From main 06952d1 after #6. Reserving app/ui/contacts.tsx, app/ui/contactInsights.tsx, app/globals.css and test/contactOverview.test.ts for responsive table, chips, contrast, overview and interaction polish. Session notes here and in DEVELOPMENT_LOG.md. Claude retains rules, library and sweep. Claude reviews before George deploys.
