@@ -30,7 +30,7 @@ import { whyLabel } from '../rules/schedule';
 import { startOfDay } from '../rules/time';
 import type { Recipe } from '../contacts/dialList';
 import { returnToLibrary } from './libraryReturns';
-import { REST_REASON, toRest } from '../library/resting';
+import { REST_REASON, REST_RULES, toRest } from '../library/resting';
 
 export type Sale = SaleRecord;
 export type NoSale = NoSaleRecord;
@@ -565,7 +565,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     if (!cs.length) return;
     const t = Date.now();
     const noted = cs.map(c => ({ ...c, notes: addNote(c.notes, `${new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(t)}: Returned to the library by ${agentName}${reason ? ` (${reason})` : ''}`) }));
-    await returnToLibrary(agent, agentName, noted, reason, t);
+    // George 2026-12-20: hand-returned contacts go to the library's Aged tab too (still pickable and sendable there)
+    await returnToLibrary(agent, agentName, noted, reason, t, () => t + REST_RULES.days * 86_400_000);
     batch('Back to library', { removed: cs.map(c => c.id) }, cs.length === 1 ? `${cs[0].first} ${cs[0].last} went back to the contact library with their notes.` : `${cs.length} contacts went back to the contact library with their notes.`);
   }, [byId, agent, batch]);
   /** Resting contacts go back to the library's Resting tab (George, 2026-12-04; src/library/resting.ts). Own screen only. */
