@@ -7,7 +7,10 @@ import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { Brief, BriefKind } from './brief';
 
-export const BRIEF_MODEL = 'claude-sonnet-5-5';
+/** Haiku for the brief (George, 2026-12-20: briefs cost $214 in 20 days on Sonnet; Haiku is about 1/20th per brief).
+ *  If Haiku turns a request down with an API error, the brief is written once more with Sonnet. */
+export const BRIEF_MODEL = 'claude-haiku-5-5';
+export const BRIEF_FALLBACK = 'claude-sonnet-5-5';
 
 const BriefSchema = z.object({
   who: z.string(),
@@ -32,10 +35,10 @@ const KIND: Record<AiBriefInput['kind'], string> = { callback: 'a callback they 
   appt: 'prepping a booked appointment', retry: 'calling again someone the agent has talked to before' };
 
 /** Claude's brief in its own words, or null when the AI is not available (the screen keeps the rules draft). */
-export async function aiBrief(input: AiBriefInput, client = new Anthropic()): Promise<Omit<Brief, 'kind'> | null> {
+export async function aiBrief(input: AiBriefInput, client = new Anthropic(), model = BRIEF_MODEL): Promise<Omit<Brief, 'kind'> | null> {
   try {
     const res = await client.messages.parse({
-      model: BRIEF_MODEL,
+      model,
       max_tokens: 2000,
       output_config: { effort: 'low', format: zodOutputFormat(BriefSchema) },
       system: SYSTEM,
@@ -46,6 +49,7 @@ export async function aiBrief(input: AiBriefInput, client = new Anthropic()): Pr
     const b = res.parsed_output;
     return { who: b.who, stands: b.stands, openWith: b.openWith, watch: b.watch.slice(0, 3) };
   } catch (e) {
+    if (e instanceof Anthropic.APIError && e.status === 400 && model !== BRIEF_FALLBACK) { console.error(`brief: ${model} refused the request (400), trying ${BRIEF_FALLBACK}`); return aiBrief(input, client, BRIEF_FALLBACK); }
     if (e instanceof Anthropic.APIError) console.error(`brief: Claude API error ${e.status}`);
     else console.error('brief: failed', e);
     return null;
