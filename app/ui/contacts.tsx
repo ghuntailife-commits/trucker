@@ -5,7 +5,7 @@ import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, us
 import { searchContacts } from '../../src/search/conditions';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
-import { tagKind, tagShort } from '../../src/rules/tags';
+import { saidNotInterested, tagKind, tagShort } from '../../src/rules/tags';
 import {ContactInsights} from './contactInsights';
 import {contactSignals,signals,type Signal} from '../../src/contacts/signals';
 import { useContactDisplay, ContactGuide } from './contactDisplay';
@@ -38,7 +38,7 @@ function groupOf(c: Contact): Group {
   const k = tagKind(c.tag);
   if (k === 'callback') return 'callback';
   if (k === 'scheduled' || k === 'noshow' || k === 'calledInto') return 'appt';
-  if (k === 'notInterested') return 'notint';
+  if (k === 'notInterested' && saidNotInterested(c.tag)) return 'notint';
   if (k === 'bad') return 'bad';
   if (k === 'dnc' || k === 'given') return 'dnc';
   if (k === 'sold' || k === 'presented') return 'sold';
@@ -195,7 +195,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
     window.addEventListener('dragstart', on); window.addEventListener('dragend', off); window.addEventListener('drop', off);
     return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); }; }, []);
   const toTray = (ids: string[]) => {
-    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && !lost.has(id) && dialable(x, d.now); });
+    const ok = ids.filter(id => { const x = d.byId.get(id); return !!x && dialable(x, d.now); });
     const add = ok.filter(id => !tray.includes(id));
     setTray(t => [...t, ...add.filter(id => !t.includes(id))]); setPicked(new Set());
     const skipped = ids.length - ok.length;
@@ -206,7 +206,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   const c = sel ? contacts.find(x => x.id === sel) : undefined;
   const visibleIds = board ? bOrder : pickOrder;
   const visiblePicked = visibleIds.filter(id => picked.has(id));
-  const eligible = visiblePicked.filter(id => dialable(d.byId.get(id)!, d.now) && !lost.has(id));
+  const eligible = visiblePicked.filter(id => dialable(d.byId.get(id)!, d.now));   // lost deals too (George, 2026-12-21)
   const outside = picked.size - visiblePicked.length;
   useEffect(() => {
     const have = new Set(contacts.map(x => x.id));
@@ -220,7 +220,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
 
   const rowActs = (x: Contact) => (
     <td className="ract" onClick={e => e.stopPropagation()}>
-      {lost.has(x.id) || isHeld(x,d.now) || tagKind(x.tag) === 'bad' ? <button className="btn sm" onClick={()=>setSel(x.id)}>Review</button> : <>
+      {isHeld(x,d.now) || tagKind(x.tag) === 'bad' ? <button className="btn sm" onClick={()=>setSel(x.id)}>Review</button> : <>
       {x.phone || x.backup ? <button className="btn sm callgo" onClick={() => (onCall ? onCall(x.id) : onDial(x.id))}>Call</button>
         : <button className="btn sm" onClick={() => setSel(x.id)}>Add number</button>}
       {!onToday.has(x.id) && <button className="btn sm" onClick={() => d.pin(x.id)} title="Add to today's list">+ Today</button>}</>}
@@ -398,7 +398,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
                 <details className="dlpeek"><summary>See list</summary><div>{tray.map((id, i) => { const x = d.byId.get(id); return x && <span key={id} className="chip">{i + 1}. {x.first} {x.last}
                   <button className="bkx" aria-label={`Take ${x.first} ${x.last} off the list`} onClick={() => setTray(t => t.filter(y => y !== id))}>✕</button></span>; })}</div></details>
                 <button className="linkish" onClick={() => setTray([])}>Clear</button>
-                <button className="btn primary" onClick={() => { const ids = tray.filter(id => { const x=d.byId.get(id); return x && !lost.has(id) && dialable(x,d.now); }); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
+                <button className="btn primary" onClick={() => { const ids = tray.filter(id => { const x=d.byId.get(id); return x && dialable(x,d.now); }); if (!ids.length) return; d.startList(`My list · ${ids.length}`, ids); setTray([]); onDial(ids[0]); }}>Start dialing {tray.length}</button></span>}
               {picked.size > 0 && <button className="btn" onClick={() => toTray(eligible)}>Add {eligible.length} ticked</button>}
             </div>
             {holdAsk && <div className="toolbar sub holdask" role="alertdialog" aria-label="Pause or rest">

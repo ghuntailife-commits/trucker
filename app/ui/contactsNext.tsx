@@ -5,7 +5,9 @@ import { smartSearch, contactFields } from '../../src/search/smart';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
-import { tagKind } from '../../src/rules/tags';
+import { saidNotInterested, tagKind } from '../../src/rules/tags';
+/** Hung up (the old combined tag): stays on the agent's list to retry (George, 2026-12-21). */
+const hungUp = (c: Contact) => tagKind(c.tag) === 'notInterested' && !saidNotInterested(c.tag);
 import { md } from '../../src/rules/time';
 import { isHistoryNote, splitByNumber } from '../../src/rules/notes';
 import { buildBrief, briefKind, type BriefKind } from '../../src/brief/brief';
@@ -62,9 +64,9 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
     case 'all': return true;
     case 'past': return !!ctx.past?.has(c.id);
     case 'fresh': return !held && k === 'none' && !c.dials && !!(c.phone || c.backup) && !ctx.lost.has(c.id);
-    case 'working': return !held && k === 'none' && c.dials > 0 && !ctx.lost.has(c.id);
+    case 'working': return !held && (k === 'none' || hungUp(c)) && c.dials > 0 && !ctx.lost.has(c.id);
     case 'missed': return k === 'noshow' && !held;
-    case 'active': return !held && !ctx.lost.has(c.id) && !['sold','notInterested','dnc','given'].includes(k);
+    case 'active': return !held && !ctx.lost.has(c.id) && !saidNotInterested(c.tag) && !['sold','dnc','given'].includes(k);
     case 'now': return ctx.onToday.has(c.id) && !held && !ctx.lost.has(c.id);
     case 'good': return !!ctx.good?.has(c.id) && !ctx.lost.has(c.id);
     case 'callback': return k === 'callback' && !held;
@@ -74,7 +76,7 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
     case 'needs': return k === 'bad' || needsGroup(c) === 'needs' || needsGroup(c) === 'cannotFind';
     case 'hard': return c.list === 'Hardcards';
     case 'sold': return k === 'sold' || !!ctx.clients?.has(c.id);
-    case 'notint': return k === 'notInterested';
+    case 'notint': return saidNotInterested(c.tag);
     case 'held': return held;
     case 'dnc': return k === 'dnc' || k === 'bad' || k === 'given';
   }
@@ -92,7 +94,8 @@ export function nextStep(c: Contact, lost: Lost | undefined, now: number): strin
   if (k === 'noshow') return 'No-show · rebook';
   if (k === 'presented') return `Follow-up · try ${(c.followUpTries ?? 0) + 1}`;
   if (k === 'sold') return 'Client';
-  if (k === 'notInterested') return 'Review outcome';
+  if (hungUp(c)) return `Hung up · retry, dial ${c.dials + 1}`;
+  if (k === 'notInterested') return 'Not interested · back to library';
   if (k === 'dnc' || k === 'bad' || k === 'given') return '—';
   return c.dials ? `Dial ${c.dials + 1}` : 'First dial';
 }

@@ -49,7 +49,7 @@ export function RemoveDialog({ d, ids, agentName, onClose, onMoved }: { d: D; id
   const names = ids.map(id => d.byId.get(id)).filter(Boolean).map(c => `${c!.first} ${c!.last}`);
   return <Dialog title={names.length === 1 ? `Move ${names[0]} back to the contact library?` : `Move ${names.length} contacts back to the contact library?`} onClose={onClose}>
     <div className="newev">
-      <p className="hint">They come off this list and go back to the contact library with all their notes and call history, for admin review.</p>
+      <p className="hint">They come off this list and go back to the contact library with all their notes and call history, ready to give to someone else.</p>
       <div className="chips">{REASONS.map(r => <button key={r} className={`chip ${reason === r ? 'on' : ''}`} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}</div>
       <label className="nefull"><span>Why (optional)</span><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Helps whoever gets them next" /></label>
       <div className="bar"><span className="muted" />
