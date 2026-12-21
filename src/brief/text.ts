@@ -40,8 +40,14 @@ export function prepNotes(c: Contact, now: number): string {
 }
 
 /** A short fingerprint of everything the brief depends on, so it is only rewritten when something changed. */
+/** Note lines that change nothing a brief says: tries with no answer, rests, number swaps (George, 2026-12-20: a new
+ *  brief was written after every unanswered dial, about 2,500 a day). */
+const ROUTINE = /(no answer|resting until|numbers back in their original positions|back to normal retries|^\s*$)/i;
 export function briefKey(c: Contact, kind: string): string {
-  const s = [c.id, kind, c.tag, c.callAt ?? '', c.notes, JSON.stringify(c.profile ?? []), (c.quals ?? []).join(',')].join('|');
+  // the retry time moves on every unanswered dial; only a callback or an appointment brief talks about its time
+  const when = kind === 'callback' || kind === 'appt' || kind === 'noshow' ? c.callAt ?? '' : '';
+  const notes = String(c.notes ?? '').split(/\s*\|\s*|\n/).filter(l => !ROUTINE.test(l)).join(' | ');
+  const s = [c.id, kind, c.tag, when, notes, JSON.stringify(c.profile ?? []), (c.quals ?? []).join(',')].join('|');
   let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return `${c.id}:${kind}:${(h >>> 0).toString(36)}`;
 }

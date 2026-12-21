@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { adminDb } from '../../../../src/live/server';
 import { dialogueFrom, parseKey, readTranscript } from '../../../../src/twilio/intel';
 import { transcriptText } from '../../../../src/quo/events';
-import { tagTranscript } from '../../../../src/quo/tagCall';
+import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { aiClient } from '../../../../src/ai/spend';
 import { finishVideo } from '../../../../src/arc/videoServer';
 
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const payload = { source: 'twilio', type: 'call.transcript.completed', data: { object: { id: sid, dialogue } } };
     let ai: string | null = null, tags: unknown = null;
     const text = transcriptText(payload);
-    if (text.length <= 40) ai = '';   // a hang-up or a greeting: checked, nothing worth a note
+    if (text.length <= 40 || !worthNotes(dialogue, k.voicemail)) ai = '';   // a hang-up, a greeting, a voicemail the agent left: checked, nothing worth a note
     else if (process.env.ANTHROPIC_API_KEY) {
       try { const got = await tagTranscript(aiClient('Call notes', k.agent), text); ai = got?.note || null; tags = got?.tags ?? null; }
       catch (e) { console.error('twilio transcript: notes failed', (e as Error).message); }

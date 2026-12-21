@@ -7,7 +7,7 @@
 import { NextResponse, after } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { transcriptText } from '../../../../src/quo/events';
-import { tagTranscript } from '../../../../src/quo/tagCall';
+import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { adminDb, teamSettings } from '../../../../src/live/server';
 import { publicUrl, within, lastAgentFor, lastFromFor, dialsToday, DAILY_CAP, readGreeting } from '../../../../src/twilio/server';
 import { pickFrom } from '../../../../src/quo/localMatch';
@@ -252,7 +252,7 @@ async function saveTranscript(text: string, st: CallState, tid: string, callId: 
     const payload = { source: 'twilio', carrier: 'telnyx', type: 'call.transcript.completed', data: { object: { id: tid, dialogue } } };
     const plain = transcriptText(payload);
     let ai: string | null = null, tags: unknown = null;
-    if (plain.length <= 40) ai = '';
+    if (plain.length <= 40 || !worthNotes(dialogue, st.k === 'vm')) ai = '';   // the contact barely spoke: no Claude notes
     else if (process.env.ANTHROPIC_API_KEY) {
       try { const got = await tagTranscript(aiClient('Call notes', st.a), plain); ai = got?.note || null; tags = got?.tags ?? null; }
       catch (e) { console.error('telnyx transcript: notes failed', (e as Error).message); }

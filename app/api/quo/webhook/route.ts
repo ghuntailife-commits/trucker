@@ -9,7 +9,7 @@ import { adminDb, teamSettings, agentByNumber } from '../../../../src/live/serve
 import { verifySignature, verifyStandard } from '../../../../src/quo/quo';
 import { quoParts, quoNumberId, transcriptText } from '../../../../src/quo/events';
 import { type CallTags } from '../../../../src/quo/coach';
-import { tagTranscript } from '../../../../src/quo/tagCall';
+import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { quoWorkspaces, type QuoWorkspace } from '../../../../src/quo/keys';
 import { aiClient } from '../../../../src/ai/spend';
 
@@ -73,7 +73,8 @@ export async function POST(req: Request) {
   let ai: string | null = null, tags: CallTags | null = null;
   if (ev.type === 'call.transcript.completed' && process.env.ANTHROPIC_API_KEY) {
     const text = transcriptText(body, ev.ours);
-    if (text.length <= 40) ai = '';   // nothing said worth a note (a hang-up or a greeting): '' = checked, not failed
+    const dlg = ((body as { data?: { object?: { dialogue?: { userId?: string; content?: string }[] } } }).data?.object?.dialogue ?? []).map(d => ({ userId: d.userId, content: String(d.content ?? '') }));
+    if (text.length <= 40 || (dlg.length > 0 && !worthNotes(dlg, false))) ai = '';   // nothing said worth a note (a hang-up, a greeting, a voicemail left): '' = checked, not failed
     else {
       try {
         const got = await tagTranscript(aiClient('Call notes', agentId), text);
