@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { buildFollowUp, emailProblems, type IntroEmail, type Signature } from '../../src/email/followUp';
+import { useMyEmails } from '../../src/app-store/useMyEmails';
+import { MyEmailsDialog } from './myEmails';
 import type { Contact } from '../../src/rules/types';
 import { Dialog } from './shared';
 import { SignatureDialog, loadSignature } from './followUpEmail';
@@ -31,6 +33,8 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const [sig, setSig] = useState<Signature | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
   useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
+  const myWords = useMyEmails(agent);
+  const [wordsOpen, setWordsOpen] = useState(false);
   const [first, setFirst] = useState(contact.first);
   const [to, setTo] = useState(contact.email ?? '');
   const [cc, setCc] = useState('');
@@ -58,7 +62,7 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const [reconnect, setReconnect] = useState(false);
   const [sent, setSent] = useState('');
 
-  const email: IntroEmail = { kind: 'intro', first, to, cc, audience, group, when, guests, letter: useLetter, signoff };
+  const email: IntroEmail = { kind: 'intro', words: myWords.words, first, to, cc, audience, group, when, guests, letter: useLetter, signoff };
   const problems = emailProblems(email, { hasUpload: !!letter });
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
   const built = useMemo(() => (sig ? buildFollowUp(email, sig, now) : null), [JSON.stringify(email), sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,7 +105,7 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
         <label className="fld"><span>Sign-off</span><input value={signoff} onChange={e => setSignoff(e.target.value)} /></label>
         <div className="chips mini">{['Have a wonderful day,', 'Have a wonderful evening,', 'Have a wonderful weekend,', 'Talk soon,'].map(s =>
           <button type="button" key={s} className={signoff === s ? 'on' : ''} onClick={() => setSignoff(s)}>{s.replace(/,$/, '')}</button>)}</div>
-        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
+        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button> · <button type="button" className="linkish" onClick={() => setWordsOpen(true)}>Change my standard wording</button></p>
       </div>
       <div className="fuprev">
         <div className="eyebrow">Preview · {built?.subject}{ed.note}</div>
@@ -117,5 +121,6 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
       <button className="btn primary" disabled={!!busy || !!problems.length || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
     </div>
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+    {wordsOpen && <MyEmailsDialog agent={agent} agentName={agentName} agentEmail={agentEmail} words={myWords.words} onSave={myWords.save} onClose={() => setWordsOpen(false)} />}
   </Dialog>;
 }

@@ -1,6 +1,7 @@
 // Fills AIL questionnaires (flat scans) by writing the answers onto the original PDF (George, 2026-12-11).
 // Works in the browser and in tests: pdf-lib only.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { emailWords, type MyEmails } from '../email/words';
 
 export type FieldKind = 'name' | 'nameR' | 'app' | 'sig' | 'date' | 'asig' | 'adate';
 export interface QField { x: number; y: number; w: number; k?: FieldKind }
@@ -125,9 +126,10 @@ export function greeting(now: number, tz: string): string {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 /** The questionnaire email (George, 2026-12-11: his own wording); the agent's email signature follows it. */
-export function formsBody(forms: QForm[], name: string, policy: string, now: number, tz: string): string {
-  return `${greeting(now, tz)},\n\nHope all is well with y'all! I am attaching ${formsPhrase(forms)} for my client, please let me know if you have any questions.\n\n` +
-    `INSURED NAME: ${name.trim().toUpperCase()}\nPOLICY NUMBER: ${policy.trim()}\n\nThank you for all of your hard work!`;
+/** The message, in the agent's own wording when they changed it in My emails (George, 2026-12-21). */
+export function formsBody(forms: QForm[], name: string, policy: string, now: number, tz: string, mine?: MyEmails, agent = ''): string {
+  return emailWords(mine, { agent }).text('forms.body', { greeting: greeting(now, tz), forms: formsPhrase(forms), name: name.trim().toUpperCase(), policy: policy.trim() })
+    .replace(/[ \t]+\n/g, '\n');
 }
 /** Where questionnaires usually go (George, 2026-12-11). */
 export const FORMS_TO = 'eapps@ariasagencies.com';

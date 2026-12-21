@@ -7,6 +7,8 @@ import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { loadState, saveState } from '../../src/app-store/store';
 import { BLANK_CERT_AMOUNT, GEORGE_SIGNATURE, blankSignature, buildFollowUp, emailProblems, type FollowUp, type MetWhen,
   type NoSaleCert, type SaleCert, type Signature } from '../../src/email/followUp';
+import { useMyEmails } from '../../src/app-store/useMyEmails';
+import { MyEmailsDialog } from './myEmails';
 import { Dialog } from './shared';
 import { contactForClaude } from '../../src/brief/text';
 import { addReady, type AddProfile } from '../../src/email/addCert';
@@ -93,6 +95,8 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const [sig, setSig] = useState<Signature | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
   useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
+  const myWords = useMyEmails(agent);
+  const [wordsOpen, setWordsOpen] = useState(false);
   // the agent's side of the standard certificate (My AD&D)
   const [addP, setAddP] = useState<AddProfile | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -158,10 +162,10 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
 
   const cert = sale ? saleCert : noCert;
   const email: FollowUp = sale
-    ? { kind: 'sale', first, to, cc, when: when === 'this evening' ? 'today' : when, opening, coverage: coverage.map(tidyCoverage), monthly: num(monthly), draftDay: tidyDay(draftDay), startMonth: tidyMonth(startMonth), trial,
+    ? { kind: 'sale', words: myWords.words, first, to, cc, when: when === 'this evening' ? 'today' : when, opening, coverage: coverage.map(tidyCoverage), monthly: num(monthly), draftDay: tidyDay(draftDay), startMonth: tidyMonth(startMonth), trial,
       spouse: spOn && spFirst.trim() ? { first: spFirst.trim(), coverage: spCov.map(tidyCoverage), monthly: num(spMonthly), trial: spTrial } : null,
       add: hasAdd ? { amount: num(amount), group, cert: saleCert, ...(saleCert === 'link' ? { signLink: signLink.trim() } : {}) } : null, childKit, willKit }
-    : { kind: 'nosale', first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, ...(noCert === 'link' ? { signLink: signLink.trim() } : {}), childKit };
+    : { kind: 'nosale', words: myWords.words, first, to, cc, when, opening: noOpening, amount: num(amount), group, cert: noCert, ...(noCert === 'link' ? { signLink: signLink.trim() } : {}), childKit };
   const problems = emailProblems(email, { hasUpload: !!file });
   // a test goes to the agent, so it doesn't need the client's address (Bradley, 2026-11-28)
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
@@ -264,7 +268,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
         {sale && <label className="chk"><input type="checkbox" checked={willKit} onChange={e => setWillKit(e.target.checked)} /> Will Kit</label>}
         <EmailCardCheck c={bcard} onSetUp={() => setCardOpen(true)} />
         <p className="hint">Attached: {[...(built?.attachments.map(a => a.filename) ?? []), ...(bcard.attach ? ['business-card.jpg'] : [])].join(', ') || 'nothing'}.</p>
-        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
+        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button> · <button type="button" className="linkish" onClick={() => setWordsOpen(true)}>Change my standard wording</button></p>
       </div>
 
       <div className="fuprev">
@@ -281,6 +285,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
       <button className="btn primary" disabled={!!busy || !!problems.length || !!tooBig || !LIVE} onClick={() => void send(false)}>Send to {first || 'client'}</button>
     </div>
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+    {wordsOpen && <MyEmailsDialog agent={agent} agentName={agentName} agentEmail={agentEmail} words={myWords.words} onSave={myWords.save} onClose={() => setWordsOpen(false)} />}
     {cardOpen && <BusinessCardDialog agent={agent} mms onClose={() => { setCardOpen(false); setCardRev(r => r + 1); }} />}
     {addOpen && <MyAddDialog agent={agent} name={agentName} onClose={() => setAddOpen(false)} onSaved={() => {}} />}
   </Dialog>;

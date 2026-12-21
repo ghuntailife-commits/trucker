@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LIVE, connectGoogleCalendar, db } from '../../src/live/supabase';
 import { buildFollowUp, emailProblems, type MeetingEmail, type Signature, type Tier } from '../../src/email/followUp';
+import { useMyEmails } from '../../src/app-store/useMyEmails';
+import { MyEmailsDialog } from './myEmails';
 import { contactForClaude } from '../../src/brief/text';
 import type { Contact } from '../../src/rules/types';
 import { Dialog } from './shared';
@@ -44,6 +46,8 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   const [cardOpen, setCardOpen] = useState(false); const [cardRev, setCardRev] = useState(0);
   const bcard = useEmailCard(agent, cardRev);
   useEffect(() => { void loadSignature(agent, agentName, agentEmail).then(setSig); }, [agent, agentName, agentEmail]);
+  const myWords = useMyEmails(agent);
+  const [wordsOpen, setWordsOpen] = useState(false);
   const [first, setFirst] = useState(contact.first);
   const [to, setTo] = useState(contact.email ?? '');
   const [cc, setCc] = useState('');
@@ -78,7 +82,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   };
   useEffect(() => { void write(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const email: MeetingEmail = { kind: 'meeting', first, to, cc, opening, foc, termWhole, nextStep, signoff,
+  const email: MeetingEmail = { kind: 'meeting', words: myWords.words, first, to, cc, opening, foc, termWhole, nextStep, signoff,
     tiers: hasTiers ? tiers.map(t => ({ ...blankTier(t.name), whole: num(t.whole), extra: num(t.extra), extraKind: t.extraKind, monthly: num(t.monthly) })) : [] };
   const problems = emailProblems(email, { hasUpload: false });
   const testProblems = problems.filter(p => p !== 'a valid email address' && p !== 'a valid cc address');
@@ -149,7 +153,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
         <label className="fld"><span>Sign-off</span><input value={signoff} onChange={e => setSignoff(e.target.value)} /></label>
         <div className="chips mini">{['Have a wonderful day,', 'Have a wonderful evening,', 'Have a wonderful weekend,', 'Talk soon,'].map(s =>
           <button type="button" key={s} className={signoff === s ? 'on' : ''} onClick={() => setSignoff(s)}>{s.replace(/,$/, '')}</button>)}</div>
-        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button></p>
+        <p className="hint">Signed as {sig?.name ?? '…'} · <button type="button" className="linkish" onClick={() => setSigOpen(true)}>Edit my signature</button> · <button type="button" className="linkish" onClick={() => setWordsOpen(true)}>Change my standard wording</button></p>
       </div>
       <div className="fuprev">
         <div className="eyebrow">Preview · {built?.subject}{ed.note}</div>
@@ -166,5 +170,6 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
     </div>
     {cardOpen && <BusinessCardDialog agent={agent} mms onClose={() => { setCardOpen(false); setCardRev(r => r + 1); }} />}
     {sigOpen && <SignatureDialog agent={agent} name={agentName} email={agentEmail} onClose={() => setSigOpen(false)} onSaved={setSig} />}
+    {wordsOpen && <MyEmailsDialog agent={agent} agentName={agentName} agentEmail={agentEmail} words={myWords.words} onSave={myWords.save} onClose={() => setWordsOpen(false)} />}
   </Dialog>;
 }
