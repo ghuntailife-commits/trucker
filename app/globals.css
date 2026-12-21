@@ -3310,3 +3310,108 @@ p.err { color: var(--red); font-size: 13px; }
 :root:not([data-theme]) .xpanel .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
 :root:not([data-theme]) .xpanel .ptip .prevrow { color:#614398 }
 }
+
+/* Keep queue actions inside the clipped queue panel at intermediate widths. */
+.panel.queue > .toolbar > .tbtns { flex-wrap:wrap; align-items:center; max-width:100%; min-width:0; gap:6px 8px }
+.panel.queue > .toolbar .seg.deck { align-self:center; flex-wrap:wrap; margin-right:0 }
+.panel.queue > .toolbar .seg.deck button { white-space:nowrap; min-height:32px }
+.panel.queue > .toolbar .tbtns > .btn { min-height:36px }
+.panel.queue > .toolbar .tabs button.on, .weekbar .seg.mini button.on {
+  background:linear-gradient(150deg,color-mix(in srgb,var(--link) 8%,var(--panel)),var(--panel));
+  box-shadow:0 1px 3px #122b4a1a,inset 0 0 0 1px color-mix(in srgb,var(--link) 22%,transparent);
+  color:var(--link);
+}
+.weekbar > input[type=date] { width:auto; max-width:100%; min-height:36px; flex:0 1 auto }
+.weekbar .seg.mini button { min-height:32px }
+.weekbar .seg.mini { flex-wrap:wrap }
+.weekbar .calsearch { max-width:100% }
+.weekbar .calsearch input { max-width:100% }
+.xpanel .pace:focus-visible, .weekbar button:focus-visible, .panel.queue > .toolbar button:focus-visible {
+  outline:2px solid var(--link); outline-offset:2px; border-radius:6px;
+}
+.xpanel .pace:focus-visible { outline-color:var(--accent) }
+@media (hover:hover) {
+  .weekbar .seg.mini button:not(.on):hover, .panel.queue > .toolbar .tabs button:not(.on):not(.dropover):hover {
+    background-color:color-mix(in srgb,var(--link) 9%,transparent); color:var(--text);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .weekbar .seg.mini button, .panel.queue > .toolbar .tabs button {
+    transition:background-color 140ms,color 140ms,box-shadow 140ms,transform 110ms;
+  }
+  .weekbar .seg.mini button:active, .panel.queue > .toolbar .tabs button:active { transform:translateY(1px) }
+  .xpanel .pace .prevline { animation:dispatchCompare 320ms cubic-bezier(.22,.68,.36,1) }
+  .xpanel .ptip { animation:dispatchTip 120ms ease-out }
+}
+@keyframes dispatchCompare {
+  from { stroke-dasharray:1 1; stroke-dashoffset:1 }
+  to { stroke-dasharray:1 1; stroke-dashoffset:0 }
+}
+@keyframes dispatchTip { from { opacity:0 } to { opacity:1 } }
+
+/* Dispatch • keep motion on feedback, away from live call controls. */
+.home3 .xacts .dispatch-next {
+  display:inline-flex; align-items:center; gap:7px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--link);
+  background:linear-gradient(120deg,var(--panel),color-mix(in srgb,var(--link) 8%,var(--panel)));
+}
+.dispatch-next svg { width:16px; height:16px }
+.home3 .xacts .dispatch-next.soon { color:var(--amber); background:linear-gradient(120deg,var(--panel),var(--amber-bg)) }
+.home3 .xacts .dispatch-next:hover { border-color:currentColor }
+@media (max-width:620px) { .home3 .xacts .dispatch-next { flex:1 0 100% } }
+.panel.line, .home3 .hcard:is(.board,.salesfeed,.xtoday), .salesfeed .spost {
+  background-image:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--link) 5%,transparent),transparent 64%);
+  box-shadow:0 3px 12px #1028460a,inset 0 1px #ffffff0d;
+}
+.panel.line .keys .k:focus-visible, .dispatch-next:focus-visible, .salesfeed .squick button:focus-visible {
+  outline:2px solid var(--link); outline-offset:2px;
+}
+.btn.auto { position:relative }
+.dispatch-count { position:absolute; bottom:1px; left:6px; right:6px; height:2px; border-radius:4px; background:currentColor; transform-origin:left }
+.panel.line .keys .k:active { box-shadow:inset 0 0 0 2px currentColor }
+.toast.ok { border-inline-start:4px solid var(--green-ink) }
+.dispatch-win {
+  position:fixed; z-index:65; top:16px; left:50%; translate:-50% 0; pointer-events:none;
+  display:flex; align-items:center; gap:10px; width:max-content; max-width:90vw;
+  border:1px solid color-mix(in srgb,var(--green-ink) 28%,var(--line)); border-radius:16px;
+  background:linear-gradient(115deg,var(--panel),var(--green-soft)); color:var(--green-ink);
+  box-shadow:0 8px 28px #0d25401c; padding:12px 20px; font:600 18px var(--serif);
+}
+.dispatch-win span { color:var(--amber) }
+.wgrid .wg-ghost {
+  gap:3px; flex-direction:column; align-items:flex-start; justify-content:center; line-height:1.05;
+  box-shadow:0 4px 14px #10254424; background:color-mix(in srgb,var(--blue-bg) 88%,transparent);
+}
+.wgrid .wg-ghost b { font:600 11px/1.1 Inter,system-ui,sans-serif }
+.wgrid .wg-ghost span { font-size:10px; max-width:100%; overflow:hidden; text-overflow:ellipsis }
+.wgrid .wg-ev.conflict { outline:2px dashed var(--amber); outline-offset:-2px }
+@media (prefers-reduced-motion:no-preference) {
+  .dispatch-contact { animation:dispatchReveal 155ms ease-out }
+  .dispatch-count { animation:dispatchCountdown 1s linear forwards }
+  .panel.line .keys .k { transition:box-shadow 110ms,background-color 120ms,border-color 120ms }
+  .dispatch-win { animation:dispatchWin 3.4s ease both }
+  .dispatch-win span { animation:dispatchStar 520ms ease-out }
+  .salesfeed .arrival { animation:dispatchReveal 240ms ease-out,dispatchArrive 1.5s ease-out }
+  .salesfeed .squick button:active { transform:scale(.93) }
+  .home3 .bbar i { transition:width 260ms ease-out }
+  .wgrid .wg-ghost { transition:top 65ms ease-out,background-color 110ms,border-color 110ms }
+  .mg-day.drop-preview { animation:dispatchArrive .36s ease-out }
+  .home3 .xacts .dispatch-next { transition:border-color .15s,box-shadow .15s }
+  .home3 .xacts .dispatch-next:hover { box-shadow:0 3px 10px #0d254014 }
+}
+@media (prefers-reduced-motion:reduce) {
+  .salesfeed .squick button:hover,.panel.line .keys .k:active { transform:none }
+  .mg-day.drop-preview,.wgrid .wg-ghost { transition:none }
+}
+@keyframes dispatchReveal { from { opacity:.65; transform:translateY(4px) } to { opacity:1; transform:none } }
+@keyframes dispatchCountdown { to { transform:scaleX(0) } }
+@keyframes dispatchWin { 0%,100% { opacity:0; transform:translateY(-7px) } 9%,90% { opacity:1; transform:none } }
+@keyframes dispatchStar { from { transform:rotate(-65deg) scale(.5) } to { transform:none } }
+@keyframes dispatchArrive { from { box-shadow:inset 0 0 0 2px var(--green-ink) } }
+.wgrid .wg-ghost.compact-preview { flex-direction:row; align-items:center; justify-content:flex-start }
+.wgrid .wg-ghost.compact-preview b { flex:none }
+.salesfeed .scount { flex-wrap:wrap }
+.dispatch-reaction { border-radius:999px; background:var(--panel2); color:var(--text); padding:2px 6px; font-size:12px; font-variant-numeric:tabular-nums }
+@media (prefers-reduced-motion:no-preference) {
+  .toast.ok { animation:dispatchAck 180ms ease-out }
+}
+@keyframes dispatchAck { from { opacity:.7; translate:0 4px } to { opacity:1; translate:0 0 } }

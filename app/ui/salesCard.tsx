@@ -102,15 +102,17 @@ function Composer({ who, onSend }: { who: string; onSend: (text: string, gif?: s
   </div>;
 }
 
-function Post({ f, s, me, photos, whose, ago, social }: {
+function Post({ f, s, me, photos, whose, ago, social, fresh }: {
+  fresh: boolean;
   f: FeedItem; s: PostSocial; me: string; photos: Record<string, string>; whose?: string; ago: (at: number) => string; social: FeedSocial;
 }) {
   const [open, setOpen] = useState(false);
   const liked = s.likes.some(l => l.agent === me), mine = f.agent === me;
   const shown = open ? s.comments : s.comments.slice(-2);
   const send = (text: string, gif?: string) => { void social.act({ do: 'comment', item: f.id, text, id: newId(), ...(gif ? { gif } : {}) }); setOpen(true); };
+  const reactions = QUICK.map(emoji => ({ emoji, count: s.comments.filter(c => !c.gif && c.text === emoji).length })).filter(r => r.count);
   const likers = s.likes.slice(0, 3);
-  return <li className="spost">
+  return <li className={fresh ? 'spost arrival' : 'spost'}>
     <div className="shead">
       <Face name={f.name} photo={photos[f.agent]} />
       <div className="swho2"><b>{mine ? 'You' : f.name}</b><span>made a sale · {ago(f.at)}</span></div>
@@ -121,6 +123,7 @@ function Post({ f, s, me, photos, whose, ago, social }: {
       {s.likes.length > 0 && <span className="slikers" title={s.likes.map(l => (l.agent === me ? 'You' : l.name)).join(', ')}>
         <span className="sstack">{likers.map(l => <Face key={l.agent} name={l.name} photo={photos[l.agent]} sm />)}</span>
         {s.likes.length} like{s.likes.length === 1 ? '' : 's'}</span>}
+      {reactions.map(r => <span key={r.emoji} className="dispatch-reaction">{r.emoji} {r.count}</span>)}
       {s.comments.length > 0 && <button className="slink" onClick={() => setOpen(o => !o)}>{s.comments.length} comment{s.comments.length === 1 ? '' : 's'}</button>}
     </div>}
     <div className="sacts">
@@ -148,6 +151,15 @@ export function SalesCard({ items, me, photos, nameOf, ago, social }: {
 }) {
   const by = useMemo(() => socialByItem(social.parts), [social.parts]);
   const sales = useMemo(() => salesOf(items), [items]);
+  // A fresh arrival can animate once. Loading history and expanding older posts stay quiet.
+  const lastSeen = useRef(sales[0]?.at ?? Date.now());
+  const [arrival, setArrival] = useState<string | null>(null);
+  const latest = sales[0];
+  useEffect(() => {
+    if (!latest || latest.at <= lastSeen.current) return;
+    lastSeen.current = latest.at;
+    if (Math.abs(Date.now() - latest.at) < 120000) setArrival(latest.id);
+  }, [latest]);
   const [more, setMore] = useState(false);
   const shown = more ? sales : sales.slice(0, 5);
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
@@ -157,7 +169,7 @@ export function SalesCard({ items, me, photos, nameOf, ago, social }: {
       {today.length > 0 && <span className="stoday">{today.length} today · {usd(today.reduce((n, f) => n + (f.alp ?? 0), 0))}</span>}</header>
     {social.error && <p className="warnline" role="alert">{social.error}</p>}
     {!sales.length && <div className="sempty"><span aria-hidden="true">🏁</span><p>No sales in the last two weeks yet. The next one shows up here for everyone to cheer on.</p></div>}
-    <ul className="sposts">{shown.map(f => <Post key={f.id} f={f} s={by.get(f.id) ?? { likes: [], comments: [] }} me={me.id} photos={photos}
+    <ul className="sposts">{shown.map(f => <Post key={f.id} fresh={arrival === f.id} f={f} s={by.get(f.id) ?? { likes: [], comments: [] }} me={me.id} photos={photos}
       whose={f.agent === me.id ? nameOf(f.contactId) : undefined} ago={ago} social={social} />)}</ul>
     {sales.length > 5 && <button className="slink more" onClick={() => setMore(m => !m)}>{more ? 'Show fewer' : `Show all ${sales.length} sales`}</button>}
   </section>;

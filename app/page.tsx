@@ -28,6 +28,7 @@ import { ResultForm, type ResultKind, type ResultInitial } from './ui/forms';
 import type { AmendTarget } from '../src/rules/amend';
 import { saleAlp, pAt } from '../src/rules/results';
 import { funnel, rangeFor } from '../src/reports/results';
+import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { AllSearch } from './ui/allSearch';
@@ -895,6 +896,29 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     let rs = 0, rt = 0;
     return { monthDays: byDay.map(b => ({ std: (rs += b.std), trial: (rt += b.trial), daySales: b.n, dayAlp: b.std + b.trial })), daysInMonth: dim, monthStart: pm.start };
   }, [d.sales, d.now]);
+  // Tie celebrations to a new local sale, never a sync, corrected record or goal edit.
+  const submittedSale = useRef<{ id: string; count: number; before: number; start: number; expires: number } | null>(null);
+  const [milestone, setMilestone] = useState<{ title: string; contact: string; count: number } | null>(null);
+  useEffect(() => {
+    const pending = submittedSale.current;
+    if (!pending) return;
+    if (Date.now() > pending.expires) { submittedSale.current = null; return; }
+    const count = d.sales.filter(s => s.contactId === pending.id && !s.spouse).length;
+    if (count <= pending.count) return;
+    submittedSale.current = null;
+    const pc = productionPace(me.goal, monthAlp, monthDays.length, daysInMonth, daysInMonth - monthDays.length + 1);
+    let title = 'Sale recorded';
+    if (pc && pending.start === monthStart) {
+      if (pending.before < pc.goal && monthAlp >= pc.goal) title = 'Monthly goal reached';
+      else if (pending.before <= pc.expected && monthAlp > pc.expected) title = 'Ahead of pace';
+    }
+    setMilestone({ title, contact: pending.id, count });
+  }, [d.sales, monthAlp, monthStart, monthDays.length, daysInMonth, me.goal]);
+  useEffect(() => {
+    if (!milestone) return;
+    const id = window.setTimeout(() => setMilestone(null), 3400);
+    return () => window.clearTimeout(id);
+  }, [milestone]);
   const alpSales = useMemo(() => d.sales.map(x => ({ at: pAt(x), alp: saleAlp(x), trial: x.alpType === 'Trial' })), [d.sales]);
   const wins = useMemo(() => [...d.sales].sort((a, b) => b.at - a.at).slice(0, 4).map(x => { const c = d.byId.get(x.contactId);
     return { id: x.contactId, name: c ? `${c.first} ${c.last}` : x.who ? `${x.who.first} ${x.who.last}` : 'Sale', alp: saleAlp(x), at: x.at }; }), [d.sales, d.byId]);
@@ -1125,7 +1149,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <button disabled={filter === 'Priority' && !counts.Priority && !auto} className={`btn auto ${auto ? 'on' : ''}`} onClick={() => {
                   if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
                   else { autoRef.current = true; setAuto(true); if (current && !call) startCall(current); }
-                }}><span className="led" />{auto ? (countdown != null ? `Next in ${countdown}…` : 'Auto-dial on') : 'Auto-dial'}</button>
+                }}><span className="led" />{auto && countdown != null && countdown > 0 &&
+                  <span key={countdown} aria-hidden="true" className="dispatch-count" />}{auto ? (countdown != null ? `Next in ${countdown}…` : 'Auto-dial on') : 'Auto-dial'}</button>
                 {(hcCount > 0 || d.deck === 'hardcards') && <div className="seg mini deck" role="group" aria-label="Which list Today dials">
                   {([['truckers', 'Truckers'], ['hardcards', `Hardcards ${hcCount.toLocaleString('en-US')}`]] as const).map(([k, l]) =>
                     <button key={k} className={d.deck === k ? 'on' : ''} aria-pressed={d.deck === k} onClick={() => {
@@ -1261,7 +1286,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <div className="eyebrow">On the line{position >= 0 ? ` · ${position + 1} of ${line.length}` : ''}</div>
                 {why && <span className={`pill ${chipClass(why) || 'Retry'}`}>{baseWhy(why)}</span>}
               </div>
-              <h2 className="serif name">{current.first} {current.last}</h2>
+              <h2 key={current.id} className="serif name dispatch-contact">{current.first} {current.last}</h2>
               <div className="sub">{current.company}{current.job ? ` — ${current.job}` : ''}</div>
               <div className="sub muted">{current.city}, {current.state} · {ZONE_NAME[current.zone] ?? current.zone} · {localTime(current.zone, d.now)} local</div>
               {currentRow?.quiet && <p className="quietnote">{currentRow.quiet === 'late' ? 'After 9 PM' : 'Before 8 AM'} for them right now. Best to call when their hours open.</p>}
@@ -1432,6 +1457,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </Dialog>}
       {modal && <ResultForm kind={modal.kind} contact={d.byId.get(modal.id) ?? whoContact(modal)} now={d.now} initial={modal.initial} prior={modal.amend ? [] : d.sales.filter(x => x.contactId === modal.id && !x.spouse)} onClose={() => setModal(null)}
         onSave={(form) => {
+          if (!modal.amend && modal.kind === 'sold' && 'sale' in form && form.sale) {
+            submittedSale.current = { id: modal.id, count: d.sales.filter(s => s.contactId === modal.id && !s.spouse).length,
+              before: monthAlp, start: monthStart, expires: Date.now() + 5000 };
+          }
           if (modal.amend) d.amend(modal.amend, modal.kind === 'reschedule' ? 'scheduled' : modal.kind, form);
           else d.outcome(modal.id, modal.kind, form);
           setModal(null);
@@ -1584,6 +1613,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </aside>
         </div>
       )}
+      {milestone && d.sales.filter(s => s.contactId === milestone.contact && !s.spouse).length >= milestone.count &&
+        <div className="dispatch-win" role="status"><span aria-hidden="true">✦</span>{milestone.title}</div>}
       {d.toast && <SwipeAway key={d.toast.text} base="translateX(-50%)" onGone={d.clearToast} className={`toast ${d.toast.kind}`}>{d.toast.text}</SwipeAway>}
       {textIn && <SwipeAway onGone={() => setTextIn(null)} className="textin" role="status"><div><b>Text from {textIn.name}</b><span>{textIn.text}</span></div>
         <button className="btn primary sm" onClick={() => { setQuo({ id: textIn.id, apptAt: null, first: 'reply' }); setTextIn(null); }}>Reply</button>

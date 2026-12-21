@@ -193,6 +193,7 @@ export function HomePage(h: HomeProps) {
   // live in the panel (to goal, pace, days left), the summaries (this week, vs last month) and the strip (today).
   if (h.exec) {
     const x = h.exec;
+    const minutes = up?.at != null ? Math.ceil((up.at - now) / 60000) : null;
     const head = <div className="xhello" key="head">
       <div className="xh1">
         <div className="xeye"><span className="xdate">{x.dateLine}</span><span className={`tchip ${note.theme.tone}`}>{note.theme.name}</span></div>
@@ -200,6 +201,12 @@ export function HomePage(h: HomeProps) {
         <p className="xmotto">{note.theme.message}</p>
       </div>
       <div className="xacts">
+        {up && up.at != null && minutes != null && h.appts.includes(up) &&
+          <button type="button" className={`btn dispatch-next${minutes <= 10 ? ' soon' : ''}`}
+            title="Open appointment" onClick={() => h.onAppt ? h.onAppt(up.id, up.at) : h.go('appts')}>
+            <Icon p="appts" /><span>{minutes <= 0 ? 'Due now' : minutes <= 60 ? 'In ' + minutes + ' min' : 'Next today'}</span>
+            <b>{h.timeOnly(up.at)}</b>
+          </button>}
         {x.priority > 0 && <button type="button" className="btn xprio" onClick={h.onPriority ?? (() => h.go('today'))} title="Callbacks, follow-ups and no-shows due now"><i aria-hidden="true" />{x.priority} priority {x.priority === 1 ? 'call' : 'calls'}</button>}
         <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button>
       </div>
@@ -302,9 +309,32 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
   const lead = Math.max(1, list[0]?.dials ?? 1);
   const live = list.filter(r => isLive(r, now)).length;
   const mine = list.findIndex(r => r.agent === me);
+  // Measure within this board only when the order changes, never on clock ticks.
+  const boardRef = useRef<HTMLElement>(null);
+  const previous = useRef(new Map<string, { x: number; y: number }>());
+  const order = JSON.stringify(list.slice(0, 10).map(r => r.agent));
+  useLayoutEffect(() => {
+    const root = boardRef.current;
+    if (!root) return;
+    const origin = root.getBoundingClientRect();
+    const positions = new Map<string, { x: number; y: number }>();
+    const motion = typeof matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    root.querySelectorAll<HTMLElement>('[data-rank-agent]').forEach(el => {
+      const id = el.dataset.rankAgent!, old = previous.current.get(id);
+      const rect = el.getBoundingClientRect();
+      const x = rect.left - origin.left, y = rect.top - origin.top;
+      positions.set(id, { x, y });
+      if (!motion || !old || !el.animate) return;
+      const dx = old.x - x, dy = old.y - y;
+      if (Math.abs(dx) + Math.abs(dy) < 2) return;
+      const from = Math.hypot(dx, dy) > 145 ? 'translateY(' + Math.sign(dy) * 12 + 'px)' : 'translate(' + dx + 'px,' + dy + 'px)';
+      el.animate([{ transform: from, opacity: .65 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    });
+    previous.current = positions;
+  }, [order]);
   const podium = [top[1], top[0], top[2]];          // 2nd, 1st, 3rd, like a real podium
   return (
-    <section className="hcard board">
+    <section className="hcard board" ref={boardRef}>
       <header><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" /></svg>
         <h2>Top dialers today</h2>{live > 0 && <span className="blive"><i />{live} dialing now</span>}</header>
@@ -313,7 +343,7 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
           {podium.map((r, i) => {
             const place = i === 1 ? 1 : i === 0 ? 2 : 3;
             if (!r) return <div key={i} className={`pod p${place} empty`} />;
-            return <div key={r.agent} className={`pod p${place} ${r.agent === me ? 'me' : ''}`} title={`${r.name}: ${r.dials} dials · ${r.connects} reached · ${r.booked} booked · ${r.pres ?? 0} presented`}>
+            return <div key={r.agent} data-rank-agent={r.agent} className={`pod p${place} ${r.agent === me ? 'me' : ''}`} title={`${r.name}: ${r.dials} dials · ${r.connects} reached · ${r.booked} booked · ${r.pres ?? 0} presented`}>
               {place === 1 && <span className="crown" aria-hidden>♛</span>}
               <span className="av">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
               <b className="nm">{r.agent === me ? 'You' : r.name.split(' ')[0]}</b>
@@ -325,7 +355,7 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
           })}
         </div>
         {rest.length > 0 && <ol className="brest" start={4}>
-          {rest.map((r, i) => <li key={r.agent} className={r.agent === me ? 'me' : ''}>
+          {rest.map((r, i) => <li key={r.agent} data-rank-agent={r.agent} className={r.agent === me ? 'me' : ''}>
             <span className="rk">{i + 4}</span><span className="av sm">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
             <b>{r.agent === me ? 'You' : r.name}</b>
             <span className="bbar"><i style={{ width: `${Math.max(4, (r.dials / lead) * 100)}%` }} /></span>
