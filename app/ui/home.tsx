@@ -10,6 +10,7 @@ import { rankBoard, rankMonth, monthTotal, metricValue, MONTH_METRICS, CLOSE_MIN
 import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
 import type { WeekDay } from '../../src/home/glance';
+import { alpRange, isoDay, dayStart, type RangeSale } from '../../src/home/alpRange';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
@@ -31,6 +32,8 @@ export interface HomeProps {
   ago: (ms: number) => string;
   /** Running standard and trial ALP at the end of each day this month so far. */
   monthDays: MonthDay[];
+  /** Every sale as (counts-at, ALP, trial?) for the custom range on the ALP panel (George, 2026-12-20). */
+  alpSales?: RangeSale[];
   /** When the production month started (day 1 of the chart), so each day shows its real date. */
   monthStart?: number;
   /** When nothing is left today: the next day's appointments and its label. */
@@ -68,9 +71,10 @@ function niceStep(max: number) {
 }
 
 /** Month to date: standard and trial ALP stacked, against an even pace to the goal. Hover or drag for each day. */
-function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string; start?: number }) {
+function PaceChart({ days, goal, daysInMonth, label, start, soFar = 'Month so far' }: { days: MonthDay[]; goal: number; daysInMonth: number; label: string; start?: number; soFar?: string }) {
+  const long = daysInMonth > 31, hasGoal = goal > 0;
   const dayName = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : `${label} ${n}`;
-  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
+  const dayNum = (n: number) => start ? new Intl.DateTimeFormat('en-US', long ? { timeZone: TZ, month: 'numeric', day: 'numeric' } : { timeZone: TZ, day: 'numeric' }).format(start + (n - 1) * 86_400_000 + 12 * 3_600_000) : String(n);
   const [hover, setHover] = useState<number | null>(null);
   // drawn at the real width on screen, so text is always true size (11px) and never scales up
   const box = useRef<HTMLDivElement>(null);
@@ -101,11 +105,12 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
   const hd = hover != null ? days[hover - 1] : undefined;
   const paceAt = (d: number) => (goal * d) / daysInMonth;
   const tipLeft = hover != null ? (x(hover) / W) * 100 : 0;
-  const xt = [1, 5, 10, 15, 20, 25].filter(d => daysInMonth - d > 2).concat(daysInMonth);
+  const every = Math.ceil(daysInMonth / 6);
+  const xt = (long ? Array.from({ length: 6 }, (_, i) => 1 + i * every) : [1, 5, 10, 15, 20, 25]).filter(d => daysInMonth - d > (long ? every / 2 : 2)).concat(daysInMonth);
   return (
     <div className="pacewrap" ref={box}>
       <div className="plegend" aria-hidden="true">
-        <span><i className="sw pace" />Even pace to your goal</span>
+        {hasGoal ? <span><i className="sw pace" />Even pace to your goal</span> : <span>Running total by day</span>}
         <span className="phint">Hover or tap a day</span>
       </div>
       <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
@@ -117,12 +122,12 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
           e.preventDefault(); setHover(Math.max(1, Math.min(daysInMonth, go)));
         }}
         onBlur={() => setHover(null)}
-        aria-label={`${label} ALP so far: ${money(last.std + last.trial)} (${money(last.std)} standard, ${money(last.trial)} trial) against a ${money(goal)} goal`}>
+        aria-label={`${label} ALP so far: ${money(last.std + last.trial)} (${money(last.std)} standard, ${money(last.trial)} trial) ${hasGoal ? ` against a ${money(goal)} goal` : ''}`}>
         {ticks.map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t ? 'grid' : 'axis'} />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="tick">{kfmt(t)}</text></g>)}
-        <line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
+        {hasGoal && <><line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
         <text x={W - pad.r + 6} y={y(goal) + 4} className="goallbl">Goal</text>
-        <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" />
+        <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" /></>}
         {days.length > 0 && <g className="pdraw">
           <polygon points={`${stdTop.join(' ')} ${base}`} className="area std" />
           {last.trial > 0 && <polygon points={trialArea} className="area trial" />}
@@ -133,7 +138,7 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
         {xt.map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" className="tick">{dayNum(d)}</text>)}
         {hover != null && <g className="cross"><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} />
           {hd && <circle cx={x(hover)} cy={y(hd.std + hd.trial)} r={4.5} className="alpdot" />}
-          <circle cx={x(hover)} cy={y(paceAt(hover))} r={3.5} className="pacedot" /></g>}
+          {hasGoal && <circle cx={x(hover)} cy={y(paceAt(hover))} r={3.5} className="pacedot" />}</g>}
         <rect x={pad.l} y={0} width={W - pad.l - pad.r} height={H} fill="transparent" style={{ touchAction: 'pan-y' }}
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
       </svg>
@@ -144,9 +149,9 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
             <span>{hd.daySales ? `${hd.daySales} ${hd.daySales === 1 ? 'sale' : 'sales'} that day, ${money(hd.dayAlp)}` : 'No sales that day'}</span>
             <span className="row"><i className="sw std" />Standard<em>{money(hd.std)}</em></span>
             <span className="row"><i className="sw trial" />Trial<em>{money(hd.trial)}</em></span>
-            <span className="row tot">Month so far<em>{money(hd.std + hd.trial)}</em></span>
-            <span className={hd.std + hd.trial >= paceAt(hover) ? 'up' : 'down'}>{money(Math.abs(hd.std + hd.trial - paceAt(hover)))} {hd.std + hd.trial >= paceAt(hover) ? 'ahead of' : 'behind'} pace</span>
-          </> : <span>Pace by then: {money(paceAt(hover))}</span>}
+            <span className="row tot">{soFar}<em>{money(hd.std + hd.trial)}</em></span>
+            {hasGoal && <span className={hd.std + hd.trial >= paceAt(hover) ? 'up' : 'down'}>{money(Math.abs(hd.std + hd.trial - paceAt(hover)))} {hd.std + hd.trial >= paceAt(hover) ? 'ahead of' : 'behind'} pace</span>}
+          </> : <span>{hasGoal ? `Pace by then: ${money(paceAt(hover))}` : 'Still to come'}</span>}
         </div>
       )}
     </div>
@@ -177,6 +182,7 @@ export function HomePage(h: HomeProps) {
     <div className="nhello"><h1>{note.hello}</h1>
       <button className="btn primary nopen" onClick={() => h.go('today')} title="Opens Today. Nothing dials until you press Call."><Icon p="phone" />Open dialer</button></div>
     <MorningWisdom w={note.quote} />
+    <AlpPanel month={<>
     <div className="nhead"><b className={m.alp >= m.goal && m.goal ? 'green' : ''}>{money(m.alp)}</b>
       <span>{m.label} so far · <em>{m.pct}%</em> of your {money(m.goal)} goal · {m.daysLeft} {m.daysLeft === 1 ? 'day' : 'days'} left</span></div>
     <div className="goalbar" role="img" aria-label={`${m.pct}% of the monthly goal: ${money(m.std)} standard and ${money(m.trial)} trial`}>
@@ -186,6 +192,7 @@ export function HomePage(h: HomeProps) {
     <div className="glegend"><span><i className="sw std" />Standard {money(m.std)}</span><span><i className="sw trial" />Trial {money(m.trial)}</span>
       <span className="gpct">{m.pct}% of {money(m.goal)}</span></div>
     <PaceChart days={h.monthDays} goal={m.goal} daysInMonth={h.daysInMonth} label={m.label} start={h.monthStart} />
+    </>} sales={h.alpSales} now={now} />
     <div className="ntiles" style={{ gridTemplateColumns: `repeat(${note.tiles.length === 4 ? 2 : 3}, minmax(0, 1fr))` }}>
       {note.tiles.map(t => <button key={t.key} type="button" className={`ntile ${t.tone ?? ''}`} title={`Open ${TILE_PAGE[t.key]?.[1] ?? 'Results'}`}
         onClick={() => h.go(TILE_PAGE[t.key]?.[0] ?? 'results')}><span>{t.label}<i aria-hidden>›</i></span><b>{t.big}</b><small>{t.sub}</small></button>)}
@@ -495,3 +502,51 @@ function useFlip(key: string) {
   });
   return ref;
 }
+
+const fmtDay = (ms: number, year = false) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) }).format(ms + 12 * 3_600_000);
+const RANGE_KEY = 'dispatch-home-range';
+
+/** The ALP panel: this production month (unchanged), or any custom date range (George, 2026-12-20; Year comes later). */
+function AlpPanel({ month, sales, now }: { month: React.ReactNode; sales?: RangeSale[]; now: number }) {
+  const today = isoDay(now, TZ);
+  const preset = (n: number) => ({ from: isoDay(now - (n - 1) * 86_400_000, TZ), to: today });
+  const [mode, setMode] = useState<'month' | 'range'>('month');
+  const [rg, setRg] = useState(() => preset(30));
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(RANGE_KEY) ?? 'null');
+    if (v?.mode === 'range' && v.from && v.to) { setMode('range'); setRg({ from: v.from, to: v.to }); } } catch { /* fresh */ } }, []);
+  const save = (m: 'month' | 'range', r = rg) => { setMode(m); setRg(r); try { localStorage.setItem(RANGE_KEY, JSON.stringify({ mode: m, ...r })); } catch { /* private window */ } };
+  const lastMonth = () => { const pm = prodMonth(now, TZ), prev = prodMonth(pm.start - 86_400_000, TZ);
+    return { from: isoDay(prev.start, TZ), to: isoDay(pm.start - 86_400_000, TZ) }; };
+  const presets: [string, { from: string; to: string }][] = [['Last 7 days', preset(7)], ['Last 30 days', preset(30)], ['Last 90 days', preset(90)], ['Last month', lastMonth()]];
+  const r = mode === 'range' && sales ? alpRange(sales, rg.from, rg.to, now, TZ) : null;
+  const first = sales?.length ? Math.min(...sales.map(s => s.at)) : null;
+  const tot = r ? r.std + r.trial : 0, diff = r ? tot - r.prev : 0;
+  return <div className="alppanel">
+    {sales && <div className="alpmode" role="group" aria-label="ALP period">
+      <button type="button" aria-pressed={mode === 'month'} onClick={() => save('month')}>Month</button>
+      <button type="button" aria-pressed={mode === 'range'} onClick={() => save('range')}>Custom range</button>
+    </div>}
+    {mode === 'month' || !sales ? month : <>
+      <div className="rgpick">
+        <label>From<input type="date" value={rg.from} max={rg.to} onChange={e => e.target.value && save('range', { ...rg, from: e.target.value })} /></label>
+        <label>To<input type="date" value={rg.to} min={rg.from} onChange={e => e.target.value && save('range', { ...rg, to: e.target.value })} /></label>
+        <div className="rgpre">{presets.map(([l, v]) => <button key={l} type="button" className={v.from === rg.from && v.to === rg.to ? 'on' : ''} onClick={() => save('range', v)}>{l}</button>)}</div>
+      </div>
+      {r ? <>
+        <div className="nhead"><b>{money(tot)}</b>
+          <span>{fmtDay(r.start, true)} – {fmtDay(r.start + (r.days - 1) * 86_400_000, true)} · <em>{r.sales}</em> {r.sales === 1 ? 'sale' : 'sales'} · {r.days} {r.days === 1 ? 'day' : 'days'}
+            {/* compare only when Dispatch holds the whole earlier period, so missing history never reads as $0 */}
+            {first != null && r.prevStart >= startOfDayTZ(first) && <>{' · '}<span className={diff >= 0 ? 'rgup' : 'rgdown'}>{diff >= 0 ? '▲' : '▼'} {money(Math.abs(diff))}</span> vs the {r.days} days before ({money(r.prev)})</>}</span></div>
+        <div className="goalbar" role="img" aria-label={`${money(r.std)} standard and ${money(r.trial)} trial`}>
+          <i className="std" style={{ width: (tot ? (r.std / tot) * 100 : 0) + '%' }} />
+          {r.trial > 0 && <i className="trial" style={{ width: (r.trial / tot) * 100 + '%' }} />}
+        </div>
+        <div className="glegend"><span><i className="sw std" />Standard {money(r.std)}</span><span><i className="sw trial" />Trial {money(r.trial)}</span>
+          <span className="gpct">{tot ? Math.round((r.trial / tot) * 100) : 0}% trial</span></div>
+        <PaceChart key={rg.from + rg.to} days={r.shown} goal={0} daysInMonth={r.days} label="Range" start={r.start} soFar="Range so far" />
+        {first != null && r.start < startOfDayTZ(first) && <p className="rgnote">Your first sale in Dispatch is {fmtDay(first, true)}. Days before that show no sales.</p>}
+      </> : <p className="rgnote">Pick a start and end date.</p>}
+    </>}
+  </div>;
+}
+const startOfDayTZ = (ms: number) => dayStart(isoDay(ms, TZ), TZ) ?? ms;
