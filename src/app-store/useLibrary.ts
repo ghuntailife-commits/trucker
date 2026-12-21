@@ -3,7 +3,8 @@
 // (one Undo step); sending to anyone else lands in their inbox and joins their lists the next time their screen opens.
 // With the database connected this is the library_contacts table (migration 0006) and the send is one transaction.
 import { LIVE } from '../live/supabase';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LIB_PHOTOS, moveHcPhotos } from '../live/hcPhotos';
 import type { Contact } from '../rules/types';
 import type { AgentId } from '../team/agents';
 import { applyHandout, undoHandout, mergeReturns, type HandoutLine, type LibraryState, type LibraryContact, type Recipient } from '../library/library';
@@ -18,6 +19,12 @@ export const inboxKey = (agent: AgentId) => `dispatch-inbox-${agent}`;
 
 export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (label: string, change: { added?: Contact[]; removed?: string[] }, message: string) => void }, tz: string, admin = false, agentIds: string[] = []) {
   const [st, setSt] = useState<LibraryState | null>(null);
+  const stRef = useRef(st); stRef.current = st;
+  /** Hardcard photos follow the contact (George, 2026-12-20). Runs after the move is saved; a failure only costs the photo. */
+  const carryPhotos = (moves: { from: { agent: string; id: string }; to: { agent: string; id: string } }[]) => {
+    if (!moves.length) return;
+    void (async () => { for (const m of moves) await moveHcPhotos(m.from, m.to).catch(e => console.warn('hardcard photo move', e)); })();
+  };
   useEffect(() => {
     let live = true;
     loadState<LibraryState>(KEY).then(got => { if (live) setSt(got && got.v === 1 ? got : { v: 1, contacts: LIVE ? [] : demoLibrary(tz), handouts: [] }); });
@@ -30,9 +37,12 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     const boxes = await Promise.all(agentIds.map(a => loadState<{ items: Returned[] }>(returnKey(a)).then(b => ({ a, items: b?.items ?? [] })).catch(() => ({ a, items: [] as Returned[] }))));
     const items = boxes.flatMap(b => b.items);
     if (!items.length) return 0;
-    const t = Date.now();
-    setSt(cur => (cur ? mergeReturns(cur, items, i => `lib-r${t.toString(36)}-${i}`).state : cur));
+    const t = Date.now(), cur = stRef.current;
+    if (!cur) return 0;
+    const m = mergeReturns(cur, items, i => `lib-r${t.toString(36)}-${i}`);
+    setSt(m.state);
     for (const b of boxes) if (b.items.length) await saveState(returnKey(b.a), { items: [] });
+    carryPhotos(m.links.filter(l => l.hardcard && l.by).map(l => ({ from: { agent: l.by, id: l.contactId }, to: { agent: LIB_PHOTOS, id: l.libId } })));
     return items.length;
   }, [admin, agentIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st) void pullReturns(); }, [!!st]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,6 +71,12 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
         await saveState(inboxKey(who), { ...inbox, contacts: inbox.contacts.filter(c => !rm.has(c.id)), removed: [...inbox.removed, ...ids] });
       }
     }
+    // photos: the library's, or the uncalled copy's on the agent it was taken off
+    const hcLib = new Set(st.contacts.filter(c => c.hardcard).map(c => c.id));
+    carryPhotos([
+      ...r.handout.items.filter(it => hcLib.has(it.libId)).map(it => ({ from: { agent: LIB_PHOTOS, id: it.libId }, to: { agent: to.id, id: it.contactId } })),
+      ...plan.filter(l => l.ok && l.contact && l.contact.list === 'Hardcards').flatMap(l => (l.moveFrom ?? []).map(m => ({ from: { agent: m.agent, id: m.contactId }, to: { agent: to.id, id: l.contact!.id } }))),
+    ]);
     if (to.id === me) mine.batch('Contacts from the library', { added: r.added }, `${r.added.length} contacts added from the library.`);
     else {
       const inbox = (await loadState<Inbox>(inboxKey(to.id))) ?? { contacts: [], removed: [] };
@@ -84,6 +100,8 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
       await saveState(inboxKey(h.agent as AgentId), { ...inbox, contacts: still, removed: [...inbox.removed, ...merged] });
     }
     setSt(u.state);
+    const back = new Set(u.remove), hcLib = new Set(st.contacts.filter(c => c.hardcard).map(c => c.id));
+    carryPhotos(h.items.filter(it => back.has(it.contactId) && hcLib.has(it.libId)).map(it => ({ from: { agent: h.agent, id: it.contactId }, to: { agent: LIB_PHOTOS, id: it.libId } })));
     return { back: h.items.length - u.kept.length, kept: u.kept };
   }, [st, me, mine, contactsOf]);
 
@@ -98,6 +116,7 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
       const rm = new Set(ids);
       await saveState(inboxKey(from), { ...inbox, contacts: inbox.contacts.filter(c => !rm.has(c.id)), removed: [...inbox.removed, ...ids] });
     }
+    carryPhotos(ok.filter(l => l.contact!.list === 'Hardcards').map(l => ({ from: { agent: from, id: l.id }, to: { agent: to, id: l.contact!.id } })));
     if (to === me) mine.batch('Moved from another agent', { added: add }, `${add.length} contacts added.`);
     else {
       const inbox = (await loadState<Inbox>(inboxKey(to))) ?? { contacts: [], removed: [] };
@@ -115,9 +134,10 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
   /** Marks library contacts as given to the agent already working them (id -> agent name). */
   const markGiven = useCallback((who: Map<string, string>, at: number) => { if (!who.size) return;
     setSt(x => x ? { ...x, contacts: x.contacts.map(c => who.has(c.id) && !c.givenTo ? { ...c, givenTo: who.get(c.id)!, givenAt: at } : c) } : x); }, []);
+  const markHardcard = useCallback((ids: string[]) => { if (!ids.length) return; const on = new Set(ids); setSt(x => x ? { ...x, contacts: x.contacts.map(c => on.has(c.id) && !c.hardcard ? { ...c, hardcard: true } : c) } : x); }, []);
   const removeContacts = useCallback((ids: string[]) => { const gone = new Set(ids); setSt(x => x ? { ...x, contacts: x.contacts.filter(c => !gone.has(c.id)) } : x); }, []);
 
-  return { ready: !!st, pullReturns, editContact, markGiven, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer,
+  return { ready: !!st, pullReturns, editContact, markGiven, markHardcard, removeContacts, lib: st?.contacts ?? [], handouts: st?.handouts ?? [], send, undo, contactsOf, addToLibrary, transfer,
     resetLibrary: () => setSt({ v: 1, contacts: demoLibrary(tz), handouts: [] }) };
 }
 export type Library = ReturnType<typeof useLibrary>;

@@ -22,6 +22,10 @@ import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
 import { isResting } from '../../src/library/resting';
 import { LeadOverview } from './leadOverview';
+import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
+import { LIB_PHOTOS, hcPhotoIds, moveHcPhotos } from '../../src/live/hcPhotos';
+import { orphanPhotoHomes } from '../../src/library/hcCarry';
+import { loadAgentData } from '../../src/app-store/useTeam';
 
 type Show = 'open' | 'resting' | 'given' | 'all';
 let seq = 0;
@@ -40,12 +44,51 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     if (!lib.ready || swept.current) return; swept.current = true;
     void (async () => {
       const lists = await Promise.all(t.team.agents.map(async a => ({ name: a.name, contacts: await lib.contactsOf(a.id, now).catch(() => [] as Contact[]) })));
+      // only agents whose list loaded: a list that failed to load would make every photo look left behind
+      void carryLeftPhotos(lists.map((l, i) => ({ id: t.team.agents[i].id, ids: new Set(l.contacts.map(c => c.id)) })).filter(a => a.ids.size > 0));
       const who = alreadyWorked(lib.lib, lists, now);
       if (!who.size) return;
       lib.markGiven(who, now);
       say(`${who.size.toLocaleString('en-US')} contact${who.size === 1 ? ' was' : 's were'} already on an agent’s list, so ${who.size === 1 ? 'it moved' : 'they moved'} to Given out.`);
     })();
   }, [lib.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Hardcard photos in the library (George, 2026-12-20): which library contacts have photos, and bringing back photos
+  // that hardcards left on an agent's account before photos travelled with them
+  const [photoIds, setPhotoIds] = useState<Set<string>>(new Set());
+  const loadPhotoIds = () => { if (LIVE) hcPhotoIds(LIB_PHOTOS).then(setPhotoIds).catch(() => {}); };
+  useEffect(loadPhotoIds, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const markHardcard = (ids: Iterable<string>) => lib.markHardcard([...ids]);
+  const carryLeftPhotos = async (onLists: { id: string; ids: Set<string> }[]) => {
+    if (!LIVE) return;
+    let n = 0; const toLib: string[] = [];
+    for (const a of onLists) {
+      const have = await hcPhotoIds(a.id).catch(() => new Set<string>());
+      const orphans = [...have].filter(id => !a.ids.has(id));
+      if (!orphans.length) continue;
+      const log = (await loadAgentData(a.id, now, TZ).catch(() => null))?.log ?? [];
+      for (const [id, home] of orphanPhotoHomes(orphans, a.id, lib.lib, lib.handouts, log)) {
+        const moved = await moveHcPhotos({ agent: a.id, id }, home.agent ? { agent: home.agent, id: home.contactId! } : { agent: LIB_PHOTOS, id: home.libId }).catch(() => 0);
+        if (moved) { n++; toLib.push(home.libId); }
+      }
+    }
+    if (!n) return;
+    markHardcard(toLib); loadPhotoIds();
+    say(`${n} hardcard${n === 1 ? '' : 's'} got ${n === 1 ? 'its photos' : 'their photos'} back: they had stayed on the agent who sent ${n === 1 ? 'it' : 'them'} back.`);
+  };
+  /** Photos uploaded for contacts already given out go on to the agent who has them. */
+  const sendOnPhotos = async (ids: string[]) => {
+    const given = new Set(lib.lib.filter(c => c.givenTo && ids.includes(c.id)).map(c => c.id));
+    let n = 0;
+    for (const libId of given) {
+      const h = [...lib.handouts].reverse().find(x => !x.undoneAt && x.items.some(it => it.libId === libId));
+      const it = h?.items.find(x => x.libId === libId);
+      if (h && it && await moveHcPhotos({ agent: LIB_PHOTOS, id: libId }, { agent: h.agent, id: it.contactId }).catch(() => 0)) n++;
+    }
+    if (n) say(`${n} of those ${n === 1 ? 'was' : 'were'} already given out, so the photo${n === 1 ? ' went' : 's went'} to the agent who has ${n === 1 ? 'it' : 'them'}.`);
+  };
+  const [photoFor, setPhotoFor] = useState<LibraryContact | null>(null);
+  const [photoUpload, setPhotoUpload] = useState(false);
+  const [hcOnly, setHcOnly] = useState(false);
   const [show, setShow] = useState<Show>('open');
   const [view, setView] = useState<'library' | 'agents'>('library');   // Agents' lists (George, 2026-12-03)
   const [q, setQ] = useState('');
@@ -75,9 +118,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const qLate = useDeferredValue(q);
   const found = useMemo(() => (qLate.trim() ? searchContacts(lib.lib, qLate, Date.now()) : null), [lib.lib, qLate]);
   const rows = useMemo(() => {
-    const out = (found ? found.hits : lib.lib).filter(c => (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo)));
+    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'open' ? !c.givenTo && !isResting(c, now) : show === 'resting' ? isResting(c, now) : !!c.givenTo)));
     return out;
-  }, [lib.lib, state, show, found, now]);
+  }, [lib.lib, state, show, found, now, hcOnly, photoIds]);
   const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
     phone: c => c.phone, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
@@ -250,6 +293,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
             </select>
             <input className="libq" placeholder="Search name, phone, last 4, company, job, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
+            <label className="chk libhc" title="Only union hardcard contacts (marked hardcard, or with a photo)"><input type="checkbox" checked={hcOnly} onChange={e => setHcOnly(e.target.checked)} /> Hardcards</label>
             {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
             <div className="tbtns">
               <label className="sendto">Send to
@@ -261,6 +305,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                 <button className="btn" disabled={!pickable.length} onClick={pickFirst}>Pick</button></span>
               <button className="btn" disabled={!!reading} onClick={() => setImporting(true)}>{reading ? 'Reading…' : 'Import contacts'}</button>
               <button className="btn" onClick={() => setMoving(true)} title="Open an agent's contacts and move some to another agent">Move between agents</button>
+              {LIVE && <button className="btn" onClick={() => setPhotoUpload(true)} title="Upload hardcard photos, as many as you like (or a folder or .zip); matched to library contacts by file name">Hardcard photos</button>}
               {picked.size > 0 && <button className="btn danger" onClick={() => setDeleting(lib.lib.filter(c => picked.has(c.id)))}>Delete {picked.size}</button>}
               <button className="btn primary" disabled={!agent || !picked.size} onClick={() => review()}>Review {picked.size || ''}{agent ? ` for ${agent.name}` : ''}</button>
             </div>
@@ -280,7 +325,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                   return <tr key={c.id} ref={i === 0 ? firstRow : undefined} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
-                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
                     <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>
                     <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
@@ -341,6 +386,15 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         <div className="bar"><button className="btn" onClick={() => setDeleting(null)}>Cancel</button>
           <button className="btn danger" onClick={() => { const ids = deleting.map(c => c.id); lib.removeContacts(ids); setPicked(x => { const s = new Set(x); ids.forEach(i => s.delete(i)); return s; }); setDeleting(null); say(`Deleted ${ids.length} contact${ids.length === 1 ? '' : 's'} from the library.`); }}>Delete {deleting.length === 1 ? 'contact' : deleting.length.toLocaleString('en-US')}</button></div>
       </Dialog>}
+      {photoFor && <Dialog title={`${photoFor.first} ${photoFor.last}: hardcard`} onClose={() => setPhotoFor(null)}>
+        <HardcardPhotos agent={LIB_PHOTOS} say={say} c={{ id: photoFor.id, first: photoFor.first, last: photoFor.last, list: 'Hardcards' } as unknown as Contact}
+          onChange={n => { if (n) markHardcard([photoFor.id]); loadPhotoIds(); }} />
+        <p className="hint">The photo goes with {photoFor.first} when you send them to an agent, and comes back if they&rsquo;re sent back.</p>
+        <div className="bar"><button className="btn primary" onClick={() => setPhotoFor(null)}>Done</button></div>
+      </Dialog>}
+      {photoUpload && <HardcardPhotoUpload agent={LIB_PHOTOS} everyone say={say} onClose={() => { setPhotoUpload(false); loadPhotoIds(); }}
+        contacts={lib.lib.map(c => ({ ...c, list: 'Hardcards' }) as unknown as Contact)}
+        onSaved={ids => { markHardcard(ids); void sendOnPhotos(ids).then(loadPhotoIds); }} />}
       {moving && <MoveContacts t={t} lib={lib} now={now} say={say} onClose={() => setMoving(false)} />}
       {plan && agent && (
         <Dialog title={`Send to ${agent.name}?`} onClose={() => setPlan(null)} wide>
