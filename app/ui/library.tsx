@@ -27,7 +27,8 @@ import { LIB_PHOTOS, hcPhotoIds, moveHcPhotos } from '../../src/live/hcPhotos';
 import { orphanPhotoHomes } from '../../src/library/hcCarry';
 import { loadAgentData } from '../../src/app-store/useTeam';
 
-type Show = 'numbers' | 'open' | 'resting' | 'given' | 'all';
+type Show = 'numbers' | 'open' | 'given' | 'all';
+type Kind = 'all' | 'fresh' | 'aged';
 let seq = 0;
 const newId = () => `c-${Date.now().toString(36)}-l${(seq++).toString(36)}`;
 /** Has a number to dial (George, 2026-12-21: contacts with numbers get their own home in the library). */
@@ -92,6 +93,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [photoUpload, setPhotoUpload] = useState(false);
   const [hcOnly, setHcOnly] = useState(false);
   const [show, setShow] = useState<Show>('numbers');
+  const [kind, setKind] = useState<Kind>('all');
   const [view, setView] = useState<'library' | 'agents'>('library');   // Agents' lists (George, 2026-12-03)
   const [q, setQ] = useState('');
   const [to, setTo] = useState<AgentId | ''>('');
@@ -113,26 +115,26 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
 
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
-  const restingN = useMemo(() => lib.lib.filter(c => isAged(c, now)).length, [lib.lib, now]);
   const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now)).length, [lib.lib, now]);
-  const noNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now) && !hasNumber(c)).length, [lib.lib, now]);
+  const noNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && !hasNumber(c)).length, [lib.lib]);
+  const agedNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c) && isAged(c, now)).length, [lib.lib, now]);
   const numbersN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c)).length, [lib.lib]);
   // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
   const found = useMemo(() => (qLate.trim() ? searchContacts(lib.lib, qLate, Date.now()) : null), [lib.lib, qLate]);
   const rows = useMemo(() => {
-    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) : show === 'open' ? !c.givenTo && !isAged(c, now) && !hasNumber(c) : show === 'resting' ? isAged(c, now) : !!c.givenTo)));
+    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) && (kind === 'all' || (kind === 'aged') === isAged(c, now)) : show === 'open' ? !c.givenTo && !hasNumber(c) : !!c.givenTo)));
     return out;
-  }, [lib.lib, state, show, found, now, hcOnly, photoIds]);
+  }, [lib.lib, state, show, kind, found, now, hcOnly, photoIds]);
   const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
-    phone: c => c.phone, kind: c => (isAged(c, now) ? 1_000_000 + (c.history?.dials ?? 0) : 0), back: c => c.history?.returnedAt ?? uploadedAt(c) ?? null, rest: c => c.restUntil ?? null, given: c => (show === 'resting' ? c.history?.returnedAt ?? c.restUntil ?? null : c.givenTo), at: c => (show === 'resting' ? c.history?.lastDialed ?? null : c.givenAt), up: c => uploadedAt(c) });
+    phone: c => c.phone, kind: c => (isAged(c, now) ? 1_000_000 + (c.history?.dials ?? 0) : 0), back: c => c.history?.returnedAt ?? uploadedAt(c) ?? null, rest: c => c.restUntil ?? null, last: c => c.history?.lastDialed ?? null, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   // on the Resting tab, resting contacts can be picked and sent to an agent straight from there, without making them
   // ready first (George, 2026-12-18: "keep them in the resting tab but allow them to be moved anyways")
-  const canPick = (c: typeof rows[number]) => !c.givenTo && (show === 'resting' || show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
+  const canPick = (c: typeof rows[number]) => !c.givenTo && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
   const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
@@ -176,7 +178,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const review = async (who = agent, ids = [...picked]) => {
     if (!who || !ids.length) return;
     const theirs = await lib.contactsOf(who.id, now);
-    const base = planHandout(ids, lib.lib, { id: who.id, name: who.name, states: who.states }, theirs, { now, nextId: newId, resting: show === 'resting' || show === 'numbers' });
+    const base = planHandout(ids, lib.lib, { id: who.id, name: who.name, states: who.states }, theirs, { now, nextId: newId, resting: show === 'numbers' });
     // nobody else may already have them (George, 2026-11-26)
     const others = await Promise.all(t.team.agents.filter(a => a.id !== who.id).map(async a => ({ id: a.id, name: a.name, contacts: await lib.contactsOf(a.id, now) })));
     setPlan(checkOtherAgents(base, others));
@@ -298,10 +300,14 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         <section className="panel queue">
           <div className="toolbar libbar">
             <div className="tabs" role="tablist">
-              {([['numbers', `With numbers${numbersN ? ` ${numbersN.toLocaleString('en-US')}` : ''}`], ['open', `No number yet${noNumN ? ` ${noNumN.toLocaleString('en-US')}` : ''}`], ['resting', `Aged${restingN ? ` ${restingN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
+              {([['numbers', `With numbers${numbersN ? ` ${numbersN.toLocaleString('en-US')}` : ''}`], ['open', `No number yet${noNumN ? ` ${noNumN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
                 <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}
-                  title={k === 'numbers' ? 'Every contact in the library with a number that isn’t out with an agent: fresh ones that were never given out, and aged ones that came back. Sort by Fresh / Aged, when they came back, or their rest date.' : k === 'open' ? 'Contacts never given out that still need a number.' : k === 'resting' ? 'Contacts agents rested, wore out (14+ dials, nobody reached) or left untouched (over 8 dials, not dialed in 14 days, nothing open). Everything that comes back from an agent stays here, with the date it came back and when it was last worked. Pick them and send them to an agent any time: they arrive as fresh contacts.' : undefined}>{l}</button>)}
+                  title={k === 'numbers' ? 'Every contact in the library with a number that isn’t out with an agent: fresh ones never given out, and aged ones that came back (handed back, worn out, untouched, or the agent left). Use the Fresh / Aged switch or sort any column.' : k === 'open' ? 'Contacts in the library that still need a number, fresh or aged.' : undefined}>{l}</button>)}
             </div>
+            {show === 'numbers' && <div className="seg libkind" role="group" aria-label="Fresh or aged">
+              {([['all', 'All'], ['fresh', 'Fresh'], ['aged', `Aged${agedNumN ? ` ${agedNumN.toLocaleString('en-US')}` : ''}`]] as [Kind, string][]).map(([k, l]) =>
+                <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
+            </div>}
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
               <option value="all">All states</option>
               {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
@@ -330,28 +336,28 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               <thead><tr>
                 <th className="pickc"><input type="checkbox" aria-label="Pick every contact shown" checked={allPicked}
                   onChange={e => setPicked(x => { const s = new Set(x); for (const c of pickable) { if (e.target.checked) s.add(c.id); else s.delete(c.id); } return s; })} /></th>
-                {th('name', 'Contact')}{show === 'numbers' ? th('kind', 'Fresh / Aged') : show !== 'resting' && th('up', 'Date uploaded', 'num')}{th('company', 'Company — Role')}{th('st', 'State')}{show !== 'numbers' && th('loc', 'City')}{th('phone', 'Phone')}{show === 'numbers' ? <>{th('back', 'Came in')}{th('rest', 'Resting')}</> : show === 'resting' ? <>{th('given', 'Returned', 'num')}{th('at', 'Last activity', 'num')}</> : <>{th('given', 'Given to')}{th('at', 'Date given', 'num')}</>}
+                {th('name', 'Contact')}{show === 'numbers' ? th('kind', 'Fresh / Aged', '', -1) : th('up', 'Date uploaded', '', -1)}{th('company', 'Company — Role')}{th('st', 'State')}{th('loc', 'City')}{th('phone', 'Phone')}{show === 'numbers' ? <>{th('back', 'Came in', '', -1)}{th('last', 'Last dialed', '', -1)}{th('rest', 'Resting')}</> : <>{th('given', 'Given to')}{th('at', 'Date given', '', -1)}</>}
               </tr></thead>
               <tbody>
-                {winFrom > 0 && <tr aria-hidden style={{ height: winFrom * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
+                {winFrom > 0 && <tr aria-hidden style={{ height: winFrom * rowH }}><td colSpan={10} style={{ padding: 0, border: 0 }} /></tr>}
                 {shownRows.slice(winFrom, winTo).map((c, i) => {
                   const ok = canPick(c), noLic = !c.givenTo && agent && !licensed(agent.states, c.state);
                   return <tr key={c.id} ref={i === 0 ? firstRow : undefined} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
                     <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{show !== 'numbers' && isAged(c, now) && <> <KindPill c={c} now={now} /></>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
-                    {show === 'numbers' ? <td style={{ textAlign: 'left' }}><KindPill c={c} now={now} /></td> : show !== 'resting' && <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>}
+                    {show === 'numbers' ? <td className="libkindc"><KindPill c={c} now={now} /></td> : <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>}
                     <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>
-                    {show !== 'numbers' && <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>}
+                    <td onDoubleClick={() => edit(c, 'city')}>{c.city}</td>
                     <td onDoubleClick={() => edit(c, 'phone')} className="mono">{c.phone || <span className="muted">Needs a number</span>}</td>
-                    {show === 'numbers' ? <NumberCells c={c} now={now} /> : show === 'resting' ? <AgedCells c={c} now={now} /> : <>
+                    {show === 'numbers' ? <NumberCells c={c} now={now} /> : <>
                     <td onDoubleClick={() => edit(c, 'givenTo')}>{isResting(c, now) ? <span className="librest"><span className="spill mini amber" title={c.history ? `${c.history.reason || 'Rested'} · from ${c.history.returnedBy} · ${c.history.dials} dials` : 'Resting'}>Resting until {md(c.restUntil!)}</span></span> : c.givenTo ? <span className={`spill mini ${known.has(c.givenTo.toLowerCase()) ? 'teal' : 'grey'}`}>{c.givenTo}</span> : <span className="muted">—</span>}</td>
                     <td onDoubleClick={() => edit(c, 'givenAt')} className="muted">{c.givenAt ? md(c.givenAt) : ''}</td></>}
                   </tr>;
                 })}
-                {winTo < shownRows.length && <tr aria-hidden style={{ height: (shownRows.length - winTo) * rowH }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
-                {!rows.length && <tr><td colSpan={9} className="emptyrow">No contacts match.</td></tr>}
+                {winTo < shownRows.length && <tr aria-hidden style={{ height: (shownRows.length - winTo) * rowH }}><td colSpan={10} style={{ padding: 0, border: 0 }} /></tr>}
+                {!rows.length && <tr><td colSpan={10} className="emptyrow">No contacts match.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -484,18 +490,6 @@ function EditLibContact({ c, onClose, onSave, onDelete, focus }: { c: LibraryCon
   </Dialog>;
 }
 
-/** Aged tab (George, 2026-12-21): when the contact came back, from whom and why, and when it was last worked. */
-function AgedCells({ c, now }: { c: LibraryContact; now: number }) {
-  const h = c.history, resting = isResting(c, now);
-  return <>
-    <td title={h ? `${h.reason || 'Returned'} · from ${h.returnedBy}` : undefined}>
-      <span className="strong">{h ? md(h.returnedAt) : '—'}</span>{h && <small className="muted"> {h.returnedBy}</small>}<br />
-      <span className={`spill mini ${resting ? 'amber' : 'green'}`}>{resting ? `Rests till ${md(c.restUntil!)}` : 'Ready'}</span>
-    </td>
-    <td className="muted">{h?.lastDialed ? <>{md(h.lastDialed)}<br /><small>{h.dials} {h.dials === 1 ? 'dial' : 'dials'}</small></> : h ? `Never dialed` : '—'}</td>
-  </>;
-}
-
 /** Fresh or Aged, with dials (George, 2026-12-21). Aged = came back from an agent. */
 function KindPill({ c, now }: { c: LibraryContact; now: number }) {
   if (!isAged(c, now)) return <span className="spill mini green" title="Never given out">Fresh</span>;
@@ -508,10 +502,11 @@ function NumberCells({ c, now }: { c: LibraryContact; now: number }) {
   const h = c.history, up = uploadedAt(c), resting = isResting(c, now);
   return <>
     <td title={h ? `${h.reason || 'Returned'} · from ${h.returnedBy}` : undefined}>
-      {h ? <><span className="strong">{md(h.returnedAt)}</span><small className="muted"> back from {h.returnedBy}</small></>
+      {h ? <><span className="strong">{md(h.returnedAt)}</span><small className="muted"> · {h.returnedBy}</small></>
         : up ? <><span>{md(up)}</span><small className="muted"> uploaded</small></> : <span className="muted">—</span>}
     </td>
-    <td>{c.restUntil == null ? <span className="muted">—</span>
-      : <span className={`spill mini ${resting ? 'amber' : 'grey'}`} title={resting ? 'Still resting: you can send it anyway' : 'Rest is over'}>{resting ? `Resting till ${md(c.restUntil)}` : `Rested · ready ${md(c.restUntil)}`}</span>}</td>
+    <td className="muted">{h?.lastDialed ? md(h.lastDialed) : h ? 'Never' : ''}</td>
+    <td className="libkindc">{c.restUntil == null ? <span className="muted">—</span>
+      : <span className={`spill mini ${resting ? 'amber' : 'grey'}`} title={resting ? 'Still resting: you can send it anyway' : 'Rest is over'}>{resting ? `Resting till ${md(c.restUntil)}` : `Ready since ${md(c.restUntil)}`}</span>}</td>
   </>;
 }
