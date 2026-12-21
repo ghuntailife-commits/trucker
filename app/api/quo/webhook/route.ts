@@ -1,3 +1,5 @@
+import {stopRequest} from '../../../../src/suppression/rules';
+import {suppress} from '../../../../src/suppression/server';
 // Quo calls this when a call ends, a text comes in, or a recording, transcript or summary is ready.
 // Each event is checked against Quo's signing key, matched to the agent whose Quo number it was, and stored.
 // Transcripts get short call notes written by Claude. The agent's Dispatch puts them on the contact's notes.
@@ -70,6 +72,12 @@ export async function POST(req: Request) {
     if (data?.[0]) { agentId ??= data[0].agent_id; phone ||= data[0].phone; }
   }
 
+  if (ev.type==='message.received' && phone) {
+    type Message = {text?:string;body?:string;content?:string;optOut?:boolean;optOutType?:string};
+    const data=(body as {data?:{resource?:Message;object?:Message}}).data;
+    const message=data?.resource ?? data?.object;
+    if (stopRequest(message?.text ?? message?.body ?? message?.content,message?.optOutType ?? message?.optOut)) await suppress(db,phone,agentId??'inbound','Quo','SMS opt-out');
+  }
   let ai: string | null = null, tags: CallTags | null = null;
   if (ev.type === 'call.transcript.completed' && process.env.ANTHROPIC_API_KEY) {
     const text = transcriptText(body, ev.ours);

@@ -1,3 +1,5 @@
+import {stopRequest} from '../../../../src/suppression/rules';
+import {callError,suppress} from '../../../../src/suppression/server';
 // Telnyx tells Dispatch about every call here, and Dispatch answers with commands (George, 2026-11-28).
 //   An agent's browser starts a call: it waits at Telnyx ("parked"); Dispatch picks the local number and transfers it
 //   to the contact, recording from answer (and, for auto-dial, listening for a voicemail machine).
@@ -94,6 +96,7 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
+    if (await callError(db,to)) { await callAction(id,'hangup',{}); return; }
     const [used, lastFrom] = await Promise.all([within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to), null)]);
     const { from } = pickFrom(setup.numbers, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
     if (!from) { await callAction(id, 'hangup', {}); throw new Error('no Telnyx numbers: press Set up Telnyx again'); }
@@ -275,6 +278,7 @@ async function textEvent(type: string, p: Record<string, unknown>, sender: strin
     const team = await within(5000, teamSettings(db), null);
     const from = (row = telnyxInboundRow(p, null))?.phone as string | undefined;
     if (!row || !from) return;
+    if (stopRequest(p.text,p.opt_out_type ?? p.opt_out)) await suppress(db,from,'inbound','Telnyx','SMS opt-out');
     row.agent_id = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
   } else row = telnyxFailedRow(p, sender);
   if (!row) return;

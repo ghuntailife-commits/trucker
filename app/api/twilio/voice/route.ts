@@ -1,3 +1,4 @@
+import {callError} from '../../../../src/suppression/server';
 // Twilio asks here what to do with a call: one the agent starts in Dispatch (from "client:<agent>"), or someone
 // calling one of the team's numbers (George, 2026-11-27). Set as the TwiML App's Voice URL and each number's Voice URL.
 import { adminDb, teamSettings } from '../../../../src/live/server';
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
     const agent = p.From.slice(7);
     const to = twilioE164(p.To ?? '');
     if (!to || !team?.agents.some(a => a.id === agent && a.twilio)) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>This number cannot be called.</Say></Response>');
+    if (await callError(db,to)) return xml('<Response><Hangup/></Response>');
     // Twilio gives up after 15 seconds, so these lookups get 4 seconds together; a slow database just means the
     // usual local-number pick (George, 2026-11-28: calls failed with 11200 while the database was busy)
     const [used, lastFrom] = await Promise.all([

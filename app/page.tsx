@@ -7,6 +7,7 @@ import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
+import { recordDnc } from '../src/suppression/client';
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10, fmtPhone } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay, addDays } from '../src/rules/time';
@@ -707,6 +708,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const act = (key: DialerKey) => {
     if (!current) return;
     if ((key === 'callback' || key === 'appt') && !when.trim()) { setPending(key); setTimeout(() => whenRef.current?.focus(), 0); return; }
+    if (key==='dnc') void recordDnc(backupMode && current.backup ? current.backup : current.phone || current.backup, current.first+' '+current.last).then(ok=>{if(!ok)d0.say('DNC marked locally. Agency sync is unconfirmed. Notify the admin.', 'warn');});
     d.press(current.id, key, { when: key === 'callback' || key === 'appt' ? when : '', email: key === 'appt' ? email : '', note: noteText, backupMode });
     // just booked: the confirmation text opens to check and send (nothing goes out without Send)
     if (key === 'appt' && (current.phone || current.backup) && autoBooked(current)) { kickReminders(); setTimeout(() => d0.say(`${current.first}'s confirmation text goes out automatically.`), 1500); }
@@ -1532,6 +1534,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         const openToday = (key?: 'callback' | 'appt') => { setPicked(c.id); setPage('today'); if (key) setTimeout(() => setPending(key), 0); };
         const result = (key: DialerKey) => {
           if (key === 'callback' || key === 'appt') { openToday(key); return; }   // these need a time: Today has the box for it
+          if(key==='dnc') void recordDnc(current?.id===c.id && backupMode && c.backup ? c.backup : c.phone || c.backup, c.first+' '+c.last).then(ok=>{if(!ok)d0.say('DNC marked locally. Agency sync is unconfirmed. Notify the admin.', 'warn');});
           d.press(c.id, key, { when: '', email: '', note: noteText, backupMode: current?.id === c.id ? backupMode : false });
           endCall(c.id); setNoteText('');
           if (current?.id === c.id) { setPicked(null); if (auto) setCountdown(3); }
