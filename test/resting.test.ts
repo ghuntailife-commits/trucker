@@ -1,7 +1,7 @@
 // Resting contacts go back to the library (George, 2026-12-04). Made-up contacts only.
 import { describe, expect, it } from 'vitest';
 import { contact, et } from './helpers';
-import { isResting, restWhy, toRest, SETTLE_MS } from '../src/library/resting';
+import { isAged, isResting, restWhy, toRest, SETTLE_MS } from '../src/library/resting';
 import { mergeReturns, planHandout, stateCounts, type LibraryContact } from '../src/library/library';
 import { TAGS } from '../src/rules/tags';
 import { DAY_MS } from '../src/rules/time';
@@ -42,12 +42,15 @@ describe('the library Resting tab', () => {
     // sent straight from the Resting tab (George, 2026-12-18)
     expect(planHandout([l.id], st.contacts, { id: 'sam', name: 'Sam', states: ['Texas'] }, [], { now: NOW, nextId: i => 'n' + i, resting: true })[0].result).not.toMatch(/resting until/);
     expect(isResting(l, NOW + 76 * DAY_MS)).toBe(false);
-    expect(stateCounts(st.contacts, NOW + 76 * DAY_MS)[0].open).toBe(1);
+    // after its date it's ready, but it stays in Aged with its return date (George, 2026-12-21)
+    expect(isAged(l, NOW + 76 * DAY_MS)).toBe(true);
+    expect(stateCounts(st.contacts, NOW + 76 * DAY_MS)[0].open).toBe(0);
   });
   it('an agent’s plain removal is open right away', () => {
     const st = mergeReturns({ v: 1, contacts: [lib({ id: 'x', phone: '(214) 555-0191', givenTo: 'Sam', restUntil: NOW + DAY_MS })], handouts: [] },
       [{ contact: contact({ phone: '(214) 555-0191' }), byName: 'Sam', at: NOW, reason: 'Wrong state' }], i => 'r' + i).state;
     expect(isResting(st.contacts[0], NOW)).toBe(false);
+    expect(isAged(st.contacts[0], NOW)).toBe(true);
   });
 });
 

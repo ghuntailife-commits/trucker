@@ -7,7 +7,7 @@ import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
 import { zoned } from '../rules/time';
 import { digits10, norm } from '../contacts/phones';
-import { isResting } from './resting';
+import { isAged, isResting } from './resting';
 
 export interface LibraryContact {
   id: string;
@@ -72,7 +72,7 @@ export function stateCounts(lib: LibraryContact[], now = Date.now()): StateCount
   for (const c of lib) {
     const k = c.state || '?';
     const e = m.get(k) ?? { state: k, name: parseState(k)?.name ?? 'Unknown state', total: 0, open: 0 };
-    e.total++; if (!c.givenTo && !isResting(c, now)) e.open++;
+    e.total++; if (!c.givenTo && !isAged(c, now)) e.open++;
     m.set(k, e);
   }
   return [...m.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
