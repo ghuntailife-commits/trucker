@@ -3272,3 +3272,59 @@ p.err { color: var(--red); font-size: 13px; }
 @keyframes dispatch-enter { from { opacity:0; transform:translateY(3px) } to { opacity:1; transform:translateY(0) } }
 /* Today tabs wrap instead of hiding Fresh off the edge (the Priority tab made the row longer) */
 .panel.queue > .toolbar .tabs { flex-wrap: wrap; overflow: visible; }
+
+/* Home production panel in explicit and automatic daylight. */
+:root[data-theme="light"] .xpanel {
+  --panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f;
+  --line:#233f6429; --line2:#233f6417; --accent:#254f83;
+  --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442;
+  --green-ink:#086646; --red:#aa3548;
+  background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb);
+  box-shadow:inset 0 1px #fff,inset 0 -1px var(--line);
+  & .phint, & .tick { --faint:#52677f; color:var(--faint) }
+  & .xbar { background:#dfe7ed }
+  & .xpace { color:var(--green-ink); background:#dff3eb }
+  & .xpace.under { color:#815110; background:#fcf0d7 }
+  & .xswitch { background:#2545660c }
+  & .xswitch button[aria-pressed=true], & .xpre button[aria-pressed=true] {
+    background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224;
+  }
+  & .xlink:hover, & .xcmp:hover, & .xpre button:hover { background:#2446670f; color:var(--text) }
+  & .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
+  & .xrange input { color-scheme:light; background:white }
+  & .pace .alpdot { stroke:white }
+  & .pace .pacedot { fill:white }
+  & .pace .prevline { stroke:#7452ac }
+  & .sw.prev { border-top-color:#7452ac }
+  & .pace .before rect { fill:#24466709 }
+  & .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
+  & .ptip .prevrow { color:#614398 }
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .xpanel {
+    --panel:#fff; --panel2:#ffffffb3; --text:#172f4b; --muted:#455b73; --faint:#52677f;
+    --line:#233f6429; --line2:#233f6417; --accent:#254f83;
+    --c-std:#107556; --c-trial:#a36812; --c-std-a:#32a27c29; --c-trial-a:#dfa34442;
+    --green-ink:#086646; --red:#aa3548;
+    background:radial-gradient(ellipse at 94% 0%,#d8e7f799,transparent 64%),linear-gradient(112deg,#fdfefd,#f1f6fb);
+    box-shadow:inset 0 1px #fff,inset 0 -1px var(--line);
+    & .phint, & .tick { --faint:#52677f; color:var(--faint) }
+    & .xbar { background:#dfe7ed }
+    & .xpace { color:var(--green-ink); background:#dff3eb }
+    & .xpace.under { color:#815110; background:#fcf0d7 }
+    & .xswitch { background:#2545660c }
+    & .xswitch button[aria-pressed=true], & .xpre button[aria-pressed=true] {
+      background:#fff; color:var(--text); border-color:var(--line); box-shadow:0 1px 4px #19345224;
+    }
+    & .xlink:hover, & .xcmp:hover, & .xpre button:hover { background:#2446670f; color:var(--text) }
+    & .xcmp[aria-pressed=true] { background:#f1edfa; color:#614398; border-color:#bfb1da }
+    & .xrange input { color-scheme:light; background:white }
+    & .pace .alpdot { stroke:white }
+    & .pace .pacedot { fill:white }
+    & .pace .prevline { stroke:#7452ac }
+    & .sw.prev { border-top-color:#7452ac }
+    & .pace .before rect { fill:#24466709 }
+    & .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
+    & .ptip .prevrow { color:#614398 }
+  }
+}
