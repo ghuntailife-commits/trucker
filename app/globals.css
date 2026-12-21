@@ -3310,3 +3310,41 @@ p.err { color: var(--red); font-size: 13px; }
 :root:not([data-theme]) .xpanel .ptip { background:white; color:var(--text); border-color:var(--line); box-shadow:0 6px 20px #1833501f }
 :root:not([data-theme]) .xpanel .ptip .prevrow { color:#614398 }
 }
+
+/* Keep queue actions inside the clipped queue panel at intermediate widths. */
+.panel.queue > .toolbar > .tbtns { flex-wrap:wrap; align-items:center; max-width:100%; min-width:0; gap:6px 8px }
+.panel.queue > .toolbar .seg.deck { align-self:center; flex-wrap:wrap; margin-right:0 }
+.panel.queue > .toolbar .seg.deck button { white-space:nowrap; min-height:32px }
+.panel.queue > .toolbar .tbtns > .btn { min-height:36px }
+.panel.queue > .toolbar .tabs button.on, .weekbar .seg.mini button.on {
+  background:linear-gradient(150deg,color-mix(in srgb,var(--link) 8%,var(--panel)),var(--panel));
+  box-shadow:0 1px 3px #122b4a1a,inset 0 0 0 1px color-mix(in srgb,var(--link) 22%,transparent);
+  color:var(--link);
+}
+.weekbar > input[type=date] { width:auto; max-width:100%; min-height:36px; flex:0 1 auto }
+.weekbar .seg.mini button { min-height:32px }
+.weekbar .seg.mini { flex-wrap:wrap }
+.weekbar .calsearch { max-width:100% }
+.weekbar .calsearch input { max-width:100% }
+.xpanel .pace:focus-visible, .weekbar button:focus-visible, .panel.queue > .toolbar button:focus-visible {
+  outline:2px solid var(--link); outline-offset:2px; border-radius:6px;
+}
+.xpanel .pace:focus-visible { outline-color:var(--accent) }
+@media (hover:hover) {
+  .weekbar .seg.mini button:not(.on):hover, .panel.queue > .toolbar .tabs button:not(.on):not(.dropover):hover {
+    background-color:color-mix(in srgb,var(--link) 9%,transparent); color:var(--text);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .weekbar .seg.mini button, .panel.queue > .toolbar .tabs button {
+    transition:background-color 140ms,color 140ms,box-shadow 140ms,transform 110ms;
+  }
+  .weekbar .seg.mini button:active, .panel.queue > .toolbar .tabs button:active { transform:translateY(1px) }
+  .xpanel .pace .prevline { animation:dispatchCompare 320ms cubic-bezier(.22,.68,.36,1) }
+  .xpanel .ptip { animation:dispatchTip 120ms ease-out }
+}
+@keyframes dispatchCompare {
+  from { stroke-dasharray:1 1; stroke-dashoffset:1 }
+  to { stroke-dasharray:1 1; stroke-dashoffset:0 }
+}
+@keyframes dispatchTip { from { opacity:0 } to { opacity:1 } }
