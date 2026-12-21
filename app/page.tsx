@@ -628,7 +628,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const currentRef = useRef(current); currentRef.current = current;
   const currentRow = d.today.find(r => r.contact.id === current?.id);
   useEffect(() => { if (page === 'today' && current?.id) setSpotAbout(current.id); }, [page, current?.id]);
-  const why = currentRow?.why ?? (current ? tagShort(current.tag) : '');
+  const why = currentRow?.why ?? (current ? current.returnOutcome === 'notint' ? 'Not interested' : tagShort(current.tag) : '');
   // George 2026-11-26: a follow-up after a presentation only has three outcomes
   const isFollowUp = !!current && /^Follow-up/.test(why);
   const position = current ? line.findIndex(r => r.contact.id === current.id) : -1;
@@ -859,7 +859,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const exportAll = () => {
     const esc = (v: unknown) => { const x = String(v ?? ''); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
     const head = ['List', 'First', 'Last', 'Phone', 'Backup', 'City', 'State', 'Company', 'Job', 'Tag', 'Dials', 'Last dialed', 'Email', 'Notes'];
-    const rowsOut = d.contacts.map(c => [c.list, c.first, c.last, c.phone, c.backup, c.city, c.state, c.company, c.job, tagShort(c.tag), c.dials,
+    const rowsOut = d.contacts.map(c => [c.list, c.first, c.last, c.phone, c.backup, c.city, c.state, c.company, c.job, (c.returnOutcome === 'notint' ? 'Not interested' : tagShort(c.tag)), c.dials,
       c.lastDialed ? mdTime(c.lastDialed, TZ) : '', c.email ?? '', c.notes].map(esc).join(','));
     saveText(`contacts-${me.name.toLowerCase()}-${md(d.now, TZ).replace('/', '-')}.csv`, [head.join(','), ...rowsOut].join('\n'));
   };
@@ -1025,7 +1025,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <div className="results">
                 {results.map(c => (
                   <button key={c.id} onClick={() => { setPicked(c.id); setQ(''); setPage('today'); }}>
-                    <b>{c.first} {c.last}</b> <span className="hint">{c.phone ? ` · ${fmtPhone(c.phone) ?? c.phone}` : ''}{c.company ? ` · ${c.company}` : ''}{c.city || c.state ? ` · ${[c.city, c.state].filter(Boolean).join(', ')}` : ''} · {c.list}{c.tag ? ' · ' + tagShort(c.tag) : ''}</span>
+                    <b>{c.first} {c.last}</b> <span className="hint">{c.phone ? ` · ${fmtPhone(c.phone) ?? c.phone}` : ''}{c.company ? ` · ${c.company}` : ''}{c.city || c.state ? ` · ${[c.city, c.state].filter(Boolean).join(', ')}` : ''} · {c.list}{c.tag ? ' · ' + (c.returnOutcome === 'notint' ? 'Not interested' : tagShort(c.tag)) : ''}</span>
                   </button>
                 ))}
                 {isAdmin && <button className="allrow" onClick={() => { setAllOpen(q); setQ(''); }}>Search every agent for &ldquo;{q.trim()}&rdquo;</button>}

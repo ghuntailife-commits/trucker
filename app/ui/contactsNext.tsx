@@ -74,7 +74,7 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
     case 'needs': return k === 'bad' || needsGroup(c) === 'needs' || needsGroup(c) === 'cannotFind';
     case 'hard': return c.list === 'Hardcards';
     case 'sold': return k === 'sold' || !!ctx.clients?.has(c.id);
-    case 'notint': return k === 'notInterested';
+    case 'notint': return k === 'notInterested' && c.returnOutcome !== 'hungup';
     case 'held': return held;
     case 'dnc': return k === 'dnc' || k === 'bad' || k === 'given';
   }

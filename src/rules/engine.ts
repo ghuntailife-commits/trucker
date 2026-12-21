@@ -408,7 +408,7 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
   const email = String(opts.email || '').trim();
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { contact: c, events: [], refused: 'That email does not look right.', message: '' };
   const k0 = tagKind(c.tag);
-  if (key === 'callback' && !['none', 'callback', 'noshow', 'scheduled', 'presented'].includes(k0))   // v2: a follow-up call can set a callback
+  if (key === 'callback' && c.returnOutcome !== 'hungup' && !['none', 'callback', 'noshow', 'scheduled', 'presented'].includes(k0))   // v2: a follow-up call can set a callback
     return { contact: c, events: [], refused: `${who} is already tagged (${c.tag.slice(0, 25)}...). Callback not set.`, message: '' };
 
   const parts: string[] = [];
@@ -435,10 +435,10 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
     if (opts.backupMode) r.message += ' Backup number is now the main number.';
   }
   // George 2026-11-27: a hang-up (or not interested) whose note says they speak Spanish or another language goes to the Non-English list
-  const lang = (key === 'hungup' || key === 'notint') && c.list !== NON_ENGLISH ? nonEnglish(note) : null;
-  if (!r.refused && !lang && (key === 'notint' || key === 'hungup' || key === 'dnc')) {
+  const lang = (key === 'hungup' || key === 'notint') && c.list !== 'Hardcards' && c.list !== NON_ENGLISH ? nonEnglish(note) : null;
+  if (!r.refused && (key === 'notint' || key === 'hungup' || key === 'dnc')) {
     r.contact = { ...r.contact, returnOutcome: key };
-  } else if (!r.refused && r.contact.returnOutcome) {
+  } else if (!r.refused && r.contact.returnOutcome && key !== 'noanswer' && key !== 'voicemail') {
     r.contact = { ...r.contact, returnOutcome: undefined };
   }
   if (lang) parts.push(`Moved to ${NON_ENGLISH} list (was ${c.list})`);

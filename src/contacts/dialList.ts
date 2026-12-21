@@ -100,12 +100,12 @@ function pickMatches(p: PickKind, c: Contact, k: ReturnType<typeof tagKind>, los
     case 'any': return true;
     case 'hard': return hc;
     case 'fresh': return !hc && k === 'none' && !c.dials;
-    case 'worked': return !hc && (k === 'none' || k === 'other') && c.dials > 0;
+    case 'worked': return !hc && (k === 'none' || k === 'other' || c.returnOutcome === 'hungup') && c.dials > 0;
     case 'callback': return k === 'callback';
     case 'noshow': return k === 'noshow';
     case 'follow': return k === 'presented' && !lost;
     case 'lost': return lost;
-    case 'notint': return k === 'notInterested';
+    case 'notint': return k === 'notInterested' && c.returnOutcome !== 'hungup';
   }
 }
 

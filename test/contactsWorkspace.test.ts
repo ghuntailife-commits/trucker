@@ -4,7 +4,7 @@ import {dialerAction} from '../src/rules/engine';
 import {TAGS} from '../src/rules/tags';
 import {restWhy,inAgentContacts,SETTLE_MS} from '../src/library/resting';
 import {mergeReturns,planHandout,restriction} from '../src/library/library';
-import {dialable} from '../src/contacts/dialList';
+import {groupMatches,dialable} from '../src/contacts/dialList';
 const now = et(10,14);
 describe('Contacts ownership',()=>{
   const day=86400000;
@@ -14,9 +14,17 @@ describe('Contacts ownership',()=>{
     expect(inAgentContacts(c,now)).toBe(true);
     expect(dialable(c,now)).toBe(true);
     expect(restWhy(c,now+90*day)).toBeNull();
+    const retry=dialerAction(c,'noanswer',now+day).contact;
+    expect(retry.returnOutcome).toBe('hungup');
+    expect(restWhy(retry,now+90*day)).toBeNull();
+    const ctx={now:now+day,lost:new Set<string>()};
+    expect(groupMatches({pick:'worked',states:[]},retry,ctx)).toBe(true);
+    expect(groupMatches({pick:'notint',states:[]},retry,ctx)).toBe(false);
+    expect(dialerAction(retry,'callback',now+day,undefined,{when:'tomorrow 2pm'}).refused).toBeFalsy();
   });
   it.each(['notint','hungup','dnc'] as const)('keeps Hardcards for %s',key=>{
-    const c=dialerAction(contact({list:'Hardcards'}),key,now).contact;
+    const c=dialerAction(contact({list:'Hardcards'}),key,now,undefined,{note:'Spanish only'}).contact;
+    expect(c.list).toBe('Hardcards');
     expect(inAgentContacts(c,now)).toBe(true);
     expect(restWhy({...c,holdKind:'rest',holdUntil:now+day},now+SETTLE_MS)).toBeNull();
     expect(restWhy(c,now+90*day)).toBeNull();
