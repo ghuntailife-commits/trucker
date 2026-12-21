@@ -4,6 +4,7 @@ import { parts, zoned } from './time';
 
 export const PROD_STARTS: Record<string, string> = {
   '2026-12': '2026-11-30',
+  '2027-01': '2026-12-21',   // George, 2026-12-20: January starts Dec 21, so December runs Nov 30 to Dec 20
 };
 
 const key = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
