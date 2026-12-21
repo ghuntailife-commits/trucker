@@ -5,7 +5,9 @@ import { smartSearch, contactFields } from '../../src/search/smart';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
-import { tagKind } from '../../src/rules/tags';
+import { saidNotInterested, tagKind } from '../../src/rules/tags';
+/** Hung up (the old combined tag): stays on the agent's list to retry (George, 2026-12-21). */
+const hungUp = (c: Contact) => tagKind(c.tag) === 'notInterested' && !saidNotInterested(c.tag);
 import { md } from '../../src/rules/time';
 import { isHistoryNote, splitByNumber } from '../../src/rules/notes';
 import { buildBrief, briefKind, type BriefKind } from '../../src/brief/brief';
@@ -20,7 +22,7 @@ import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
 
 type D = ReturnType<typeof useDialer>;
 export type Layout = 'current' | 'refined' | 'record';
-export type View = 'now' | 'good' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
+export type View = 'active' | 'fresh' | 'working' | 'missed' | 'past' | 'now' | 'good' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
 const DAY = 86_400_000;
 /** How long a lost deal rests before it comes back (George to confirm; 90 days in the mockup). */
 export const LOST_WAKE_DAYS = 90;
@@ -37,7 +39,7 @@ export function lostDeals(d: D): Map<string, Lost> {
   for (const c of d.contacts) {
     // George, 2026-12-10: anyone presented with no sale who never bought and isn't booked again, whatever the status now
     const k = tagKind(c.tag), n = last.get(c.id);
-    if (bought.has(c.id) || k === 'sold' || k === 'scheduled' || k === 'dnc' || k === 'given') continue;
+    if (bought.has(c.id) || k === 'sold' || k === 'callback' || k === 'noshow' || k === 'calledInto' || k === 'scheduled' || k === 'dnc' || k === 'given') continue;
     if (!n && k !== 'presented') continue;
     const at = n?.at ?? c.lastDialed ?? now;
     if (k === 'presented') {   // still in its follow-up calls: that's Follow-ups, not lost yet
@@ -49,27 +51,32 @@ export function lostDeals(d: D): Map<string, Lost> {
   return out;
 }
 
-export const VIEWS: [View, string][] = [['now', 'Call now'], ['good', 'Good time now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['lost', 'Lost deals'],
-  ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Sold'], ['notint', 'Not interested'], ['held', 'Paused · resting'], ['dnc', 'Do not call · bad'], ['all', 'All']];
+export const VIEWS: [View, string][] = [['active', 'All active'], ['fresh', 'Fresh'], ['working', 'Working'], ['now', 'Call now'], ['good', 'Good time now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['missed', 'No-shows'], ['lost', 'Lost deals'],
+  ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Clients'], ['past', 'Past presentations'], ['held', 'Paused'], ['all', 'All records']];
 
 /** Each view's own color on the Contacts buttons (George, 2026-12-20: option B, color-coded). */
-export const VIEW_COLOR: Record<View, string> = { now: '#1f9d55', good: '#0d9488', callback: '#d97706', follow: '#ca8a04', appt: '#7c3aed', lost: '#db2777',
+export const VIEW_COLOR: Record<View, string> = { active: '#2c4a86', fresh: '#087869', working: '#3e689a', past: '#52627f', missed: '#ad4350', now: '#1f9d55', good: '#0d9488', callback: '#d97706', follow: '#ca8a04', appt: '#7c3aed', lost: '#db2777',
   needs: '#64748b', hard: '#0369a1', sold: '#16a34a', notint: '#9f1239', held: '#6366f1', dnc: '#b91c1c', all: '#2c4a86' };
 
-export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number; good?: Set<string> }): boolean {
+export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number; good?: Set<string>; clients?: Set<string>; past?: Set<string> }): boolean {
   const k = tagKind(c.tag), held = isHeld(c, ctx.now);
   switch (v) {
     case 'all': return true;
-    case 'now': return ctx.onToday.has(c.id);
-    case 'good': return !!ctx.good?.has(c.id);
+    case 'past': return !!ctx.past?.has(c.id);
+    case 'fresh': return !held && k === 'none' && !c.dials && !!(c.phone || c.backup) && !ctx.lost.has(c.id);
+    case 'working': return !held && (k === 'none' || hungUp(c)) && c.dials > 0 && !ctx.lost.has(c.id);
+    case 'missed': return k === 'noshow' && !held;
+    case 'active': return !held && !ctx.lost.has(c.id) && !saidNotInterested(c.tag) && !['sold','dnc','given'].includes(k);
+    case 'now': return ctx.onToday.has(c.id) && !held && !ctx.lost.has(c.id);
+    case 'good': return !!ctx.good?.has(c.id) && !ctx.lost.has(c.id);
     case 'callback': return k === 'callback' && !held;
     case 'follow': return k === 'presented' && !ctx.lost.has(c.id);
-    case 'appt': return k === 'scheduled' || k === 'noshow' || k === 'calledInto';
+    case 'appt': return !held && (k === 'scheduled' || k === 'calledInto');
     case 'lost': return ctx.lost.has(c.id);
-    case 'needs': return needsGroup(c) === 'needs' || needsGroup(c) === 'cannotFind';
+    case 'needs': return k === 'bad' || needsGroup(c) === 'needs' || needsGroup(c) === 'cannotFind';
     case 'hard': return c.list === 'Hardcards';
-    case 'sold': return k === 'sold';
-    case 'notint': return k === 'notInterested';
+    case 'sold': return k === 'sold' || !!ctx.clients?.has(c.id);
+    case 'notint': return saidNotInterested(c.tag);
     case 'held': return held;
     case 'dnc': return k === 'dnc' || k === 'bad' || k === 'given';
   }
@@ -77,7 +84,7 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
 
 /** The next thing to do with a contact, in a few words. */
 export function nextStep(c: Contact, lost: Lost | undefined, now: number): string {
-  if (lost) return `Lost deal · wakes ${md(lost.wake, TZ)}`;
+  if (lost) return 'Lost deal · history';
   if (isHeld(c, now)) return 'Paused or resting';
   if (!c.phone) return c.status === 'Cannot Find' ? 'Cannot find a number' : 'Needs a number';
   const k = tagKind(c.tag);
@@ -87,7 +94,8 @@ export function nextStep(c: Contact, lost: Lost | undefined, now: number): strin
   if (k === 'noshow') return 'No-show · rebook';
   if (k === 'presented') return `Follow-up · try ${(c.followUpTries ?? 0) + 1}`;
   if (k === 'sold') return 'Client';
-  if (k === 'notInterested') return 'Not interested';
+  if (hungUp(c)) return `Hung up · retry, dial ${c.dials + 1}`;
+  if (k === 'notInterested') return 'Not interested · back to library';
   if (k === 'dnc' || k === 'bad' || k === 'given') return '—';
   return c.dials ? `Dial ${c.dials + 1}` : 'First dial';
 }
@@ -163,7 +171,7 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       </div>
       <SpouseLine c={c} />
       {lost && <div className="lostbox"><b>Lost deal.</b> Presented {md(lost.at, TZ)}{lost.objections.length ? ` · ${lost.objections.join(', ')}` : ''}{lost.reason ? `: ${lost.reason}` : ''}.
-        Wakes up {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Wake now (top of Today)</button></div>}
+        Suggested review {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Add to Today</button></div>}
       {(shown || lastCall || known.length > 0) && (
         <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
           <div className="bhead"><span className="eyebrow">Call brief</span>
@@ -208,8 +216,8 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
 }
 
 const STAGES: [string, string, (c: Contact, lost: Map<string, Lost>) => boolean][] = [
-  ['work', 'Working', c => !c.tag || tagKind(c.tag) === 'none'], ['cb', 'Callbacks', c => tagKind(c.tag) === 'callback'],
-  ['appt', 'Appointments', c => ['scheduled', 'noshow', 'calledInto'].includes(tagKind(c.tag))], ['pres', 'Follow-ups', (c, l) => tagKind(c.tag) === 'presented' && !l.has(c.id)],
+  ['work', 'Working', (c,l) => !l.has(c.id) && (!c.tag || tagKind(c.tag) === 'none')], ['cb', 'Callbacks', c => tagKind(c.tag) === 'callback'],
+  ['appt', 'Appointments', c => ['scheduled', 'calledInto'].includes(tagKind(c.tag))], ['missed', 'No-shows', c => tagKind(c.tag) === 'noshow'], ['pres', 'Follow-ups', (c, l) => tagKind(c.tag) === 'presented' && !l.has(c.id)],
   ['sold', 'Sold', c => tagKind(c.tag) === 'sold'], ['lost', 'Lost deals', (c, l) => l.has(c.id)]];
 
 /** The same contacts as columns by stage; click a card to open it. */
