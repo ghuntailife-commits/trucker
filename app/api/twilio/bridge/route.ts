@@ -1,3 +1,4 @@
+import {outreachError} from '../../../../src/suppression/server';
 // Ring my cell (George, 2026-11-27): Dispatch rings the agent's own phone from the contact's local number, and
 // when they pick up it says who, then connects the contact (bridge-twiml). Also hangs that call up from the screen.
 import { NextResponse } from 'next/server';
@@ -25,6 +26,8 @@ export async function POST(req: Request) {
     if (!cellReady(pref)) return NextResponse.json({ error: 'Add your cell number under Ring my cell first.' }, { status: 400 });
     const to = twilioE164(body.to ?? '');
     if (!to) return NextResponse.json({ error: 'That number is not a full 10-digit number.' }, { status: 400 });
+    const restriction = await outreachError(db,to);
+    if (restriction) return NextResponse.json({error:restriction},{status:403});
     const pool = teamTwilioNumbers(team);
     const used = await within(4000, dialsToday(db), {} as Record<string, number>);
     const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });

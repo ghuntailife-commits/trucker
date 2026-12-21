@@ -1,5 +1,6 @@
 // Live storage: the same load/save calls the demo uses, but kept in the database, in parts (see parts.ts).
 // Saves wait a moment so a burst of clicks becomes one save, and only parts that changed are sent.
+import {checkNumber} from '../suppression/client';
 import { db } from './supabase';
 import { split, join, ownerOf, mergePart } from './parts';
 
@@ -117,12 +118,25 @@ let externalAt = 0;
 const EXTERNAL = /^(tel|sms|mailto|openphone|quo):/i;
 /** Opens a tel:/sms: link in the phone app without the "Leave site?" warning. */
 export function openExternal(href: string) {
+  if (/^(tel|sms):/i.test(href)) { void checkedExternal(href); return; }
   externalAt = Date.now();
   try { const a = document.createElement('a'); a.href = href; a.rel = 'noopener'; a.click(); } catch { /* the number is on screen */ }
+}
+async function checkedExternal(href:string) {
+  const match = /^(?:tel|sms):([+0-9(). -]+)(?:\?.*)?$/i.exec(href);
+  if(!match) {window.alert('Choose one valid phone number.');return;}
+  const message=await checkNumber(match[1]);
+  if(message){window.alert(message);return;}
+  externalAt=Date.now();
+  window.location.assign(href);
 }
 if (typeof window !== 'undefined') {
   document.addEventListener('click', e => {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    const href=a?.getAttribute('href')??'';
+    if (/^(tel|sms):/i.test(href)) {
+      e.preventDefault(); e.stopImmediatePropagation(); void checkedExternal(href); return;
+    }
     if (a && EXTERNAL.test(a.getAttribute('href') ?? '')) externalAt = Date.now();
   }, true);
   window.addEventListener('beforeunload', e => { if (unsaved() && Date.now() - externalAt > 3000) e.preventDefault(); });

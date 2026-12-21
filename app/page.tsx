@@ -8,6 +8,7 @@ import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
 import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/notes';
 import { tagShort, tagKind } from '../src/rules/tags';
+import { checkNumber,recordDnc } from '../src/suppression/client';
 import { digits10, fmtPhone } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay, addDays } from '../src/rules/time';
 import type { Goals } from '../src/team/goals';
@@ -665,10 +666,22 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (c) d.noteFacts(c.id, `Texted (${textVia === 'dispatch' ? 'Dispatch' : 'Quo'}): "${text.slice(0, 300)}"`, [], Date.now());
     return null;
   };
-  const phoneCall = (num: string) => {
+  const checkingCall = useRef(false);
+  const allowed = async (num:string) => {
+    if (checkingCall.current) return false;
+    checkingCall.current=true;
+    const problem=await checkNumber(num);
+    checkingCall.current=false;
+    if (!problem) return true;
+    autoRef.current=false; setAuto(false); setCountdown(null);
+    d0.say(problem,'warn');
+    return false;
+  };
+  const phoneCall = async (num: string) => {
     const c = matchContact(d.contacts, num);
     if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
     const n = digits10(num);
+    if (!await allowed(n)) return;
     if (tw.ready) void tw.start(n, '');
     else if (LIVE && me.twilio) d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : ''}. Reload the page and allow the microphone, then call again.`, 'warn');
     else openExternal(`tel:${n}`);
@@ -678,9 +691,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const textInWindow = textOn && pages.includes('phone') ? (id: string) => { if (d.byId.get(id)) setTextWin(id); } : textContact;
 
   /** Call: opens the phone app (or the web dialer) and starts the call timer. */
-  const startCall = (c: Contact, useBackup = false) => {
+  const startCall = async (c: Contact, useBackup = false) => {
     const num = (useBackup && c.backup ? c.backup : c.phone || c.backup).replace(/[^\d+]/g, '');
-    if (!num) return;
+    const automatic=autoRef.current;
+    if (!num || !await allowed(num) || (automatic && !autoRef.current) || callNow.current) return;
     setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);
     if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim(), autoRef.current).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
@@ -709,6 +723,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const act = (key: DialerKey) => {
     if (!current) return;
     if ((key === 'callback' || key === 'appt') && !when.trim()) { setPending(key); setTimeout(() => whenRef.current?.focus(), 0); return; }
+    if (key==='dnc') void recordDnc(backupMode && current.backup ? current.backup : current.phone || current.backup, current.first+' '+current.last).then(ok=>{if(!ok)d0.say('DNC marked locally. Agency sync is unconfirmed. Notify the admin.', 'warn');});
     d.press(current.id, key, { when: key === 'callback' || key === 'appt' ? when : '', email: key === 'appt' ? email : '', note: noteText, backupMode });
     // just booked: the confirmation text opens to check and send (nothing goes out without Send)
     if (key === 'appt' && (current.phone || current.backup) && autoBooked(current)) { kickReminders(); setTimeout(() => d0.say(`${current.first}'s confirmation text goes out automatically.`), 1500); }
@@ -1534,6 +1549,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         const openToday = (key?: 'callback' | 'appt') => { setPicked(c.id); setPage('today'); if (key) setTimeout(() => setPending(key), 0); };
         const result = (key: DialerKey) => {
           if (key === 'callback' || key === 'appt') { openToday(key); return; }   // these need a time: Today has the box for it
+          if(key==='dnc') void recordDnc(current?.id===c.id && backupMode && c.backup ? c.backup : c.phone || c.backup, c.first+' '+c.last).then(ok=>{if(!ok)d0.say('DNC marked locally. Agency sync is unconfirmed. Notify the admin.', 'warn');});
           d.press(c.id, key, { when: '', email: '', note: noteText, backupMode: current?.id === c.id ? backupMode : false });
           endCall(c.id); setNoteText('');
           if (current?.id === c.id) { setPicked(null); if (auto) setCountdown(3); }

@@ -1,6 +1,9 @@
 'use client';
 // Contact library (admin, George 2026-11-26): the Lead Library sheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
+import { blockedRows } from '../../src/suppression/client';
+import { UNAVAILABLE } from '../../src/suppression/rules';
+import { SuppressionRegistry } from './suppressionRegistry';
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -237,8 +240,16 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     if (go) void readSheet(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const addNow = () => {
+  const addNow = async () => {
     if (!adding) return;
+    try {
+      const denied=await blockedRows(adding.add);
+      if (denied.size) {
+        setAdding({...adding,add:adding.add.filter(c=>!denied.has(c))});
+        say(denied.size+' restricted contacts excluded. Review before adding.', 'warn');
+        return;
+      }
+    } catch {say(UNAVAILABLE,'warn');return;}
     lib.addToLibrary(adding.add);
     say(`${adding.add.length.toLocaleString('en-US')} contacts added to the library.`);
     setAdding(null);
@@ -264,6 +275,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
           <div className="eyebrow">Admin · was the Lead Library sheet</div>
           <h1>Contact library</h1>
           <div className="passbar"><span>Pick contacts, pick the agent, review, send. Agents only get states they are licensed in.</span></div>
+          <SuppressionRegistry />
           <div className="seg coachtabs libview" role="tablist" aria-label="Library view">
             {([['library', 'Library'], ['agents', 'Agents’ lists']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
           </div>

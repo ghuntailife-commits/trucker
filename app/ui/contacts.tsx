@@ -6,6 +6,10 @@ import { searchContacts } from '../../src/search/conditions';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
+import {ContactInsights} from './contactInsights';
+import {contactSignals,signals,type Signal} from '../../src/contacts/signals';
+import {blockedRows, recordDnc} from '../../src/suppression/client';
+import {RESTRICTED,UNAVAILABLE} from '../../src/suppression/rules';
 import { inAgentContacts } from '../../src/library/resting';
 import { useContactDisplay, ContactGuide } from './contactDisplay';
 import { md, mdTime, contactTz, startOfDay } from '../../src/rules/time';
@@ -78,6 +82,9 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   const [view, setView] = useState<View>('active');
   const display = useContactDisplay(d.agent, view);
   const [guide, setGuide] = useState(false);
+  const [signal,setSignal]=useState<Signal|null>(null);
+  const [rail,setRail]=useState(true);
+  const [showStats,setStats]=useState(true);
   const [wide, setWide] = useState(false);
   const [board, setBoard] = useState(false);
   const onToday = useMemo(() => new Set(d.today.filter(r => !r.done).map(r => r.contact.id)), [d.today]);
@@ -125,6 +132,13 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   const setDeck = (v: typeof deck) => { setDeck0(v); setList(''); try { localStorage.setItem('dispatch-contacts-deck', v); } catch { /* no storage */ } };
   const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards') === (c.list === 'Hardcards'), [hasHc, deck]);
   const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, all: d.contacts.length }), [d.contacts]);
+  const scoped=useMemo(()=>contacts.filter(c=>inDeck(c)&&inList(c)),[contacts,inDeck,inList]);
+  const flags=useMemo(()=>contactSignals(contacts,d.log,d.now,d.cfg.callHours),[contacts,d.log,d.now,d.cfg.callHours]);
+  const signalCounts=useMemo(()=>{
+    const counts={duplicate:0,fatigue:0,idle:0,quality:0,quiet:0};
+    for(const x of scoped)for(const flag of flags.get(x.id)??[])counts[flag]++;
+    return counts;
+  },[scoped,flags]);
   const lists = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => c.list))].sort(), [d.contacts, inDeck]);
   const states = useMemo(() => [...new Set(d.contacts.filter(inDeck).map(c => (c.state || '').toUpperCase()).filter(x => /^[A-Z]{2}$/.test(x)))].sort(), [d.contacts, inDeck]);
   // each state with how many contacts it has in the view and list picked now
@@ -155,11 +169,11 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
   const found = useMemo(() => (qLate.trim() ? searchContacts(d.contacts, qLate, d.now) : null), [d.contacts, qLate]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtered = useMemo(() => {
-    const out = d.contacts.filter(c => (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (!statSet || statSet.has(statusKey(c)))
+    const out = d.contacts.filter(c => (!signal || flags.get(c.id)?.includes(signal)) && (!found || found.score.has(c)) && inDeck(c) && inList(c) && (!stSet || stSet.has((c.state || '').toUpperCase())) && (!statSet || statSet.has(statusKey(c)))
       && (next ? (layout === 'record' && board) || inView(view, c, vctx) : (group === 'all' || groupOf(c) === group)));
     return found ? out.sort((a, b) => (found.score.get(b) ?? 0) - (found.score.get(a) ?? 0) || (b.lastDialed ?? 0) - (a.lastDialed ?? 0))
       : out.sort((a, b) => a.list.localeCompare(b.list) || a.seq - b.seq);
-  }, [d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet, statSet]);
+  }, [signal, flags, d.contacts, list, group, found, inDeck, next, view, vctx, layout, board, stSet, statSet]);
   const { sorted, sort, th, setSort } = useSort<Contact>(filtered, {
     name: c => `${c.last} ${c.first}`, phone: c => c.phone, backup: c => c.backup, list: c => c.list, loc: c => `${c.state} ${c.city}`, st: c => (c.state || '').toUpperCase(),
     company: c => c.company, status: c => pillFor(c)[0], dials: c => c.dials, last: c => c.lastDialed, next: c => c.callAt, added: c => c.addedAt ?? null,
@@ -168,7 +182,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
   useEffect(() => setSortAtSearch(found ? sort : undefined), [!!found]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = found && sort === sortAtSearch ? filtered : sorted;
-  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st, stat]);
+  useEffect(() => setShown(PAGE), [group, list, qLate, deck, view, st, stat, signal]);
   const pickOrder = useMemo(() => rows.slice(0, shown).map(c => c.id), [rows, shown]);
   const pick = useRangePick(setPicked, pickOrder);
   const bOrder = useMemo(() => (layout === 'record' && board ? boardOrder(rows, lost) : []), [layout, board, rows, lost]);
@@ -215,6 +229,10 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
   // each row opens in place for more info and actions, whatever its status (George, 2026-12-20)
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const chooseView=(v:View, flag:Signal|null=null)=>{
+    setView(v);setBoard(false);setSignal(flag);setSel(null);setSort(null);setShown(PAGE);
+    setQ('');setStat('');setSt('');
+  };
   const compact = (
     <table className={`qt compact ctTable ct-${display.size}`}>
       <thead><tr>
@@ -223,7 +241,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
         <th className="ctName">{/* pinned identity */}<button className="linkish" onClick={() => setSort({key:'name',dir:sort?.key==='name'&&sort.dir===1?-1:1})}>Contact {sort?.key==='name'?(sort.dir===1?'↑':'↓'):''}</button></th>
         {display.columns.map(k => {
           const title = k === 'next' && view === 'missed' ? 'Missed meeting' : display.fields[k];
-          const sortable = !['step','reason','local','confirm','tries','at'].includes(k);
+          const sortable = !['step','reason','local','confirm','tries','at','signals','best','age'].includes(k);
           const width = display.widths?.[k];
           return <th key={k} style={width ? {minWidth:width,width,maxWidth:width} : undefined}>
             {sortable ? <button className="linkish" onClick={()=>setSort(sort?.key===k ? (sort.dir===1?{key:k,dir:-1}:null) : {key:k,dir:1})}>{title}{sort?.key===k?(sort.dir===1?' ↑':' ↓'):''}</button> : title}
@@ -241,13 +259,16 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
                 onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(x.id); } }}>
               <td className="pickc" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Pick ${x.first} ${x.last}`} checked={picked.has(x.id)} onChange={e => pick(x.id, e.target.checked, e)} /></td>
               <td className="cname"><button className="xbtn" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${x.first} ${x.last}`} title={isOpen ? 'Close' : 'More info and actions'}
-                onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
+                onClick={e => { e.stopPropagation(); toggle(x.id); }}>{isOpen ? '▾' : '▸'}</button><b>{x.first} {x.last}</b>{!!flags.get(x.id)?.length && <span className="ctFlag" title={flags.get(x.id)!.map(f=>signals[f]).join(' · ')}>{signals[flags.get(x.id)![0]]}</span>}{x.spouse?.first && <span className="muted"> + {x.spouse.first}</span>}{t && <span className="pill Texted">Texted {t}</span>}
                 <small>{[x.company, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}{x.phone ? ` · ${x.phone}` : ''}</small></td>
               {display.columns.map(k=>{
                 const stamp=x.callAt;
                 const note=(k === "note" ? notesNewestFirst(x.notes)[0] : "") ?? '';
                 const value = () => {
                   switch(k){
+                    case 'best': {const best=bestOf(x);return best?<span title={best.why}>{best.label}</span>:'Insufficient data';}
+                    case 'age': return x.addedAt ? Math.max(0,Math.floor((d.now-x.addedAt)/86400000))+'d' : null;
+                    case 'signals': return (flags.get(x.id)??[]).map(f=>signals[f]).join(' · ');
                     case 'st': return x.state?.toUpperCase();
                     case 'status': return <span className={`pill ${cls}`}>{label}</span>;
                     case 'step': return nextStep(x,l,d.now);
@@ -285,17 +306,26 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
         <div className="title">
           <div className="eyebrow">{d.contacts.length} contacts · {lists.length} lists</div>
           <h1>Contacts</h1>
-          <div className="passbar"><span>Open a row for notes, history and actions.</span></div>
+          <div className="ctSwitch">
+            <button className="linkish" aria-pressed={rail} onClick={()=>setRail(!rail)}>{rail?'Compact navigation':'Show sidebar'}</button>
+            <button className="linkish" aria-pressed={showStats} onClick={()=>setStats(!showStats)}>{showStats?'Hide overview':'Show overview'}</button>
+          </div>
         </div>
-        {!next && <div className="strip">
-          {([['Total', counts.all, ''], ['Working', counts.working, 'blue'], ['Callbacks', counts.callback, 'amber'], ['Appointments', counts.appt, ''],
-            ['Needs number', counts.needs, ''], ['Not interested', counts.notint, ''], ['Do not call', counts.dnc, ''], ['Sold / presented', counts.sold, 'green'],
-          ] as [string, number, string][]).map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}</b></div>)}
-        </div>}
+        {showStats && <ContactInsights counts={vcount} contacts={scoped} now={d.now} log={d.log} pick={v=>chooseView(v)}/>}
       </section>
 
       <main className={`work${next ? ' nxl' : ''}${next && c ? ` nx ${layout}${wide ? ' wide' : ''}` : ''}`}>
-        <div className="leftcol">
+        <div className={rail?'leftcol ctLayout':'leftcol ctLayout ctFlat'}>
+<div className="panel ctRail"><nav className="views2" aria-label="Smart views">
+              <span className="eyebrow">My pipeline</span>
+              {VIEWS.map(([v, label]) => <Fragment key={v}>{v==='lost' && <span className="eyebrow">Book &amp; history</span>}<button className={!signal && view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={!signal && view === v} onClick={() => chooseView(v)}
+                {...(v === 'held' ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault(); },
+                  onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
+                {label} <b> {vcount[v].toLocaleString('en-US')}</b></button></Fragment>)}
+              <span className="eyebrow">Review</span>
+              {(Object.keys(signals) as Signal[]).map(f=><button key={f} className={signal===f?'on':''} aria-pressed={signal===f} onClick={()=>chooseView('all',f)}>{signals[f]} <b>{signalCounts[f]}</b></button>)}
+              {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => {chooseView('all');setBoard(true);}}>Board</button></span>}
+            </nav></div>
           <section className="panel queue">
             {(hasHc || whose) && <div className="toolbar">
               {whose && <label className="whose"><span>Contacts of</span><select aria-label="Whose contacts" value={whose.id} onChange={e => { setPicked(new Set()); setSel(null); whose.onPick(e.target.value); }}>
@@ -305,13 +335,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
                   <button key={k} role="tab" aria-selected={deck === k} className={deck === k ? 'on' : ''} onClick={() => setDeck(k)}>{label} <span className="n">{n.toLocaleString('en-US')}</span></button>)}
               </div>}
             </div>}
-            {next ? <div className="toolbar"><nav className="views2" aria-label="Smart views">
-              {VIEWS.map(([v, label]) => <button key={v} className={view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={view === v} onClick={() => { setView(v); setSort(null); setBoard(false); setSel(null); }}
-                {...(v === 'held' ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault(); },
-                  onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
-                {label} <b>{vcount[v].toLocaleString('en-US')}</b></button>)}
-              {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => setBoard(true)}>Board</button></span>}
-            </nav></div> : <div className="toolbar">
+            {next ? null : <div className="toolbar">
               <div className="tabs" role="tablist">
                 {GROUPS.map(([g, label]) => (
                   <button key={g} role="tab" aria-selected={group === g} className={`${group === g ? 'on' : ''} ${g === 'held' && dropOver ? 'dropover' : ''}`} onClick={() => setGroup(g)}
@@ -324,6 +348,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
             </div>}
             <div className="toolbar sub">
               <div className="filters">
+                {signal && <button className="chip" onClick={()=>setSignal(null)}>{signals[signal]} ×</button>}
                 <input className="filter" placeholder={'Search anything: a name, last 4, “under 30”, “callbacks in central”…'} value={q} onChange={e => setQ(e.target.value)} />
                 {found?.close && <span className="muted small" title="Nothing matched every word, so these are the closest">Close matches</span>}
                 {!!found?.understood.length && <span className="small searchhow" title="Dispatch read these from your search">{found.understood.map(u => <span key={u} className="chip">{u}</span>)} <b>{found.total}</b>{found.ageKnown != null && <span title="Age comes from a birthday or age in the notes">&nbsp;of {found.ageKnown.toLocaleString()} with an age on file</span>}</span>}
@@ -336,7 +361,7 @@ export function ContactsPage({ d: source, onDial, onCall, onText, agentName = 'a
                     <button className="linkish" onClick={() => setSaveAs(null)}>Cancel</button></span>}
               </div>
               {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
-                <span key={f.name} className="chip"><button className="linkish" onClick={() => { if (next) setView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all'); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
+                <span key={f.name} className="chip"><button className="linkish" onClick={() => { setBoard(false); setSignal(null); if (next) setView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all'); else setGroup(f.view as Group); setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
               {picked.size > 0 && <div className="ctScope" role="status">{picked.size} selected · {visiblePicked.length} shown
@@ -523,7 +548,15 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists, formOnly
     <label className={half ? 'half' : ''}><span>{EDIT_LABELS[k]}</span>
       <input data-f={k} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
   );
-  const save = () => { if (!plan.error && plan.changes.length) { d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); setF(fieldsOf(plan.contact)); } };
+  const save = async () => { if (!plan.error && plan.changes.length) {
+    if (tagKind(plan.contact.tag)==='dnc') {
+      const ok=await recordDnc(plan.contact.phone||plan.contact.backup,plan.contact.first+' '+plan.contact.last);
+      if(!ok){d.say(UNAVAILABLE,'warn');return;}
+    } else if(plan.contact.phone!==c.phone || plan.contact.backup!==c.backup) {
+      try {if((await blockedRows([plan.contact])).size){d.say(RESTRICTED,'warn');return;}}
+      catch {d.say(UNAVAILABLE,'warn');return;}
+    }
+    d.batch('edit', { changed: [plan.contact] }, `${c.first} ${c.last}: ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} saved.`); setF(fieldsOf(plan.contact)); } };
   return (
     <section className="panel line">
       {!formOnly && <>
@@ -612,8 +645,10 @@ function AddDialog({ d, onClose, onAdded }: { d: D; onClose: () => void; onAdded
   const [v, setV] = useState<string[]>(IMPORT_COLUMNS.map(() => ''));
   const plan: ImportLine | undefined = v.some(x => x.trim())
     ? planImport([v], d.contacts, { now: d.now, nextId: newId })[0] : undefined;
-  const add = () => {
+  const add = async () => {
     if (!plan?.contact) return;
+    try { if ((await blockedRows([plan.contact])).size) {d.say(RESTRICTED,'warn');return;} }
+    catch {d.say(UNAVAILABLE,'warn');return;}
     const ev = { at: Date.now(), contactId: plan.contact.id, list: plan.contact.list, first: plan.contact.first, last: plan.contact.last,
       phone: plan.contact.phone, kind: 'Import' as const, count: 1, tag: '', dials: 0 };
     d.batch('add contact', { added: [plan.contact], events: [ev] }, `${plan.name} added to ${plan.contact.list}.`);
@@ -664,7 +699,15 @@ function ImportDialog({ d, onClose, allAgents }: { d: D; onClose: () => void; al
     d.say(`Read ${files.length - bad.length} files: ${rows.length.toLocaleString('en-US')} rows.`);
   };
   const good = plan?.filter(x => x.ok) ?? [];
-  const run = () => {
+  const run = async () => {
+    try {
+      const denied=await blockedRows(good.map(x=>x.contact!));
+      if(denied.size){
+        setPlan((plan??[]).map(x=>x.contact && denied.has(x.contact)?{...x,ok:false,result:RESTRICTED}:x));
+        d.say(denied.size+' restricted rows excluded. Review the remaining rows before importing.','warn');
+        return;
+      }
+    } catch {d.say(UNAVAILABLE,'warn');return;}
     const added = good.filter(x => !x.update).map(x => x.contact!);
     const changed = good.filter(x => x.update).map(x => x.contact!);
     const byList = new Map<string, number>();

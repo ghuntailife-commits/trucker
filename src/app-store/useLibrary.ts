@@ -2,6 +2,7 @@
 // The contact library in the demo: kept in this browser. Sending to the signed-in agent goes straight into their lists
 // (one Undo step); sending to anyone else lands in their inbox and joins their lists the next time their screen opens.
 // With the database connected this is the library_contacts table (migration 0006) and the send is one transaction.
+import {blockedRows} from '../suppression/client';
 import { writeNow } from '../live/kvStore';
 import { LIVE } from '../live/supabase';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -83,6 +84,8 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
 
   const send = useCallback(async (plan: HandoutLine[], to: Recipient & { id: AgentId }, now: number) => {
     if (!st) return 0;
+    const batchContacts=plan.flatMap(l=>l.ok && l.contact?[l.contact]:[]);
+    if ((await blockedRows(batchContacts).catch(()=>new Set(batchContacts))).size) return 0;
     const r = applyHandout(st, plan, to, now, `h-${now.toString(36)}`);
     if (!r.added.length || r.added.length !== plan.filter(line => line.ok && line.contact).length) return 0;
     // take them off any other agent who had them but had not called them yet (checkOtherAgents)
@@ -136,6 +139,7 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     const ok = lines.filter(l => l.ok && l.contact && tagKind(l.contact.tag) !== 'dnc' && l.contact.status !== 'Do Not Call' && !l.contact.returnOutcome);
     if (!ok.length) return 0;
     const ids = ok.map(l => l.id), add = ok.map(l => l.contact!);
+    if ((await blockedRows(add).catch(()=>new Set(add))).size) return 0;
     if (from === me) mine.batch('Moved to another agent', { removed: ids }, `${ids.length} contacts moved to ${toName}.`);
     else {
       const inbox = (await loadState<Inbox>(inboxKey(from))) ?? { contacts: [], removed: [] };

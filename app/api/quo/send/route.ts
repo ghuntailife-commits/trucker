@@ -1,3 +1,4 @@
+import {outreachError} from '../../../../src/suppression/server';
 // Sends one text through Quo for the signed-in agent. The Quo key stays here on the server.
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
     const t = { from: quoNumbers(agent.quoNumber)[0] ?? '', to, content };
     const problem = checkText(t);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    const restriction = await outreachError(db,to);
+    if (restriction) return NextResponse.json({error:restriction},{status:403});
     const key = quoKeyFor(agent.id);
     if (!key) return NextResponse.json({ error: 'No Quo API key on Vercel for you yet.' }, { status: 500 });
     const { url, init } = sendTextRequest(t, key);

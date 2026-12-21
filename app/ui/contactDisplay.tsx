@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react';
 import { Dialog } from './shared';
 import type { View } from './contactsNext';
 
-const fields = { st:'State', status:'Status', step:'Next step', last:'Last call', dials:'Dials', added:'Assigned', note:'Latest note',
+const fields = { best:'Best time', signals:'Review', age:'Lead age', st:'State', status:'Status', step:'Next step', last:'Last call', dials:'Dials', added:'Assigned', note:'Latest note',
   phone:'Phone', list:'List', company:'Company', next:'Scheduled', local:'Contact time', confirm:'Confirmation', tries:'Attempts', at:'Presented', reason:'Objection / reason' };
 type Field = keyof typeof fields;
 const presets: Partial<Record<View, Field[]>> = {
   appt:['next','local','confirm','phone','note'], callback:['next','local','phone','last','note'],
   follow:['step','tries','last','phone','note'], missed:['next','tries','last','phone','note'],
   lost:['at','reason','last','note'], sold:['company','phone','last','note'], past:['status','last','note'],
-  fresh:['st','list','phone','added','note'], needs:['status','list','company','note']
+  working:['st','dials','last','best','note'], fresh:['st','list','phone','age','note'], needs:['status','list','company','note']
 };
 type Display = { size?: string; columns?: Partial<Record<View, Field[]>>; widths?: Partial<Record<Field,number>> };
 export function useContactDisplay(agent: string, view: View) {
