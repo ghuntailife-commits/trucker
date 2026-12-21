@@ -10,7 +10,7 @@ import { md, mdTime } from '../../src/rules/time';
 import { lastTexted, notesNewestFirst } from '../../src/rules/notes';
 import { parseTable, toCsv } from '../../src/contacts/csv';
 import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
-import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, type ImportLine, type OtherHolder } from '../../src/contacts/importer';
+import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, dropHeader, type ImportLine, type OtherHolder } from '../../src/contacts/importer';
 import { loadAllContacts } from '../../src/live/allContacts';
 import { useRangePick } from './rangePick';
 import { needsGroup } from '../../src/contacts/needs';
@@ -544,6 +544,17 @@ function ImportDialog({ d, onClose, allAgents }: { d: D; onClose: () => void; al
     }
     setPlan(planImport(parseTable(text), d.contacts, { now: d.now, nextId: newId, hardcards: hc, others }));
   };
+  /** Several files or a whole folder at once (George, 2026-12-20): each file's header row is dropped, the rows go in one after another. */
+  const pickFiles = async (picked: File[]) => {
+    const files = picked.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
+    if (!files.length) { d.say('No CSV or Excel files in what you picked.', 'warn'); return; }
+    if (files.length === 1) { try { setText(await readTableFile(files[0])); } catch (err) { d.say((err as Error).message, 'warn'); } return; }
+    const rows: string[][] = [], bad: string[] = [];
+    for (const f of files) { try { rows.push(...dropHeader(parseTable(await readTableFile(f)))); } catch (err) { bad.push(f.name); } }
+    if (bad.length) d.say(`Couldn't read ${bad.join(', ')}.`, 'warn');
+    setText(rows.map(r => r.map(x => String(x ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t')).join('\n'));
+    d.say(`Read ${files.length - bad.length} files: ${rows.length.toLocaleString('en-US')} rows.`);
+  };
   const good = plan?.filter(x => x.ok) ?? [];
   const run = () => {
     const added = good.filter(x => !x.update).map(x => x.contact!);
@@ -557,15 +568,13 @@ function ImportDialog({ d, onClose, allAgents }: { d: D; onClose: () => void; al
   return (
     <Dialog title="Import contacts" onClose={onClose} wide>
       {!plan ? <>
-        <p className="hint">Paste rows from a spreadsheet, or pick a CSV file. Columns in this order (a header row is fine):</p>
+        <p className="hint">Paste rows from a spreadsheet, or pick CSV or Excel files (as many as you like, or a whole folder). Columns in this order (a header row is fine):</p>
         <p className="cols">{IMPORT_COLUMNS.join(' · ')}</p>
         <p className="hint">Already worked somewhere else? Add {WORKED_COLUMNS.join(' · ')} after Notes, and each contact keeps its result and dials.</p>
         <textarea rows={9} value={text} onChange={e => setText(e.target.value)} placeholder={'Avery\tCalloway\t214-555-0101\tDriver\tLonestar Freight\tDallas\tTX'} />
         <div className="bar left">
-          <label className="filepick btn">Choose a file<input type="file" accept={TABLE_FILES} onChange={async e => {
-            const f = e.target.files?.[0]; if (f) try { setText(await readTableFile(f)); } catch (err) { d.say((err as Error).message, 'warn'); }
-            e.target.value = '';
-          }} /></label>
+          <label className="filepick btn">Choose files<input type="file" accept={TABLE_FILES} multiple onChange={e => { void pickFiles([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
+          <label className="filepick btn">Choose a folder<input type="file" multiple {...{ webkitdirectory: '' }} onChange={e => { void pickFiles([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
           <label className="check"><input type="checkbox" checked={hc} onChange={e => setHc(e.target.checked)} /> These are Hardcards (union) contacts</label>
         </div>
         <p className="hint">Nothing is saved yet. The next step shows what will be imported and what will be skipped.</p>
