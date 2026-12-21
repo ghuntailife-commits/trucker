@@ -281,12 +281,13 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
           {podium.map((r, i) => {
             const place = i === 1 ? 1 : i === 0 ? 2 : 3;
             if (!r) return <div key={i} className={`pod p${place} empty`} />;
-            return <div key={r.agent} className={`pod p${place} ${r.agent === me ? 'me' : ''}`} title={`${r.name}: ${r.dials} dials · ${r.connects} reached · ${r.booked} booked`}>
+            return <div key={r.agent} className={`pod p${place} ${r.agent === me ? 'me' : ''}`} title={`${r.name}: ${r.dials} dials · ${r.connects} reached · ${r.booked} booked · ${r.pres ?? 0} presented`}>
               {place === 1 && <span className="crown" aria-hidden>♛</span>}
               <span className="av">{face(r)}{isLive(r, now) && <i className="ldot" />}</span>
               <b className="nm">{r.agent === me ? 'You' : r.name.split(' ')[0]}</b>
               <span className="dl">{r.dials}</span>
               <small>{r.connects} reached · <b className="bk">{r.booked} booked</b></small>
+              <small><b className="pr">{r.pres ?? 0} presented</b></small>
               <div className="step"><span>{place}</span></div>
             </div>;
           })}
@@ -298,6 +299,7 @@ function DialBoard({ rows, me, day, now, photos = {} }: { rows: BoardRow[]; me: 
             <span className="bbar"><i style={{ width: `${Math.max(4, (r.dials / lead) * 100)}%` }} /></span>
             <span className="n">{r.dials}</span>
             <span className="bkn" title={`${r.booked} booked today`}>{r.booked} booked</span>
+            <span className="bkn pr" title={`${r.pres ?? 0} presented today`}>{r.pres ?? 0} presented</span>
           </li>)}
         </ol>}
         {mine > 9 && <p className="hint">You&rsquo;re #{mine + 1} with {list[mine].dials} dials. {list[9].dials - list[mine].dials + 1} more to reach the top 10.</p>}

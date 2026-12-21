@@ -23,6 +23,8 @@ import { imageParts, photosFrom, readPhotos } from '../../../../src/arc/photo';
 export const maxDuration = 120;
 
 /** Agents see "Dispatch" where a source is George's own (George, 2026-12-17). */
+/** passage text an agent sees: never names George (George, 2026-12-20) */
+const shownText = (t: string) => t.replace(/George's answer:/g, 'Dispatch answer:').replace(/George says/g, 'Dispatch says').replace(/\bGeorge's\b/g, "Dispatch's").replace(/\bGeorge\b/g, 'Dispatch');
 const shownTitle = (t: string) => t.replace(/^George's (ruling|rulings|answers?|correction)/i, (_m, k: string) => `Dispatch ${k.toLowerCase()}`).replace(/\s*\(from George\)/i, ' (Dispatch / our team)').replace(/^Presentation FAQ:/i, 'Dispatch presentation FAQ:');
 
 export async function POST(req: Request) {
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
     const clientP = about?.contactId ? findContact(db, about.agent, about.contactId).then(c => (c ? gatherSources(db, about.agent, c).catch(() => []) : [])) : Promise.resolve(null);
     const seenP = photos.length ? readPhotos(ai, photos, q).catch(() => '') : Promise.resolve('');
     const { ix, docs } = await arcP;
-    if (!docs.length) return NextResponse.json({ error: 'Spotter has no sources yet. George adds them from the ARCbot notebook.' }, { status: 409 });
+    if (!docs.length) return NextResponse.json({ error: 'Spotter has no sources yet.' }, { status: 409 });
     // follow-up questions ("what about if it was 3 years ago?") search with the earlier question too
     const build = parseBuild(q);
     let client = '';
@@ -130,7 +132,7 @@ export async function POST(req: Request) {
         await db.from('kv').upsert({ key: ASKS_KEY, part: asked, owner: 'shared', value: ask, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
       }
       const cited = citedIn(answer, all.length);
-      return { answer: shown, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: all[n - 1].text.slice(0, 1200), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) };
+      return { answer: shown, asked, next, ...(seen ? { seen } : {}), sources: cited.map(n => ({ n, title: shownTitle(all[n - 1].title), text: shownText(all[n - 1].text.slice(0, 1200)), ...(all[n - 1].from && FROM_LABEL[all[n - 1].from!] ? { kind: FROM_LABEL[all[n - 1].from!] } : {}) })) };
     };
     // the answer appears word by word as Spotter writes it, instead of all at once at the end
     if (wantStream) {

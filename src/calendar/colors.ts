@@ -29,7 +29,7 @@ export const KIND_LABEL: Record<ColorKind, string> = {
   presented: 'Presented', noshow: 'No-shows', mine: 'My own events', gcal: 'Google Calendar events', team: 'Team calendar',
 };
 export const DEFAULT_KIND: Record<ColorKind, ColorId> = {
-  appt: 'blueberry', confirmed: 'peacock', callback: 'banana', followup: 'graphite', sold: 'basil', presented: 'grape',
+  appt: 'blueberry', confirmed: 'peacock', callback: 'flamingo', followup: 'graphite', sold: 'basil', presented: 'grape',
   noshow: 'tomato', mine: 'lavender', gcal: 'graphite', team: 'sage',
 };
 /** Ready-made sets, like Google's color themes: one click repaints every kind. */

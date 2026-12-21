@@ -256,7 +256,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {tab === 'quiz' ? <Quiz /> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
-        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to George.</p>
+        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to Dispatch.</p>
           <div className="arcnext">{STARTERS.map(t => <button key={t} className="chip" disabled={busy} onClick={() => void send(t)}>{t}</button>)}</div></div>}
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
           {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={cite(i)} foot={<>
@@ -266,12 +266,12 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
               <span className="arcsp" />
               {m.q && (m.rated === undefined ? <span className="arcrate">Helpful?
                 <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></span>
-                : <span className="arcrate">{m.rated ? 'Thanks.' : 'Thanks. George will see this one.'}</span>)}
+                : <span className="arcrate">{m.rated ? 'Thanks.' : 'Thanks. Dispatch will look at this one.'}</span>)}
             </div>
             {admin && m.q && <Correct q={m.q} onSaved={t => add({ from: 'note', text: `Saved. ${BOT} will use this from now on: ${t}` })} />}
             {!!m.sources?.length && <div className="arcsrcs">Sources: {m.sources.filter((s, k, all) => all.findIndex(x => x.title === s.title) === k).map((s, k) => <Fragment key={s.n}>{k > 0 && ' · '}<a href="#" onClick={e => { e.preventDefault(); cite(i)(s); }}>{s.n}. {s.title}</a></Fragment>)}</div>}
           </>} /> : <>{!!m.pics?.length && <div className="arcpics">{m.pics.map((src, k) => <a key={k} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Photo sent to Spotter" /></a>)}</div>}<p>{m.text}</p></>}
-          {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to George. His answer will show under &ldquo;Your questions to George&rdquo; and {BOT} will know it from then on.</p>}
+          {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to Dispatch. The answer will show under &ldquo;Your questions to Dispatch&rdquo; and {BOT} will know it from then on.</p>}
         </div>)}
         {busy && !msgs.some(m => m.sid) && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
         <div ref={end} />
@@ -338,7 +338,7 @@ function QuestionsFold({ admin, waiting, has, children }: { admin: boolean; wait
   const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem('dispatch-arc-qfold', v ? 'open' : 'closed'); } catch { /* private window */ } };
   if (!has) return null;
   return <div className="arcqfold">
-    <button className="arcrailh arcfoldbtn" aria-expanded={open} onClick={toggle}><span aria-hidden>{open ? '▾' : '▸'}</span>{admin ? 'Questions for you' : 'Your questions to George'}{waiting ? <span className="arcbadge">{waiting}</span> : null}</button>
+    <button className="arcrailh arcfoldbtn" aria-expanded={open} onClick={toggle}><span aria-hidden>{open ? '▾' : '▸'}</span>{admin ? 'Questions for you' : 'Your questions to Dispatch'}{waiting ? <span className="arcbadge">{waiting}</span> : null}</button>
     {open && children}
   </div>;
 }
@@ -365,7 +365,7 @@ function Asks({ asks, admin, onChange }: { asks: ArcAsk[]; admin: boolean; onCha
           <button className="linkish" disabled={busy === a.id} onClick={() => void save(a, true)}>No answer needed</button></span>
       </div>)}
     </> : <>
-      {asks.slice(0, 10).map(a => <div key={a.id} className="arcask"><p>{a.q}</p>{a.answer ? <p><b>George:</b> {a.answer}</p> : <p className="muted small">Waiting for George.</p>}</div>)}
+      {asks.slice(0, 10).map(a => <div key={a.id} className="arcask"><p>{a.q}</p>{a.answer ? <p><b>Dispatch:</b> {a.answer}</p> : <p className="muted small">Waiting for an answer from Dispatch.</p>}</div>)}
     </>}
     {admin && done.length > 0 && <details><summary className="muted small">Answered ({done.length})</summary>{done.map(a => <div key={a.id} className="arcask"><p>{a.q}</p><p><b>You:</b> {a.answer}</p></div>)}</details>}
   </div>;

@@ -6,6 +6,8 @@ import { pAt, saleAlp } from '../rules/results';
 import { prodMonth } from '../rules/prodMonth';
 
 export interface BoardRow { agent: string; name: string; day: number; dials: number; connects: number; booked: number; at: number;
+  /** Presentations today (George, 2026-12-20). Missing on rows posted before then. */
+  pres?: number;
   /** This week's Standard ALP (George, 2026-12-02: "ALP weekly leaderboard, Standard submit only"): wk = the week's Monday as yyyymmdd. */
   wk?: number; std?: number; stdN?: number;
   /** This production month's Standard ALP (George, 2026-12-08: monthly leaderboard): mo = yyyymm of the production month. */

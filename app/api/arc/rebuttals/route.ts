@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    if (me.role !== 'admin' && me.role !== 'manager') return NextResponse.json({ error: 'Only George can change the rebuttals.' }, { status: 403 });
+    if (me.role !== 'admin' && me.role !== 'manager') return NextResponse.json({ error: 'Only Dispatch admins can change the rebuttals.' }, { status: 403 });
     const b = await req.json().catch(() => ({})) as { action?: string; text?: string; drafts?: RebDraft[]; from?: string; id?: string; say?: string };
     // the objection they all answer, when George picked one or named a new one
     const fx = b as { obj?: string; label?: string; taught?: string };
