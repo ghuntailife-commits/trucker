@@ -1,6 +1,6 @@
 'use client';
 // Home (George, 2026-11-26): the daily production note front and center, then cards with what matters today.
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import type { Page } from '../../src/team/agents';
 import type { DailyNote } from '../../src/home/dailyNote';
 import type { CoachNote } from '../../src/team/coaching';
@@ -108,20 +108,28 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
         <span><i className="sw pace" />Even pace to your goal</span>
         <span className="phint">Hover or tap a day</span>
       </div>
-      <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img"
+      <svg className="pace" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
+        onKeyDown={e => {   // arrows walk the days, Home/End jump, Escape clears (consultant review 2026-12-20)
+          const last = Math.max(1, days.length), cur = hover ?? last;
+          const go = e.key === 'ArrowLeft' ? cur - 1 : e.key === 'ArrowRight' ? cur + 1 : e.key === 'Home' ? 1 : e.key === 'End' ? daysInMonth : null;
+          if (e.key === 'Escape') { setHover(null); return; }
+          if (go == null) return;
+          e.preventDefault(); setHover(Math.max(1, Math.min(daysInMonth, go)));
+        }}
+        onBlur={() => setHover(null)}
         aria-label={`${label} ALP so far: ${money(last.std + last.trial)} (${money(last.std)} standard, ${money(last.trial)} trial) against a ${money(goal)} goal`}>
         {ticks.map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t ? 'grid' : 'axis'} />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="tick">{kfmt(t)}</text></g>)}
         <line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} className="goalline" />
         <text x={W - pad.r + 6} y={y(goal) + 4} className="goallbl">Goal</text>
         <line x1={x(0)} y1={y(0)} x2={x(daysInMonth)} y2={y(goal)} className="paceline2" />
-        {days.length > 0 && <>
+        {days.length > 0 && <g className="pdraw">
           <polygon points={`${stdTop.join(' ')} ${base}`} className="area std" />
           {last.trial > 0 && <polygon points={trialArea} className="area trial" />}
           <polyline points={stdTop.join(' ')} className="topline std" />
           {last.trial > 0 && <polyline points={allTop.join(' ')} className="topline trial" />}
           <circle cx={x(days.length)} cy={y(last.std + last.trial)} r={4.5} className={`alpdot ${last.trial > 0 ? "ontrial" : ""}`} />
-        </>}
+        </g>}
         {xt.map(d => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" className="tick">{dayNum(d)}</text>)}
         {hover != null && <g className="cross"><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} />
           {hd && <circle cx={x(hover)} cy={y(hd.std + hd.trial)} r={4.5} className="alpdot" />}
@@ -130,7 +138,7 @@ function PaceChart({ days, goal, daysInMonth, label, start }: { days: MonthDay[]
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
       </svg>
       {hover != null && (
-        <div className={`ptip ${tipLeft > 60 ? 'left' : ''}`} style={{ left: tipLeft + '%' }}>
+        <div role="status" aria-live="polite" className={`ptip ${tipLeft > 60 ? 'left' : ''}`} style={{ left: tipLeft + '%' }}>
           <b>{dayName(hover)}</b>
           {hd ? <>
             <span>{hd.daySales ? `${hd.daySales} ${hd.daySales === 1 ? 'sale' : 'sales'} that day, ${money(hd.dayAlp)}` : 'No sales that day'}</span>
@@ -380,6 +388,7 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
     return `${r.mbook ?? 0} booked`;
   };
   const meta = MONTH_METRICS.find(m => m.key === metric)!;
+  const flip = useFlip(metric);
   const total = monthTotal(ranked, metric) ?? 0;   // the whole team, not just the 10 shown
   const of = ranked.length > list.length ? ` · top ${list.length} of ${ranked.length}` : '';
   const teamNote = metric === 'alp' ? `Standard + trial · ${usd(total)} team${of}` : metric === 'close' ? `${CLOSE_MIN_PRES}+ presentations to rank`
@@ -394,7 +403,7 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
         {MONTH_METRICS.map(m => <button key={m.key} className={metric === m.key ? 'on' : ''} title={`Rank by ${m.title.toLowerCase()}`} onClick={() => pick(m.key)}>{m.label}</button>)}
       </div>
       {!list.length ? <p className="hint">{empty}</p> :
-        <ol className="alpb">{list.map((r, i) => <li key={r.agent} className={`${r.agent === me ? 'me' : ''} ${i === 0 ? 'top' : ''}`}>
+        <ol className="alpb" ref={flip}>{list.map((r, i) => <li key={r.agent} data-k={r.agent} className={`${r.agent === me ? 'me' : ''} ${i === 0 ? 'top' : ''}`}>
           <span className="rk">{i + 1}</span><span className="av sm">{face(r)}</span>
           <span className="who"><b>{r.agent === me ? 'You' : r.name}</b><small>{sub(r)}</small></span>
           <span className="bbar"><i style={{ width: `${Math.max(3, (val(r) / lead) * 100)}%` }} /></span>
@@ -461,4 +470,28 @@ function WeekAhead({ week, go }: { week: WeekDay[]; go: () => void }) {
       <b>{d.count}</b><small>{d.count ? 'booked' : 'open'}</small>
     </button>)}</div>
   </section>;
+}
+
+/** Rows glide to their new rank when the ranking changes (FLIP, by stable agent id, ~260 ms). Only on a user's switch,
+ *  never on live refreshes; off for reduced motion. */
+function useFlip(key: string) {
+  const ref = useRef<HTMLOListElement>(null);
+  const last = useRef<Map<string, number>>(new Map());
+  const prevKey = useRef(key);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const rows = [...el.querySelectorAll<HTMLElement>('li[data-k]')];
+    const now = new Map(rows.map(r => [r.dataset.k!, r.offsetTop]));
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prevKey.current !== key && !reduce) {
+      for (const r of rows) {
+        const was = last.current.get(r.dataset.k!);
+        const dy = was == null ? 0 : was - r.offsetTop;
+        if (was == null) r.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+        else if (dy) r.animate?.([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      }
+    }
+    prevKey.current = key; last.current = now;
+  });
+  return ref;
 }
