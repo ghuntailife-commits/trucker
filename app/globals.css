@@ -3457,3 +3457,42 @@ p.err { color: var(--red); font-size: 13px; }
 .libkind button { border:0; background:none; padding:4px 10px; border-radius:6px; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; }
 .libkind button.on { background:var(--panel, #fff); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.08); font-weight:500; }
 .qt.lib td.libkindc { text-align:left; } .qt.lib td.libkindc .spill.mini { display:inline-flex; margin-left:0; }
+
+/* Contacts workspace. Keep the existing theme palette and compact record inspector. */
+.work.nxl .views2 {gap:6px; padding-block:3px}
+.work.nxl .views2>button {transition:background .16s, box-shadow .16s; border-radius:8px}
+.work.nxl .views2>button.on {box-shadow:0 2px 5px color-mix(in srgb,var(--c) 20%,transparent)}
+.work.nxl .tscroll {container-type:inline-size; isolation:isolate}
+.qt.ctTable th {background:linear-gradient(var(--panel),var(--panel2)); white-space:nowrap; border-block:1px solid var(--line); position:sticky; top:0; z-index:3}
+.ctTable th .linkish {font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit}
+.ctGrip {position:absolute;inset:0 0 0 auto;width:6px;cursor:col-resize;touch-action:none}
+.ctGrip:hover,.ctGrip:active {background:var(--bar)}
+.qt.ctTable tbody td {transition:background .15s; font-variant-numeric:tabular-nums}
+.qt.ctTable td[style] {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qt.ctTable.ct-compact td {padding-block:4px}
+.qt.ctTable.ct-compact .cname small {display:none}
+.qt.ctTable.ct-comfortable td {padding-block:13px}
+.qt.ctTable .cname {min-width:160px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.qt.ctTable .cname small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qt.ctTable tbody tr:has(.pickc input:checked) td {background:var(--cur)}
+.qt.ctTable tbody tr:hover td {background:color-mix(in srgb,var(--cur) 68%,var(--panel))}
+@container (min-width:640px) {
+ .qt.ctTable .pickc {position:sticky;left:0;min-width:38px;width:38px;max-width:38px;z-index:2;background:var(--panel)}
+ .qt.ctTable .cname,.qt.ctTable .ctName {position:sticky;left:38px;z-index:2;background:var(--panel);box-shadow:1px 0 var(--line)}
+ .qt.ctTable thead .pickc,.qt.ctTable thead .ctName {z-index:5;background:var(--panel2)}
+ .qt.ctTable tr.cur td {background:var(--cur)}
+}
+.ctScope,.ctOptions>div,.ctOptions label {display:flex;align-items:center;gap:8px}
+.ctScope {padding:6px 10px;background:var(--cur);border-radius:8px;flex-wrap:wrap}
+.ctScope b {color:var(--amber)}
+.ctOptions>div,.ctGuide section {padding:8px 4px;border-bottom:1px solid var(--line2)}
+.ctOptions label {flex:1}
+.ctOptions input {width:auto}
+.ctOptions .seg button {text-transform:capitalize}
+.ctGuide p {margin:3px 0;color:var(--muted)}
+.board2 {grid-template-columns:repeat(7,minmax(170px,1fr))}
+@media(prefers-reduced-motion:no-preference){
+ .work.nxl .rec2 {animation:ctEnter .18s ease-out}
+ @keyframes ctEnter {from {opacity:.35;transform:translateX(9px)}}
+}
+@media(prefers-reduced-motion:reduce){.work.nxl .views2>button,.qt.ctTable tbody td{transition:none}}

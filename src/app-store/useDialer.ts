@@ -583,18 +583,21 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     sweeping.current = true;
     try {
       const day = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' }).format(ms);
-      for (const why of ['rested', 'worn', 'idle', 'noshow'] as const) {
+      for (const why of Object.keys(REST_REASON) as (keyof typeof REST_REASON)[]) {
         const grp = out.filter(o => o.why === why);
         if (!grp.length) continue;
         const until = new Map(grp.map(o => [o.c.id, o.until]));
-        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, `${day(t)}: Back to the contact library to rest until ${day(o.until)} (${REST_REASON[why].toLowerCase()})`) }));
+        const noted = grp.map(o => ({ ...o.c, notes: addNote(o.c.notes, `${day(t)}: Returned to the contact library (${REST_REASON[why].toLowerCase()})`) }));
         await returnToLibrary(agent, agentName, noted, REST_REASON[why], t, c => until.get(c.id));
       }
       batch('Resting to library', { removed: out.map(o => o.c.id) }, out.length === 1 ? `${out[0].c.first} ${out[0].c.last} went back to the contact library to rest.`
         : `${out.length} resting contacts went back to the contact library.`);
       return out.length;
+    } catch {
+      say('Could not return contacts. Dispatch will retry.', 'warn');
+      return 0;
     } finally { sweeping.current = false; }
-  }, [s, agent, batch, CFG.tz]);
+  }, [s, agent, batch, CFG.tz, say]);
   const say2 = say;
   const resetDemo = useCallback(() => { const t = Date.now(); setS(resort(fresh(t, agent, CFG.tz), t, CFG)); say('Demo data reset.'); }, [say]);
 

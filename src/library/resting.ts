@@ -12,15 +12,18 @@ export const REST_RULES = { worn: true, days: 75, wornDials: 14, idleDials: 9, i
 /** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
 export const SETTLE_MS = 10 * 60_000;
 
-export type RestWhy = 'rested' | 'worn' | 'idle' | 'noshow';
+export type RestWhy = 'dialRest' | 'declined' | 'hangup' | 'suppressed' | 'rested' | 'worn' | 'idle' | 'noshow';
 const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
 
 /** Why this contact should go back to rest in the library now, or null. */
 export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | null {
+  const outcome = outcomeRoute(c);
+  if (outcome && (c.lastDialed == null || now - c.lastDialed >= SETTLE_MS)) return outcome;
+  if (c.holdKind === 'rest' && c.holdUntil != null && c.holdUntil > now) return 'rested';
   if (c.list === 'Hardcards') return null;                        // George's referral cards stay with the agent
   if (c.lastDialed != null && now - c.lastDialed < SETTLE_MS) return null;
-  if (c.holdKind === 'rest' && c.holdUntil != null && c.holdUntil > now) return 'rested';
   if (c.holdKind === 'pause' && c.holdUntil != null && c.holdUntil > now) return null;
+  if (numberRest(c, now)) return 'dialRest';
   const k = tagKind(c.tag);
   if (rules.worn && k === 'none' && hasNumber(c) && c.dials >= rules.wornDials) return 'worn';
   // George 2026-12-04: over 8 dials, left untouched, and nothing open (no sale, follow-up, callback, appointment...)
@@ -38,9 +41,26 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
 
 /** Until when it rests in the library: the agent's own rest date, or the rule's days from now. */
 export function restUntil(c: Contact, why: RestWhy, now: number, rules = REST_RULES): number {
+  if (why === 'dialRest' && c.callAt) return c.callAt;
   return why === 'rested' && c.holdUntil != null ? c.holdUntil : now + rules.days * DAY_MS;
 }
-export const REST_REASON: Record<RestWhy, string> = { noshow: 'No-show: 5 tries or 14 days without contact', rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
+export function outcomeRoute(c: Contact): RestWhy | null {
+  const k = tagKind(c.tag);
+  if (k === 'dnc' && c.returnOutcome === 'dnc') return 'suppressed';
+  if (k !== 'notInterested') return null;
+  return c.returnOutcome === 'hungup' ? 'hangup' : c.returnOutcome === 'notint' ? 'declined' : null;
+}
+
+// The dial engine marks an automatic rest with a half-step. A callback date alone isn't a rest.
+function numberRest(c: Contact, now: number) {
+  return c.list !== 'Hardcards' && tagKind(c.tag) === 'none' && c.newNumberMark === c.dials + 0.5 && (c.callAt ?? 0) > now;
+}
+
+export function inAgentContacts(c: Contact, now: number) {
+  return !numberRest(c, now) && !outcomeRoute(c) && !restWhy(c, now) && !['given', 'dnc'].includes(tagKind(c.tag));
+}
+
+export const REST_REASON: Record<RestWhy, string> = { dialRest: 'Automatic number rest', suppressed: 'Do not call', declined: 'Not interested', hangup: 'Hung up', noshow: 'No-show: 5 tries or 14 days without contact', rested: 'Rested by the agent', worn: 'Worn out: 14+ dials, nobody reached', idle: 'Untouched: over 8 dials and not dialed in 14 days' };
 
 /** The contacts to send back now, with their rest date. */
 export function toRest(contacts: Contact[], now: number, rules = REST_RULES): { c: Contact; why: RestWhy; until: number }[] {

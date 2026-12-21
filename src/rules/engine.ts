@@ -436,6 +436,11 @@ export function dialerAction(c: Contact, key: DialerKey, now: number, cfg: Confi
   }
   // George 2026-11-27: a hang-up (or not interested) whose note says they speak Spanish or another language goes to the Non-English list
   const lang = (key === 'hungup' || key === 'notint') && c.list !== NON_ENGLISH ? nonEnglish(note) : null;
+  if (!r.refused && !lang && (key === 'notint' || key === 'hungup' || key === 'dnc')) {
+    r.contact = { ...r.contact, returnOutcome: key };
+  } else if (!r.refused && r.contact.returnOutcome) {
+    r.contact = { ...r.contact, returnOutcome: undefined };
+  }
   if (lang) parts.push(`Moved to ${NON_ENGLISH} list (was ${c.list})`);
   if (note) parts.splice(parts.length - (lang ? 1 : 0), 0, note);
   if (lang) { r.contact = { ...r.contact, list: NON_ENGLISH }; r.message = `${r.message} Moved to the ${NON_ENGLISH} list (${lang}).`.trim(); }

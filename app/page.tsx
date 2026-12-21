@@ -244,14 +244,16 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // the monthly goal lives in Settings, so George can set everyone's
   const d = { ...d0, goal: me.goal, setGoal: (g: number) => { t.setAgent(agent, { goal: g }); d0.say(`Monthly goal set to $${g.toLocaleString('en-US')}.`); } };
   const ns = useNumberSheet(agent, d0.contacts ?? [], d0.now, TZ, d0.batch, d0.say, !!d0.ready);
-  const lib = useLibrary(agent, { contacts: d0.contacts ?? [], batch: d0.batch }, TZ, !LIVE || t.person?.role === 'admin', t.team.agents.map(a => a.id));
+  const libraryAdmin = LIVE ? t.person?.role === 'admin' && t.person.agent_id === 'george' : t.role === 'admin';
+  const lib = useLibrary(agent, { contacts: d0.contacts ?? [], batch: d0.batch }, TZ, libraryAdmin, t.team.agents.map(a => a.id));
   // resting contacts go back to the library's Resting tab: when Dispatch opens and every 10 minutes (George, 2026-12-04)
   const sweepRef = useRef(d0.restSweep); sweepRef.current = d0.restSweep;
   useEffect(() => {
     if (!d0.ready) return;
     const go = () => { if (!document.hidden) void sweepRef.current(me.name).catch(() => {}); };
-    const first = setTimeout(go, 5_000), id = setInterval(go, 10 * 60_000);
-    return () => { clearTimeout(first); clearInterval(id); };
+    const first = setTimeout(go, 5_000), id = setInterval(go, 60_000);
+    document.addEventListener('visibilitychange', go);
+    return () => { clearTimeout(first); clearInterval(id); document.removeEventListener('visibilitychange', go); };
   }, [d0.ready, agent]); // eslint-disable-line react-hooks/exhaustive-deps
   const [licOpen, setLicOpen] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
@@ -293,7 +295,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const myCal = useMyEvents(agent);
   const occDay = Math.floor(Date.now() / 3_600_000);
   const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
-  const pages = pagesFor(t.role).filter(p => p !== 'coach' || t.role === 'admin' || me.quo || me.twilio);
+  const pages = pagesFor(t.role).filter(p => p !== 'library' || libraryAdmin).filter(p => p !== 'coach' || t.role === 'admin' || me.quo || me.twilio);
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
@@ -1076,15 +1078,15 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
-      {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
-        allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
+      {page === 'contacts' && <ContactsPage key={agent} d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
+        allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={libraryAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
-      {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
+      {page === 'library' && libraryAdmin && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
@@ -1487,7 +1489,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
       {allOpen !== null && <AllSearch agents={t.team.agents.map(a => ({ id: a.id, name: a.name }))} start={allOpen} onClose={() => setAllOpen(null)}
         onOpen={(who, id) => { setAllOpen(null); if (who !== agent) t.setViewer(who as ViewerId); setPendingPick({ agent: who, id }); }} />}
-      {moveIds && <MoveContacts t={t} lib={lib} now={d.now} say={d.say} presetFrom={agent} presetPicked={moveIds} onClose={() => setMoveIds(null)} />}
+      {libraryAdmin && moveIds && <MoveContacts t={t} lib={lib} now={d.now} say={d.say} presetFrom={agent} presetPicked={moveIds} onClose={() => setMoveIds(null)} />}
       {tzOpen && <Dialog title="My time zone" onClose={() => setTzOpen(false)}>
         <div className="newev">
           <p className="hint">Every time on your screens shows in this zone, and your day starts at your midnight. Contacts are still only called inside their own hours.</p>

@@ -2,6 +2,7 @@
 // agent. Was the Lead Library sheet: one tab per state, columns First…Notes, then "Given to" and "Date given".
 // Agents can only be sent contacts in states they are licensed in (they set those in their profile menu).
 import type { Contact } from '../rules/types';
+import { tagKind } from '../rules/tags';
 import { totalDials } from './carry';
 import { dropHeader, IMPORT_COLUMNS, planImport } from '../contacts/importer';
 import { parseState } from '../contacts/states';
@@ -23,6 +24,7 @@ export interface LibraryContact {
   /** Set when an agent sent it back from their list: where they got to with it. */
   history?: { dials: number; tag: string; lastDialed: number | null; returnedBy: string; returnedAt: number; reason: string };
   /** Resting in the library until this time (src/library/resting.ts); can't be handed out before then. */
+  restriction?: 'Do not call' | 'Not interested';
   restUntil?: number | null;
   /** A union hardcard contact (George, 2026-12-20): goes to the agent's Hardcards list, and its photos travel with it
    *  (kv dispatch-hcphoto-library, part = library id). */
@@ -123,13 +125,18 @@ export function checkOtherAgents(plan: HandoutLine[], others: { id: string; name
 }
 
 /** What sending these library contacts to this agent would do, before anything is saved. Same duplicate check as Import. */
+export function restriction(c: LibraryContact) {
+  return c.restriction ?? (tagKind(c.history?.tag) === 'dnc' ? 'Do not call' : null);
+}
+
 export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient, theirs: Contact[], opts: { now: number; nextId: (i: number) => string; resting?: boolean }): HandoutLine[] {
   const byId = new Map(lib.map(c => [c.id, c]));
   const picked = ids.map(id => byId.get(id)).filter((c): c is LibraryContact => !!c);
   const out: HandoutLine[] = [], send: LibraryContact[] = [];
   for (const c of picked) {
     const name = `${c.first} ${c.last}`.trim();
-    if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
+    if (restriction(c)) out.push({ libId:c.id, name, state:c.state, ok:false, result:'Skipped — '+restriction(c) });
+    else if (c.givenTo) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - already given to ${c.givenTo}` });
     else if (!opts.resting && isResting(c, opts.now)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - resting until ${new Date(c.restUntil!).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'America/New_York' })}` });
     else if (!licensed(to.states, c.state)) out.push({ libId: c.id, name, state: c.state, ok: false, result: `Skipped - ${to.name} is not licensed in ${parseState(c.state)?.name ?? c.state}` });
     else { out.push({ libId: c.id, name, state: c.state, ok: true, result: '' }); send.push(c); }
@@ -147,7 +154,8 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
 
 /** Marks the sent contacts as given and records the send for Undo. */
 export function applyHandout(state: LibraryState, plan: HandoutLine[], to: Recipient, now: number, id: string): { state: LibraryState; handout: Handout; added: Contact[] } {
-  const ok = plan.filter(l => l.ok && l.contact);
+  const blocked = new Set(state.contacts.filter(restriction).map(c => c.id));
+  const ok = plan.filter(l => l.ok && l.contact && !blocked.has(l.libId));
   const given = new Set(ok.map(l => l.libId));
   const handout: Handout = { id, at: now, agent: to.id, agentName: to.name, items: ok.map(l => ({ libId: l.libId, contactId: l.contact!.id })) };
   return {
@@ -252,7 +260,9 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; by?
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
     const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
-    const rest = r.restUntil ? { restUntil: r.restUntil } : { restUntil: null };
+    const prior = hit && restriction(hit);
+    const block = tagKind(c.tag)==='dnc' || prior==='Do not call' ? 'Do not call' : prior || (c.returnOutcome==='notint' ? 'Not interested' : undefined);
+    const rest: Pick<LibraryContact, 'restUntil'|'restriction'> = {restUntil: r.restUntil ?? null, ...(block ? {restriction:block} : {})};
     const hc = c.list === 'Hardcards';
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest, ...(hc ? { hardcard: true } : {}) }); updated++; links.push({ by: r.by ?? '', contactId: c.id, libId: hit.id, hardcard: hc || !!hit.hardcard }); }
     else {

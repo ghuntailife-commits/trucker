@@ -2,6 +2,7 @@
 // The contact library in the demo: kept in this browser. Sending to the signed-in agent goes straight into their lists
 // (one Undo step); sending to anyone else lands in their inbox and joins their lists the next time their screen opens.
 // With the database connected this is the library_contacts table (migration 0006) and the send is one transaction.
+import { writeNow } from '../live/kvStore';
 import { LIVE } from '../live/supabase';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIB_PHOTOS, moveHcPhotos } from '../live/hcPhotos';
@@ -21,7 +22,8 @@ export interface Inbox { contacts: Contact[]; removed: string[]; [k: string]: un
 export const inboxKey = (agent: AgentId) => `dispatch-inbox-${agent}`;
 
 export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (label: string, change: { added?: Contact[]; removed?: string[] }, message: string) => void }, tz: string, admin = false, agentIds: string[] = []) {
-  const [st, setSt] = useState<LibraryState | null>(null);
+  const [loaded, setSt] = useState<LibraryState | null>(null);
+  const st = admin ? loaded : null;
   const stRef = useRef(st); stRef.current = st;
   /** Hardcard photos follow the contact (George, 2026-12-20). Runs after the move is saved; a failure only costs the photo. */
   const carryPhotos = (moves: { from: { agent: string; id: string }; to: { agent: string; id: string } }[]) => {
@@ -29,13 +31,18 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     void (async () => { for (const m of moves) await moveHcPhotos(m.from, m.to).catch(e => console.warn('hardcard photo move', e)); })();
   };
   useEffect(() => {
+    if (!admin) { setSt(null); return; }
     let live = true;
     loadState<LibraryState>(KEY).then(got => { if (live) setSt(got && got.v === 1 ? got : { v: 1, contacts: LIVE ? [] : demoLibrary(tz), handouts: [] }); });
     return () => { live = false; };
-  }, [tz]);
+  }, [tz, admin]);
 
   /** Contacts agents sent back from their lists (admin only): taken into the library, then the boxes are emptied. */
+  const pulling = useRef(false);
   const pullReturns = useCallback(async () => {
+    if (pulling.current || !stRef.current) return 0;
+    pulling.current = true;
+    try {
     if (!admin || !agentIds.length) return 0;
     const boxes = await Promise.all(agentIds.map(a => loadState<{ items: Returned[] }>(returnKey(a)).then(b => ({ a, items: b?.items ?? [] })).catch(() => ({ a, items: [] as Returned[] }))));
     const items = boxes.flatMap(b => b.items);
@@ -44,9 +51,23 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     if (!cur) return 0;
     const m = mergeReturns(cur, items, i => `lib-r${t.toString(36)}-${i}`);
     setSt(m.state);
-    for (const b of boxes) if (b.items.length) await saveState(returnKey(b.a), { items: [] });
+    // Persist the merged contacts before acknowledging the corresponding returns.
+    if (LIVE) await writeNow(KEY, m.state);
+    for (const b of boxes) if (b.items.length) {
+      const key = returnKey(b.a);
+      const merged = new Set(b.items.map(i => JSON.stringify([i.contact.id,i.at])));
+      const latest = await loadState<{items: Returned[]}>(key);
+      if (!latest) continue;
+      const items = latest.items.filter(i => !merged.has(JSON.stringify([i.contact.id,i.at])));
+      if (LIVE) await writeNow(key, {items});
+      else await saveState(key, {items});
+    }
     carryPhotos(m.links.filter(l => l.hardcard && l.by).map(l => ({ from: { agent: l.by, id: l.contactId }, to: { agent: LIB_PHOTOS, id: l.libId } })));
     return items.length;
+    } catch (error) {
+      console.warn('Library return sync failed', error);
+      return 0;
+    } finally { pulling.current = false; }
   }, [admin, agentIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st) void pullReturns(); }, [!!st]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st) saveState(KEY, st); }, [st]);

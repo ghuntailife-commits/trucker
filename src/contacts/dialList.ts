@@ -2,6 +2,7 @@
 // fresh ones from Tennessee". A recipe is groups in order; each group picks a kind of contact, states, a dial
 // range and how many. Today switches to the built list until the agent ends it.
 import type { Contact, LogEvent } from '../rules/types';
+import { inAgentContacts } from '../library/resting';
 import { tagKind } from '../rules/tags';
 import { isHeld } from '../rules/hold';
 import { ageOf } from './age';
@@ -55,7 +56,7 @@ export interface ListCtx { now: number; lost: Set<string>; /** contact id -> tru
 
 /** Contacts a dialing list never takes: no number, paused or resting, booked, sold, do not call, bad, given away. */
 export function dialable(c: Contact, now: number): boolean {
-  if (!(c.phone || c.backup) || isHeld(c, now)) return false;
+  if (!inAgentContacts(c, now) || !(c.phone || c.backup) || isHeld(c, now)) return false;
   const k = tagKind(c.tag);
   return !['scheduled', 'sold', 'dnc', 'bad', 'given', 'calledInto'].includes(k);
 }

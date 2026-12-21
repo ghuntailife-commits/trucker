@@ -16,6 +16,8 @@ export interface SwapMemo {
 export interface Spouse { first: string; last: string; phone: string; email?: string }
 
 export interface Contact {
+  /** Distinguish new outcomes from the historical combined hang-up / declined tag. */
+  returnOutcome?: 'notint' | 'hungup' | 'dnc';
   id: string;                 // permanent contact ID
   list: string;               // state name, or "Hardcards"
   tag: string;                // disposition tag, exact Rules text, '' = none

@@ -8,7 +8,7 @@ import { searchContacts } from '../../src/search/conditions';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
-import { alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
+import { restriction, alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
 import type { Contact } from '../../src/rules/types';
 import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
@@ -134,7 +134,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const sortedRows = found && sort === sortAtSearch ? rows : sorted0;   // while searching: best matches first, until a header is clicked
   // on the Resting tab, resting contacts can be picked and sent to an agent straight from there, without making them
   // ready first (George, 2026-12-18: "keep them in the resting tab but allow them to be moved anyways")
-  const canPick = (c: typeof rows[number]) => !c.givenTo && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
+  const canPick = (c: typeof rows[number]) => !restriction(c) && !c.givenTo && (show === 'numbers' || !isResting(c, now)) && (!agent || licensed(agent.states, c.state));
   const pickable = useMemo(() => sortedRows.filter(canPick), [sortedRows, agent, now, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
@@ -492,6 +492,7 @@ function EditLibContact({ c, onClose, onSave, onDelete, focus }: { c: LibraryCon
 
 /** Fresh or Aged, with dials (George, 2026-12-21). Aged = came back from an agent. */
 function KindPill({ c, now }: { c: LibraryContact; now: number }) {
+  if (restriction(c)) return <span className="spill mini red">{restriction(c)}</span>;
   if (!isAged(c, now)) return <span className="spill mini green" title="Never given out">Fresh</span>;
   const d = c.history?.dials ?? 0;
   return <span className="spill mini amber" title={c.history ? `${c.history.reason || 'Returned'} · from ${c.history.returnedBy}` : 'Came back from an agent'}>Aged · {d} {d === 1 ? 'dial' : 'dials'}</span>;
