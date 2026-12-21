@@ -51,6 +51,11 @@ const BECAUSE = { name: 'Langer, Blank & Chanowitz, the copy machine study (1978
 const LIMRA26 = { name: 'LIMRA and Life Happens, 2026 Insurance Barometer: Facts About Life Insurance', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance.pdf' };
 const CALIBRATED = { name: 'The Black Swan Group (Chris Voss): The Power of Calibrated Questions', url: 'https://www.blackswanltd.com/newsletter/the-power-of-calibrated-questions-shaping-conversations-with-precision' };
 const CALIBRATED2 = { name: 'MasterClass: How to Use Calibrated Questions (Chris Voss)', url: 'https://www.masterclass.com/articles/how-to-use-calibrated-questions-to-negotiate-strategically' };
+const AUTHORITY = { name: 'Influence at Work (Robert Cialdini): The Science of Persuasion, Authority', url: 'https://www.influenceatwork.com/6-principles-of-persuasion/' };
+const LOSSAV = { name: 'Scientific American: What Is Loss Aversion? (Russell Poldrack)', url: 'https://www.scientificamerican.com/article/what-is-loss-aversion/' };
+const WEI = { name: 'Gong Labs: Persuasive Language Techniques Used by Top Sales Reps (23,363 deals)', url: 'https://www.gong.io/resources/labs/persuasive-language-techniques/' };
+const LIMRAGAP = { name: 'LIMRA and Bain: How to Convert Intent to Action, Closing the Life Insurance Coverage Gap (2025)', url: 'https://www.limra.com/en/newsroom/industry-trends/2025/how-to-convert-intent-to-action-closing-the-life-insurance-coverage-gap/' };
+const PERSPECTIVE = { name: 'Association for Psychological Science: It Pays to Know Your Opponent (Galinsky et al., 2008)', url: 'https://www.psychologicalscience.org/news/releases/it-pays-to-know-your-opponent-success-in-negotiations-improved-by-perspective-taking-but-limited-by-empathy.html' };
 const OWNNAME = { name: 'Dale Carnegie\'s name principle, explained by Michigan State University Extension', url: 'https://www.canr.msu.edu/news/using_a_persons_name_in_conversation' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -212,6 +217,27 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'Chris Voss, the former FBI hostage negotiator, uses open "how" and "what" questions to get the other side solving the problem with you. They keep the client in control and bring out the real concern, where yes-or-no questions invite a quick no.',
     try: 'When they stall, ask: "What would need to be true for this to work for your family?" or "How would your wife want us to handle this?"',
     sources: [CALIBRATED, CALIBRATED2], group: 'call', added: '2026-12-18' },
+  // ---------------- Added 2026-12-20
+  { id: 'authority', topic: 'Let others vouch', number: 'Appointments up 20%',
+    what: 'In a study Cialdini describes, a real estate office had the person answering the phone mention each agent\'s experience before passing the call on. Appointments rose 20% and signed contracts 15%. Credentials land better when someone else says them, and early.',
+    try: 'When a teammate books for you, have them say your real experience: "I\'m putting you with Maria, she\'s been helping drivers\' families get covered for years." Do the same for your teammates, and keep it true.',
+    sources: [AUTHORITY], group: 'dial', added: '2026-12-20' },
+  { id: 'lossframe', topic: 'Show what they lose', number: 'Losses feel about 2x gains',
+    what: 'Since Kahneman and Tversky, studies keep finding that most people need a possible win about twice the size of a possible loss before they take a coin-flip bet. Losing something weighs more than gaining the same thing.',
+    try: 'Frame the gap as a loss, not a bonus: "Right now, if something happened, your family loses your paycheck and the house payment goes with it. This keeps that from happening."',
+    sources: [LOSSAV], group: 'call', added: '2026-12-20' },
+  { id: 'wethenI', topic: 'Say we, then I', number: '"We": 2.1 vs 1.4 a minute',
+    what: 'Gong studied 23,363 sales deals. Winning sellers said "we" more early in calls, and when other options came up (2.1 times a minute vs 1.4 for losing sellers). Later, and at price, they switched to "I", so the buyer feels they are dealing with a person, not a company.',
+    try: 'Open with "we": "We work with a lot of union drivers." At the price, make it personal: "I\'d start you at this one, and I\'ll be the one you call."',
+    sources: [WEI], group: 'call', added: '2026-12-20' },
+  { id: 'teachfirst', topic: 'Teach before you sell', number: '90% want to understand first',
+    what: 'LIMRA and Bain found 90% of people who need life insurance say they need to understand it better before they buy, but only two thirds ever try to learn. Two thirds of these prospects name cost or other money priorities as the reason they haven\'t bought.',
+    try: 'Take two minutes to teach before any price: "Let me show you how this works in plain English, then you can decide if it fits." Then check: "Does that make sense so far?"',
+    sources: [LIMRAGAP], group: 'call', added: '2026-12-20' },
+  { id: 'theirshoes', topic: 'Think like them', number: 'Perspective-takers won more',
+    what: 'In Galinsky\'s 2008 negotiation studies, people told to imagine what the other side was thinking reached the most deals, more than people told to feel for the other side. Feeling for them made them liked, but working out their real need closed the deal.',
+    try: 'Before you present, ask yourself what this driver is really weighing (the truck note, the kids, the union plan) and say it first: "I bet you\'re thinking you already have the union policy."',
+    sources: [PERSPECTIVE], group: 'call', added: '2026-12-20' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
