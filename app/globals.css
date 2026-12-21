@@ -3046,3 +3046,19 @@ p.err { color: var(--red); font-size: 13px; }
 @keyframes pdraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .home2 .pace:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px; }
 .home2 .ptip { transition: left .12s ease; }
+
+/* Home ALP panel: Month / Custom range (George, 2026-12-20) */
+.alppanel { display: block; }
+.alpmode { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line2); margin: 0 0 12px; }
+.alpmode button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 7px; cursor: pointer; transition: background .15s, color .15s; }
+.alpmode button[aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.alpmode button:focus-visible, .rgpre button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rgpick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
+.rgpick label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.rgpick input { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); color-scheme: inherit; }
+.rgpre { display: flex; flex-wrap: wrap; gap: 6px; }
+.rgpre button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; transition: background .15s; }
+.rgpre button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.rgup { color: var(--green-ink); font-weight: 600; } .rgdown { color: var(--red); font-weight: 600; }
+.rgnote { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+@media (prefers-reduced-motion: reduce) { .alpmode button, .rgpre button { transition: none; } }
