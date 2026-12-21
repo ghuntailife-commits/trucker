@@ -1,0 +1,81 @@
+// How Dispatch works, for "Ask about Dispatch" in Help & ideas (George, 2026-12-20). Plain how-tos; Claude answers
+// only from this. Keep it current when a feature changes. No names of team members here.
+export const GUIDE = `
+# Dispatch how-to guide
+
+## Getting around
+- The menu on the left opens each page: Home, Today, Phone, Appointments, Contacts, Needs Number, Results, Coaching, Ask Spotter, and (admin only) Contact library and Admin. "Fold to icons" at the bottom makes the menu narrow.
+- Your picture in the top right corner opens the profile menu: My profile (photo and name), My texts, My reminders, My headset, My voicemail greeting, My email signature, My business card, Incoming call ring, Cash value calculator, night mode, and Sign out.
+- The search box at the top finds any contact by name, phone, company or plain English (for example "Texas no-shows over 50").
+- Help & ideas (the navy ? at the bottom of the menu) answers questions about Dispatch and sends problems or ideas to the admin as a ticket.
+
+## Home
+- "Start my day" (or "Keep dialing") opens Today and starts calling. The line under it shows how many contacts are left to dial, callbacks waiting and your next appointment.
+- The rings show today's dials and booked appointments against your daily targets. The admin or your leader sets the targets.
+- The dial streak counts workdays in a row with at least one dial. Sundays don't break it.
+- Week ahead shows booked appointments for the next five working days. Red days have nothing booked yet.
+- Morning Wisdom is the daily quote; "Hide the reflection" folds it.
+- The month chart shows standard and trial ALP against an even pace to your goal. Hover a day for details.
+- Top dialers today shows the team's dials, reached, booked and presented. The month leaderboard can rank by ALP, sales, presentations, booked, dials or close rate.
+
+## Today (the dialer)
+- Today is your call list for the day, sorted so callbacks, follow-ups and no-shows come first, then fresh contacts.
+- The "Dialing:" picker at the top chooses which list you call: My Today, your saved lists, Dispatch lists (Callbacks, No-shows, Follow-ups, Fresh, Dialed not reached, Lost deals, Seniors 65+, Under 50, Hardcards) or "Make a list" with your own filters (states, time zones, ages, dials, last called, words in notes, area codes and more).
+- Press Call (or the green call button) to dial through Dispatch. After each call set a result: No answer, Left voicemail, Callback, Scheduled, Not interested, Sold and others. Keyboard keys 1 to 9 set results quickly (7 Hung up, 8 Called into, 9 Do not call).
+- Auto-dial moves to the next contact by itself. An incoming call shows an Answer button even during a call; "End call & answer" hangs up and answers.
+- If a number is refused by the carrier, Dispatch marks it No answer and keeps going.
+- Today settings let you set the dial range (for example only contacts with 0 to 5 dials).
+- The Truckers / Hardcards switch changes which deck Today builds from.
+- A contact rests automatically after 8 dials on a number and switches to the backup number next round.
+
+## Contacts
+- The Contacts page lists every contact on your list. The colored view buttons filter by status. The deck switch flips between Truckers and Hardcards.
+- Tick States and Status to filter. Click a row's ▸ to open it in place: Call, Set a result, Text, Add to Today, Call next, Pause, Rest, Resume, Email & forms, Full record & edit, Move to another agent, Back to library.
+- "Import" adds contacts from CSV or Excel files (several files or a whole folder at once).
+- Back to library sends ticked contacts to the admin's contact library (Aged tab) with their notes and history.
+- The Notes column shows the latest note. Edit any column in the full record.
+
+## Phone (texts and calls)
+- Messages lists text conversations. The green Call button calls the person. "Contact info" shows their status, numbers, details and notes; "Open full record" opens the contact.
+- Missed calls lists calls you missed with Call back. Keypad dials any number.
+- You can add a picture, your business card or hardcard photos to a text when picture texts are on.
+- Calls forwarded to your cell still show in Missed calls if you don't answer.
+
+## Appointments
+- The calendar shows booked appointments, callbacks (pink with a phone icon), confirmations and no-shows. Click one to open its card: Call, Text, Confirm, Showed, No-show, Reschedule, Delete.
+- Calendar settings (gear) set colors for each kind and the Google Calendar sync.
+- Reminder texts: set them up in the profile menu > My reminders (night before, morning of, 1 hour before). Morning-of and 1-hour texts always send when on.
+- A reminder card pops up when an appointment starts, with Call, Text and Dismiss.
+
+## Sales and results
+- Set a result of Sold to record a sale (face amount, premium, ALP, standard or trial). Dispatch asks before saving a second sale for a contact already sold.
+- Results shows your funnel, sales, presentations, dialing and history. Leaders switch between Me and Team at the top and tick people on or off to see any group.
+- "No prod" on a sale marks it as not produced; it stays as a close but its ALP becomes 0. "Count it again" undoes it.
+- Policy summary and no-cost benefits emails are sent from the contact's Email & forms menu.
+
+## Needs Number
+- Contacts with no phone number. "Find today" builds a list to look up. Paste or import numbers; review before saving.
+
+## Coaching
+- Coaching cards are research-backed sales tips. Monday notes are your weekly coaching note. Game film shows your recorded presentations with notes.
+
+## Ask Spotter
+- Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.
+- Pick a client so Spotter reads their notes. Add up to 3 photos (pill bottles, forms) with the camera button.
+- The Rebuttals tab lists every saved rebuttal by objection. The Cash value tab shows a client's guaranteed cash value, with "Show the client" for screen share.
+- The Spotter tab on the right edge of every page opens Spotter in a side panel.
+- If Spotter can't find it in the guides, the question goes to the admin.
+
+## Calling setup and sound
+- Profile menu > My headset picks your speaker and microphone. If callers can't hear you, check the microphone there and allow the microphone in the browser (the lock icon in the address bar).
+- Profile menu > Incoming call ring picks the ring sound and lets you preview it.
+- If calls show "Dispatch calling isn't connected", reload the page (Ctrl+R) and allow the microphone.
+
+## Sign-in
+- Sign in with your Google account, or with an email link for other email addresses. If Google says the app is unverified, choose Advanced > Go to Dispatch.
+- New agents can sign up; the admin approves them.
+
+## When something is wrong
+- Try reloading the page first (Ctrl+R on Windows, Cmd+R on Mac).
+- If it keeps happening, send a ticket from Help & ideas with what you clicked and a screenshot. The admin answers there and marks it Being worked on or Resolved.
+`;

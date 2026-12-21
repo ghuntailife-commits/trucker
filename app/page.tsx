@@ -10,6 +10,7 @@ import { notesNewestFirst, isHistoryNote, splitByNumber } from '../src/rules/not
 import { tagShort, tagKind } from '../src/rules/tags';
 import { digits10, fmtPhone } from '../src/contacts/phones';
 import { mdTime, md, sameDay, dayKey, contactTz, startOfDay } from '../src/rules/time';
+import { dialStreak, weekAhead } from '../src/home/glance';
 import { parseWhenFor } from '../src/rules/parseWhen';
 import { callContext } from '../src/brief/callContext';
 import { reachByDial } from '../src/rules/stats';
@@ -41,7 +42,8 @@ import { HeadsetDialog } from './ui/headset';
 import { occurrencesBetween } from '../src/calendar/myEvents';
 import { pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
-import { SettingsPage } from './ui/settings';
+import { AdminPage } from './ui/admin';
+import { ResultsHub } from './ui/resultsHub';
 import { AddAgentDialog } from './ui/addAgent';
 import { Signups } from './ui/signups';
 import { QuoText } from './ui/quo';
@@ -82,7 +84,7 @@ import { loadState, saveState } from '../src/app-store/store';
 import { useAiBrief } from '../src/live/useAiBrief';
 import { MENU_PAGES } from '../src/team/agents';
 import { Sidebar, useSidebar, Mark, Wordmark } from './ui/sidebar';
-import { HomePage } from './ui/home';
+import { HomePage, type HomeGlance } from './ui/home';
 import { useDialBoard } from '../src/live/useDialBoard';
 import { dailyNote, waitingCounts } from '../src/home/dailyNote';
 import { mondayNote } from '../src/team/coaching';
@@ -103,7 +105,7 @@ import { QuestionnaireDialog } from './ui/questionnaires';
 import { CashValueDialog, type CvPrefill } from './ui/cashValue';
 import { ageOf } from '../src/contacts/age';
 import { HealthPanel } from './ui/healthPanel';
-import { useSupport, SupportButton, SupportDialog } from './ui/support';
+import { useSupport, SupportDialog } from './ui/support';
 import { BusinessCardDialog } from './ui/businessCard';
 import { MyAddDialog } from './ui/myAdd';
 import { useIncomingCall } from '../src/live/useIncomingCall';
@@ -127,7 +129,7 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -898,6 +900,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const nextDay = upcoming[0]?.callAt ?? null;
   const nextAppts = !apptsLeftToday && nextDay != null ? upcoming.filter(c => sameDay(c.callAt!, nextDay, TZ)).map(c => ({ id: c.id, at: c.callAt, name: `${c.first} ${c.last}`, company: c.company, pill: 'Booked', tone: 'grey' })) : [];
   const nextLabel = nextDay == null ? '' : sameDay(nextDay, d.now + 86_400_000, TZ) ? 'Tomorrow' : new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'short', day: 'numeric' }).format(nextDay);
+  const glance: HomeGlance = {
+    streak: dialStreak(d.log.filter(e => e.kind === 'Dial').map(e => e.at), d.now, TZ),
+    dialGoal: me.dialGoal ?? 100, bookGoal: me.bookGoal ?? 3,
+    week: weekAhead(d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && c.callAt >= startOfDay(d.now, TZ)).map(c => c.callAt!), d.now, TZ),
+    callbacks: waiting.callbacks,
+    nextAppt: (() => { const a = homeAppts.find(x => x.open && (x.at ?? 0) >= d.now - 15 * 60_000); return a ? { at: a.at!, name: a.name } : null; })(),
+    ...(isAdmin || canViewAs ? { setGoals: (dialGoal: number, bookGoal: number) => t.setAgent(agent, { dialGoal, bookGoal }) } : {}),
+  };
   const first = d.today.find(r => !r.done && r.category === 1 && /^(Callback|Follow-up|No-show)/.test(r.why));
   const note = dailyNote({ name: myName, now: d.now, tz: TZ, goal: me.goal, sales: d.sales, stats: s,
     apptsLeft: d.appts.filter(a => a.contact.callAt != null && a.contact.callAt >= d.now && sameDay(a.contact.callAt, d.now, TZ)).map(a => ({ name: `${a.contact.first} ${a.contact.last}`, at: a.contact.callAt! })).sort((a, b) => a.at - b.at),
@@ -906,7 +916,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   return (
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
-      <Sidebar sb={sb} page={page} go={p => setPage(p)} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
+      <Sidebar sb={sb} page={page} go={p => setPage(p)} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
         ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
@@ -947,7 +957,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             title="Daily health check: things in your contacts to fix or look at">
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
-          {LIVE && <SupportButton s={support} onOpen={() => setSupOpen(true)} />}
           <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
@@ -978,7 +987,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
-      {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
+      {page === 'home' && <HomePage glance={glance} salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart}
         go={setPage} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
@@ -993,15 +1002,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
-      {page === 'settings' && <SettingsPage t={t} />}
-      {page === 'status' && <StatusPage t={t} />}
-      {page === 'results' && <ResultsPage d={d} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
+      {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
+      {page === 'results' && <ResultsHub t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
       {page !== 'arc' && pages.includes('arc') && <>
         <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
-        {!spotOpen && <button className="spotdock rebdock" onClick={() => { setRebKey(k => k + 1); setSpotOpen(true); }} title="Quick rebuttals: type what the client said">Rebuttals</button>}
         <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
           <div className="spotdrawerhead"><b>Spotter</b><button className="btn sm" onClick={() => setHealthFor((spotAbout && d.byId.get(spotAbout)) || (call ? d.byId.get(call.id) ?? 'none' : 'none'))}>Health questions</button><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
           <ArcPage compact admin={false} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} rebKey={rebKey} />

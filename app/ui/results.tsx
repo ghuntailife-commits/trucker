@@ -2,7 +2,7 @@
 // Every number is computed from the Activity Log and the sale / no-sale records (src/reports/results.ts).
 'use client';
 import { useSort } from './sort';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
@@ -23,9 +23,14 @@ type DrillT = { title: string; sub?: string; sales: number[]; noSales: number[] 
 type Pick = (title: string, s?: ((x: SaleRecord) => boolean) | null, n?: ((x: NoSaleRecord) => boolean) | null, sub?: string) => void;
 const dayOf = (t: number) => startOfDay(t, TZ);
 const wdOf = (t: number) => (parts(t, TZ).wd + 6) % 7;
-type Tab = 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
+type Tab = 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
+/** True when Results shows a group of people (George, 2026-12-20): their numbers added up, nothing to edit. */
+export const TeamView = createContext(false);
+/** In a team view, the name of the agent a record belongs to (contact ids there are 'agent:id'). */
+export const AgentOf = createContext((id: string) => id.split(':')[0]);
 type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
+const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
 const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' }), monthYear = f({ month: 'long', year: 'numeric' });
 const wkLabel = (a: number, b: number) => { const e = parts(b - 1, TZ).d; return e === parts(a, TZ).d ? mdShort.format(a) : `${mdShort.format(a)}–${e}`; };
@@ -33,14 +38,20 @@ const rate = (b: { reached: number; dials: number }) => Math.min(1, R.pct(b.reac
 const MIN = 30;   // trust a rate once it has about 30 dials
 
 type OnMail = (c: Contact, kind: 'sale' | 'forms' | 'cv') => void;
-export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
-  const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('trucker-results-tab') as Tab) || 'overview'; } catch { return 'overview'; } });
+export function ResultsPage({ d, onDial, onResult, onText, onMail, head, team, title }: { d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
+  /** the Me / Team switch and the people picker (George, 2026-12-20) */ head?: ReactNode;
+  /** set when showing a team: the Team overview and daily history panels */ team?: { overview: ReactNode; daily: ReactNode }; title?: string }) {
+  const key = team ? 'dispatch-results-tab-team' : 'trucker-results-tab';
+  const tabs = team ? TEAM_TABS : TABS;
+  const [tab0, setTab] = useState<Tab>(() => { try { return (localStorage.getItem(key) as Tab) || tabs[0][0]; } catch { return tabs[0][0]; } });
+  useEffect(() => { try { setTab((localStorage.getItem(key) as Tab) || tabs[0][0]); } catch { setTab(tabs[0][0]); } }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tab: Tab = tabs.some(x => x[0] === tab0) ? tab0 : tabs[0][0];
   const [rk, setRk] = useState<RangeKind>('month');
   const [drill, setDrill] = useState<DrillT | null>(null);
   const pickR: Pick = (title, sp, np, sub) => setDrill({ title, sub,
     sales: sp ? d.sales.flatMap((x, i) => (sp(x) ? [i] : [])).reverse() : [],
     noSales: np ? d.noSales.flatMap((x, i) => (np(x) ? [i] : [])).reverse() : [] });
-  const pick = (t: Tab) => { setTab(t); try { localStorage.setItem('trucker-results-tab', t); } catch { /* */ } };
+  const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(key, t); } catch { /* */ } };
   const first = d.log[0]?.at ?? d.now;
   const range = useMemo(() => R.rangeFor(rk, d.now, TZ, first), [rk, d.now, first]);
   const all = useMemo(() => R.rangeFor('all', d.now, TZ, first), [d.now, first]);
@@ -62,10 +73,11 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onD
       <section className="hero">
         <div className="title">
           <div className="eyebrow">{monthYear.format(d.now)} · What&rsquo;s working</div>
-          <h1>Results</h1>
+          <h1>{title ?? 'Results'}</h1>
         </div>
         <div className="rtools">
-          {tab !== 'sales' && tab !== 'history' && (
+          {head}
+          {tab !== 'sales' && tab !== 'history' && tab !== 'team' && (
             <div className="seg mini" role="group" aria-label="Date range">
               {([['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['30d', 'Last 30 days'], ['all', 'All time']] as [RangeKind, string][]).map(([k, l]) =>
                 <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}
@@ -74,15 +86,18 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onD
         </div>
       </section>
       <nav className="subtabs" aria-label="Results sections">
-        {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}
       </nav>
+      <TeamView.Provider value={!!team}>
       <div className="rgrid">
+        {tab === 'team' && team?.overview}
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={all} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={d} r={range} />}
-        {tab === 'history' && <History d={d} />}
+        {tab === 'history' && (team ? team.daily : <History d={d} />)}
       </div>
+      </TeamView.Provider>
       {drill && <Drill d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} onMail={onMail} />}
     </div>
   );
@@ -90,6 +105,7 @@ export function ResultsPage({ d, onDial, onResult, onText, onMail }: { d: D; onD
 
 /** The side sheet a chart click opens: every sale and no-sale behind it. Click one for the dialer or to change it. */
 function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+  const teamRO = useContext(TeamView), agentOf = useContext(AgentOf);
   const [open, setOpen] = useState<string | null>(t.sales.length + t.noSales.length === 1 ? (t.sales.length ? 's' + t.sales[0] : 'n' + t.noSales[0]) : null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const items = [
@@ -121,14 +137,15 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
                 </button>
                 {open === key && (
                   <div className="dbody">
-                    {sale && <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={onMail} />}
+                    {sale && <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={teamRO ? undefined : onMail} />}
                     {ns && <p className="hint">{ns.reason || 'No reason written.'}{ns.followUp ? ` · follow up ${ns.followUp.slice(5).replace('-', '/')}` : ''}{ns.followUpNote ? ` (${ns.followUpNote})` : ''}</p>}
+                    {teamRO ? <p className="hint">{agentOf(rec!.contactId)}&rsquo;s contact. Open their screen with View as to call or change it.</p> : <>
                     <div className="dacts">
                       {real && <button className="btn primary" onClick={() => onDial(rec!.contactId)}>Open in dialer</button>}
                       {phone && <Reach id={rec!.contactId} phone={phone} first={w.first} onText={real ? onText : undefined} />}
                       {!real && <span className="hint">From the Production Desk: not on a calling list.</span>}
                     </div>
-                    {c && <ChangeResult at={rec!.at} target={{ from: kind, index: i }} c={c} d={d} onResult={onResult} onDone={onClose} />}
+                    {c && <ChangeResult at={rec!.at} target={{ from: kind, index: i }} c={c} d={d} onResult={onResult} onDone={onClose} />}</>}
                     {sale && real && c && <SaleNotes d={d} c={c} />}
                   </div>
                 )}
@@ -144,6 +161,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
 /** One floating box that shows any [data-tip] under the pointer (or the last tapped one on a phone). */
 /** The picked sale, open beside the ledger: the same facts and buttons as the side sheet. */
 function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D; sale: SaleRecord; i: number; who: (id: string) => R.Who; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+  const ro = useContext(TeamView), agentOf = useContext(AgentOf);
   const w = sale.who ?? who(sale.contactId);
   const c = contactFor(d, { contactId: sale.contactId, key: 's' + i, kind: 'sold' });
   const real = d.byId.has(sale.contactId);
@@ -152,7 +170,8 @@ function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D
     <div className="eyebrow">{sale.alpType} sale · {mdShort.format(sale.at)}</div>
     <h3 className="spn">{w.first} {w.last}</h3>
     <p className="hint">{[w.company, w.list].filter(Boolean).join(' · ')}</p>
-    <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={onMail} />
+    <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={ro ? undefined : onMail} />
+    {ro ? <p className="hint">Sold by {agentOf(sale.contactId)}. Open their screen with View as to change it.</p> : <>
     <div className="dacts">
       {phone && <Reach id={sale.contactId} phone={phone} first={w.first} onText={real ? onText : undefined} />}
       {real && <button className="linkish" onClick={() => onDial(sale.contactId)}>Open in dialer</button>}
@@ -160,11 +179,13 @@ function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D
     </div>
     {real && c && <SaleNotes d={d} c={c} />}
     {c && <details className="chg"><summary>Change this result</summary><ChangeResult at={sale.at} target={{ from: 'sold', index: i }} c={c} d={d} onResult={onResult} /></details>}
+    </>}
   </section>;
 }
 
 /** A sale in the side sheet: the policy at a glance, the spouse's policy, and the after-sale paperwork (George, 2026-12-11). */
 function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: Contact | null; real: boolean; onMail?: OnMail }) {
+  const teamRO = useContext(TeamView);
   const sp = sale.spouse ? null : d.sales.find(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
   const prod = sale.prodMonth ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${sale.prodMonth}-15`)) : '';
   return <>
@@ -184,9 +205,9 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
       <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
       {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}
       <button className="btn" onClick={() => onMail(c, 'cv')}>Cash value</button></div>}
-    <div className="dacts">{sale.noProd
+    {!teamRO && <div className="dacts">{sale.noProd
       ? <button className="btn" onClick={() => d.setNoProd(sale, false)}>Count it again</button>
-      : <button className="btn" data-tip="The policy stays in force and the sale stays on record, but its ALP comes out of every production total." onClick={() => d.setNoProd(sale, true)}>No prod</button>}</div>
+      : <button className="btn" data-tip="The policy stays in force and the sale stays on record, but its ALP comes out of every production total." onClick={() => d.setNoProd(sale, true)}>No prod</button>}</div>}
   </>;
 }
 
@@ -314,6 +335,7 @@ function ReachByDialPanel({ d, r, span = 1 }: { d: D; r: R.Range; span?: number 
 // ---------- Sales ----------
 function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; who: (id: string) => R.Who; all: R.Range; pick: Pick; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const s = R.salesSummary(d.sales, d.log, d.now, TZ, d.goal);
+  const teamView = useContext(TeamView);
   const [showAll, setShowAll] = useState(false);
   const [editGoal, setEditGoal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -342,7 +364,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
   // Layout A (George, 2026-12-11): the month and its goal on top, a short ledger with the picked sale open beside it, charts below
   return <>
     {adding && <OutsideSaleForm now={d.now} onClose={() => setAdding(false)} onSave={d.addOutsideSale} />}
-    <Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={editGoal == null
+    <Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={teamView ? <span className="muted">Team goal {fmt$(s.goal)}</span> : editGoal == null
       ? <button className="linkish goal" onClick={() => setEditGoal(String(s.goal))}>Monthly goal {fmt$(s.goal)} ✎</button>
       : <span className="goaled"><input autoFocus inputMode="decimal" value={editGoal} onChange={e => setEditGoal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGoal(); if (e.key === 'Escape') setEditGoal(null); }} /><button className="btn sm" onClick={saveGoal}>Save</button></span>}>
       <div className="bigrow"><b className="c-sold herob">{fmt$(s.alp)}</b><b className="c-dials">{Math.round(goalPct * 100)}%</b></div>
@@ -361,7 +383,7 @@ function Sales({ d, who, all, pick, onDial, onResult, onText, onMail }: { d: D; 
 
     <div className="span4 ledgerwrap">
       <Panel title="Latest sales" meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
-        <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button></span>}
+        {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button>}</span>}
         foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
           <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
         <div className="tscroll">

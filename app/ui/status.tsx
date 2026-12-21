@@ -12,7 +12,7 @@ type Resp = { aiSpend?: { day: string; by: Record<string, { calls: number; usd: 
 const DOT: Record<Level, [string, string]> = { ok: ['All good', 'green'], warn: ['Look', 'amber'], bad: ['Problem', 'red'], off: ['Not used', 'grey'] };
 const ORDER: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 
-export function StatusPage({ t }: { t: Team }) {
+export function StatusPage({ t, embedded }: { t: Team; embedded?: boolean }) {
   const [r, setR] = useState<Resp | null>(null);
   const [err, setErr] = useState('');
   const [at, setAt] = useState(0);
@@ -48,8 +48,8 @@ export function StatusPage({ t }: { t: Team }) {
   const counts = useMemo(() => { const c = { bad: 0, warn: 0, ok: 0, off: 0 }; for (const x of rows) c[x.w]++; return c; }, [rows]);
 
   return (
-    <div className="respage setpage">
-      <section className="hero"><div className="title"><div className="eyebrow">Only you see this</div><h1>System status</h1>
+    <div className={embedded ? 'setpage' : 'respage setpage'}>
+      <section className={embedded ? 'hero adminbar' : 'hero'}><div className="title">{!embedded && <><div className="eyebrow">Only you see this</div><h1>System status</h1></>}
         <p className="muted">{at ? `Checked ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · refreshes every minute` : 'Checking…'}{' '}
           <button className="linkish" onClick={() => void load()}>Check now</button></p></div>
         {r && <div className="cells">{(['bad', 'warn', 'ok'] as Level[]).map(l => <div className="cell" key={l}><span>{DOT[l][0]}</span><b className={l === 'bad' ? 'red' : l === 'warn' ? 'amber' : 'green'}>{counts[l]}</b></div>)}</div>}

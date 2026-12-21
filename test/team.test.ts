@@ -5,7 +5,7 @@ import { TAGS } from '../src/rules/tags';
 import type { LogEvent } from '../src/rules/types';
 import { withRoster } from '../src/team/agents';
 import { groupOf, seriesFor } from '../app/ui/team';
-import { defaultTeam, pagesFor, visibleAgents, configFor, checkRules, ruleChanges, defaultRules, viewers } from '../src/team/agents';
+import { defaultTeam, pagesFor, visibleAgents, descendants, makesLoop, configFor, checkRules, ruleChanges, defaultRules, viewers } from '../src/team/agents';
 import { healthCheck, healthCount } from '../src/team/health';
 import { mondayNote, lastWeek } from '../src/team/coaching';
 import { e164, textFor, checkText, sendTextRequest, readEvent, matchContact, verifySignature, eventNote, textParts } from '../src/quo/quo';
@@ -29,11 +29,18 @@ describe('roles', () => {
     expect(viewers(team).at(-1)!.name).toBe('Boss');
   });
   it('a team lead sees themselves and the agents under them (George, 2026-11-26)', () => {
-    expect(pagesFor('lead')).toContain('team');
+    expect(pagesFor('lead')).not.toContain('team');   // Team lives in Results now (George, 2026-12-20)
+    expect(pagesFor('lead')).toContain('results');
     expect(pagesFor('lead')).not.toContain('library');
     expect(visibleAgents({ id: 'braga', role: 'lead' }, team).map(a => a.id)).toEqual(['braga', 'ayden', 'carlos', 'anum']);
     expect(visibleAgents({ id: 'bradley', role: 'lead' }, team).map(a => a.id)).toEqual(['bradley', 'harvey']);
     expect(team.agents.filter(a => a.leadId === 'george').map(a => a.name)).toEqual(['Austin', 'Gracie', 'Marshall', 'Dan', 'Sophia', 'Aaron']);
+    // every level down: put Sophia under Gracie and Gracie sees her (George, 2026-12-20)
+    const t2 = { ...team, agents: team.agents.map(a => (a.id === 'gracie' ? { ...a, role: 'lead' as const } : a.id === 'sophia' ? { ...a, leadId: 'gracie' } : a)) };
+    expect(visibleAgents({ id: 'gracie', role: 'lead' }, t2).map(a => a.id)).toEqual(['gracie', 'sophia']);
+    expect(descendants(t2.agents, 'george').map(a => a.id)).toContain('sophia');
+    expect(makesLoop(t2.agents, 'gracie', 'sophia')).toBe(true);
+    expect(makesLoop(t2.agents, 'sophia', 'austin')).toBe(false);
     expect(team.agents.filter(a => a.role === 'admin').map(a => a.id)).toEqual(['george']);
     expect(team.agents.find(a => a.id === 'austin')!.states).toEqual(['Florida', 'Texas', 'Pennsylvania', 'West Virginia']);
   });

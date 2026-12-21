@@ -10,7 +10,7 @@ export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
 export type AgentId = string;
 export type ViewerId = AgentId | 'boss';
-export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status';
+export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
 /** Pages reached from the profile menu, not the top bar. */
 export const MENU_PAGES: Page[] = ['settings', 'status'];
 
@@ -43,7 +43,32 @@ export interface AgentSetting {
   forwardTo?: string;
   /** Dispatch texts this agent's booked contacts reminders on its own (George, 2026-12-11). Needs Dispatch texting. */
   autoRemind?: boolean;
+  /** Taken off Dispatch (George, 2026-12-20): can't sign in, off every list; data kept. The email comes back on Restore. */
+  removedAt?: number;
+  removedEmail?: string;
+  /** Daily targets on Home (George, 2026-12-20): dials and booked appointments a day. Unset = 100 and 3. */
+  dialGoal?: number;
+  bookGoal?: number;
+  /** Rank in the agency (George, 2026-12-20): master general agent, general agent, supervising agent, agent. */
+  rank?: Rank;
+  /** The agent's company code, like DVF71. */
+  code?: string;
 }
+
+export type Rank = 'MGA' | 'GA' | 'SA' | 'AGT';
+export const RANKS: [Rank, string][] = [['MGA', 'Master General Agent'], ['GA', 'General Agent'], ['SA', 'Supervising Agent'], ['AGT', 'Agent']];
+
+/** Everyone under `id` in the leadership tree, at any depth (never `id` itself; safe against loops). */
+export function descendants(agents: AgentSetting[], id: AgentId): AgentSetting[] {
+  const out: AgentSetting[] = [], seen = new Set<AgentId>([id]);
+  for (let i = -1; i < out.length; i++) {
+    const boss = i < 0 ? id : out[i].id;
+    for (const a of agents) if (a.leadId === boss && !seen.has(a.id)) { seen.add(a.id); out.push(a); }
+  }
+  return out;
+}
+/** Would putting `id` under `lead` make a loop (lead is id, or is under id)? */
+export const makesLoop = (agents: AgentSetting[], id: AgentId, lead: AgentId) => lead === id || descendants(agents, id).some(a => a.id === lead);
 
 /** The rules an admin can change from Settings. Everything else stays as approved in config.ts. */
 export type RuleKey = 'retryDays' | 'restDays' | 'backupDials' | 'callbackTries' | 'noShowTries' | 'listSize'
@@ -116,10 +141,11 @@ export function configFor(rules: Partial<RuleSettings> | undefined): Config {
 
 /** What each role can open. The boss sees results and totals only, never contact details. */
 export function pagesFor(role: Role): Page[] {
-  if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'team', 'library', 'settings', 'status'];
+  // Team lives inside Results now, and Admin holds settings, status, numbers and costs (George, 2026-12-20)
+  if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
   // a manager has no list of their own: they start on the Team page and open agents with View as
   if (role === 'manager') return ['team', 'arc'];
-  if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'team'];
+  if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   if (role === 'agent') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   return ['team'];
 }
@@ -128,7 +154,8 @@ export const canSeeContacts = (role: Role) => role !== 'boss';
  *  themselves and the agents under them; the admin and the boss see everyone. */
 export function visibleAgents(viewer: { id: ViewerId; role: Role }, team: TeamSettings): AgentSetting[] {
   if (viewer.role === 'agent') return team.agents.filter(a => a.id === viewer.id);
-  if (viewer.role === 'lead') return team.agents.filter(a => a.active && (a.id === viewer.id || a.leadId === viewer.id));
+  // a leader sees their whole tree, every level down (George, 2026-12-20)
+  if (viewer.role === 'lead') { const under = new Set(descendants(team.agents, viewer.id).map(a => a.id)); return team.agents.filter(a => a.active && (a.id === viewer.id || under.has(a.id))); }
   return team.agents.filter(a => a.active);
 }
 

@@ -17,6 +17,7 @@ export const NAV_ICON: Partial<Record<Page, string>> = {
   coach: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
   library: 'M3 13h5l1.5 2.5h5L16 13h5M3 13l2.5-8h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 8.5h6M8 11h8',
   team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4.5-5.8',
+  admin: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zM9 12l2 2 4-4',
 };
 const NavIco = ({ d }: { d: string }) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -43,13 +44,18 @@ export function useSidebar() {
 
 export interface NavItem { page: Page; label: string; badge?: number | string; tone?: 'red' | 'amber' }
 
-export function Sidebar({ items, page, go, sb, who }: {
+export function Sidebar({ items, page, go, sb, who, help }: {
   items: NavItem[]; page: Page; go: (p: Page) => void; sb: ReturnType<typeof useSidebar>; who: string;
+  /** Help & ideas, at the bottom of the menu (George, 2026-12-20: moved out of the top bar) */
+  help?: { open: () => void; unread: number };
 }) {
   const pick = (p: Page) => { go(p); sb.setMobileOpen(false); };
   return <>
     {sb.mobileOpen && <div className="side-bg" onClick={() => sb.setMobileOpen(false)} />}
-    <aside className={`side ${sb.wide ? 'wide' : 'narrow'} ${sb.mobileOpen ? 'mopen' : ''}`} aria-label="Main menu">
+    {/* clicking the empty part of a folded menu opens it, so the page names show (George, 2026-12-20) */}
+    <aside className={`side ${sb.wide ? 'wide' : 'narrow'} ${sb.mobileOpen ? 'mopen' : ''}`} aria-label="Main menu"
+      onClick={e => { if (!sb.wide && (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('snav'))) sb.toggle(); }}
+      title={sb.wide ? undefined : 'Click to open the menu'}>
       <button className="sbrand" onClick={() => pick('home')} title="Home" aria-label="Dispatch: go to Home">
         <Mark size={30} />{(sb.wide || sb.mobileOpen) && <Wordmark height={24} />}
       </button>
@@ -64,6 +70,9 @@ export function Sidebar({ items, page, go, sb, who }: {
           </button>
         ))}
       </nav>
+      {help && <button className="shelp" onClick={() => { help.open(); sb.setMobileOpen(false); }} title={sb.wide ? undefined : 'Help & ideas'} aria-label="Help and ideas: ask how to do something, report a problem or send an idea">
+        <span className="shq" aria-hidden>?</span><span className="slabel">Help &amp; ideas</span>
+        {help.unread > 0 && <em className="sbadge red">{help.unread}</em>}</button>}
       <button className="scollapse" onClick={sb.toggle} aria-label={sb.wide ? 'Fold the menu to icons' : 'Open the menu'} title={sb.wide ? 'Fold to icons' : 'Open the menu'}>
         <NavIco d={sb.wide ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /><span className="slabel">Fold to icons</span>
       </button>

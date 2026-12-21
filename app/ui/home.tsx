@@ -9,6 +9,7 @@ import type { Recent } from '../../src/home/recent';
 import { rankBoard, rankMonth, metricValue, MONTH_METRICS, CLOSE_MIN_PRES, initials, isLive, type BoardRow, type MonthMetric } from '../../src/team/board';
 import { prodMonth } from '../../src/rules/prodMonth';
 import { TZ } from './shared';
+import type { WeekDay } from '../../src/home/glance';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const Icon = ({ p }: { p: Page }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[p]} /></svg>;
@@ -44,6 +45,18 @@ export interface HomeProps {
   md: (ms: number) => string;
   /** Top dialers today: everyone's numbers (George, 2026-11-28). */
   board?: { rows: BoardRow[]; me: string; day: number; now: number; photos?: Record<string, string> };
+  glance?: HomeGlance;
+}
+
+/** Start my day, streak and targets, week ahead (George, 2026-12-20: Home ideas 1, 4 and 6). */
+export interface HomeGlance {
+  streak: { days: number; today: boolean };
+  dialGoal: number; bookGoal: number;
+  week: WeekDay[];
+  callbacks: number;
+  nextAppt: { at: number; name: string } | null;
+  /** Admin and leaders set an agent's targets. */
+  setGoals?: (dials: number, booked: number) => void;
 }
 
 export interface MonthDay { std: number; trial: number; daySales: number; dayAlp: number }
@@ -144,6 +157,7 @@ export function HomePage(h: HomeProps) {
   const g = Math.max(m.goal, 1), stdW = Math.min(100, (m.std / g) * 100), trialW = Math.min(100 - stdW, (m.trial / g) * 100);
   return (
     <div className="home">
+      {h.glance && <StartDay g={h.glance} s={s} h={h} />}
       <section className="hcard note">
         <div className={`ntheme ${note.theme.tone}`}><span className="tchip">{note.theme.name}</span><p>{note.theme.message}</p></div>
         <h1>{note.hello}</h1>
@@ -181,6 +195,8 @@ export function HomePage(h: HomeProps) {
           <ApptList list={h.nextAppts} h={h} />
         </>}
       </section>
+
+      {h.glance && <WeekAhead week={h.glance.week} go={() => h.go('appts')} />}
 
       {h.board && <DialBoard {...h.board} />}
 
@@ -353,4 +369,63 @@ function AlpBoard({ rows, me, now, photos = {} }: { rows: BoardRow[]; me: string
         </li>)}</ol>}
     </section>
   );
+}
+
+/** A ring that fills toward a daily target. */
+function Ring({ v, of, label, tone }: { v: number; of: number; label: string; tone: string }) {
+  const r = 26, c = 2 * Math.PI * r, f = Math.min(1, of > 0 ? v / of : 0);
+  return <div className={`sdring ${tone}${f >= 1 ? ' done' : ''}`} title={`${v} of ${of} ${label} today`}>
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r={r} className="trk" />
+      <circle cx="32" cy="32" r={r} className="val" strokeDasharray={`${(f * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 32 32)" />
+    </svg>
+    <span className="rn"><b>{v}</b><small>of {of}</small></span>
+    <span className="rl">{f >= 1 ? '✓ ' : ''}{label}</span>
+  </div>;
+}
+
+/** Start my day: one button into Today, what's waiting, today's targets and the dial streak. */
+function StartDay({ g, s, h }: { g: HomeGlance; s: HomeProps['stats']; h: HomeProps }) {
+  const [edit, setEdit] = useState(false);
+  const [dg, setDg] = useState(String(g.dialGoal));
+  const [bg, setBg] = useState(String(g.bookGoal));
+  const bits = [`${s.left.toLocaleString('en-US')} to dial`,
+    g.callbacks ? `${g.callbacks} callback${g.callbacks === 1 ? '' : 's'} waiting` : '',
+    g.nextAppt ? `next appointment ${h.timeOnly(g.nextAppt.at)} with ${g.nextAppt.name.split(' ')[0]}` : 'no more appointments today'].filter(Boolean);
+  const save = () => { const a = Math.round(Number(dg)), b = Math.round(Number(bg)); if (a > 0 && b >= 0) g.setGoals?.(a, b); setEdit(false); };
+  return <section className="hcard startday">
+    <div className="sdmain">
+      <button className="sdgo" onClick={() => h.go('today')}><span className="sdplay" aria-hidden>▶</span>{s.dials ? 'Keep dialing' : 'Start my day'}</button>
+      <p className="sdline">{bits.join(' · ')}</p>
+    </div>
+    <div className="sdgoals">
+      <Ring v={s.dials} of={g.dialGoal} label="dials" tone="rdial" />
+      <Ring v={s.scheduled} of={g.bookGoal} label="booked" tone="rbook" />
+      <div className={`sdstreak${g.streak.days ? '' : ' cold'}`} title="Workdays in a row with at least one dial (Sundays don't count against it)">
+        <span className="fl" aria-hidden>{g.streak.days ? '🔥' : '·'}</span>
+        <b>{g.streak.days}</b><small>day dial streak</small>
+        {!g.streak.today && g.streak.days > 0 && <em>Dial today to keep it</em>}
+      </div>
+      {g.setGoals && (edit
+        ? <div className="sdedit"><label>Dials<input inputMode="numeric" value={dg} onChange={e => setDg(e.target.value)} /></label>
+            <label>Booked<input inputMode="numeric" value={bg} onChange={e => setBg(e.target.value)} /></label>
+            <button className="btn sm primary" onClick={save}>Save</button><button className="linkish" onClick={() => setEdit(false)}>Cancel</button></div>
+        : <button className="linkish sdset" onClick={() => setEdit(true)}>Set targets</button>)}
+    </div>
+  </section>;
+}
+
+/** Week ahead: booked appointments per day, so empty days stand out. */
+function WeekAhead({ week, go }: { week: WeekDay[]; go: () => void }) {
+  const top = Math.max(1, ...week.map(d => d.count));
+  const total = week.reduce((a, d) => a + d.count, 0);
+  return <section className="hcard weekahead">
+    <header><Icon p="appts" /><h2>Week ahead</h2><span className="hint">{total} booked</span><button className="linkish" onClick={go}>Open</button></header>
+    <div className="wkdays">{week.map(d => <button key={d.key} className={`wkday${d.count ? '' : ' empty'}${d.today ? ' today' : ''}`} onClick={go}
+      title={d.count ? `${d.count} booked` : 'Nothing booked yet'}>
+      <span className="wkl">{d.label}</span><span className="wkd">{d.date}</span>
+      <span className="wkbar"><i style={{ height: `${d.count ? Math.max(14, (d.count / top) * 100) : 0}%` }} /></span>
+      <b>{d.count}</b><small>{d.count ? 'booked' : 'open'}</small>
+    </button>)}</div>
+  </section>;
 }
