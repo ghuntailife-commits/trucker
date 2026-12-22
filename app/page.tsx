@@ -34,6 +34,7 @@ import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { QueueProgress, QueueHint } from './ui/queueProgress';
+import { meetingLabel } from '../src/today/meetingLabel';
 import { upcomingContacts } from '../src/today/queuePreview';
 import desk from './ui/todayDesk.module.css';
 import queueStyle from './ui/queueProgress.module.css';
@@ -1181,27 +1182,25 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       <main className={`work ${desk.work}`}>
         <div className="leftcol">
           <div className={desk.lookahead}>
-            <div>
-              <span>Next in queue</span>
-              {queuePreview ? <><strong>{queuePreview.contact.first} {queuePreview.contact.last}</strong>
-                <small>{queuePreview.why}{'quiet' in queuePreview && queuePreview.quiet ? ' · Outside hours' : ''}</small></> : <strong>No other contacts</strong>}
+            <div className={desk.after}>
+              <i aria-hidden="true"><Ico d="M3 6h11M3 12h8M3 18h11M16 8l4 4-4 4" size={21}/></i>
+              <div><span>Next in queue</span>
+                {queuePreview ? <><strong>{queuePreview.contact.first} {queuePreview.contact.last}</strong>
+                  <small>{queuePreview.why}{'quiet' in queuePreview && queuePreview.quiet ? ' · Outside hours' : ''}</small></> : <strong>No other contacts</strong>}
+              </div>
             </div>
-            <button type="button" onClick={() => document.getElementById('today-meetings')?.focus()}>
-              <span>Next appointment</span>
-              {nextMeeting?.at ? <><strong>{timeOnly(nextMeeting.at)} · {nextMeeting.name}</strong>
-                <small>{nextMeeting.pill}</small></> : <strong>View today’s schedule</strong>}
-              <i aria-hidden="true">↓</i>
+            <button type="button" className={desk.meeting} onClick={() => document.getElementById('today-meetings')?.focus()}>
+              <i aria-hidden="true"><Ico d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7 3v4m10-4v4M3 10h18M9 15l2 2 4-4" size={20}/></i>
+              <div><span>Next appointment</span>
+                {nextMeeting?.at ? <><strong>{timeOnly(nextMeeting.at)} · {nextMeeting.name}</strong>
+                  <small>{nextMeeting.pill}</small></> : <strong>View today’s schedule</strong>}
+              </div>
+              {nextMeeting?.at && <b>{meetingLabel(nextMeeting.at,d.now)}</b>}
+              <Ico d="M9 6l6 6-6 6" size={16}/>
             </button>
           </div>
           <section className="panel queue">
             <div className="toolbar">
-              <div className="tabs" role="tablist">
-                {FILTERS.map(([f, label]) => (
-                  <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => changeQueue(f)}>
-                    {label} <span>{counts[f]}</span>
-                  </button>
-                ))}
-              </div>
               <div className="tbtns">
                 <button disabled={filter === 'Priority' && !counts.Priority && !auto} className={`btn auto ${auto ? 'on' : ''}`} onClick={() => {
                   if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
@@ -1220,13 +1219,24 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 {anchor && fromAnchor && <button className="btn on" title="Dialing down from the row you picked. Click to go back to the top of the list." onClick={() => { setAnchor(null); setPicked(null); }}>Dialing down · row {rows.findIndex(r => r.contact.id === fromAnchor.id) + 1} ✕</button>}
                 <ListPicker d={d} lost={listCtx.lost} goodNow={listCtx.goodNow} onBuild={r => setBuildList(r ?? 'new')} onPick={() => { if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); } setAnchor(null); }} />
                 <AddToToday d={d} />
-                <button className="btn" onClick={() => { setAnchor(null); d.reSort(); }}>Re-sort</button>
                 <button className="btn" onClick={() => setTodaySet(true)} title="How many contacts, the mix, fresh or retries, time zones, companies first and which lists">My Today</button>
-                <button className="btn" onClick={exportCsv}>Export CSV</button>
+              </div>
+              <div className="tabs" role="tablist">
+                {FILTERS.map(([f, label]) => (
+                  <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => changeQueue(f)}>
+                    {label} <span>{counts[f]}</span>
+                  </button>
+                ))}
               </div>
             </div>
             <div className={desk.details}>
-                <button className={`btn ${desk.toggle}`} aria-pressed={fullQueue} onClick={() => setFullQueue(v => !v)}>Full table</button>
+                <button type="button" className={desk.toggle} onClick={() => { setAnchor(null); d.reSort(); }}><Ico d="M4 4v6h6M4 10a8 8 0 1 1 1 7" size={15}/> Re-sort</button>
+              <button type="button" className={desk.toggle} aria-pressed={fullQueue} onClick={() => setFullQueue(v => !v)}>
+                <Ico d="M3 4h18v16H3zM3 9h18M10 9v11M16 9v11" size={15}/> Full table
+              </button>
+              <button type="button" className={desk.toggle} onClick={exportCsv}>
+                <Ico d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" size={15}/> Export CSV
+              </button>
               {!fullQueue && sortState && ['loc','company','last','next'].includes(sortState.key) &&
                 <small>Sorted by {({loc:'location', company:'company', last:'last dial', next:'next action'} as Record<string,string>)[sortState.key]} {sortState.dir === 1 ? '↑' : '↓'}</small>}
               <QueueProgress rows={rows} label={FILTERS.find(([key])=>key===filter)?.[1] ?? filter}
@@ -1235,8 +1245,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             <div className={`tscroll ${queueStyle.queue} ${fullQueue ? '' : desk.focus}`} ref={tableRef}>
               <table key={fullQueue ? 'full' : 'compact'} className={fullQueue ? 'qt' : 'qt compactToday'}>
                 <thead><tr>
-                  {qth('n', '#', 'num', 1)}{qth('why', 'Why')}{qth('name', 'Contact')}{qth('phone', 'Phone')}{fullQueue && <>{qth('loc', 'Location · Zone')}{qth('company', 'Company — Role')}</>}
-                  {qth('dials', 'Dials', 'num')}{fullQueue && <>{qth('last', 'Last', 'num')}{qth('next', 'Next', 'num')}</>}{qth('note', 'Notes (newest)')}<th aria-label="Actions" />
+                  {qth('n', '#', 'num', 1)}{qth('why', 'Reason')}{qth('name', 'Contact')}{qth('phone', 'Phone')}{fullQueue && <>{qth('loc', 'Location · Zone')}{qth('company', 'Company — Role')}</>}
+                  {qth('dials', 'Dials', 'num')}{fullQueue && <>{qth('last', 'Last', 'num')}{qth('next', 'Next', 'num')}</>}{qth('note', 'Latest note')}<th aria-label="Actions" />
                 </tr></thead>
                 <tbody>
                   {rows.map(r => {
@@ -1249,7 +1259,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                           onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.target===e.currentTarget && (e.key === ' ' || (e.key === 'Enter' && !isCur))) { e.preventDefault(); e.stopPropagation(); pickRow(c.id, r.done); } }}
                           onContextMenu={e => { e.preventDefault(); setRowMenu({ id: c.id, x: e.clientX, y: e.clientY }); }}>
                         <td className="num muted">{r.n}</td>
-                        <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>{r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
+                        <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>
+                          {!fullQueue && !r.done && !sold && tagKind(c.tag)==='callback' && c.callAt!=null &&
+                            <small title={mdTime(c.callAt,TZ)}>{sameDay(c.callAt,d.now,TZ) ? timeOnly(c.callAt) : md(c.callAt,TZ)}</small>}
+                          {r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
                         <td className="strong">{c.first} {c.last}{!fullQueue && <small title={c.company}>{c.company}</small>}</td>
                         <td className="tnum">{c.phone || c.backup || '—'}{!fullQueue && <small>{[c.city, c.state, c.zone].filter(Boolean).join(' · ')}</small>}</td>
                         {fullQueue && <>
@@ -1261,7 +1274,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                         <td className="num muted">{c.lastDialed ? md(c.lastDialed, TZ) : '—'}</td>
                         <td className="num muted">{c.callAt ? md(c.callAt, TZ) : r.nextAction ? md(r.nextAction, TZ) : '—'}</td>
                         </>}
-                        <td className="note muted" title={lastNote}>{fullQueue && stamp && stamp[1] + ' '}<span onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}><NoteText text={lastNote.slice(stamp?.[0].length ?? 0)} /></span></td>
+                        <td className="note muted" title={lastNote}>{!lastNote && !fullQueue && <i aria-label="No notes">—</i>}{fullQueue && stamp && stamp[1] + ' '}<span onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}><NoteText text={lastNote.slice(stamp?.[0].length ?? 0)} /></span></td>
                         <td className="rowact"><button aria-label={`More for ${c.first} ${c.last}`} onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setRowMenu({ id: c.id, x: r.left - 160, y: r.bottom }); }}>⋯</button></td>
                       </tr>
                     );
@@ -1274,7 +1287,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <span>Showing {rows.length} of {d.today.length} · {s.done} done today · {(() => { const q = d.queue.filter(r => r.quiet).length;
                 return q ? <>{q === d.queue.length ? 'outside calling hours for everyone right now, so this is your list for when hours open' : `${q} outside their calling hours, at the bottom`} · </> : null; })()}<span className="rankstat" title="Fresh contacts are ranked by how often contacts like them have booked, once enough have been dialed.">
                 {d.scorer.ready ? 'fresh contacts ranked by your results' : `fresh ranking learns after ${d.scorer.need} dialed (${d.scorer.results} so far)`}</span></span>
-              <span className="legend"><i className="sold" />Sold <i className="done" />Done today <i className="cur" />On the line</span>
+              <span className="legend"><i className="sold" />Sold <i className="done" />Done today <i className="cur" />Selected</span>
             </div>
           </section>
 
@@ -1355,9 +1368,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <div className="eyebrow">{call?.id === current.id ? 'On the line' : 'Selected contact'}{position >= 0 ? ` · ${position + 1} of ${line.length}` : ''}</div>
                 {why && <span className={`pill ${chipClass(why) || 'Retry'}`}>{baseWhy(why)}</span>}
               </div>
+              <div className={desk.identity}>
+                <span aria-hidden="true">{current.first?.[0]}{current.last?.[0]}</span>
+                <div>
               <h2 key={current.id} className="serif name dispatch-contact">{current.first} {current.last}</h2>
               <div className="sub">{current.company}{current.job ? ` — ${current.job}` : ''}</div>
               <div className="sub muted">{current.city}, {current.state} · {ZONE_NAME[current.zone] ?? current.zone} · {localTime(current.zone, d.now)} local</div>
+                </div>
+              </div>
               <QueueHint key={`qh-${current.id}`} reason={baseWhy(why) || 'Selected contact'} done={!!currentRow?.done}
                 last={current.lastDialed ? mdTime(current.lastDialed,TZ):''} attempt={current.dials}
                 callback={tagKind(current.tag)==='callback' && current.callAt!=null
@@ -1368,7 +1386,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
               {current.pos && <PosOnLine key={`pos-${current.id}`} c={current} />}
 
-              {history[0] && <div className={desk.recent}><span>Latest note</span><NoteText text={history[0]} /></div>}
+              {history[0] && <div className={desk.recent}>
+                <div><span>Latest note</span><button className="linkish" type="button" onClick={()=>document.getElementById('today-history')?.focus()}>History <span aria-hidden="true">↓</span></button></div>
+                <p><NoteText text={history[0]} /></p>
+              </div>}
+              <div className={desk.reach}>
               {call?.id === current.id ? (
                 <button className="callbtn live" title="Hung up? Click to end the call here, then pick how it went" onClick={() => endCall(current.id)}>
                   <span className="cb-ico"><LiveWave level={tw.live && !tw.live.cell ? tw.level : null} /></span>
@@ -1384,8 +1406,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     <span className="cb-num">{dialNum || '—'}</span></span>
                 </button>
               )}
-              {(otherNum || (textOn && dialNum)) && <div className="numline">
-                {otherNum ? <span className="othernum">
+              {textOn && dialNum && <button type="button" className={desk.text} onClick={() => quoFor(current)}>
+                <Ico d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2M7 9h10M7 13h6" size={19}/>{textBtn}
+              </button>}
+              </div>
+              {otherNum && <div className="numline">
+                <span className="othernum">
                   {/* George 2026-11-27: call the other number right after, without picking a result first */}
                   <button className="btn sm callalt" onClick={() => { const alt = !backupMode; endCall(current.id); setBackupMode(alt); startCall(current, alt); }}
                     title="Ends this call and dials the other number"><Ico d={IC.phone} size={14} /> Call {backupMode ? 'main' : 'backup'} {otherNum}</button>
@@ -1393,8 +1419,6 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   {/* George 2026-11-30: make the backup the main number by hand (U undoes it) */}
                   <button className="linkish" disabled={!!call} onClick={() => { d.batch('Backup made main', { changed: [promoteBackup(current, Date.now(), TZ)] }, `${current.first} ${current.last}: ${current.backup} is now the main number (U to undo).`); setBackupMode(false); }}
                     title="Swap the numbers: the backup becomes the main number">make {backupMode ? 'this' : 'backup'} main</button>
-                </span> : <span />}
-                <span>{textOn && dialNum && <button className="linkish quobtn" onClick={() => quoFor(current)}>{textBtn}</button>}
                 </span>
               </div>}
 
@@ -1438,13 +1462,13 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               )}
               <div className="fieldset">
                 <label>Note</label>
-                <input ref={noteRef} placeholder="Wife answered, call back after 6" value={noteText} onChange={e => setNoteText(e.target.value)}
+                <input ref={noteRef} placeholder="Add a note about this call…" value={noteText} onChange={e => setNoteText(e.target.value)}
                        onKeyDown={e => {
                          if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
                          if (e.key === 'Enter' && noteText.trim() && !pending) { d.note(current.id, noteText); setNoteText(''); }
                        }} />
                 <div className="mini">
-                  <span className="hint">Saved with the result, or press Enter to add it now.</span>
+                  <span className="hint">Enter to save now or choose a result.</span>
                   <span className="minibtns">
                     <button className="linkish" onClick={() => { d.skip(current.id); setPicked(null); }}>Skip</button>
                     <button className="linkish" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setRowMenu({ id: current.id, x: r.left, y: r.bottom + 4 }); }}>More</button>
@@ -1482,7 +1506,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 </div>
                 </details>
               )}
-              <div className="hist">
+              <div className="hist" id="today-history" tabIndex={-1}>
                 <div className="eyebrow">History</div>
                 {history.length ? history.slice(0, 6).map((l, i) => {
                   const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/);
