@@ -72,3 +72,6 @@ Keep historical rates, evidence and comparisons in individual Results → Show P
 George confirmed agency approval. Start each batch from the assigned agent’s signed-in inbox. The prototype stages text for review only. Native extension use, field parity and household matching still need verification before rollout.
 
 Prefer an authorized export with full policy details. If unavailable, evaluate an agency-approved, read-only capture in the agent’s existing signed-in session. Limit to assigned households. Reconcile every source entry and associated policy, flag conflicting repeats, partial records and weak household matches. Preview before save. Preserve history, edits and opt-outs. Never infer a lapse or delete a record because it is absent from a later batch. No credential sharing or AI inference of missing fields.
+
+## POS coverage · 2026-12-22
+George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty.

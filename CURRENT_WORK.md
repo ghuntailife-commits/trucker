@@ -345,3 +345,6 @@ Reserve #35 src/pos/policy.ts, app/ui/pos.tsx, test/posWorkspace.test.tsx for wh
 
 ## LIVE: PR #23 Show Patterns (2026-12-22 ~2:00 PM ET)
 George approved. Main had moved to 6e719c0 (#37 Spotter fix), so 2aeb179 was retested with it first: 900/900 tests, build and screens pass. Squashed onto 6e719c0. Production commit is f3740d8f80dc436cd32661a3d1e44ee0358f7265; its files match the tested combination exactly. Vercel deployment completed. No migration, no AI. Rollback: 6e719c0. #26 stays disabled; when refreshing it, merge main f3740d8 and keep both the start guard and logIndex. #34 and #35 need main f3740d8 before release.
+
+## 2026-12-22 · Codex · #35 plan correction
+George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Reserve src/pos/policy.ts and test/posWorkspace.test.tsx. No merge or release.
