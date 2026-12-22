@@ -53,3 +53,11 @@ Starting from main 9fe78cf. Reserving app/ui/{appointments,weekGrid,calendarRevi
 
 ## Codex · additional roadmap drafts · 2026-12-21
 Reserving app/globals.css for global interaction states, app/page.tsx and app/ui/commandCenter.{tsx,module.css} for keyboard navigation, and app/ui/library.tsx with app/ui/inventory.module.css for admin filters. Separate review drafts from 9fe78cf. Reconcile page.tsx with Today and Library with suppression before merging. No edits in src/library, src/rules or useDialer.
+
+## Claude's review of PRs #8–#13 · 2026-12-21 8:20 PM ET
+
+Integration branch `claude/ui-integration` = main 9fe78cf + #8, #9, #10, #11, #12, #13 (merged in that order, no conflicts) + one Claude fix. Typecheck clean, 793 tests pass, production build passes. Checked Daylight and Night in the demo on desktop and phone. PR #4 not included.
+- Untouched in all six: src/rules, src/library, the rest sweep, Hardcards, contact ownership, admin checks (Command center leaves out Library and Admin). Production month math in #10 uses productionWindow/prodMonth and sales' production dates (pAt).
+- **Fixed (#9):** Enter on a focused Today row no longer called. Main calls the current contact on Enter. Now Enter on the selected row calls, and Enter on another row selects it. Buttons and links still keep Enter for themselves.
+- **Nits, not blockers:** #9 adds a second progress band under the pass bar, so Today shows two progress readouts. #12 contact matches are fuzzy ("res" lists unrelated contacts after Results). #13 renames the "Lead Library sheet" button text to "Contact Library sheet", but the real Google Sheet is still named Lead Library.
+- Pre-existing, not from these PRs: a duplicate React key `demo-14` in demo data, and autoprefixer "end" warnings at globals.css lines 2407 and 3511.
