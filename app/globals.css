@@ -3849,3 +3849,112 @@ p.err { color: var(--red); font-size: 13px; }
 @media(max-height:560px) and (max-width:900px) {
   .mainc .top {position:static}
 }
+
+/* POS (George, 2026-12-21 evening): numbers in the policy text call, DO NOT CALL slots take the right number, dialpad, family */
+.posdial { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.posdial:hover { color: var(--blue); }
+.ppfix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; background: var(--red-bg); }
+.ppfix form { display: inline-flex; gap: 6px; }
+.ppfix input { width: 190px; }
+.ppnum + .ppnum { border-top: 1px dashed var(--line); padding-top: 4px; }
+.ppnew.fam input:first-child { width: 170px; } .ppnew.fam input[inputmode] { width: 150px; }
+.posnavr { display: flex; gap: 8px; align-items: center; }
+.posact.on { background: var(--blue-bg, #e8f0fb); }
+.pospad { max-width: 320px; margin: 0 auto; padding: 14px; display: grid; gap: 10px; }
+.pospad .kpdisp { display: flex; gap: 6px; align-items: center; }
+.pospad .kpdisp input { flex: 1; font-size: 20px; text-align: center; }
+.pospad .kpgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pospad .kpkey { padding: 10px 0; font-size: 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.pospad .kpbar { display: flex; gap: 8px; justify-content: center; }
+.pospad .kpcall { background: var(--green, #1f8a4c); color: #fff; min-width: 120px; }
+.posincontact { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.posincontact .lhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.ppnew.fam select, .ppnew.fam input, .ppfix input { width: auto !important; }
+.ppnew.fam input:first-of-type { min-width: 160px; } .ppfix input { min-width: 200px; }
+/* POS household, the Dispatch way (George, 2026-12-21 9 PM): main column + dialer sidebar */
+.posdetail { max-width: 1400px; }
+.posgrid2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .posgrid2 { grid-template-columns: 1fr; } }
+.posmain { display: grid; gap: 14px; min-width: 0; }
+.posmain > .panel { padding: 16px 18px; }
+.phead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.phead h3 { margin: 0; font-size: 15px; }
+.poshero .phtop { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.poshero .name { margin: 4px 0 2px; }
+.poshero .sub { margin-top: 3px; }
+.phstats { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 22px; align-self: center; }
+.phstats > div { display: grid; }
+.phstats span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.phstats b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.phstats small { color: var(--muted); font-size: 11.5px; }
+.phmulti { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fff7e0; border: 1px solid #f1d58a; font-size: 13px; }
+.phtag { margin-top: 8px; }
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.pcard { border: 1px solid var(--line); border-left: 4px solid #2f9e5b; border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; font-size: 13px; background: var(--panel); }
+.pcard.bad { border-left-color: #c94a4a; } .pcard.warn { border-left-color: #d9a21b; }
+.pctop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pctop b { font-size: 14.5px; }
+.pcmain { margin-left: 8px; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: var(--blue-bg, #e8f0fb); color: var(--link); font-weight: 600; }
+.pcst { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.pcst.good { background: #e3f5ea; color: #1f7a45; } .pcst.bad { background: #fbe5e5; color: #b23b3b; } .pcst.warn { background: #fdf3d8; color: #93690b; }
+.pcnums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+.pcnums > div { display: grid; }
+.pcnums span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.pcnums b { font-variant-numeric: tabular-nums; }
+.pcnums small { color: var(--muted); font-size: 11px; }
+.pcmeta { display: grid; gap: 2px; color: var(--text); }
+.pcmeta span, .pcphones span { font-size: 12.5px; }
+.pcphones { display: flex; gap: 14px; flex-wrap: wrap; }
+.pccmt { font-size: 12px; color: var(--muted); }
+.pcmore { justify-self: start; font-size: 12px; }
+.pcard .poscard { margin-top: 6px; font-size: 11px; overflow-x: auto; }
+.posline2 { position: sticky; top: 64px; padding: 16px; display: grid; gap: 10px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.posline2 .lhead { display: flex; justify-content: space-between; align-items: center; }
+.plnums { display: grid; gap: 6px; }
+.plnum { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.plnum.next { border-color: #2f9e5b; background: #f1faf4; }
+.plnum.live { border-color: var(--link); background: var(--blue-bg, #e8f0fb); }
+.plnum.wrong { opacity: .55; } .plnum.wrong small:first-of-type { text-decoration: line-through; }
+.plwho { display: grid; font-size: 13px; } .plwho small { font-size: 12px; }
+.callbtn2 { display: inline-flex; align-items: center; gap: 4px; background: #1f8a4c; color: #fff; border-color: #1f8a4c; }
+.callbtn2 svg { width: 15px; height: 15px; }
+.callbtn2:disabled { background: var(--line); border-color: var(--line); color: var(--muted); }
+.plbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.plbar .btn.on { background: var(--blue-bg, #e8f0fb); }
+.keys.pos { grid-template-columns: repeat(3, 1fr); }
+.keys.pos .k.sold { background: #e3f5ea; color: #1f7a45; border-color: #9fd6b3; font-weight: 700; }
+.posline2 .pospad { max-width: none; margin: 0; padding: 10px; }
+.keyshint { font-size: 11.5px; }
+.possvc .svcitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.svcitem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
+.svcitem.on { background: #f1faf4; border-color: #9fd6b3; }
+.svcitem small { margin-left: auto; }
+.svcrefs { margin-top: 12px; display: grid; gap: 6px; }
+.svcref { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.qt.pos td.posnote { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12.5px; }
+.posmulti { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #fff1cc; color: #8a6100; }
+.posbad { color: #b23b3b; }
+.poshero2 { padding-bottom: 0; }
+.poshero2 .strip { grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: none; }
+.poshero2 { display: block; }
+.svcitem input[type=checkbox] { width: auto !important; flex: none; margin: 0; }
+.svcitem span { text-align: left; flex: 1; }
+.svcrefs .ppnew.fam input, .svcrefs .ppnew.fam select { width: auto !important; flex: 1 1 140px; }
+.svcrefs .ppnew.fam { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Policies keep Impact's layout (George 12/21 9:27 PM) with a Dispatch bar on top */
+.pcards { grid-template-columns: 1fr; gap: 10px; }
+.pcard { padding: 0; gap: 0; overflow: hidden; }
+.pcbar { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 14px; cursor: pointer; font-size: 13px; background: var(--panel); }
+.pcbar:hover { background: var(--hover, #f5f7fb); }
+.pcbar:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.pcbarl { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pcbarl b { font-size: 14px; }
+.pcbarl .pcwho { margin-left: 8px; color: var(--muted); }
+.pcbarr { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pcbarr small { color: var(--muted); font-weight: 400; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em; margin-right: 3px; }
+.pcchev { color: var(--muted); width: 12px; }
+.pcard .poscard { margin-top: 0; font-size: 12.5px; border-top: 1px solid var(--line); }
+.pcassoc { margin: 6px 0 0; padding: 6px 10px; font-weight: 700; font-size: 13px; color: #101a4a; border-bottom: 2px solid #101a4a; }
+.pcard .posbody { grid-template-columns: max-content max-content; }
+.pcard .posplans { grid-column: 1 / -1; min-width: 60%; }
+.pcard .posplans td, .pcard .posplans th { white-space: nowrap; }

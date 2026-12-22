@@ -6,18 +6,22 @@
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
-import { fmtPhone } from '../../src/contacts/phones';
+import { fmtPhone, digits10 } from '../../src/contacts/phones';
 import { notesNewestFirst } from '../../src/rules/notes';
-import { md, mdTime } from '../../src/rules/time';
+import { md, mdTime, sameDay } from '../../src/rules/time';
+import { realPresentations } from '../../src/reports/presented';
+import { realBookings } from '../../src/reports/results';
+import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, houseFacts, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
-import { Dialog, TZ, NoteText } from './shared';
+import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
+import { planImport } from '../../src/contacts/importer';
 
 type D = ReturnType<typeof useDialer>;
 export type PosAction = 'callback' | 'appt' | 'sold' | 'presented' | 'noshow' | 'notint' | 'text';
@@ -55,8 +59,9 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCall }: {
-  d: D; onCallNumber: (c: Contact, numId: string) => void; onAction: (c: Contact, a: PosAction) => void; onDialDeck: () => void; canImport: boolean; inCall: boolean;
+export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: {
+  d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean;
+  /** open this household (from Contacts) */ openFirst?: string | null; onOpened?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('all');
   const [sort, setSort] = useState<Sort>('work');
@@ -64,6 +69,9 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
   const [openId, setOpenId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const all = useMemo(() => d.contacts.filter(isPos), [d.contacts]);
+  const posIds = useMemo(() => new Set(all.map(c => c.id)), [all]);
+  const leftToDial = all.filter(c => callable(c).length && !(c.lastDialed != null && sameDay(c.lastDialed, d.now, TZ))).length;
+  const strip = <PosStrip d={d} ids={posIds} left={leftToDial} />;
   const counts = useMemo(() => Object.fromEntries(TABS.map(([t]) => [t, all.filter(c => inTab(c, t)).length])) as Record<Tab, number>, [all]);
   const rows = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -84,14 +92,23 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
   // the list a household was opened from stays in its order while the agent works through it (a result would re-sort it)
   const [order, setOrder] = useState<string[]>([]);
   const openHouse = (id: string) => { setOrder(rows.map(c => c.id)); setOpenId(id); };
-  const calledToday = all.filter(c => c.lastDialed != null && c.lastDialed >= new Date(d.now).setHours(0, 0, 0, 0)).length;
-  const cover = all.reduce((s, c) => s + totalCoverage(c.pos), 0);
+  // George 2026-12-21: households are scrolled through one page at a time like Impact Mobile; the list is an option
+  const [view, setView0] = useState<'page' | 'list'>('page');
+  useEffect(() => { try { if (localStorage.getItem('dispatch-pos-view') === 'list') setView0('list'); } catch { /* no storage */ } }, []);
+  const setView = (v: 'page' | 'list') => { setView0(v); try { localStorage.setItem('dispatch-pos-view', v); } catch { /* no storage */ } };
+  useEffect(() => { if (openFirst && d.byId.get(openFirst)) { openHouse(openFirst); onOpened?.(); } }, [openFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = openId ? d.byId.get(openId) : undefined;
 
   if (cur) {
     const i = order.indexOf(cur.id);
-    return <Household c={cur} d={d} pos={i} total={order.length} inCall={inCall} onCallNumber={onCallNumber} onAction={onAction}
-      onBack={() => setOpenId(null)} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }} />;
+    return <>
+      <section className="hero poshero2">{strip}</section>
+      <Household c={cur} d={d} pos={i} total={order.length} api={api}
+        onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
+        extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
+      {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
+    </>;
   }
   return (
     <>
@@ -101,11 +118,7 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
           <h1>POS</h1>
           <div className="passbar"><span>Click a name to open the household. Work it, then the down arrow takes you to the next one.</span></div>
         </div>
-        <div className="strip s4">
-          {([['Households', all.length, 'blue'], ['Not called yet', counts.fresh, 'green'], ['Called today', calledToday, ''],
-            ['Coverage on file', cover ? money(cover) : '—', 'amber']] as [string, number | string, string][])
-            .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</b></div>)}
-        </div>
+        {strip}
       </section>
 
       <main className="work single">
@@ -118,7 +131,7 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
             <span className="tbtns">
               {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
               <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Today switches to your POS households, with auto-dial and the usual result keys">Power dial in Today</button>
-              <button className="btn primary" disabled={!rows.length} onClick={() => openHouse(rows[0].id)}>Start at the top</button>
+              <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view, one at a time</button>
             </span>
           </div>
           {!all.length ? <div className="empty posempty">
@@ -126,23 +139,29 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
             <p>{canImport ? 'Press Import policies and paste the policy text from Impact (a whole household page is fine). Paste one or many at once; you see every one before anything saves.' : 'Your POS households show here once they are imported.'}</p>
           </div> : <div className="tscroll tall">
             <table className="qt pos">
-              <thead><tr><th>Name</th><th>City</th><th>Zip</th><th>Numbers</th><th>Policy</th><th className="num">Dials</th><th>Last called</th><th>Last activity</th></tr></thead>
+              <thead><tr><th>Name</th><th className="num">Age</th><th>Client since</th><th>Owner</th><th className="num">Coverage</th><th className="num">Premium</th><th>City, State</th><th>Numbers</th><th>Last activity</th><th className="num">Dials</th><th>Call notes</th></tr></thead>
               <tbody>
                 {rows.map(c => {
-                  const pols = c.pos?.policies ?? [], p = pols[0], nums = peopleOf(c).flatMap(x => x.numbers);
+                  const f = houseFacts(c, d.now), nums = peopleOf(c).flatMap(x => x.numbers);
+                  const ins = peopleOf(c).filter(x => x.roles.includes('Insured'));
                   const left = callable(c).filter(x => !x.n.last).length, fix = nums.filter(n => !n.num).length;
-                  return <tr key={c.id} onClick={() => openHouse(c.id)}>
-                    <td className="strong"><span className="poslink">{(p?.name || `${c.last}, ${c.first}`).toUpperCase()}</span>{pols.length > 1 && <span className="poscomb">Combined ({pols.length - 1})</span>}</td>
-                    <td>{c.city}</td>
-                    <td className="tnum">{p?.zip ?? ''}</td>
-                    <td>{nums.filter(n => n.num).length}{left ? <small className="muted"> · {left} not tried</small> : null}{fix ? <span className="posdnc">{fix} DO NOT CALL</span> : null}</td>
-                    <td title={pols.map(policyLine).join('\n')}>{p ? policyLine(p) : ''}</td>
+                  return <tr key={c.id} onClick={() => { setView('page'); openHouse(c.id); }}>
+                    <td className="strong"><span className="poslink">{c.first} {c.last}</span>
+                      {f.policies > 1 && <span className="poscomb" title={`${f.policies} policies in the household`}>{f.policies} policies</span>}
+                      {ins.length > 1 && <span className="posmulti" title={ins.map(x => x.name).join(', ')}>{ins.length} insured</span>}</td>
+                    <td className="num">{f.age}</td>
+                    <td className="tnum">{f.oldestIssue ? <>{new Date(f.oldestIssue).getFullYear()} <small className="muted">· {f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small></> : ''}</td>
+                    <td>{f.owner}</td>
+                    <td className="num">{f.coverage ? money(f.coverage) : '—'}{f.lapsed ? <small className="posbad"> · {f.lapsed} lapsed</small> : null}</td>
+                    <td className="num">{f.monthly ? `$${f.monthly.toFixed(2)}/mo` : '—'}</td>
+                    <td>{f.place}</td>
+                    <td>{nums.filter(n => n.num).length}{left ? <small className="muted"> · {left} new</small> : null}{fix ? <span className="posdnc">{fix} to fix</span> : null}</td>
+                    <td>{lastActivity(c) ? <span className="pill">{lastActivity(c)}{c.callAt && isOpen(c) ? ` · ${md(c.callAt, TZ)}` : ''}</span> : <span className="muted">New</span>}{c.lastDialed ? <small className="muted"> {mdTime(c.lastDialed, TZ)}</small> : null}</td>
                     <td className="num">{c.dials}</td>
-                    <td className="tnum">{c.lastDialed ? mdTime(c.lastDialed, TZ) : <span className="muted">Never</span>}</td>
-                    <td>{lastActivity(c) ? <span className="pill">{lastActivity(c)}{c.callAt && isOpen(c) ? ` · ${md(c.callAt, TZ)}` : ''}</span> : ''}</td>
+                    <td className="posnote" title={f.lastNote}>{f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/, '')}</td>
                   </tr>;
                 })}
-                {!rows.length && <tr><td colSpan={8} className="muted">Nobody here{q ? ' for that search' : ''}.</td></tr>}
+                {!rows.length && <tr><td colSpan={11} className="muted">Nobody here{q ? ' for that search' : ''}.</td></tr>}
               </tbody>
             </table>
           </div>}
@@ -166,26 +185,43 @@ const IC = {
   refused: 'M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM18 9l-6 6M12 9l6 6',
   pin: 'M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   nav: 'M3 11l18-8-8 18-2-8z',
+  pad: 'M6 4h.01M12 4h.01M18 4h.01M6 10h.01M12 10h.01M18 10h.01M6 16h.01M12 16h.01M18 16h.01M12 21h.01',
   up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', back: 'M15 18l-6-6 6-6',
 };
 
-/** One household on its own page, like Impact Mobile's lead detail. */
-function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, onGo }: {
-  c: Contact; d: D; pos: number; total: number; inCall: boolean; onCallNumber: (c: Contact, numId: string) => void; onAction: (c: Contact, a: PosAction) => void; onBack: () => void; onGo: (step: number) => void;
+/** What the household page asks of Dispatch: call a number, end the call, a result key, sale/presentation forms, a text. */
+export interface PosCallApi {
+  onCallNumber: (c: Contact, numId: string) => void;
+  /** this household's call, when one is on */ call: { id: string; at: number; num?: string } | null;
+  inCall: boolean;
+  onEnd: (c: Contact) => void;
+  onResult: (c: Contact, key: PosKey, o: { when: string; email: string; note: string }) => void;
+  onAction: (c: Contact, a: PosAction) => void;
+}
+export type PosKey = 'noanswer' | 'voicemail' | 'callback' | 'notint' | 'bad' | 'appt' | 'hungup' | 'dnc';
+const KEYS: [PosKey | 'sold' | 'presented', string, string][] = [
+  ['noanswer', '1', 'No answer'], ['voicemail', '2', 'Voicemail'], ['callback', '3', 'Callback'],
+  ['appt', '4', 'Appointment'], ['sold', '5', 'Sold'], ['presented', '6', 'Presented, no sale'],
+  ['notint', '7', 'Not interested'], ['bad', '8', 'Wrong number'], ['hungup', '9', 'Hung up'],
+];
+const pct = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** One household on its own page, worked the Dispatch way (George, 2026-12-21): the household and its policies on the
+ *  left, a dialer for every number in the household on the right, with Today's result keys plus Sold. */
+function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
+  c: Contact; d: D; pos: number; total: number; api: PosCallApi; onBack: () => void; onGo: (step: number) => void; extra?: ReactNode;
 }) {
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
-  const others = pols.filter(p => p !== main);
-  const people = peopleOf(c);
-  const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n })));
-  const next = callable(c)[0];
-  const k = tagKind(c.tag);
-  // keyboard: up/down (or K/J) move between households, Esc back to the inbox, when not typing
+  const ordered = main ? [main, ...pols.filter(p => p !== main)] : pols;
+  const f = houseFacts(c, d.now);
+  const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
+  // keyboard: up/down (or K/J) move between households, Esc to the list, when not typing
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); onGo(1); }
       else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); onGo(-1); }
       else if (e.key === 'Escape') onBack();
@@ -195,69 +231,182 @@ function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, o
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, [c.id]);
   const addr = main ? `${main.street}, ${main.city}, ${main.state} ${main.zip}` : `${c.city}, ${c.state}`;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-  const navTo = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}`;
-  const act = (a: PosAction) => onAction(c, a);
   return <div className="posdetail">
     <div className="posnav">
-      <button className="btn" onClick={onBack}><Ic d={IC.back} /> Inbox</button>
-      <b>{pos >= 0 ? `${pos + 1} / ${total}` : ''}</b>
-      <span>
+      <button className="btn" onClick={onBack} title="See every household in a list (Esc)"><Ic d={IC.back} /> List view</button>
+      <b>{pos >= 0 ? `Household ${pos + 1} of ${total}` : ''}</b>
+      <span className="posnavr">
+        {extra}
         <button className="btn sq" disabled={pos <= 0} onClick={() => onGo(-1)} title="Previous household (↑)" aria-label="Previous household"><Ic d={IC.up} /></button>
         <button className="btn sq" disabled={pos < 0 || pos >= total - 1} onClick={() => onGo(1)} title="Next household (↓)" aria-label="Next household"><Ic d={IC.down} /></button>
       </span>
     </div>
+    <div className="posgrid2">
+      <div className="posmain">
+        <section className="panel poshero">
+          <div className="phtop">
+            <div>
+              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed ? ` · ${f.lapsed} lapsed` : ''}</div>
+              <h2 className="serif name">{c.first} {c.last}</h2>
+              <div className="sub muted">{[f.age && `Age ${f.age}`, main?.dob && `DOB ${main.dob}`, f.owner && `Owner ${f.owner}`, main?.language].filter(Boolean).join(' · ')}</div>
+              <div className="sub"><a href={maps} target="_blank" rel="noreferrer">{main?.street ? `${titleCase(main.street)}, ` : ''}{f.place}{main?.zip ? ` ${main.zip}` : ''}</a>{c.email ? <> · {c.email}</> : null}</div>
+            </div>
+            <div className="phstats">
+              <div><span>Coverage in force</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
+              <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).getFullYear() : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
+              <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
+            </div>
+          </div>
+          {insured.length > 1 && <div className="phmulti"><b>{insured.length} people insured in this household</b>, each with their own polic{insured.length > 2 ? 'ies' : 'y'}: {insured.map(x => `${x.name} (${pols.filter(p => personKey(`${p.last} ${p.first}`) === personKey(x.name)).length})`).join(', ')}. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
+          {c.tag && <div className="phtag"><span className="pill">{tagShort(c.tag)}{c.callAt && isOpen(c) ? ` · ${mdTime(c.callAt, TZ)}` : ''}</span></div>}
+        </section>
 
-    <section className="panel poshead">
-      <div className="poswho">
-        <NameEdit name={`${c.last}, ${c.first}`.toUpperCase()} big onSave={v => { const [l, f] = v.includes(',') ? v.split(',').map(x => x.trim()) : [v.split(' ').slice(-1)[0], v.split(' ').slice(0, -1).join(' ')];
-          d.batch('POS edit', { changed: [{ ...c, first: titleCase(f ?? ''), last: titleCase(l ?? '') }] }, 'Name saved.'); }} />
-        {main && <div className="poskvline"><span>Owner:</span> {main.owners || main.owner || '—'}</div>}
-        {main?.language && <div className="poskvline"><span>Language:</span> {main.language}</div>}
-        {c.email && <div className="poskvline"><span>Email:</span> {c.email.toUpperCase()}</div>}
-        <div className="posaddr"><b>{main?.street || ''}</b><div>{[main?.city ? titleCase(main.city) : c.city, main?.state || c.state, main?.zip].filter(Boolean).join(', ')}</div></div>
-        <div className="posmeta">{c.dials} dial{c.dials === 1 ? '' : 's'}{c.lastDialed ? ` · last ${mdTime(c.lastDialed, TZ)}` : ''}{c.tag ? <span className="pill">{tagShort(c.tag)}{c.callAt && isOpen(c) ? ` · ${mdTime(c.callAt, TZ)}` : ''}</span> : null}</div>
+        <section className="panel">
+          <div className="phead"><h3>Policies</h3><small className="muted">Every policy in the household. Click a phone number in a policy to call it.</small></div>
+          <div className="pcards">{ordered.map((p, i) => <Fragment key={p.policyNumber}>
+            {i === 1 && <div className="pcassoc">Associated Household Policies</div>}
+            <PolicySummary p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />
+          </Fragment>)}</div>
+        </section>
+
+        <section className="panel">
+          <div className="phead"><h3>Household</h3><small className="muted">Everyone on the policies and their family, with their numbers. Fix DO NOT CALL numbers here.</small></div>
+          <PeoplePanel c={c} d={d} />
+        </section>
+
+        <ServicePanel key={c.id} c={c} d={d} />
+        <PosNotes c={c} d={d} />
       </div>
-      <PeoplePanel c={c} d={d} />
-      <div className="posmaps">
-        <a href={maps} target="_blank" rel="noreferrer"><Ic d={IC.pin} />Map it</a>
-        <a href={navTo} target="_blank" rel="noreferrer"><Ic d={IC.nav} />Navigate</a>
-      </div>
-    </section>
-
-    <section className="panel posacts" aria-label="Actions">
-      {nums.map(({ pp, n }) => <button key={n.id} className={`posact call ${next?.n.id === n.id ? 'next' : ''} ${n.last?.result === 'wrong' ? 'off' : ''}`} disabled={inCall || n.last?.result === 'wrong'}
-        onClick={() => onCallNumber(c, n.id)} title={`${pp.name} · ${phone(n.num)}${n.last ? ` · ${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : ' · not tried yet'}`}>
-        <Ic d={/mobile|cell/i.test(n.label) ? IC.mobile : IC.phone} />
-        <b>Call {people.length > 1 && !pp.roles.includes('Insured') ? `${pp.name.split(' ')[0]}'s ${n.label.toLowerCase()}` : n.label}</b>
-        <small>{phone(n.num)}{next?.n.id === n.id ? ' · next' : n.last ? ` · ${RES_LABEL[n.last.result]}` : ''}</small>
-      </button>)}
-      {!nums.length && <div className="posact off"><Ic d={IC.phone} /><b>No number</b><small>Add one above</small></div>}
-      <button className="posact" disabled={!hasNum(c)} onClick={() => act('text')}><Ic d={IC.text} /><b>Send text</b></button>
-      <button className="posact" onClick={() => act('callback')}><Ic d={IC.clock} /><b>Callback</b></button>
-      <button className="posact" onClick={() => act('appt')}><Ic d={IC.cal} /><b>Book appointment</b></button>
-      <button className="posact" onClick={() => act('presented')}><Ic d={IC.check} /><b>Pres done</b></button>
-      <button className="posact good" onClick={() => act('sold')}><Ic d={IC.star} /><b>Sold</b></button>
-      <button className="posact" disabled={k !== 'scheduled'} onClick={() => act('noshow')} title={k === 'scheduled' ? '' : 'Only for a booked appointment'}><Ic d={IC.noshow} /><b>No show</b></button>
-      <button className="posact" onClick={() => act('notint')}><Ic d={IC.refused} /><b>Refused</b></button>
-    </section>
-
-    <PosNotes c={c} d={d} />
-
-    <section className="panel posdetails">
-      <h3>Policy Details</h3>
-      {main && <PolicyCard p={main} />}
-      {others.length > 0 && <>
-        <div className="posassoc">Associated Household Policies</div>
-        {others.map(p => <PolicyCard key={p.policyNumber} p={p} assoc />)}
-      </>}
-      <table className="rt posfacts"><tbody>
-        <tr><th>Type</th><td>POS</td></tr>
-        <tr><th>Assign date</th><td>{c.addedAt ? md(c.addedAt, TZ) : ''}</td></tr>
-        <tr><th>Policies</th><td>{pols.length}{totalCoverage(c.pos) ? ` · ${money(totalCoverage(c.pos))} coverage` : ''}</td></tr>
-      </tbody></table>
-    </section>
+      <PosLine c={c} d={d} api={api} />
+    </div>
   </div>;
 }
+
+/** Call any number: one already on the household keeps its history; a new one is added to the insured first. */
+function callNum(c: Contact, raw: string, api: PosCallApi) {
+  const num = digits10(raw);
+  if (num.length !== 10) return;
+  const have = allNumbers(c).find(x => x.n.num === num);
+  if (have) { api.onCallNumber(c, have.n.id); return; }
+  const who = peopleOf(c).find(p => p.roles.includes('Insured')) ?? peopleOf(c)[0];
+  if (!who) return;
+  const c2 = addNumber(c, who.id, num, 'Other');
+  const added = allNumbers(c2).find(x => x.n.num === num);
+  if (added) api.onCallNumber(c2, added.n.id);
+}
+
+/** A policy in Impact's own layout (George, 12/21 9:27 PM: keep the policy layout, add a Dispatch touch): a slim Dispatch bar
+ *  on top (plan, number, status, coverage, premium; click to fold), then the policy exactly as Impact lays it out. */
+function PolicySummary({ p, isMain, onDial }: { p: PosPolicy; isMain: boolean; onDial?: (num: string) => void }) {
+  const [open, setOpen] = useState(true);
+  const b = basePlan(p), st = policyStatus(p);
+  const issued = impactDate(p.fields.IssueDate);
+  const tone = st === 'Lapsed' || st === 'Declined' ? 'bad' : st === 'Pending' || st === 'Withdrawn' ? 'warn' : 'good';
+  const yrs = issued ? yearsSince(issued, Date.now()) : null;
+  return <div className={`pcard ${tone} ${open ? 'open' : ''}`}>
+    <button className="pcbar" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+      <span className="pcbarl"><b>{b?.plan ?? 'Policy'}</b> <span className="muted">#{p.policyNumber}</span>{isMain ? <span className="pcmain">Main</span> : null}
+        <span className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''}</span></span>
+      <span className="pcbarr">
+        <span><small>Coverage</small> {b ? money(b.coverage) : '—'}</span>
+        <span><small>Premium</small> {monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
+        {yrs != null && <span><small>Issued</small> {p.fields.IssueDate}{` · ${yrs} yrs`}</span>}
+        <span className={`pcst ${tone}`}>{st}</span>
+        <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
+      </span>
+    </button>
+    {open && <PolicyCard p={p} assoc={!isMain} onDial={onDial} />}
+  </div>;
+}
+const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
+
+/** The dialer for a household: every number with its own Call, Dial all (back to back), dialpad, result keys plus Sold. */
+function PosLine({ c, d, api }: { c: Contact; d: D; api: PosCallApi }) {
+  const people = peopleOf(c);
+  const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n })));
+  const next = callable(c)[0];
+  const cur = c.pos?.current;
+  const onCall = api.call?.id === c.id;
+  const [pending, setPending] = useState<'callback' | 'appt' | null>(null);
+  const [when, setWhen] = useState(''), [email, setEmail] = useState(''), [note, setNote] = useState('');
+  const [pad, setPad] = useState(false);
+  const [round, setRound] = useState<string[] | null>(null);   // Dial all: numbers already called this round
+  const latest = useRef(c); latest.current = c;
+  const [, tick] = useState(0);
+  useEffect(() => { if (!onCall) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [onCall]);
+  useEffect(() => { setPending(null); setWhen(''); setEmail(''); setNote(''); setRound(null); setPad(false); }, [c.id]);
+  const whenRef = useRef<HTMLInputElement>(null);
+  const curNum = nums.find(x => x.n.id === cur);
+  const dialAll = () => { const first = callable(c)[0]; if (!first) return; setRound([first.n.id]); api.onCallNumber(c, first.n.id); };
+  const press = (k: PosKey | 'sold' | 'presented') => {
+    if (k === 'sold' || k === 'presented') { if (onCall) api.onEnd(c); setRound(null); api.onAction(c, k); return; }
+    if ((k === 'callback' || k === 'appt') && !when.trim()) { setPending(k); setTimeout(() => whenRef.current?.focus(), 0); return; }
+    api.onResult(c, k, { when: k === 'callback' || k === 'appt' ? when : '', email: k === 'appt' ? email : '', note });
+    setPending(null); setWhen(''); setEmail(''); setNote('');
+    // Dial all: no answer, voicemail or a wrong number goes straight to the household's next number
+    if (round && (k === 'noanswer' || k === 'voicemail' || k === 'bad')) {
+      setTimeout(() => {
+        const cc = latest.current, nx = callable(cc).find(x => !round.includes(x.n.id));
+        if (nx) { setRound([...round, nx.n.id]); api.onCallNumber(cc, nx.n.id); }
+        else { setRound(null); d.say('Every number in the household has been called.'); }
+      }, 700);
+    } else setRound(null);
+  };
+  // keys 1-9 for results while on this page and not typing
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
+      const k = KEYS.find(x => x[1] === e.key);
+      if (k) { e.preventDefault(); press(k[0]); }
+      else if (e.key.toLowerCase() === 'c' && !onCall && next) { e.preventDefault(); api.onCallNumber(c, next.n.id); }
+    };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  });
+  return <aside className="panel line posline2">
+    <div className="lhead"><div className="eyebrow">Dial this household</div>
+      <span className="muted">{localTime(c.zone, d.now)} for them</span></div>
+    {onCall && <button className="callbtn live" onClick={() => api.onEnd(c)} title="Hung up? End the call here, then pick how it went">
+      <span className="cb-txt"><small className="cb-lbl">On the call <b>{fmtSecs(Math.round((Date.now() - (api.call?.at ?? Date.now())) / 1000))}</b>{round ? ' · Dial all' : ''}</small>
+        <span className="cb-num">{curNum ? `${curNum.pp.name.split(' ')[0]} · ${curNum.n.label} ${phone(curNum.n.num)}` : api.call?.num}</span></span>
+      <span className="endcall">End</span></button>}
+    <div className="plnums">
+      {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
+        <span className="plwho"><b>{pp.name}</b><small>{n.label} · {phone(n.num)}</small>
+          <small className="muted">{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
+        <button className="btn sm callbtn2" disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => api.onCallNumber(c, n.id)}><Ic d={IC.phone} /> Call</button>
+      </div>)}
+      {!nums.length && <p className="hint">No numbers yet. Add one in Household, or use the dialpad.</p>}
+    </div>
+    <div className="plbar">
+      <button className="btn primary" disabled={api.inCall || !callable(c).length} onClick={dialAll} title="Calls each number in the household, one after another, when you mark No answer, Voicemail or Wrong number">Dial all {callable(c).length}</button>
+      <button className={`btn ${pad ? 'on' : ''}`} aria-expanded={pad} onClick={() => setPad(p => !p)}>Dialpad</button>
+      <button className="btn" disabled={!hasNum(c)} onClick={() => api.onAction(c, 'text')}>Text</button>
+    </div>
+    {pad && <PosDialpad inCall={api.inCall} onCall={n => callNum(c, n, api)} onClose={() => setPad(false)} />}
+    <div className="keys pos">
+      {KEYS.map(([k, n, label]) => <button key={k} className={`k ${k === 'appt' ? 'prime' : ''} ${k === 'sold' ? 'sold' : ''} ${pending === k ? 'armed' : ''}`} onClick={() => press(k)}>{label}<small>{n}</small></button>)}
+    </div>
+    {curNum && <p className="hint">The result goes on {curNum.pp.name.split(' ')[0]}&rsquo;s {curNum.n.label.toLowerCase()} {phone(curNum.n.num)}.</p>}
+    {pending && <div className="fieldset">
+      <label>{pending === 'appt' ? 'Appointment' : 'Callback'} time</label>
+      <div className="row2"><input ref={whenRef} placeholder="e.g. fri 10am" value={when} onChange={e => setWhen(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') press(pending); if (e.key === 'Escape') setPending(null); }} />
+        <button className="btn primary" onClick={() => press(pending)}>Save</button></div>
+      <div className="sugg">{['tomorrow 10am', 'tomorrow 6pm', 'fri 2pm', 'mon 9am'].map(x => <button key={x} onClick={() => setWhen(x)}>{x}</button>)}</div>
+      {pending === 'appt' && <><label>Email for the calendar invite <span className="opt">optional</span></label>
+        <input inputMode="email" placeholder="name@example.com" value={email || c.email || ''} onChange={e => setEmail(e.target.value)} /></>}
+    </div>}
+    <div className="fieldset"><label>Note</label>
+      <input placeholder="Updated beneficiary, 2 referrals, call back after 6" value={note} onChange={e => setNote(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && note.trim() && !pending) { d.note(c.id, note); setNote(''); } }} />
+      <span className="hint">Saved with the result, or press Enter to add it now.</span></div>
+    <div className="hint keyshint">Keys: 1–9 results · C call the next number · ↑ ↓ households</div>
+  </aside>;
+}
+
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'\-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase());
 
 /** Everyone on the household's policies with their numbers. DO NOT CALL shows as written, in red, and can be edited. */
@@ -265,7 +414,6 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
   const people = peopleOf(c);
   const [edit, setEdit] = useState<string | null>(null);      // number id being edited
   const [adding, setAdding] = useState<string | null>(null);  // person id getting a new number
-  const [newPerson, setNewPerson] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const save = (label: string, x: Contact, msg: string) => d.batch(label, { changed: [x] }, msg);
   const mark = (n: PosNumber, r: PosNumResult) => save('POS number', markNumber(c, n.id, r, Date.now()), `${phone(n.num)}: ${RES_LABEL[r]}.`);
@@ -277,24 +425,69 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
         {edit === n.id ? <NumEdit n={n} onCancel={() => setEdit(null)} onSave={(num, label) => { save('POS edit', setNumber(c, n.id, { num, label }), 'Number saved.'); setEdit(null); }}
           onRemove={() => { save('POS edit', removeNumber(c, n.id), 'Number removed.'); setEdit(null); }} /> : <>
           <span className="pplabel">{n.label}:</span>
-          {n.num ? <span className="ppno">{phone(n.num)}</span> : <span className="posdnctext" title="On the form instead of a number. Edit to put in the right one.">{n.formText || 'No number'}</span>}
+          {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
+          <span className="ppno">{phone(n.num)}</span>
           <span className="ppres">{n.last ? <span className={`ppst ${n.last.result}`}>{RES_LABEL[n.last.result]} · {md(n.last.at, TZ)}</span> : n.num ? <span className="ppst new">Not tried</span> : null}</span>
           {n.num && <select className="ppmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
             <option value="">Mark…</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>}
           <button className="linkish ppedit" onClick={() => setEdit(n.id)}>Edit</button>
+          </>}
         </>}
       </div>)}
       {adding === pp.id ? <NumEdit n={{ id: '', num: '', label: 'Mobile' }} onCancel={() => setAdding(null)} onSave={(num, label) => { save('POS edit', addNumber(c, pp.id, num, label), 'Number added.'); setAdding(null); }} />
         : <button className="linkish ppadd" onClick={() => setAdding(pp.id)}>+ Add a number</button>}
     </div>)}
-    {addOpen ? <form className="ppnew" onSubmit={e => { e.preventDefault(); if (newPerson.trim()) { save('POS edit', addPerson(c, newPerson), `${newPerson.trim()} added.`); setNewPerson(''); setAddOpen(false); } }}>
-      <input autoFocus value={newPerson} onChange={e => setNewPerson(e.target.value)} placeholder="Name" aria-label="Add a person" />
-      <button className="btn sm" disabled={!newPerson.trim()}>Add</button><button type="button" className="btn sm" onClick={() => setAddOpen(false)}>Cancel</button>
-    </form> : <button className="linkish ppadd" onClick={() => setAddOpen(true)}>+ Add a person</button>}
+    {addOpen ? <FamilyForm onCancel={() => setAddOpen(false)} onSave={(name, rel, num, label) => {
+      let x = addPerson(c, name, rel);
+      if (num) { const pp = peopleOf(x)[peopleOf(x).length - 1]; x = addNumber(x, pp.id, num, label); }
+      save('POS edit', x, `${name} added to the household.`); setAddOpen(false);
+    }} /> : <button className="linkish ppadd" onClick={() => setAddOpen(true)}>+ Add a family member</button>}
   </div>;
 }
 
 const LABELS = ['Home', 'Mobile', 'Work', 'Other'];
+const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Other family'];
+const okNum = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length === 10;
+
+/** A phone field that held words on the Impact form (like DO NOT CALL): shown as written, with a box for the right number. */
+function FixSlot({ n, onSave, onRemove }: { n: PosNumber; onSave: (num: string) => void; onRemove: () => void }) {
+  const [num, setNum] = useState('');
+  return <span className="ppfix">
+    <span className="posdnctext" title="Written on the Impact form instead of a number">{n.formText || 'No number'}</span>
+    <form onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
+      <input value={num} onChange={e => setNum(e.target.value)} placeholder={`Type the right ${n.label.toLowerCase()} number`} aria-label={`Right ${n.label} number`} inputMode="tel" />
+      <button className="btn sm primary" disabled={!okNum(num)}>Save</button>
+    </form>
+    <button className="linkish danger" onClick={onRemove} title="No number to put here">Remove</button>
+  </span>;
+}
+
+function FamilyForm({ onSave, onCancel }: { onSave: (name: string, rel: string, num: string, label: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(''), [rel, setRel] = useState('Spouse'), [num, setNum] = useState(''), [label, setLabel] = useState('Mobile');
+  const ok = name.trim() && (!num.trim() || okNum(num));
+  return <form className="ppnew fam" onSubmit={e => { e.preventDefault(); if (ok) onSave(name.trim(), rel, num.trim(), label); }}>
+    <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Family member's name" />
+    <select value={rel} onChange={e => setRel(e.target.value)} aria-label="Relationship">{RELS.map(r => <option key={r}>{r}</option>)}</select>
+    <select value={label} onChange={e => setLabel(e.target.value)} aria-label="Kind of number">{LABELS.map(l => <option key={l}>{l}</option>)}</select>
+    <input value={num} onChange={e => setNum(e.target.value)} placeholder="Phone (optional)" aria-label="Their phone" inputMode="tel" />
+    <button className="btn sm primary" disabled={!ok}>Add</button><button type="button" className="btn sm" onClick={onCancel}>Cancel</button>
+  </form>;
+}
+
+const PADKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+/** Dial a number by hand from the household (George, 2026-12-21). It is added to the household, so its result is kept. */
+function PosDialpad({ inCall, onCall, onClose }: { inCall: boolean; onCall: (num: string) => void; onClose: () => void }) {
+  const [num, setNum] = useState('');
+  const dd = num.replace(/\D/g, '');
+  return <section className="panel pospad" aria-label="Dialpad">
+    <div className="kpdisp"><input autoFocus value={num} onChange={e => setNum(e.target.value.replace(/[^\d*#() -]/g, ''))} placeholder="Enter a number" aria-label="Number to call" inputMode="tel"
+      onKeyDown={e => { if (e.key === 'Enter' && okNum(num) && !inCall) onCall(dd); if (e.key === 'Escape') onClose(); }} />
+      {num && <button className="linkish" onClick={() => setNum(n => n.slice(0, -1))} aria-label="Delete">⌫</button>}</div>
+    <div className="kpgrid">{PADKEYS.map(k => <button key={k} className="kpkey" onClick={() => setNum(n => (n + k).slice(0, 20))}><b>{k}</b></button>)}</div>
+    <div className="kpbar"><button className="btn kpcall" disabled={inCall || !okNum(num)} onClick={() => onCall(dd)}>Call</button><button className="btn" onClick={onClose}>Close</button></div>
+    <p className="hint">Calls with your local number match. The number is added to this household so its result is kept.</p>
+  </section>;
+}
 function NumEdit({ n, onSave, onCancel, onRemove }: { n: PosNumber; onSave: (num: string, label: string) => void; onCancel: () => void; onRemove?: () => void }) {
   const [num, setNum] = useState(n.num);
   const [label, setLabel] = useState(n.label);
@@ -318,8 +511,12 @@ function NameEdit({ name, onSave, big }: { name: string; onSave: (v: string) => 
 const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** The policy laid out like Impact's page: banner, insured block, billing grid, plan table, comments and alerts.
  *  An associated household policy has no banner, like on Impact. */
-export function PolicyCard({ p, assoc }: { p: PosPolicy; assoc?: boolean }) {
-  const ph = (num: string, which: 'home' | 'mobile') => { const f = fixOf(p).find(x => x.which === which); return f ? <span className="posdnctext">{f.text}</span> : num; };
+export function PolicyCard({ p, assoc, onDial }: { p: PosPolicy; assoc?: boolean; onDial?: (num: string) => void }) {
+  const ph = (num: string, which: 'home' | 'mobile') => {
+    const f = fixOf(p).find(x => x.which === which);
+    if (f) return <span className="posdnctext">{f.text}</span>;
+    return num && onDial ? <button className="posdial" onClick={() => onDial(num)} title={`Call ${phone(num)}`}>{num}</button> : num;
+  };
   const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
   return <div className={`poscard ${assoc ? 'assoc' : ''}`}>
     {!assoc && <div className="posban"><b>{p.name} &nbsp;{p.age} &nbsp;{p.gender}</b><span><small>Owner(s):</small><br />{p.owners || p.owner}</span></div>}
@@ -435,3 +632,57 @@ export function PosOnLine({ c }: { c: Contact }) {
   </div>;
 }
 
+
+/** Today's numbers for POS households only, the same strip as Today (George, 2026-12-21). */
+function PosStrip({ d, ids, left }: { d: D; ids: Set<string>; left: number }) {
+  const st = useMemo(() => {
+    const ev = d.log.filter(e => ids.has(e.contactId) && sameDay(e.at, d.now, TZ));
+    const tags = ev.filter(e => e.kind === 'Tag');
+    const real = realPresentations(d.log), booked = realBookings(d.log);
+    const sales = d.sales.filter(x => ids.has(x.contactId) && !x.spouse && sameDay(x.at, d.now, TZ));
+    return {
+      dials: ev.reduce((a, e) => a + (e.kind === 'Dial' ? e.count : 0), 0),
+      connects: tags.filter(e => e.kind === 'Tag' && e.reach).length,
+      booked: tags.filter(e => booked.has(e)).length,
+      calledInto: new Set(tags.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId)).size,
+      presented: new Set(tags.filter(e => real.has(e)).map(e => e.contactId)).size,
+      sold: sales.length, alp: d.sales.filter(x => ids.has(x.contactId) && sameDay(x.at, d.now, TZ)).reduce((a, x) => a + saleAlp(x), 0),
+    };
+  }, [d.log, d.sales, d.now, ids]);
+  return <div className="strip">
+    {([['Left to dial', left, ''], ['Dials', st.dials, 'blue'], ['Connects', st.connects, 'blue'], ['Booked', st.booked, 'amber'],
+      ['Called into', st.calledInto, ''], ['Presented', st.presented, ''], ['Sold', st.sold, 'green'], ['ALP today', money(st.alp), 'green']] as [string, number | string, string][])
+      .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</b></div>)}
+  </div>;
+}
+
+/** The referrals the household gave (the service checklist was dropped 12/21 9:34 PM: the call is about adding coverage) (George, 2026-12-21). Each
+ *  referral becomes a new contact on the Referrals list, so it can be dialed like any other. */
+function ServicePanel({ c, d }: { c: Contact; d: D }) {
+  const refs = c.pos?.service?.referrals ?? [];
+  const [name, setName] = useState(''), [rel, setRel] = useState('Friend'), [num, setNum] = useState('');
+  const [where, setWhere] = useState(`${c.city}${c.state ? `, ${c.state}` : ''}`);
+  const ok = name.trim().split(/\s+/).length >= 1 && okNum(num);
+  const add = () => {
+    const [first, ...rest] = name.trim().split(/\s+/);
+    const [city, st] = where.split(',').map(x => x.trim());
+    const line = planImport([[first, rest.join(' '), num, '', `Referral from ${c.first} ${c.last}`, city ?? '', st || c.state, '', '', `${md(d.now, TZ)}: Referred by ${c.first} ${c.last} (POS policyholder) · ${rel}`]], d.contacts, { now: d.now, nextId: i => `ref-${Date.now().toString(36)}-${i}` })[0];
+    const r = { name: name.trim(), relation: rel, phone: digits10(num), at: Date.now(), contactId: line?.ok && line.contact ? line.contact.id : undefined };
+    const added = line?.ok && line.contact ? [{ ...line.contact, list: 'Referrals' }] : [];
+    d.batch('POS referral', { added, changed: [addReferral(c, r)] }, added.length ? `${r.name} added to your Referrals list.` : `${r.name} saved as a referral${line && !line.ok ? ` (${line.result})` : ''}.`);
+    setName(''); setNum('');
+  };
+  return <section className="panel possvc">
+    <div className="phead"><h3>Referrals</h3><small className="muted">{refs.length ? `${refs.length} from this household · ` : ''}each one becomes a contact on your Referrals list</small></div>
+    <div className="svcrefs">
+      {refs.map((r, i) => <div key={i} className="svcref"><span>{r.name}</span><small className="muted">{r.relation} · {phone(r.phone)} · {md(r.at, TZ)}</small>{r.contactId && d.byId.get(r.contactId) ? <span className="pill good">On your list</span> : null}</div>)}
+      <form className="ppnew fam" onSubmit={e => { e.preventDefault(); if (ok) add(); }}>
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Referral's name" aria-label="Referral's name" />
+        <select value={rel} onChange={e => setRel(e.target.value)} aria-label="How they know them">{['Friend', 'Family', 'Coworker', 'Neighbor', 'Union member', 'Other'].map(x => <option key={x}>{x}</option>)}</select>
+        <input value={num} onChange={e => setNum(e.target.value)} placeholder="Phone" aria-label="Referral's phone" inputMode="tel" />
+        <input value={where} onChange={e => setWhere(e.target.value)} placeholder="City, ST" aria-label="Referral's city and state" />
+        <button className="btn sm primary" disabled={!ok}>Add referral</button>
+      </form>
+    </div>
+  </section>;
+}
