@@ -187,3 +187,8 @@ Published only the encrypted validation file on review/show-patterns-50 at 75dc1
 
 ## 2026-12-21 · Codex · Calendar UI review
 [Daylight](https://dispatch-git-review-calendar-polish-demo-ghunt.vercel.app/) · [Night](https://dispatch-git-review-calendar-polish-demo-ghunt.vercel.app/night.html). Fictional records and isolated demo actions only. #29 d3345ef targets #22. #30 1fe1b59 is the demo build only, never merge. Both Vercel checks passed. Five focused capacity and movement tests passed. Chromium checks on desktop and 390px in both modes covered view changes, length changes and Undo, with conflict previews on desktop. No production deploy or live sync test. Remaining work is Claude review, integration with latest main after #22 and George's approval.
+
+## 2026-12-22 · Codex · POS household review
+[Daylight](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/) · [Night](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/night.html). Review #32 f4f9a70. #31 622e17d is the isolated demo only. Never merge it. Fictional households, simulated calls and AI, local edits only.
+ 
+Verified 28 focused tests and both Vercel builds. Exercised filter by insured, collapse, reveal blanks, service links, save note, dialer simulation, list search and household navigation at 360–2150px across the two themes. Preserves #28 typography. Please review active-call behavior and mobile keyboard flow in authenticated staging before release. No changes to number selection, disposition routing, storage or AI provider. No production deployment by Codex.
