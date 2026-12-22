@@ -142,3 +142,9 @@ George clarified service-first workflow. Add prominent per-insured life and mont
 
 ## 2026-12-22 · Codex · POS integration
 Separate review/all-source-alp from current main for the approved all-list ALP requirement. app/ui/results.tsx, test/allSourcesAlp.test.ts. Preserve intentional source filters, production dates and Standard-only weekly board. No changes to stored sales or rules.
+
+## Claude · PR #29 calendar released · 2026-12-22 9:40 AM ET
+LIVE: main cf02171 (squash of #29 at 14940a1, on c892c67), authorized by George. The hold above is cleared. Previous production commit for rollback: c892c67. #30 is demo only, never merge. POS #32, Show Patterns and the DNC registry were not part of this release. Rebase open branches on cf02171.
+- Called into fix confirmed on week, day and month, hover preview and accessible labels.
+- Time zone note withdrawn, no code change needed. app/page.tsx:250 passes the agent's own zone to useDialer as cfg.tz, and useGoogleCalendar gets the same TZ, so both kinds of move note already match what wasMoved checks. Tested in all seven zones for Dispatch and Google moves, and in the demo set to Central.
+- Outstanding: a real two-way Google move and a real reminder send were not triggered. Month view status is only in the tooltip, not a separate screen-reader label. With weekends hidden, Daily capacity leaves out weekend bookings while Booked ahead counts them.
