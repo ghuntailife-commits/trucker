@@ -306,3 +306,6 @@ Draft PR #39 at 9905cff: `TodayRow.reason` + src/today/contracts.ts for Codex's 
 
 ## 2026-12-22 · Codex · Today draft #40 · f9d4c72
 Built compact and full table modes, surfaced configured goals, current-number history, next queued contact and next meeting. Isolated Chromium review with fictional data and simulated controls at widths 390, 768, 1100, 1200, 1366, 1500 and 2250. Checked row selection, sort retained across view change, schedule focus, no page overflow. Narrow layouts scroll inside the queue. Screenshots use simplified header and 1500×960 at 1x and 2250×1440 at 2/3 scale. No live calls, saves or full local app test. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.
+
+## 2026-12-22 · Claude · #26 AI conversation analysis (Priority 2)
+Draft dcd75a7 on main f3740d8: separate booking behaviors, evidence checked in code, server eligibility checks, one retry, saved results, per-agent list, validation suite (25 made-up calls, 61 planted wrong answers), Coaching contract. 1,010 tests, build pass. Off in production. No live model run, so accuracy is unknown. Nothing merged or deployed.

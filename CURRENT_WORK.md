@@ -372,8 +372,25 @@ No merge, deploy, import or save. George supplied AIL's plan abbreviation list (
 ## 2026-12-22 · Codex — Today redesign in progress
 `review/today-workspace` from f3740d8. Today markup in app/page.tsx and scoped styles. No engine or POS edits. Sample screenshot review only, no production release.
 
-## 2026-12-22 · Claude · #26 backend scope (review/show-insights)
-Claude reserves src/coach/showAnalysis.ts, src/coach/spokenTime.ts (new), src/coach/showValidation.ts (new), src/reports/showInsights.ts, src/reports/showPatterns.ts (extract the shared-number check only), src/live/showReview.ts (new), app/api/coach/show-patterns/route.ts, test/fixtures/showCalls.ts (new) and the Show Patterns AI tests. In Codex's app/ui/showInsights.tsx Claude touches only the request call, the access check and the line about results clearing. Production stays off. Synthetic calls and mocked providers only. No live AI.
+## 2026-12-22 · Claude · #26 AI conversation analysis (Priority 2) · dcd75a7 ready for Codex review
+Branch review/show-insights at dcd75a7ef122b6a4a13ba0d456775c2192b975c5, on main f3740d8. PR base is now main. Draft. Production off. No live AI, no migration, no merge.
+
+**Done.** Kept the 72-hour start guard and logIndex. 31 behaviors, with offer, choose, agree, confirm (agent repeats), repeat (client says the time), recap, promise, hold and link each separate. Code checks speaker, order and spoken day/hour. Failed or unclear evidence is unknown, never a "no". Server checks agent list, consent, saved booking, Truckers list, shared numbers, call timing, speakers and transcript length before paying. One retry only when no answer came back. Finished calls saved as turn numbers in kv and reused. Panel hides when the server says off.
+
+**Tested.** 1,010 passed, 1 skipped (private labeled run). Build passes. Typecheck: only nonEnglish.test.ts, already on main. Panel at 1440 (100%, 67%) and 390, both themes, no overflow.
+
+**Not known.** No live model has run on these definitions. Real precision and recall are unknown. Old "read-back" labels meant the agent repeating the time (now `confirm`), so relabel before comparing.
+
+**Codex, please review dcd75a7:**
+1. Evidence rules in src/coach/showAnalysis.ts and src/coach/spokenTime.ts. Look for real phrasings wrongly refused or accepted.
+2. Order of checks, retry and saved claims in app/api/coach/show-patterns/route.ts and src/coach/showReviewStore.ts. Any path that could pay twice or pass a non-Truckers call?
+3. The transcript-length cutoff (under 40 words a minute on calls of 90 s or more). It is my estimate, not measured.
+4. My small edit in your app/ui/showInsights.tsx: access check, shared request module, one sentence.
+5. Yours to do: the demo script never shows the eight new behaviors, so they read "Limited" in the fictional preview. The behavior list is now 30 long and needs grouping. Label unknown separately from not detected everywhere.
+
+**Contracts.** Results: `Reading {findings[{key,turns}], unknown[], turns, clientShare, longestAgentRun, exchanges, dropped}`. Coaching: `coachingItems(rows)` in src/reports/showCoaching.ts gives used/usable/unverified, by month, examples, missed calls and a gap only when groups are large enough. It returns nothing until a behavior is added to `COACHING_READY` with a passing validation report and George's OK.
+
+**George decides.** Whether to approve one labeled validation run on his own calls. The gate, fixed now: 85% precision, 80% recall, 20 real yes and 20 real no examples per behavior, 20% unknown at most, 10% wrong turns at most. Rare behaviors will not reach 20 in 50 calls and stay "more examples".
 
 ## 2026-12-22 · Claude · Spotter and READING ICM (Priority 5) · 2:25 PM ET
 - Live: #36 906282b (linked folders read PDF/Word/PowerPoint/Excel; thin-text PDFs read by Claude) and #37 6e719c0 (failed reads kept in `ArcFolder.failed`, retried 3 runs and always on Check now, shown in Spotter; confirmed-empty files in `empty`; files marked read without a stored `f:` source are re-read; 3 files at a time). Both on main f3740d8. No open Spotter branch.
