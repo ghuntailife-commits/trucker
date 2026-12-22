@@ -181,3 +181,13 @@ describe('confirmed families', () => {
     expect(lookupCode('RWLSMN').entry?.verification).not.toBe('verified');
   });
 });
+
+describe('senior graded wording', () => {
+  test('keeps "graded" on senior graded whole life codes the list marks graded, and only there', async () => {
+    const { lookupCode } = await import('../src/ail/dictionary');
+    for (const code of ['SRGWLFN', 'SRGWLMS', 'SRGWLUN']) expect(lookupCode(code).entry?.agentDescription).toMatch(/^Senior graded whole life/);
+    // the list's own row for SRWLFN reads "senior Graded WL F NS"
+    expect(lookupCode('SRWLFN').entry?.agentDescription).toMatch(/^Senior graded whole life/);
+    for (const code of ['SRWLMSWA', 'SRWLMS']) expect(lookupCode(code).entry?.agentDescription).toMatch(/^Senior whole life/);
+  });
+});

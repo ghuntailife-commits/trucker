@@ -309,7 +309,7 @@ export function agentLine(e: DictEntry): string | null {
     }
     case 'whole_life': {
       const pay = words.match(/(\d+)\s*pay/i);
-      what = /sngl\s*pr|single\s*prem/i.test(words) ? 'Single-premium whole life' : /senior/i.test(words) ? 'Senior whole life'
+      what = /sngl\s*pr|single\s*prem/i.test(words) ? 'Single-premium whole life' : /senior/i.test(words) ? (/grade?d/i.test(words) ? 'Senior graded whole life' : 'Senior whole life')
         : pay ? `${pay[1]}-pay whole life` : 'Whole life insurance';
       break;
     }
