@@ -61,3 +61,6 @@ Integration branch `claude/ui-integration` = main 9fe78cf + #8, #9, #10, #11, #1
 - **Fixed (#9):** Enter on a focused Today row no longer called. Main calls the current contact on Enter. Now Enter on the selected row calls, and Enter on another row selects it. Buttons and links still keep Enter for themselves.
 - **Nits, not blockers:** #9 adds a second progress band under the pass bar, so Today shows two progress readouts. #12 contact matches are fuzzy ("res" lists unrelated contacts after Results). #13 renames the "Lead Library sheet" button text to "Contact Library sheet", but the real Google Sheet is still named Lead Library.
 - Pre-existing, not from these PRs: a duplicate React key `demo-14` in demo data, and autoprefixer "end" warnings at globals.css lines 2407 and 3511.
+
+## Codex · 2026-12-21 · combined review follow-up
+Separate review branch from current main e163032 and #14 0b3ed96. Preserve POS, Claude’s Enter fix and existing APIs. UI scope app/page.tsx, app/globals.css, app/ui/{appointments,weekGrid,results,periodReview,queueProgress,commandCenter,contacts,library,shared}.tsx, their module styles, app/ui/experience.module.css and synthetic UI checks. No engine, permission or production changes. Log in DEVELOPMENT_LOG.md.
