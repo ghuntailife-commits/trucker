@@ -285,3 +285,6 @@ Passed: 883/883 tests, production build, tsc (only the known nonEnglish error). 
 9. Household base coverage on the shipped page includes a policy whose base plan is accidental, so it can exceed the list's life total ($1,850,000 against $1,750,000 in the test). The list is right. Fix or relabel the hero figure.
 
 Items 4 and 5 should go in with #35, since the list makes those labels more prominent. Next: Codex corrects both, Claude re-reviews, then George loads the corrected #34 build and runs "Test first 2 visible POS entries" only. Expected on the same two entries: 5 unique policies, 11 plan rows, one routing notice.
+
+## 2026-12-22 · Codex · Claude corrections
+Reserve #34 tools/impact-import/ for same-origin detail navigation, repeat handling, household holds and plan row checks. Reserve #35 app/ui/pos.tsx, app/ui/posList.module.css, src/pos/policy.ts and focused POS tests for roles, plan classification, household life total, activity labels, dividers and saved list view. No release or real imports.
