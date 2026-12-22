@@ -60,3 +60,7 @@ These requirements supersede earlier plans where they differ. Check [the handoff
 ### Approved scope · Show Patterns
 
 Truckers first, including verified state lists. Exclude POS, Hardcards and unknown sources even when Results includes all sources for ALP. After George's benchmark, limit any further agent pilot to Austin and Gracie. This is a scope limit, not authorization for a live run. The feature design, scoring and rollout remain **Proposed**. See [validation and open questions](DISPATCH_HANDOFF.md#show-patterns).
+
+### Approved · POS policy flags · 2026-12-22
+
+George requested removing the separate Service review and the fixed Questions to ask from POS. Keep factual flags with their policy even when collapsed. An empty beneficiary field describes the imported data only. Preserve the separate policy-specific AI cautions, notes, referrals and household editing. Keep money and units together and give each coverage amount its own space.

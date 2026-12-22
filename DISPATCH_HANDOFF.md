@@ -19,7 +19,7 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | Area | Last evidence | Next action |
 | --- | --- | --- |
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
-| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at b1e2b4e includes #33 and desktop fix. | Claude to verify the actual app and George to decide service content. |
+| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at c776f77 includes #33, desktop fix, inline flags and readability changes. | Claude to verify the actual app before George considers release. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
 | [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 3e85ea1. Claude cleared non-AI review. | Check missing timing and reconcile Results changes from #33 before release. No approval implied. |
 | [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | **HOLD** 0359508 stacked on #23. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
@@ -32,7 +32,7 @@ Servicing starts with the main policy. An agent needs to understand an individua
 
 **Desktop blocker reported by Claude.** The main column collapsed to about 245 px at both 100% and 67% zoom. Premiums split inside the unit. Claude tested a one-line CSS correction reaching 842 px and 1266 px on his setup. Those are observations, not target CSS widths. Codex applied Claude’s CURRENT_WORK.md .root fix at b1e2b4e. Vercel preview passed. Simplified simulated layout matched Claude’s measurements, see DEVELOPMENT_LOG. Recheck inside the actual app shell, inspect the available width on .posdetail, .root and .posmain, then verify column sizing and unbroken dollar amounts. Earlier isolated checks missed this issue. Verify both themes, sidebar expanded and folded, mobile, real browser zoom and keyboard navigation. Record browser widths and measured results.
 
-**Proposed, awaiting George.** George dropped the service call on December 21. Retain factual policy flags next to their policies under Policy details, remove the separate Service review section and omit Questions to ask from the AI brief. Check generated and cached output. Do not treat this recommendation as an approved deletion.
+George requested removing the separate Service review and the fixed Questions to ask from POS. Keep factual flags with their policy even when collapsed. An empty beneficiary field describes the imported data only. Preserve the separate policy-specific AI cautions, notes, referrals and household editing. Keep money and units together and give each coverage amount its own space.
 
 **Acceptance checks.** [Daylight sample](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/) · [Night sample](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/night.html) on #31. Verify preview revision before relying on it.
 

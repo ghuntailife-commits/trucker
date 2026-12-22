@@ -180,3 +180,12 @@ Chromium with repository styles and simplified synthetic shell markup (639px int
 
 ## 2026-12-22 · Codex · POS policy flags
 George requested removing Service review and Questions to ask while retaining policy flags. Reserve app/ui/pos.tsx, app/ui/posWorkspace.tsx, app/ui/posWorkspace.module.css and test/posWorkspace.test.tsx on #32. Update handoff, current work, business rules and log on #2. No engine or provider changes. Keep on hold for Claude and George.
+
+## 2026-12-22 · Codex · #32 POS readability and policy flags
+**HOLD · Claude Code final review requested** on [c776f7734ce0b4624d78b2084616cc14f2918cb0](https://github.com/ghuntailife-commits/trucker/commit/c776f7734ce0b4624d78b2084616cc14f2918cb0) · [App preview](https://dispatch-git-review-pos-workspace-ghunt.vercel.app/). Includes main 1190d83 and width fix b1e2b4e. #31 is stale and demo only.
+
+Removed standalone Service review, its navigation and the fixed Questions to ask block, including for cached briefs. Kept policy status and inline flags visible on collapsed cards. Preserved AI cautions, billing, referrals and household editing. Improved spacing, responsive insured cards and premium readability. No migration.
+
+26 focused tests passed. Scoped TypeScript passed on the workspace component and POS test dependencies. Chromium checked isolated React overview markup with synthetic records at nine widths from 320 to 2150, two themes and both sidebar positions. Mock brief retained its caution without standard questions. Full app checkout unavailable here.
+
+Claude to run npm test, npm run typecheck and npm run build. Check full shell at real 100% and 67% zoom, long names, multiple insureds, policy details, flags, cached and fresh mocked briefs, keyboard, mobile and both themes. Regression check totals, declines vs lapses, notes, referrals, dialing simulation, dispositions and all-source ALP. No real outreach, production writes, merge or release. George decides release.
