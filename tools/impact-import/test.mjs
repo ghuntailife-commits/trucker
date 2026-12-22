@@ -79,3 +79,28 @@ test('reject missing plan tables even if the policy text alone parses',()=>{
  assert.equal(result.text,'');
  assert.equal(result.held.length,1);
 });
+test('marked pending copy tolerates Impact midnight formatting without accepting conflicting dates',()=>{
+ const page=dob=>a.replace('Mobile:', 'Dob: 02/04/81\nMobile:')+'\nPolicy Pending data\n'+
+   a.slice(a.indexOf('Insured')).replace('Stage Active','StatusCode Submitted').replace('Mobile:', 'Dob: '+dob+'\nMobile:');
+ assert.equal(reconcile([page('02/04/1981 12:00:00 AM')]).pending,1);
+ assert.equal(reconcile([page('02/05/1981 12:00:00 AM')]).held.length,1);
+});
+test('reciprocal primary and associated views keep one household and preserve own-field conflicts',()=>{
+ const second=b.replaceAll('AVERY','CASEY');
+ const pair=(x,y)=>x+'\nAssociated Household Policies\n'+y.slice(y.indexOf('Insured'));
+ const one=pair(a,second),two=pair(second,a);
+ const result=reconcile([one,two]);
+ assert.equal(result.count,2);
+ assert.equal(result.repeats,2);
+ assert.deepEqual(result.held,[]);
+ assert.equal(reconcile([one,two.replace('MonthlyBilling 10.00','MonthlyBilling 11.00')]).held.length,2);
+ assert.equal(reconcile([one,two.replace('Stage Active','Stage Lapsed')]).held.length,2);
+});
+test('a third associated member can appear under either reciprocal primary',()=>{
+ const second=b.replaceAll('AVERY','CASEY'),third=fixture('1234569').replaceAll('AVERY','TERRY');
+ const associated=p=>p.slice(p.indexOf('Insured'));
+ const page=(x,y)=>x+'\nAssociated Household Policies\n'+associated(y)+'\n'+associated(third);
+ const result=reconcile([page(a,second),page(second,a)]);
+ assert.equal(result.count,3);
+ assert.equal(result.held.length,0);
+});

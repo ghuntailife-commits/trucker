@@ -1,6 +1,32 @@
 import {parsePolicies,splitChunks,parsePolicy,isPending} from '../../src/pos/policy.ts';
 
 const marker=/^\s*Policy Pending data\s*:?\s*$/im;
+function sameDob(a,b){
+  if(!a||!b||a===b)return true;
+  const date=value=>value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?:\s+12:00:00 AM)?$/i);
+  const x=date(a),y=date(b);
+  if(!x||!y||+x[1]!==+y[1]||+x[2]!==+y[2])return false;
+  return x[3].length===y[3].length?x[3]===y[3]:x[3].slice(-2)===y[3].slice(-2);
+}
+
+// Only allow a change of page context when both primary records point back
+// to one another and both pages contain exactly the same set of policies.
+function compatible(a,b){
+  if(JSON.stringify(a.policy)===JSON.stringify(b.policy))return true;
+  if(!a.root||!b.root||a.root===b.root||a.members!==b.members)return false;
+  if(a.policy.assocOf&&b.policy.assocOf){
+    const withoutRoot=p=>JSON.stringify({...p,assocOf:undefined});
+    return withoutRoot(a.policy)===withoutRoot(b.policy);
+  }
+  const primary=a.policy.assocOf?b.policy:a.policy;
+  const linked=a.policy.assocOf?a.policy:b.policy;
+  if(primary.assocOf||!linked.assocOf)return false;
+  const own=({assocOf,owners,age,gender,...fields})=>JSON.stringify(fields);
+  return own(primary)===own(linked) &&
+    (!linked.age||!primary.age||primary.age===linked.age) &&
+    (!linked.gender||!primary.gender||primary.gender===linked.gender);
+}
+
 function inspect(page){
   const text=typeof page==='string'?page:page.text;
   const chunks=splitChunks(text);
@@ -23,7 +49,7 @@ function inspect(page){
     const prior=seen.get(p.policyNumber);
     // Only a marked, later pending snapshot of the same insured on this page.
     if(prior && marked.has(i) && !isPending(prior) && isPending(p) &&
-       prior.name.toUpperCase()===p.name.toUpperCase() && (!prior.dob||!p.dob||prior.dob===p.dob)){
+       prior.name.toUpperCase()===p.name.toUpperCase() && sameDob(prior.dob,p.dob)){
       pending++;
       continue;
     }
@@ -51,11 +77,15 @@ export function reconcile(pages) {
     try{
       const record=inspect(page);
       const parsed=parsePolicies(record.text,1);
+      const roots=parsed.filter(p=>!p.assocOf);
+      const root=roots.length===1?roots[0].policyNumber:null;
+      const members=JSON.stringify(parsed.map(p=>p.policyNumber).sort());
       for(const p of record.policies){
         const key=p.policyNumber,assocOf=parsed.find(x=>x.policyNumber===key)?.assocOf;
-        const signature=JSON.stringify({...p,assocOf});
-        if(versions.has(key)&&versions.get(key)!==signature)held.set(i,'Conflicting copies of a policy');
-        versions.set(key,signature);
+        const signature={root,members,policy:{...p,assocOf}};
+        if(versions.get(key)?.some(v=>!compatible(v,signature)))held.set(i,'Conflicting copies of a policy');
+        if(!versions.has(key))versions.set(key,[]);
+        versions.get(key).push(signature);
       }
       return record;
     }catch(error){
@@ -76,7 +106,7 @@ export function reconcile(pages) {
   const text=accepted.map(r=>r.text).join('\n\nINBOX\n\n');
   const expected=new Map();
   for(const record of accepted)for(const p of parsePolicies(record.text,1))
-    expected.set(p.policyNumber,JSON.stringify(p));
+    if(!expected.has(p.policyNumber))expected.set(p.policyNumber,JSON.stringify(p));
   const result=parsePolicies(text,1);
   if(result.length!==expected.size||result.some(p=>expected.get(p.policyNumber)!==JSON.stringify(p)))
     throw Error('Household boundaries changed');
