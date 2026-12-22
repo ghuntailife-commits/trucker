@@ -2,6 +2,9 @@
 // The Appointments week as a real calendar (George, 2026-11-26): hours down the side, every appointment a
 // 30-minute block, open time left empty, appointments, callbacks and your own events dragged to a new half hour,
 // and a click on open time to create an event there.
+import { status, badge, Mark, Meter, type Context } from './calendarPolish';
+import type { DayLoad } from '../../src/calendar/capacity';
+import css from './calendarPolish.module.css';
 import styles from './calendarReview.module.css';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
@@ -25,7 +28,8 @@ type Block = { key: string; at: number; len: number; name: string; company: stri
 /** A teammate's appointment or callback on the team calendar: read only. */
 export type TeamBlock = { key: string; at: number; mins?: number; name: string; company: string; label: string; color: string };
 
-export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, onMove, onResize, onMoveMine, onResizeMine, onSlot, onMenu, nameOf, tone, hours, outside = [], team = [], paint, slotPx = 26, solid = false }: {
+export function WeekGrid({ context, loads, onDay, days, items, mine, today, now, sel, onPick, canMove, onMove, onResize, onMoveMine, onResizeMine, onSlot, onMenu, nameOf, tone, hours, outside = [], team = [], paint, slotPx = 26, solid = false }: {
+  context:Map<string,Context>; loads:DayLoad[]; onDay:(day:number)=>void;
   /** The color of a block (src/calendar/colors.ts). */ paint: (key: string, kind: string, own?: string) => string;
   slotPx?: number; solid?: boolean; team?: TeamBlock[];
   hours?: WorkHours; outside?: { id: string; title: string; start: number; end: number }[]; days: number[]; items: CalItem[]; mine: MyEvent[]; today: number; now: number; sel: string | null;
@@ -37,6 +41,7 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   // each column is one day (weekends can be hidden, so the next column may be days later)
   const dayOf = (at: number) => days.findIndex(t => at >= t && at < t + 86_400_000);
   const SLOT_PX = slotPx;
+  const marks=new Map(items.map(it=>[it.key,status(it,context.get(it.key))]));
   const allDay = items.filter(it => it.allDay);
   const allDayMine = mine.filter(e => e.allDay);
   const blocks: Block[] = [
@@ -53,10 +58,12 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   const scroller = useRef<HTMLDivElement>(null);
   const [peek, setPeek] = useState<{key:string; left:number; top:number} | null>(null);
   const preview = peek && blocks.find(b => b.key === peek.key);
+  const info=peek && context.get(peek.key);
+  const state=peek && badge(marks.get(peek.key));
   function showPreview(node: HTMLElement, key: string) {
     const box = node.getBoundingClientRect();
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - 282));
-    const top = box.bottom + 155 <= window.innerHeight ? box.bottom + 6 : Math.max(8, box.top - 151);
+    const left = Math.max(8, Math.min(box.left, window.innerWidth - 306));
+    const top = box.bottom + 204 <= window.innerHeight ? box.bottom + 6 : Math.max(8, box.top - 204);
     setPeek({key, left, top});
   }
   useEffect(() => {
@@ -199,24 +206,31 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   }, [items, mine, outside, team]);
 
   return (
-    <section className={`panel wgrid ${solid ? 'solid' : ''}`} style={{ ['--wgn' as string]: days.length }}>
+    <section className={`panel wgrid ${css.grid} ${solid ? 'solid' : ''}`} style={{ ['--wgn' as string]: days.length }}>
       {peek && preview && !drag && !draw && createPortal(
-        <div className={styles.peek} aria-hidden="true" style={{left:peek.left,top:peek.top}}>
+        <div className={`${styles.peek} ${css.peek}`} aria-hidden="true" style={{left:peek.left,top:peek.top}}>
           <span>{timeOnly(preview.at)} – {timeOnly(preview.at + preview.len)}</span>
           <strong>{preview.name}</strong>
           {preview.company && <small>{preview.company.slice(0,48)} · </small>}
-          <small>{preview.label}{preview.movable ? ' · Drag to move' : ''}</small>
+          <small>{state ? state[1] : preview.label}</small>
+          {info?.place && <small> · {info.place}</small>}
+          {info?.note && <p><b>Last call</b> {info.note}</p>}
+          {preview.movable && <footer>Drag to move · Pull lower edge to resize</footer>}
         </div>, document.body)}
       <div className="wg-head">
         <div className="wg-gut" />
-        {days.map(t => <div key={t} className={`wg-dh ${t === today ? 'today' : ''}`}><span>{dayHead.format(t)}</span><b>{dayNum.format(t)}</b>{t === today && <em>Today</em>}</div>)}
+        {days.map((t,i) => <div key={t} className={`wg-dh ${css.header} ${t === today ? 'today' : ''}`}><span>{dayHead.format(t)}</span><b>{dayNum.format(t)}</b>{t === today && <em>Today</em>}
+          {loads[i] && <button className={css.day} onClick={()=>onDay(t)} title={'Open day · '+loads[i].busy+' min occupied · '+loads[i].free+' min open'} aria-label={dayHead.format(t)+' '+dayNum.format(t)+', '+loads[i].count+' scheduled, '+loads[i].free+' minutes open. Open day'}>
+            <Meter load={loads[i]}/>
+            <small>{t<today?'Past':loads[i].count?loads[i].count+' booked':loads[i].off?'Day off':!loads[i].total?'Ended':'Open'}</small>
+          </button>}</div>)}
       </div>
       {(allDay.length > 0 || allDayMine.length > 0) && <div className="wg-all">
         <div className="wg-gut"><span>Any time</span></div>
         {days.map((t, i) => <div key={t} className="wg-allday">
           {allDay.filter(it => dayOf(it.at) === i).map(it => { const n = nameOf(it); return (
             <button key={it.key} className={`wg-chip ${it.kind} ${sel === it.key ? 'on' : ''}`} onClick={() => onPick(it.key)} onContextMenu={e => { e.preventDefault(); onPick(it.key); onMenu(it.key, e.clientX, e.clientY); }} title={`${n.name} · ${it.label}`}>
-              {n.name} <i className={`spill ${tone(it)}`}>{it.label}</i></button>); })}
+              {it.kind==="followup"&&<Mark kind="follow"/>}{n.name} <i className={`spill ${tone(it)}`}>{it.label}</i></button>); })}
           {allDayMine.filter(e => dayOf(e.start) === i || (e.start < t && e.start + e.mins * 60_000 > t)).map(e =>
             <button key={e.id} className={`wg-chip mine ${sel === 'm' + e.id ? 'on' : ''}`} style={{ ['--ev' as string]: paint('m' + e.id, 'mine', e.color) }}
               onClick={() => onPick('m' + e.id)} onContextMenu={x => { x.preventDefault(); onPick('m' + e.id); onMenu('m' + e.id, x.clientX, x.clientY); }} title={`${e.title} · all day`}>{e.title}</button>)}
@@ -231,9 +245,9 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
           // side by side by the height drawn (a 10-minute callback still draws one half-hour row), overlaps by real length
           const lay = lanes(here.map(b => ({ key: b.key, start: b.at, len: Math.max(b.len, BLOCK_MS) })));
           const others = here.filter(b => b.key !== drag?.key);
-          const starts = others.filter(b => b.kind !== 'mine' && b.kind !== 'gcal').map(b => b.at);
-          const busy = others.filter(b => b.kind === 'mine' || b.kind === 'gcal').map(b => ({ start: b.at, len: b.len }));
-          const free = (at: number) => isOpen(starts, at, busy);
+          
+          const busy = others.map(b => ({ start: b.at, len: b.len }));
+          const free = (at: number) => isOpen([], at, busy);
           const past = t < today;
           const hoverAt = hover?.day === i ? slotAt(i, hover.slot) : 0;
           return (
@@ -259,17 +273,18 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                 {timeOnly(slotAt(i, a))} – {timeOnly(slotAt(i, b + 1))}</div>; })()}
               {hoverAt > 0 && !drag && !draw && hoverAt >= now && free(hoverAt) &&
                 <div className="wg-open" style={{ top: hover!.slot * SLOT_PX, height: SLOT_PX }}>+ {timeOnly(hoverAt)} open</div>}
-              {t === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className={`wg-now ${styles.today}`} style={{ top: ((nowMin - first * 60) / SLOT_MIN) * SLOT_PX }} />}
+              {t === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className={`wg-now ${styles.today} ${css.now}`} style={{ top: ((nowMin - first * 60) / SLOT_MIN) * SLOT_PX }} />}
               {here.map(b => {
                 const l = lay.get(b.key) ?? { lane: 0, of: 1 };
                 const top = ((minsOf(b.at) - first * 60) / SLOT_MIN) * SLOT_PX;
+                const mark=marks.get(b.key), symbol=badge(mark);
                 const stretching = drag?.resize && drag.key === b.key && drag.len;
                 const h = Math.max(1, (stretching ? drag.len! : b.len) / BLOCK_MS) * SLOT_PX;
                 return (
                   <button key={b.key} type="button" data-block-key={b.key}
-                    className={`wg-ev ${conflicts.has(b.key) ? 'conflict' : ''} ${b.kind} ${sel === b.key ? 'on' : ''} ${b.movable ? 'movable' : ''} ${b.len > BLOCK_MS ? 'tall' : ''} ${drag?.key === b.key && drag.moved ? 'lifted' : ''}`}
+                    data-state={mark} className={`wg-ev ${css.card} ${conflicts.has(b.key) ? 'conflict' : ''} ${b.kind} ${sel === b.key ? 'on' : ''} ${b.movable ? 'movable' : ''} ${b.len > BLOCK_MS ? 'tall' : ''} ${drag?.key === b.key && drag.moved ? 'lifted' : ''}`}
                     style={{ top: top + 1, height: h - 2, left: `calc(${(100 / l.of) * l.lane}% + 2px)`, width: `calc(${100 / l.of}% - 4px)`, ['--ev' as string]: b.color, ['--evink' as string]: inkOn(b.color) }}
-                    aria-label={`${b.name} · ${b.label} · ${timeOnly(b.at)} to ${timeOnly(b.at+b.len)} · ${b.company}`}
+                    aria-label={`${b.name} · ${symbol?.[1]??b.label} · ${timeOnly(b.at)} to ${timeOnly(b.at+b.len)} · ${b.company}`}
                     onPointerEnter={e=>{ if(e.pointerType==='mouse' && !e.buttons) showPreview(e.currentTarget,b.key); }}
                     onPointerLeave={()=>setPeek(null)}
                     onFocus={e=>{if(e.currentTarget.matches(':focus-visible')) showPreview(e.currentTarget,b.key);}}
@@ -278,7 +293,9 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                     onContextMenu={e => { e.preventDefault(); onPick(b.key); onMenu(b.key, e.clientX, e.clientY); }}
                     onClick={() => { if (!b.movable) onPick(b.key); }}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPeek(null); onPick(b.key); } }}>
+                    {mark && <Mark kind={mark}/>}
                     <b>{short(b.at)}</b> <span>{b.name}</span>
+                    {h>=48 && !stretching && <small><span className={css.detail}>{symbol?.[1]??b.label} · {Math.round(b.len/60000)}m</span><span className={css.range}>{short(b.at)}–{short(b.at+b.len)}</span></small>}
                     {(b.kind === 'mine' || (b.movable && !!onResize && (b.kind === 'appt' || b.kind === 'callback'))) && <i className="wg-grip" title="Drag to make it longer or shorter"
                       onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
                         setDrag({ key: b.key, x0: e.clientX, y0: e.clientY, grab: 0, moved: false, day: dayOf(b.at), slot: 0, resize: true, len: b.len }); }} />}
@@ -288,8 +305,8 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
               })}
               {dragging && drag?.day === i && (() => {
                 const bad = ghostAt < now, ok = conflicts.size === 0;
-                return <div className={`wg-ghost ${dragging.len <= BLOCK_MS && SLOT_PX < 32 ? 'compact-preview' : ''} ${bad ? 'bad' : ok ? '' : 'busy'}`} style={{ top: drag.slot * SLOT_PX + 1, height: Math.max(1, dragging.len / BLOCK_MS) * SLOT_PX - 2 }}>
-                  <b>{bad ? 'Past · ' : ok ? '' : 'Overlap · '}{timeOnly(ghostAt)}</b>
+                return <div className={`wg-ghost ${css.ghost} ${dragging.len <= BLOCK_MS && SLOT_PX < 32 ? 'compact-preview' : ''} ${bad ? 'bad' : ok ? '' : 'busy'}`} style={{ top: drag.slot * SLOT_PX + 1, height: Math.max(1, dragging.len / BLOCK_MS) * SLOT_PX - 2 }}>
+                  <b>{bad ? 'Past · ' : ok ? '✓ ' : 'Overlap · '}{timeOnly(ghostAt)}</b>
                   <span>to {timeOnly(ghostAt + dragging.len)} · {dragging.name}</span></div>;
               })()}
             </div>
