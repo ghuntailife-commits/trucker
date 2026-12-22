@@ -52,7 +52,7 @@
 @media(max-width:900px){
  .legend{padding:0 16px 12px;gap:6px 12px;font-size:11px}
  .workspace .grid .header{padding:6px 4px}
- .workspace .grid :global(.wg-body),.workspace .grid :global(.wg-head),.workspace .grid :global(.wg-all){grid-template-columns:40px repeat(var(--wgn),minmax(102px,1fr))}
+ .workspace .grid :global(.wg-body),.workspace .grid :global(.wg-head),.workspace .grid :global(.wg-all){grid-template-columns:40px repeat(var(--wgn),minmax(116px,1fr))}
 }
 
 .workspace [data-mark]{display:inline-flex;align-items:center;vertical-align:middle}
@@ -79,7 +79,7 @@
  .workspace :global(.apptside){min-width:0}
  .workspace .month{overflow-x:auto}
 }
-.grid .card small .range{display:none}
+.grid .card small .range,.grid .card small .start{display:none}
 @container(max-width:125px){
  .grid .card small .range{display:inline;font-size:10px}
  .grid .card small .detail{display:none}
@@ -89,4 +89,19 @@
  .page .tools>:global(.btn.primary){order:-1}
  .page .tools>:global(.wk),.page .tools>:global(.seg):first-child{order:-2}
  .page .tools>.mobile{order:-1}
+}
+
+@container (max-width:66px){
+ .grid .card small .start{display:inline;font-size:11px;font-variant-numeric:tabular-nums}
+ .grid .card small{left:5px;right:2px}
+}
+@media(max-width:700px){
+ .page :global(.hero .strip.s7){grid-template-columns:repeat(12,minmax(0,1fr))}
+ .page :global(.hero .strip.s7 .cell){grid-column:span 4;padding:9px 5px;text-align:center}
+ .page :global(.hero .strip.s7 .cell:nth-child(n+4)){grid-column:span 3;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+ .page :global(.hero .strip.s7 .cell:nth-child(4)){border-left:0}
+ .page :global(.hero .strip.s7 .cell span){font-size:clamp(11px,3vw,12px);white-space:normal}
+}
+@container (min-width:86px) and (max-width:100px){
+ .grid .card:not(:global(.tall)) b:not([data-mark]){display:inline;font-size:10px}
 }
