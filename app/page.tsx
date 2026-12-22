@@ -1293,7 +1293,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <h2 key={current.id} className="serif name dispatch-contact">{current.first} {current.last}</h2>
               <div className="sub">{current.company}{current.job ? ` — ${current.job}` : ''}</div>
               <div className="sub muted">{current.city}, {current.state} · {ZONE_NAME[current.zone] ?? current.zone} · {localTime(current.zone, d.now)} local</div>
-              <QueueHint key={current.id} reason={baseWhy(why) || 'Selected contact'} done={!!currentRow?.done}
+              <QueueHint key={`qh-${current.id}`} reason={baseWhy(why) || 'Selected contact'} done={!!currentRow?.done}
                 last={current.lastDialed ? mdTime(current.lastDialed,TZ):''} attempt={current.dials}
                 callback={tagKind(current.tag)==='callback' && current.callAt!=null
                   ? (current.callAt<=d.now?'Callback due · ':'Callback · ')+mdTime(current.callAt,TZ):''}/>
@@ -1307,7 +1307,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               </div>
               <SpouseLine c={current} />
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
-              {current.pos && <PosOnLine key={current.id} c={current} />}
+              {current.pos && <PosOnLine key={`pos-${current.id}`} c={current} />}
 
               {(shown || lastCall || known.length > 0) && (
                 <details className={queueStyle.brief} open>
