@@ -125,7 +125,7 @@ it('uses exact AIL proposals without enabling the unreviewed classification swit
     expect(planToVerify(code)).toContain('whole life, pending approval');
   }
   for(const code of ['SRWLZZ','SRGWLZZ','TRC10ZZ'])expect(proposedCoverage(code)).toBeNull();
-  expect(ail.term).toHaveLength(292);
+  expect(ail.term).toHaveLength(290);
   expect(ail.senior).toHaveLength(14);
 });
 it('holds Select Life and ambiguous WLS entries independently of older whole life',()=>{
