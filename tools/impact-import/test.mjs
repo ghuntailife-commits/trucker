@@ -111,3 +111,53 @@ test('an entry that could not be read is held and the rest carry on',()=>{
   assert.equal(result.count,1);
   assert.deepEqual(result.held,[{position:1,reason:'Impact would not open it'}]);
 });
+
+const sent=await build({absWorkingDir:here,entryPoints:['dispatch.mjs'],bundle:true,format:'esm',write:false,platform:'node'});
+const {fill,SAY,SITES}=await import('data:text/javascript;base64,'+Buffer.from(sent.outputFiles[0].text).toString('base64'));
+/** Tabs as Chrome lists them. Each has what its import box looks like: none, empty, text… */
+function chromeWith(tabs,{between}={}){
+  const log={sent:[],asked:0,front:null,window:null};
+  return {log,
+    tabs:{query:async({url})=>{log.sites=url;return tabs.map((t,i)=>({id:i+1,windowId:t.window||1,discarded:t.asleep}))},
+      update:async id=>{log.front=id;return {id,windowId:tabs[id-1].movedTo||tabs[id-1].window||1}}},
+    windows:{update:async(id,o)=>{if(o.focused)log.window=id}},
+    scripting:{executeScript:async({target,args})=>{
+      const t=tabs[target.tabId-1];
+      if(t.state==='error page')throw Error('Frame with ID 0 is showing error page');
+      if(t.state==='hangs')return new Promise(()=>{});
+      if(!args.length){log.asked++;assert.equal(target.documentIds,undefined);const r=[{result:t.state,documentId:t.page||'page'+target.tabId}];if(log.asked===tabs.filter(x=>!x.asleep).length)between?.(tabs);return r}
+      if(target.documentIds[0]!==(t.page||'page'+target.tabId))throw Error('No document with id');
+      if(t.state==='empty'){log.sent.push([target.tabId,args[0]]);t.state='text';return [{result:'filled'}]}
+      return [{result:t.state}];
+    }}};
+}
+const refused=async(tabs,why,options)=>{const c=chromeWith(tabs,options);await assert.rejects(fill(c,'POLICY',30),error=>error.why===why&&error.message===SAY[why]);assert.deepEqual(c.log.sent,[]);assert.equal(c.log.front,null)};
+test('several Dispatch tabs and windows: only the one with the open, empty box gets the text, and it comes to the front',async()=>{
+  const c=chromeWith([{state:'none'},{state:'none',window:2},{state:'empty',window:3},{state:'none',window:3},{state:'error page'},{state:'none',asleep:true}]);
+  await fill(c,'POLICY',30);
+  assert.deepEqual(c.log.sent,[[3,'POLICY']]);assert.deepEqual([c.log.front,c.log.window],[3,3]);
+  assert.deepEqual(c.log.sites,['https://dispatchdialer.com/*','https://www.dispatchdialer.com/*']);assert.equal(SITES.length,2);
+});
+test('nothing is sent when the right box is not certain',async()=>{
+  await refused([],'notab');
+  await refused([{state:'none',asleep:true}],'notab');
+  await refused([{state:'none'},{state:'none'}],'none');
+  await refused([{state:'empty'},{state:'empty',window:2}],'several');
+  await refused([{state:'empty'},{state:'text'}],'several');
+  await refused([{state:'empty'},{state:'preview'}],'several');
+  await refused([{state:'several'}],'several');
+  await refused([{state:'empty'},{state:'hangs'}],'silent');
+});
+test('text that is already there, a preview, or a busy box is left alone, each with its own message',async()=>{
+  for(const state of ['text','preview','locked'])await refused([{state:'none'},{state}],state);
+  assert.equal(new Set(Object.values(SAY)).size,Object.keys(SAY).length);
+});
+test('the page is checked again right before the text goes in',async()=>{
+  await refused([{state:'empty'}],'changed',{between:t=>{t[0].page='reloaded'}});
+  await refused([{state:'empty'}],'changed',{between:t=>{t[0].state='none'}});
+  await refused([{state:'empty'}],'text',{between:t=>{t[0].state='text'}});
+});
+test('a large batch keeps every policy',()=>{
+  const n=1500,result=reconcile(Array.from({length:n},(_,i)=>fixture(String(2000000+i)).replace('20 TEST',i+' TEST')));
+  assert.equal(result.count,n);assert.equal(new Set(result.text.match(/PolicyNumber \d+/g)).size,n);
+});
