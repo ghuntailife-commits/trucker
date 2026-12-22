@@ -18,7 +18,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, SERVICE_ITEMS, setService, addReferral, houseFacts, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, houseFacts, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -201,7 +201,7 @@ export interface PosCallApi {
 export type PosKey = 'noanswer' | 'voicemail' | 'callback' | 'notint' | 'bad' | 'appt' | 'hungup' | 'dnc';
 const KEYS: [PosKey | 'sold' | 'presented', string, string][] = [
   ['noanswer', '1', 'No answer'], ['voicemail', '2', 'Voicemail'], ['callback', '3', 'Callback'],
-  ['appt', '4', 'Appointment'], ['sold', '5', 'Sold'], ['presented', '6', 'Serviced, no sale'],
+  ['appt', '4', 'Appointment'], ['sold', '5', 'Sold'], ['presented', '6', 'Presented, no sale'],
   ['notint', '7', 'Not interested'], ['bad', '8', 'Wrong number'], ['hungup', '9', 'Hung up'],
 ];
 const pct = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -275,7 +275,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
           <PeoplePanel c={c} d={d} />
         </section>
 
-        <ServicePanel key={c.id} c={c} d={d} hasLapsed={f.lapsed > 0} />
+        <ServicePanel key={c.id} c={c} d={d} />
         <PosNotes c={c} d={d} />
       </div>
       <PosLine c={c} d={d} api={api} />
@@ -656,11 +656,10 @@ function PosStrip({ d, ids, left }: { d: D; ids: Set<string>; left: number }) {
   </div>;
 }
 
-/** The service call: what was reviewed with the household, and the referrals they gave (George, 2026-12-21). Each
+/** The referrals the household gave (the service checklist was dropped 12/21 9:34 PM: the call is about adding coverage) (George, 2026-12-21). Each
  *  referral becomes a new contact on the Referrals list, so it can be dialed like any other. */
-function ServicePanel({ c, d, hasLapsed }: { c: Contact; d: D; hasLapsed: boolean }) {
-  const sv = c.pos?.service ?? {}, done = sv.done ?? {}, refs = sv.referrals ?? [];
-  const items = SERVICE_ITEMS.filter(([k]) => k !== 'lapsed' || hasLapsed || done[k]);
+function ServicePanel({ c, d }: { c: Contact; d: D }) {
+  const refs = c.pos?.service?.referrals ?? [];
   const [name, setName] = useState(''), [rel, setRel] = useState('Friend'), [num, setNum] = useState('');
   const [where, setWhere] = useState(`${c.city}${c.state ? `, ${c.state}` : ''}`);
   const ok = name.trim().split(/\s+/).length >= 1 && okNum(num);
@@ -674,12 +673,8 @@ function ServicePanel({ c, d, hasLapsed }: { c: Contact; d: D; hasLapsed: boolea
     setName(''); setNum('');
   };
   return <section className="panel possvc">
-    <div className="phead"><h3>Service call</h3><small className="muted">{Object.keys(done).length} of {items.length} done{refs.length ? ` · ${refs.length} referral${refs.length === 1 ? '' : 's'}` : ''}</small></div>
-    <div className="svcitems">{items.map(([k, label]) => <label key={k} className={`svcitem ${done[k] ? 'on' : ''}`}>
-      <input type="checkbox" checked={!!done[k]} onChange={e => d.batch('POS service', { changed: [setService(c, k, e.target.checked, Date.now())] }, e.target.checked ? `${label}.` : 'Unchecked.')} />
-      <span>{label}</span>{done[k] ? <small className="muted">{md(done[k], TZ)}</small> : null}</label>)}</div>
+    <div className="phead"><h3>Referrals</h3><small className="muted">{refs.length ? `${refs.length} from this household · ` : ''}each one becomes a contact on your Referrals list</small></div>
     <div className="svcrefs">
-      <b>Referrals</b>
       {refs.map((r, i) => <div key={i} className="svcref"><span>{r.name}</span><small className="muted">{r.relation} · {phone(r.phone)} · {md(r.at, TZ)}</small>{r.contactId && d.byId.get(r.contactId) ? <span className="pill good">On your list</span> : null}</div>)}
       <form className="ppnew fam" onSubmit={e => { e.preventDefault(); if (ok) add(); }}>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Referral's name" aria-label="Referral's name" />

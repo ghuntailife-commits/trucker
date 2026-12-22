@@ -42,7 +42,7 @@ export const DEFAULT_TEXTS: Record<TextKey, string> = {
   missed: 'Hi {first}, this is {agent} about the benefits for {company} members. Sorry I missed you. When is a good time to call back?',
   followUp: 'Hi {first}, this is {agent}. Following up on our talk. Is now still a good time to finish getting you set up?',
   posMissed: "Hi {first}, this is {agent}, your agent with American Income Life. I'm reaching out to review your policy with you and make sure everything is up to date. When is a good time to call?",
-  posReview: "Hi {first}, this is {agent} with American Income Life. It's time for your free policy review: we check your beneficiaries, your coverage and any no-cost benefits you're owed. Does today or tomorrow work better?",
+  posReview: "Hi {first}, this is {agent} with American Income Life. I'd like to go over your coverage with you and see if it still fits your family today. Does today or tomorrow work better?",
   posReferral: "Hi {first}, thank you for your time today! This is my direct number. If anyone you care about needs coverage, have them text me here and I'll take good care of them. - {agent}",
 };
 export const TEXT_FIELDS = ['first', 'last', 'agent', 'company', 'union', 'at', 'dayat', 'time', 'day', 'when', 'tz'] as const;
