@@ -133,3 +133,6 @@ PR #29 stays on hold. Correct Called into badges in app/ui/calendarPolish.tsx an
 
 ## 2026-12-22 · Codex · POS integration
 Sync #32 with main, check app/ui/pos.tsx, posWorkspace.tsx and posWorkspace.module.css, test/posWorkspace.test.tsx and demo-only #31. Verify household changes, policy status, keyboard controls, responsive behavior and notes. No release, engine or production data changes.
+
+## 2026-12-22 · Codex · POS integration
+Also update src/pos/policy.ts (shared display helpers only), src/pos/brief.ts and test/posBrief.test.ts to align the AI brief with the prior decline UI. Cancel pending UI dial timers on navigation. No changes to routing, disposition or number selection rules.
