@@ -759,7 +759,7 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .coach .focus { background: color-mix(in oklab, var(--s-sched) 9%, var(--panel)); border-left: 3px solid var(--s-sched); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
 .coach .focus b { font: 600 17px/1.3 var(--serif); }
 .settable td { vertical-align: middle; } .settable select, .settable input { padding: 6px 8px; font-size: 13px; }
-.settable input.money { width: 110px; } .settable td.states { white-space: normal; max-width: 260px; color: var(--muted); font-size: 12.5px; }
+.settable input.money { width: 110px; } .settable td.states { white-space: normal; max-width: 260px; color: var(--muted); font-size: 12.5px; } .settable .stedit { text-align: left; color: var(--ink); font-size: 12.5px; }
 .tog { width: 38px; height: 22px; border-radius: 999px; border: 0; background: var(--line); position: relative; padding: 0; flex: none; }
 .tog i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .12s; }
 .tog.on { background: var(--green); } .tog.on i { left: 19px; }
