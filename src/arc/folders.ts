@@ -1,6 +1,8 @@
 // Linked Drive folders (George, 2026-12-12): a folder that keeps growing (for example the Simon Arias knowledge base
 // of transcripts and notes) is read into Spotter and kept in step once a day: new and changed Google Docs and text
 // files come in, deleted ones go. Each file is part 'f:<fileId>' of Spotter's sources, credited to whoever it's from.
+// 2026-12-22 (George's READING ICM folder): PDFs, Word, PowerPoint and Excel files are read too. A PDF that is mostly
+// screenshots (a how-to-read-this-report guide) is read by Claude, page by page, so what the pictures show is kept.
 import { adminDb } from '../live/server';
 import { googleToken } from '../coach/filmServer';
 import { ARC_KEY } from './kb';
@@ -14,6 +16,24 @@ export interface ArcFolder {
 }
 const DOC = 'application/vnd.google-apps.document', FOLDER = 'application/vnd.google-apps.folder';
 const TEXT = /^text\/(plain|markdown|x-markdown)$/;
+const PDF = 'application/pdf';
+/** Files read from their bytes (src/arc/resource.ts resourceText), with the extension Drive's name may be missing. */
+const BINARY: Record<string, string> = {
+  [PDF]: '.pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/msword': '.doc',
+};
+/** Whether a folder file is one Spotter reads. */
+export const readable = (mimeType: string) => mimeType === DOC || TEXT.test(mimeType) || mimeType in BINARY;
+/** A PDF's own text is too thin to stand for it (mostly screenshots or slides): under ~500 letters a page. */
+export function thinPdf(text: string): boolean {
+  const pages = text.split(/\n*Page \d+:\s*/).filter(p => p.trim());
+  const letters = text.replace(/Page \d+:/g, '').replace(/[^A-Za-z]/g, '').length;
+  return !pages.length || letters / pages.length < 500;
+}
+export const SCREENSHOT_PROMPT = 'This is a training guide. Many pages are screenshots of software screens or reports. Go page by page, starting each page with "Page N:". Write out every sentence of the guide\'s own text. For each screenshot, name the screen or report, list each field, column, button and section it shows with what it means (use the guide\'s callouts, arrows, highlights and formulas), and say how to get there. Example people\'s names and amounts are only samples: mention them only to show how a number is worked out. Keep tables as simple rows separated by " | ". Write nothing else.';
 
 export function folderId(link: string): string | null {
   const s = link.trim();
@@ -22,7 +42,7 @@ export function folderId(link: string): string | null {
 }
 /** A file's name as a readable source title: no extension, no YouTube id in brackets. */
 export function fileTitle(name: string): string {
-  return name.replace(/\.(txt|md|markdown)$/i, '').replace(/\s*\[[\w-]{6,}\]\s*$/, '').trim();
+  return name.replace(/\.(txt|md|markdown|pdf|docx?|pptx|xlsx)$/i, '').replace(/\s*\[[\w-]{6,}\]\s*$/, '').trim();
 }
 
 type DFile = { id: string; name: string; mimeType: string; modifiedTime: string };
@@ -40,13 +60,30 @@ async function listAll(token: string, root: string): Promise<DFile[]> {
     do {
       const q = encodeURIComponent(`'${f}' in parents and trashed = false`);
       const r = await drive<{ files?: DFile[]; nextPageToken?: string }>(token, `files?q=${q}&fields=nextPageToken,files(id,name,mimeType,modifiedTime)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${page ? `&pageToken=${page}` : ''}`);
-      for (const x of r.files ?? []) { if (x.mimeType === FOLDER) todo.push(x.id); else if (x.mimeType === DOC || TEXT.test(x.mimeType)) out.push(x); }
+      for (const x of r.files ?? []) { if (x.mimeType === FOLDER) todo.push(x.id); else if (readable(x.mimeType)) out.push(x); }
       page = r.nextPageToken;
     } while (page);
   }
   return out;
 }
-async function readText(token: string, f: DFile): Promise<string> {
+async function readText(token: string, f: DFile, agent?: string): Promise<string> {
+  if (f.mimeType in BINARY) {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`could not read ${f.name} (${r.status})`);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length > 30 * 1024 * 1024) throw new Error(`${f.name} is over 30 MB`);
+    const ext = BINARY[f.mimeType], name = f.name.toLowerCase().endsWith(ext) ? f.name : `${f.name}${ext}`;
+    if (f.mimeType === PDF) {
+      const { pdfText, scannedPdfText } = await import('./linksServer');
+      const own = await pdfText(bytes.slice()).catch(() => ''); // a copy: the PDF reader empties the buffer it is given
+      if (!thinPdf(own)) return own;
+      const read = await scannedPdfText(bytes, agent, SCREENSHOT_PROMPT).catch(() => '');
+      return read.length > own.length / 2 ? read : own;
+    }
+    const { resourceText, tidy } = await import('./resource');
+    const got = await resourceText(name, bytes, agent);
+    return 'why' in got ? '' : tidy(got.text);
+  }
   const r = await fetch(f.mimeType === DOC
     ? `https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=text/plain`
     : `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } });
@@ -79,8 +116,9 @@ export async function syncFolder(db: Db, f: ArcFolder, ms = 240_000): Promise<Ar
     let changed = 0, pending = 0;
     for (const x of all) {
       if (files[x.id] === x.modifiedTime) continue;
-      if (Date.now() - start > ms) { pending++; continue; }
-      const text = await readText(token, x).catch(() => '');
+      // a PDF Claude has to read can take two minutes: don't start one late in the run
+      if (Date.now() - start > (x.mimeType === PDF ? ms - 150_000 : ms)) { pending++; continue; }
+      const text = await readText(token, x, f.owner).catch(() => '');
       if (text.length < 40) { files[x.id] = x.modifiedTime; continue; }
       const title = `${f.from ? `${f.from}: ` : ''}${fileTitle(x.name)}`;
       const { error } = await db.from('kv').upsert({ key: ARC_KEY, part: `f:${x.id}`, owner: 'shared',

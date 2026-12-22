@@ -26,3 +26,19 @@ describe('linked folders', () => {
     expect(fileTitle('2026-01-30 — Weekly show - Vision [YdCY02-LvM8].txt')).toBe('2026-01-30 — Weekly show - Vision');
   });
 });
+
+import { readable, thinPdf } from '../src/arc/folders';
+describe('linked folders read PDFs and Office files (2026-12-22)', () => {
+  it('picks the file kinds it can read', () => {
+    expect(readable('application/pdf')).toBe(true);
+    expect(readable('application/vnd.openxmlformats-officedocument.presentationml.presentation')).toBe(true);
+    expect(readable('application/vnd.google-apps.document')).toBe(true);
+    expect(readable('image/png')).toBe(false);
+  });
+  it('sends screenshot-heavy PDFs to Claude, keeps text PDFs as they are', () => {
+    expect(thinPdf('Page 1:\nWGB\n132.60\nLDR\nPage 2:\nTotal 1,250.43')).toBe(true);
+    expect(thinPdf(`Page 1:\n${'The advance is calculated every night on the week so far. '.repeat(20)}`)).toBe(false);
+    expect(thinPdf('')).toBe(true);
+    expect(fileTitle('ICM Advance Reporting PPT.pdf')).toBe('ICM Advance Reporting PPT');
+  });
+});

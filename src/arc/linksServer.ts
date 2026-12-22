@@ -15,12 +15,12 @@ export async function pdfText(bytes: Uint8Array): Promise<string> {
 }
 
 /** A scanned PDF (pictures of pages, no text layer): Claude reads the pages and writes out the text. */
-export async function scannedPdfText(bytes: Uint8Array, agent?: string): Promise<string> {
+export async function scannedPdfText(bytes: Uint8Array, agent?: string, ask?: string): Promise<string> {
   if (!process.env.ANTHROPIC_API_KEY || bytes.length > 30 * 1024 * 1024) return '';
   const msg = await aiClient('ARC', agent).messages.stream({ model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: { effort: 'low' },
     messages: [{ role: 'user', content: [
       { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(bytes).toString('base64') } },
-      { type: 'text', text: 'Write out all the text in this document, page by page, starting each page with "Page N:". Keep tables as simple rows separated by " | ". Describe a chart or diagram in one line in brackets. Write nothing else.' },
+      { type: 'text', text: ask ?? 'Write out all the text in this document, page by page, starting each page with "Page N:". Keep tables as simple rows separated by " | ". Describe a chart or diagram in one line in brackets. Write nothing else.' },
     ] }] }).finalMessage();
   return msg.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n').trim();
 }

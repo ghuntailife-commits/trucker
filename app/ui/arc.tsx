@@ -473,7 +473,7 @@ function Folders() {
   return <div className="arcasks">
     <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Linked Drive folders{rows.length ? ` (${rows.length})` : ''}</button>
     {open && <div className="arcask">
-      <p className="muted small">Google Docs and text files in the folder (and its subfolders) go into {BOT}. It checks for new and changed files every morning.</p>
+      <p className="muted small">Google Docs, PDFs, Word, PowerPoint, Excel and text files in the folder (and its subfolders) go into {BOT}. It checks for new and changed files every morning.</p>
       <input className="input" placeholder="Google Drive folder link" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} />
       <input className="input" placeholder="Credit, e.g. Simon Arias" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} />
       <span className="bar"><button className="btn primary" disabled={!f.link.trim()} onClick={() => void add()}>Link folder</button><span className="muted small">{msg}</span></span>
