@@ -1,0 +1,8 @@
+.install { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:16px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:12px; margin-bottom:16px }
+.install > div:first-child { flex:1 1 320px; min-width:0 }
+.install strong { font-size:15px; margin-right:12px }
+.install span { display:inline-block; color:var(--link); font-size:13px; font-weight:600 }
+.install p { color:var(--muted); font-size:14px; line-height:1.5; margin:6px 0 0 }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:100% }
+.actions a { text-decoration:none; white-space:normal; text-align:center; min-height:40px }
+.actions :focus-visible { outline:2px solid var(--link); outline-offset:3px }
