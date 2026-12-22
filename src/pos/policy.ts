@@ -616,6 +616,7 @@ export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   const p = plan.toUpperCase().trim();
   if (/^(ADB|ADD|AD&D|AD)$/.test(p) || /^ADB/.test(p)) return 'acc';
   if (/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(p)) return null;
+  if (p === 'STRC10FN') return 'term'; // 10-year renewable and convertible term (George, 2026-12-22)
   if (/TERM|^T\d|^(CTR|STR|RTR|TR|CR)$/.test(p)) return 'term';
   if (/^(?:WHOLE LIFE\b|[LNRX]?WL[A-Z0-9]*$)/.test(p)) return 'wl';
   return null;

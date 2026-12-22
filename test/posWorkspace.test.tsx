@@ -86,15 +86,28 @@ it('keeps unconfirmed codes and accidental base benefits out of life totals',()=
    ...record('LANE, AVERY'),plans:[{plan,coverage:10000,age:'',cease:'',annPrem:0}]
  }));
  const [brief]=insuredBriefs({pos:{policies}} as Contact,1);
- expect(brief).toMatchObject({wl:10000,term:10000,acc:10000});
- expect(lifeTotal(brief)).toBe(20000);
- expect(unclassifiedPlans(policies)).toEqual(['STRC10FN','UNVERIFIED']);
- expect(coverageKind('STRC10FN')).toBeNull();
+ expect(brief).toMatchObject({wl:10000,term:20000,acc:10000});
+ expect(lifeTotal(brief)).toBe(30000);
+ expect(unclassifiedPlans(policies)).toEqual(['UNVERIFIED']);
+
  expect(coverageKind('NWLPFS')).toBe('wl');
 });
 
 it('recognizes documented L and R whole life variants without classifying unknown prefixes',()=>{
   for(const plan of ['LWLRFN','LWLRMN','LWLRFS','RWLRFS'])expect(coverageKind(plan)).toBe('wl');
   expect(coverageKind('ZWLRFS')).toBeNull();
-  expect(coverageKind('STRC10FN')).toBeNull();
+
+});
+
+it('counts STRC10FN as 10-year renewable and convertible term only while in force',()=>{
+ const policies=['Active','Pending','Lapsed','Withdrawn','Declined'].map((stage,i)=>({
+   ...record('LANE, AVERY',stage),policyNumber:String(i),fields:{Stage:stage,StatusCode:stage},
+   plans:[{plan:'STRC10FN',coverage:50000,age:'',cease:'',annPrem:0}]
+ }));
+ const [brief]=insuredBriefs({pos:{policies}} as Contact,1);
+ expect(coverageKind(' strc10fn ')).toBe('term');
+ expect(coverageKind('STRC99ZZ')).toBeNull();
+ expect(brief).toMatchObject({term:50000,wl:0,acc:0});
+ expect(lifeTotal(brief)).toBe(50000);
+ expect(unclassifiedPlans(policies)).toEqual([]);
 });
