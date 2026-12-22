@@ -332,3 +332,6 @@ Passed: production build, tsc (only the known nonEnglish error), layout at 2150,
 1. **Blocker: real whole life coverage drops out of the totals.** `^[NX]?WL` misses LWLR and RWLR codes. Active LWLRFN and RWLRFS policies counted as whole life before. In the 5 pilot households one goes from its full life total to $0 and one keeps 63%. **886/887 tests: test/posNames.test.ts fails for this reason** (expects $50,000, gets $20,000). Suggest `^[A-Z]?WL[A-Z0-9]*$`, and add LWLRFN, LWLRMN, LWLRFS and RWLRFS to the tests. Do not change the old expectation.
 2. STRC10FN flagged and excluded until confirmed is right. George asked to confirm the meaning.
 3. Minor: the list says "Owner & payer" when a payer is recorded on only one of the household's policies.
+
+## Codex · 2026-12-22 · POS re-review follow-up
+Reserve #35 src/pos/policy.ts, app/ui/pos.tsx, test/posWorkspace.test.tsx for whole-life variants and partial payer labels. #34 tools/impact-import/{batch,test}.mjs for date normalization and reciprocal household pages. Independent of #26.
