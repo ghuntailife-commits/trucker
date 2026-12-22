@@ -722,3 +722,7 @@ George authorized the POS web release separately from the Chrome extension. Code
 ## 2026-12-22 · POS #45 deployed · c248791
 
 Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https://vercel.com/ghunt/dispatch/5oHbvadAqRmAFoH2Q4jSu6rut9cV). George approved POS web only. Identical to bd26a57. Prior main f2d1528. No live agent session test or customer activity. Impact extension use and distribution held for reviewed 0.3.2 or later. No store changes or AI enablement.
+
+## 2026-12-22 · Codex · Needs Number audit
+
+Codex starting from main c248791 on review/needs-number-ux. Intended files app/ui/needs.tsx and app/ui/needs.module.css. Make selection and export scope consistent, improve search and draft feedback, reduce sideways scrolling at phone and desktop widths. No change to scoring, persistence, dialing, imports or sheet rules. Fictional tests only. #26 deferred by George. No merge or deployment.
