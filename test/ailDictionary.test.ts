@@ -170,3 +170,14 @@ test('nothing agents can see names George or points at code files', () => {
     expect(seen, e.code).not.toMatch(/George|src\/|\.ts\b/);
   }
 });
+
+describe('confirmed families', () => {
+  test('verifies listed LWLR and RWLR codes the list also calls whole life, and nothing else', async () => {
+    const { lookupCode, allEntries } = await import('../src/ail/dictionary');
+    expect(lookupCode('LWLRFN').entry?.verification).toBe('verified');
+    expect(lookupCode('RWLRMS').entry?.verification).toBe('verified');
+    for (const e of allEntries().filter(e => e.verification === 'verified'))
+      expect(e.code === 'STRC10FN' || (/^(LWLR|RWLR)/.test(e.key) && e.productType === 'whole_life' && !e.conflicts.length)).toBe(true);
+    expect(lookupCode('RWLSMN').entry?.verification).not.toBe('verified');
+  });
+});

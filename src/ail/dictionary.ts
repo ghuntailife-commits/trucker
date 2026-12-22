@@ -255,6 +255,12 @@ function build(): Built {
     const e = byKey.get(codeKey(c.code));
     if (e && e.verification !== 'verified') { e.verification = 'verified'; e.notes.unshift(c.note); e.sources.unshift({ doc: 'Dispatch business rule (confirmed by the agency owner)', page: null, parse: 'george', text: c.note }); }
   }
+  // Confirmed families (LWLR, RWLR): a listed code in the family is verified only when the list itself agrees on the type
+  for (const f of CONFIRMED_FAMILIES) for (const e of byKey.values()) {
+    if (!e.key.startsWith(f.prefix) || e.productType !== f.productType || e.conflicts.length || e.verification === 'verified') continue;
+    e.verification = 'verified'; e.notes.unshift(f.note);
+    e.sources.unshift({ doc: 'Dispatch business rule (confirmed by the agency owner)', page: null, parse: 'george', text: f.note });
+  }
   const entries = [...byKey.values()];
   const byVerification = { verified: 0, documented: 0, extracted: 0, needs_review: 0 } as Record<Verification, number>;
   for (const e of entries) byVerification[e.verification]++;
