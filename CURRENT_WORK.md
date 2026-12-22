@@ -139,3 +139,6 @@ Also update src/pos/policy.ts (shared display helpers only), src/pos/brief.ts an
 
 ## 2026-12-22 · Codex · POS integration
 George clarified service-first workflow. Add prominent per-insured life and monthly totals, payment review by individual policy, and multi-year examples to the reserved POS files. Verify sums across years and excluded statuses. No inferred fully funded status.
+
+## 2026-12-22 · Codex · POS integration
+Separate review/all-source-alp from current main for the approved all-list ALP requirement. app/ui/results.tsx, test/allSourcesAlp.test.ts. Preserve intentional source filters, production dates and Standard-only weekly board. No changes to stored sales or rules.
