@@ -3705,3 +3705,65 @@ p.err { color: var(--red); font-size: 13px; }
   .rgrid .cell {transition:background-color .16s ease}
   .rgrid .kgrid {animation:softToast .18s ease}
 }
+
+/* Keep navigation and report details usable at narrow widths. */
+.activitySheet {max-height:52dvh;margin:12px 0;overflow:auto}
+.activitySheet table.qt {min-width:100%;width:100%;font-variant-numeric:tabular-nums}
+.activitySheet thead {position:sticky;top:0;background:var(--panel);z-index:1}
+.respage [role=button] {cursor:pointer}
+.respage [role=button]:focus-visible {outline:2px solid var(--link);outline-offset:2px;border-radius:6px}
+.respage .kpi[role=button] {position:relative;padding-right:20px}
+.respage .kpi[role=button]::after {content:'›';position:absolute;right:9px;top:8px;font:18px system-ui;color:var(--muted)}
+.respage :is(.kpi,.pf,.fvr,.tr,.olist span,.vr b,.vr span)[role=button]:hover {background-color:color-mix(in srgb,var(--accent) 8%,var(--panel));color:var(--link)}
+.respage .rpb,.respage .rp,.respage .rows,.respage .rr>* {min-width:0}
+.respage .rpb {overflow-x:auto}
+.respage .rr {grid-template-columns:minmax(65px,1.1fr) 47px minmax(26px,1.45fr) minmax(48px,auto);gap:7px}
+.respage .rr.hd {letter-spacing:.02em}
+.respage .rr.pick,.respage .olist [role=button] {min-height:32px}
+@keyframes dispatchArrive {from{opacity:.72}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference) {
+  .mainc > :not(.top,.demo-banner,.toast,.modal,.viewasbar,.overlay),.respage .rgrid>.panel,.shell [role=dialog] {animation:dispatchArrive .18s ease-out}
+  .respage [role=button] {transition:background-color .15s,color .15s,box-shadow .15s}
+  .respage .kpi[role=button]:hover {box-shadow:0 3px 12px #071c3710}
+  .shell [aria-busy=true] {cursor:progress}
+}
+@media(max-width:1100px) {
+  .mainc .top {flex-wrap:wrap;gap:8px}
+  .mainc .top .tools {flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:7px}
+  .mainc .tools .search {flex:1 1 185px;min-width:0;max-width:100%}
+  .mainc .tools .search input {min-width:0}
+  .mainc .tools .viewas {min-width:0;flex:1 1 120px;max-width:190px}
+  .mainc .tools .viewas select {width:100%;min-width:0}
+  .queue .toolbar .filters {flex-wrap:wrap;min-width:0;max-width:100%}
+  .queue .toolbar .filters>* {max-width:100%;min-width:0}
+  .queue .toolbar .filters .filter {flex:1 1 155px}
+}
+@media(max-width:900px){
+  .panel.wgrid:has(.wg-body) {overflow-x:auto}
+  .panel.wgrid :is(.wg-head,.wg-all,.wg-body) {grid-template-columns:40px repeat(var(--wgn,7),minmax(0,1fr));min-width:calc(40px + var(--wgn,7)*88px)}
+  .panel.wgrid .wg-body {overflow-x:hidden}
+}
+@media(max-width:600px) {
+  .mainc .top {padding:7px 12px}
+  .mainc .top .tools {gap:6px}
+  .mainc .tools .search {flex-basis:100%;order:2}
+  .mainc .tools .viewas {max-width:none;flex:1 1 92px}
+  .mainc .tools :is(.allbtn,.healthbtn,.viewas select,.search) {min-height:36px}
+  .mainc .tools .search input {font-size:16px}
+  .mainc .tools .search .results {width:100%;min-width:0}
+  .mainc .tools .allbtn {padding:6px 8px;font-size:12px}
+  .mainc .tools .healthbtn {min-width:32px;justify-content:center}
+  .respage .subtabs {flex-wrap:wrap;gap:5px}
+  .respage .subtabs button {font-size:12px;min-height:36px;padding:6px 10px}
+  .respage .olist {grid-template-columns:1fr}
+  .respage .rr.pick,.respage .pf,.respage .trend .tr[role=button],.respage .vr:not(.hd) {min-height:40px}
+  .respage .rr {gap:4px;font-size:12px;grid-template-columns:minmax(59px,1fr) 40px minmax(20px,1fr) minmax(43px,auto)}
+  .respage .rr .l {white-space:normal;overflow-wrap:anywhere}
+  .respage .kpi {overflow-wrap:anywhere;min-width:0}
+  .respage .kgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .respage .rgrid {padding-inline:12px}
+  .respage .rp .rpb {padding-inline:12px}
+  .respage .rpb .cols:has(.col:nth-child(10)) {min-width:480px}
+  .respage .rpb .cols:has(.col:nth-child(24)) {min-width:920px}
+  .respage .tscroll table.dayhist tr>*:first-child {position:sticky;left:0;background:var(--panel);z-index:1}
+}

@@ -2,7 +2,7 @@
 import { ColumnResizer } from './ui/colResize';
 import { startIncomingRing, DEFAULT_RING } from '../src/live/ringback';
 import { RingPicker } from './ui/ringPick';
-import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
@@ -1026,7 +1026,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <div className="tools">
           <div className="search">
             <Ico d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" size={15} />
-            <input ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
+            <input aria-label="Search contacts" ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
                    onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
             <CommandCenter key={agent} blocked={!!call || auto || !!modal || !!quo || !!tw.incoming || !!tw.live}
               items={[
@@ -1081,7 +1081,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'More', key: 'cv', label: 'Cash value calculator', sub: 'Guaranteed values from the AIL rate book', onClick: () => setCvFor({}) },
             { group: 'More', key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
             { group: 'More', key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
-            { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
+            { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Restore sample contacts', onClick: d.resetDemo, hidden: LIVE },
             { group: 'More', key: 'out', label: 'Sign out', onClick: () => { signOut(); }, hidden: !LIVE },
           ]} />
         </div>
@@ -1091,6 +1091,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
+      <Suspense fallback={<div className="empty dispatch-loading" role="status">Loading {PAGE_LABEL[page]}…</div>}>
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
         go={setPage} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
@@ -1453,6 +1454,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </main>
       </>}
 
+      </Suspense>
       <footer className="foot">
         {LIVE ? <span><i className={saveSt?.state === 'failed' ? 'dotbad' : 'dotok'} />{saveSt?.state === 'failed' ? `Not saved yet, trying again (${saveSt.error})` : saveSt?.state === 'saving' ? 'Saving…' : `All changes saved${saveSt ? ` · ${timeOnly(saveSt.at)}` : ''}`}</span>
           : <span><i className="dotok" />All changes saved in this browser{lastSave ? ` · last save ${timeOnly(lastSave)}` : ''}</span>}

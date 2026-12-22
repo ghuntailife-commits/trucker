@@ -20,13 +20,17 @@ export function paceSeries(sales:Pick<SaleRecord,'at'|'prodAt'|'alp'|'alpType'>[
   return bins.map(amount=>total+=amount);
 }
 
-type EventRow=Pick<LogEvent,'contactId'|'at'|'kind'|'count'|'reach'|'first'|'last'|'list'>;
+type EventRow=Pick<LogEvent,'contactId'|'at'|'kind'|'count'|'reach'|'first'|'last'|'list'> & {dials?:number};
+export type ReachFilter={list?:string;slot?:string;weekday?:string;hour?:string;attempt?:number;cap?:number};
 
-export function matchingContacts(log:EventRow[],range:{from:number;to:number},filter:{list?:string;slot?:string},tz:string){
+export function matchingContacts(log:EventRow[],range:{from:number;to:number},filter:ReachFilter,tz:string){
   const grouped=new Map<string,{name:string;id:string;dials:number;reached:number}>();
   for(const e of log){
     if(e.at<range.from || e.at>=range.to || (e.kind!=='Dial' && !(e.kind==='Tag' && e.reach))) continue;
     if(filter.list!=null && (e.list || '(none)')!==filter.list) continue;
+    if(filter.attempt!=null && Math.min(e.dials??0,filter.cap??Infinity)!==filter.attempt) continue;
+    if(filter.weekday && ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][parts(e.at,tz).wd]!==filter.weekday) continue;
+    if(filter.hour!=null && String(parts(e.at,tz).h)!==filter.hour) continue;
     if(filter.slot){
       const p=parts(e.at,tz);
       if(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][p.wd]+'|'+p.h!==filter.slot) continue;
