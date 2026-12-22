@@ -46,3 +46,17 @@ Read-only analysis by resolved appointment outcome date, with observed booking c
 
 ## Proposed · AI-assisted appointment comparisons
 Agent-scoped, explicitly requested analysis only. Score booking dialogue before attaching outcome labels. Do not infer personal traits, assign individual attendance likelihood or automate follow-up. Report evidence availability, group sizes and uncertainty. Model, prompts, batch sizes and eligibility thresholds remain proposed pending review. No live processing during development.
+
+## George's clarifications · 2026-12-22
+
+These requirements supersede earlier plans where they differ. Check [the handoff](DISPATCH_HANDOFF.md) and GitHub for implementation status. PRs #3 and #5 were combined in #6. The registry in #4 is separate.
+
+### Approved · Policy servicing and production
+
+- Start with the primary policy. Associated household members can also be serviced. Show each insured's active life coverage and total monthly premium across all issue years. Keep individual and household totals distinct. Separate accidental coverage. Keep declines visible as prior declines, distinguish actual lapses and exclude inactive policies from active totals. Never infer a coverage shortfall or funding status from these values. Keep George's phone-only funding expression out of all product surfaces, including AI output.
+- A POS sale earns the same ALP credit as a Hardcard or Truckers sale everywhere. Count each eligible sale once. Existing policy premiums, import, review or moving a contact do not create production. Preserve existing production date, Standard, Trial and excluded-sale rules. Source filters are for deliberate analysis. Default overall totals, goals and rankings include every eligible source. Keep POS activity scope explicit.
+- Retain Hung up in All active and Working. Lost deals remain addable to Today. Only George has Contact Library access.
+
+### Approved scope · Show Patterns
+
+Truckers first, including verified state lists. Exclude POS, Hardcards and unknown sources even when Results includes all sources for ALP. After George's benchmark, limit any further agent pilot to Austin and Gracie. This is a scope limit, not authorization for a live run. The feature design, scoring and rollout remain **Proposed**. See [validation and open questions](DISPATCH_HANDOFF.md#show-patterns).
