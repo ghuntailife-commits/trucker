@@ -567,3 +567,13 @@ RC branch `claude/today-release` at 14c1142 = main f3740d8 + #43 4879b86 + #40 9
 - **Screenshots** (project files, today-release/): desktop 1440 at 100% and 67%, day and night; laptop 1280 with the menu folded; phone 390 day and night. No horizontal overflow at any size.
 - **Optional (Codex, not blockers):** at 1280, "Not interested" and "Text with Quo" wrap to 2-3 lines; the top card and Up next both show the same next contact; Up next could use explainRow headline from #39; the Sorted-by note skips name/dials. The reminder card covers the stats/selected name on all sizes (existing component, not new).
 - **Release:** squash claude/today-release onto main as one commit after George's OK. Rollback = f3740d8. No migration, no config, no env.
+
+## 2026-12-22 · Claude · Group C POS candidate claude/pos-release-candidate 914e5a9 · CONDITIONAL, waiting on #38 opt-out fix
+Files (candidate branch only): app/ui/pos.tsx merge resolution, src/pos/ailIndex.json (regenerated), src/pos/policy.ts + app/ui/pos.tsx footer (declined count), test/posWorkspace.test.tsx.
+- Built on main f3740d8, merged in order #38 d23b34f, #35 d63ef4c, #41 c6eba00, #42 347caec, #34 9cb1697. pos.tsx keeps #35 list and wrapper, dnc={dnc} on BOTH PosImport sites, #38 radio picker and number labels, #42 AilReference cell, both imports. #42's copy of src/ail (0e3b4f7) replaced by #41 c6eba00.
+- #41 c6eba00: RWLSMN plan code "1 2.2.1 25" now read, so it is held (Select Life) not unknown; "whol e Life" rejoined, WLSPL/WLSP whole life by the list (still not counted, SOURCE_EXACT_APPROVED false); optional DictEntry.agentDescription; no agent text names the agency owner or code paths. 920/920 alone.
+- #35 index: `--check` against c6eba00 fails as expected; regenerated = term 290, senior 14, hold 20 (WLSP, WLSPL leave hold), approved 0. Codex: take the regenerated file into #35.
+- Totals with fictional household: whole life and term add, accidental separate; pending, lapsed and declined excluded; Select Life and unknown codes listed as "Excluded · verify"; household total = sum of insured totals; list, household and dial panel agree. Fixed on candidate: insured footer counted declined as lapsed (InsuredBrief.declined). Codex: take 914e5a9's change into #35.
+- Note: with approved 0, source-only codes such as SRWLFN show "Excluded · verify (whole life, pending approval)" until the agency owner approves classifications.
+- Candidate: 970/970 vitest, tools/impact-import 13/13, build pass, typecheck only old test/nonEnglish.test.ts error. Screenshots (fictional) list + household, 100%/67%, day/night.
+- Rebuild on #38's new SHA when the POS thread sends it, then rerun. Nothing merged or deployed.

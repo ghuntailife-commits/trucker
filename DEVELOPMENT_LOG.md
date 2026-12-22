@@ -351,3 +351,6 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 
 ## 2026-12-22 · Claude · Group A Today RC 14c1142
 #39 + #40 96cea89 + #43 combined on f3740d8: 923 tests, build pass, 27/27 browser checks, screenshots at 100%/67%, day/night, laptop folded, phone. PASS, waiting for George's release OK. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · Group C POS candidate 914e5a9
+#38 d23b34f + #35 d63ef4c + #41 c6eba00 + #42 347caec + #34 9cb1697 on f3740d8, plus regenerated ailIndex (hold 20) and declined-vs-lapsed footer fix. 970 tests, 13 extension tests, build pass. CONDITIONAL: waiting on #38 same-household opt-out fix and the #34 two-entry test. Nothing merged or deployed.
