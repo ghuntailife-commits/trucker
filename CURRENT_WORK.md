@@ -85,6 +85,14 @@ Branch `claude/calendar-engine` ([PR #22](https://github.com/ghuntailife-commits
 - **Reminders.** Keyed by appointment time: resize = no change, move = planned again, move back = never re-sent. "Reminders off" now carried to the moved time (was lost on move).
 - **George decided 9:20 PM:** a callback with no length set holds 10 minutes in Dispatch too, matching Google (was 30). In 660f1c3.
 - Not changed: team calendar blocks still draw 30 min; new bookings from New event start at the default length.
+- **2026-12-21 9:50 PM · Codex blockers fixed, ready for final review: 211c6ce** (main incl. PR #20 merged in). 855 tests, tsc clean except old test/nonEnglish.test.ts, build passes, Vercel preview success.
+  1-2. Google move: `googleChange` (reschedule.ts) carries remOffAt, clears confirmedAt; length-only change keeps both.
+  3. Stale answers: hook keeps what each request sent per uid; a move applies only if the contact still has that booking (kind, start, length). Otherwise ignored and synced again.
+  4. Contact callbacks resized in Google come back (Move now has uid + kind); lengths 5 min-8 hr only; personal events excluded.
+  5. Outcome 'reschedule' now returns moveBooking as is: refused = nothing saved.
+  6. Auto-sync runs on status 'error' too. Route checks DB errors (500), and `recoverRows` re-adopts Google events by private uid when a row was lost, so no duplicate.
+  7. Stretching longer into something asks first ("Change length?", reuses the move dialog); booking resize steps 15 min; team blocks carry `m` (holdMins) and draw it.
+  Codex's probes live in test/calendarReview.test.ts (15 tests).
 
 ## Codex · Review #22 and explore appointment attendance
 Review Claude's calendar changes read-only. Separate review/show-patterns branch from #22 for app/ui/{resultsHub,results,showPatterns}.tsx, app/ui/showPatterns.module.css, src/reports/showPatterns.ts, src/live/showEvidence.ts, test/showPatterns.test.ts. Separate disposable preview branch for scripts/dispatch-sample.mjs and vercel.json. No dialing, reminder delivery, provider or schema changes.

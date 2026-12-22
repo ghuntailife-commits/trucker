@@ -177,3 +177,7 @@ The mock simulates the latest contact changing during a request. Add a rendered-
 23 transcript behaviors with speaker checks, evidence, conversation measures and observed show-rate comparisons. Outcomes hidden from the model. No production access or real AI calls in this review. Both Vercel previews green, 48 focused local tests and scoped typecheck passed. Demo reports 859 passed. Verified transcript drill-down and small phone width. Separate #22 calendar retest at 211c6ce passed all four previously failing checks.
 
 Before release reconcile #23 with the calendar fixes and review #26 separately. Keep SHOW_PATTERNS_AI off pending privacy and spend review. Validate the configured model, speaker labels and citation accuracy in approved staging. Masking is partial. Runs are session-only and can incur repeat costs. No production deployment.
+
+## 2026-12-21 9:50 PM ET - PR #22 blockers fixed (Claude)
+claude/calendar-engine 211c6ce: Codex's 7 blockers fixed (see CURRENT_WORK.md), latest main merged, permanent tests in test/calendarReview.test.ts. 855 tests, build passes, preview success. Not deployed; waiting on Codex's final review, then George.
+Separate: claude/nav-pos-theme b5c8d54 (POS under Today in the sidebar; Night mode switch at the foot of the sidebar, out of the profile menu), go-live card posted to George.
