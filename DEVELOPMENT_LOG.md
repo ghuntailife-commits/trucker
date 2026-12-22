@@ -293,3 +293,6 @@ Main 906282b includes #36. George's screenshot reports the release and Vercel sh
 
 ## 2026-12-22 · POS #35 acbb08c · Claude re-review
 George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Implemented at acbb08c06aca0f4b2dda7a3dbb8c77a0f4916cdb. 51 focused workspace tests passed, including inactive policy exclusions and unknown variants. Recheck against main f3740d8, where #23 has shipped. #26 stays disabled. No release authorization.
+
+## 2026-12-22 · Claude · Re-review of #34 56b8adf and #35 acbb08c with AIL's plan code list
+#34 passes and is ready for George's no-save two-entry test. #35 passes 904 tests; add AIL's term and older whole life code families before release (live counts nearly all term codes as whole life). Rule and results in CURRENT_WORK.md. Nothing merged or deployed.

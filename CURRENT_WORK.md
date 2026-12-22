@@ -351,3 +351,20 @@ George confirmed STRC10FN is 10-year renewable and convertible term. Count activ
 
 ## 2026-12-22 · POS #35 acbb08c · Claude re-review
 George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Implemented at acbb08c06aca0f4b2dda7a3dbb8c77a0f4916cdb. 51 focused workspace tests passed, including inactive policy exclusions and unknown variants. Recheck against main f3740d8, where #23 has shipped. #26 stays disabled. No release authorization.
+
+## 2026-12-22 · Claude re-review · #34 56b8adf and #35 acbb08c on main f3740d8, plus AIL's plan code list
+
+No merge, deploy, import or save. George supplied AIL's plan abbreviation list (PDF, 129 pages, scanned text with some misread characters). It is not in Git. The READING ICM thread is adding it to Spotter.
+
+### #34 · Release readiness: ready for George's no-save two-entry test. A batch still waits for that test.
+900/900 tests, build, typecheck clean apart from the known nonEnglish error, 12/12 extension tests. The real extension with made-up pages opens details, drops the pending copy, holds a bad rider row, fills only an empty dialog, saves nothing. Both earlier holds are fixed: all five pilot households now pass together (13 policies, 29 plan rows, 1 pending copy dropped, none held), and a couple listed on each other's page reconciles, while a real difference still holds both. Unverified: the installed extension on Impact and the native Dispatch permission prompt.
+
+### #35 · Release readiness: tests pass, one change requested before release
+904/904 tests, build. LWLR/RWLR/STRC10FN fixed: all five pilot households keep their full life totals. "Payer on some policies" label works. No customer import.
+1. **Term codes.** George confirmed LWLR and RWLR are whole life; the list agrees (form 21000). The list also shows AIL's term families, and the app does not know them. Of 136 term codes I could read, live counts 134 as whole life; #35 leaves the same 134 out of totals with a "verify" flag. Examples: TRC10FN, NTRC10MN, LTLRMN, TC20FN, TSR10MN, RTC65MN. #35 also leaves out 75 of 254 whole life and paid-up codes (MWL, YWL, SRWL, SRGWL, LPU65 families and 8 funeral codes).
+   Rule tried against the list. Test term first, then whole life:
+   - term `/^[LMNRSXYZ]?(?:TRC\d|TL(?:R|P|EX|S)[MFU][SN]|TC\d|TSR\d|TGR\d|TR[SG]R\d|TR1Y|T100)/`
+   - whole life `/^(?:[LMNRXY]?(?:WL|LPU\d)|SRG?WL)[A-Z0-9]*$/`
+   It gets 120 of 136 term and 246 of 254 whole life codes, mixes none of them up, and catches none of the 73 child, spouse and adjustable rider codes. Everything else stays flagged. Possible additions after checking the PDF: TG10UW, TRUW10, YRUW10, YRGR10, YRSR10, WAART (term) and F8/F18 (funeral whole life). Keep the existing ADB, WP, GIO, TERM ILL and CTR handling; those rider codes are not on this list.
+2. STRC10FN itself is not on the list. TRC10FN is, as "10 Yr Ren/Conv", which fits George's confirmation. WLR4FS, WLEX4FN, WLEX4MN and WLP9MN are also not listed exactly, but their whole life families are.
+3. test/posWorkspace.test.tsx:107 adds a new type error (cast to Contact). Use `as unknown as Contact`.
