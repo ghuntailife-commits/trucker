@@ -157,7 +157,7 @@ it('keeps reduced paid-up coverage in force with no premium due', async () => {
 it('never counts old billing amounts on a paid-up policy, and keeps them on the record', async () => {
   const { insuredBriefs, monthlyOf, houseFacts } = await import('../src/pos/policy');
   const pol = (n: string, fields: Record<string, string>) => ({ policyNumber: n, name: 'DOE, ANN', first: '', last: '', age: '70', gender: 'Female', dob: '', owners: '', owner: '', payer: '', beneficiary: '', address: '', street: '', city: '', state: 'TX', zip: '', home: '', mobile: '', email: '', fix: [], spouseName: '', spouseDob: '', spouseGender: '', language: '', fields: { Stage: 'Active', IssueDate: '01/02/05', ...fields }, plans: [{ plan: 'LWLRFN', coverage: 3200, annPrem: 180, cease: '', age: '' }], comments: '', requirements: '', alerts: [], importedAt: 0 });
-  const stale = [{ StatusCode: 'Reduced Paid Up', AnnualBilling: '180.00' }, { StatusCode: 'Reduced Paid Up', MonthlyBilling: '14.50' }, { StatusCode: 'Paid-Up', MonthlyBilling: '14.50', AnnualBilling: '180.00' }, { StatusCode: 'Premium Paying', Stage: 'Paid Up', MonthlyBilling: '9.00' }];
+  const stale: Record<string, string>[] = [{ StatusCode: 'Reduced Paid Up', AnnualBilling: '180.00' }, { StatusCode: 'Reduced Paid Up', MonthlyBilling: '14.50' }, { StatusCode: 'Paid-Up', MonthlyBilling: '14.50', AnnualBilling: '180.00' }, { StatusCode: 'Premium Paying', Stage: 'Paid Up', MonthlyBilling: '9.00' }];
   for (const f of stale) {
     const p = pol('1', f);
     expect(monthlyOf(p as never)).toBe(0);
