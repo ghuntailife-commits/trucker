@@ -403,3 +403,11 @@ Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https
 
 ## 2026-12-22 · Claude · Impact extension 0.3.2 · PR #48 91403ad
 Strict tab check (only confirmed closed or left skips an unreadable Dispatch tab), Dispatch-Impact-Assistant-0.3.2.zip, end-to-end fictional pipeline test. 1048 tests, build pass, packaged ZIP 18/18 + 70-entry run. Ready for Codex review. Nothing merged, deployed or distributed.
+
+## 2026-12-22 · Codex · UI audit and independent #48 review
+
+Main remains c248791. No merges, production changes, distribution, real calls or imports. #26 deferred; store paused.
+- PR #48 91403ad PASS at source for a supervised two-entry preview only. Rebuilt Dispatch-Impact-Assistant-0.3.2.zip, verified four root files against dist and unchanged permissions. Prior internal error and missing URL repros now send zero; 8 independent mock cases, 20/20 extension tests, Chromium harness using mocked APIs and 176/176 focused app tests including import pipeline passed. Original Claude ZIP was only pictured, not available to compare. Live Chrome Allow prompt and permission removal still need checking. No distribution or bulk import approved.
+- #49 48eff23 Needs Number draft. Synthetic screenshots and isolated browser checks in both themes at 320/390/768/1280/1366/1500 and 2250 scaled to 67%. Queue horizontal overflow fell from 426px desktop and 1288px phone to zero. Selected contacts across a search export exactly as counted; hidden count shown. List changes reset selection and search; typed drafts survive. Checked CSV contents, empty search reset, sort, Find today, draft clear cancellation, review/back. Sheet sync and storage mocked. Preview build https://vercel.com/ghunt/dispatch/6YE5M78kCf9paeKv1a5fMQUqxkFy
+- #50 ba52814 Phone draft fixes name queries matching every phone. 14 focused tests passed across priority, phone and search. Preview build https://vercel.com/ghunt/dispatch/4nMU8dQsUf8DuLnYdiGpUGBrKumr
+- Proposed next audit: Phone missed calls/keypad and thread layout, Library handouts/filters, Team and Admin. No full authenticated audit yet. Claude review and George approval required before release.
