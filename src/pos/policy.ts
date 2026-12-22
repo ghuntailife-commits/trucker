@@ -2,12 +2,13 @@
 // pages on Impact. The page is plain text, laid out in labelled blocks (insured, phones, billing grid, plan table).
 // This reads that text, pasted or scraped, into a policy record, and turns it into a Dispatch contact on the "POS"
 // list so the dialer can call them. Pure; tested in test/pos.test.ts.
-import type { Contact, LogEvent } from '../rules/types';
+import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
 import { parseState } from '../contacts/states';
 import { zoneFor } from '../contacts/zones';
 import { notesNewestFirst } from '../rules/notes';
 import { tagKind } from '../rules/tags';
+import type { LogEvent } from '../rules/types';
 
 export const POS_LIST = 'POS';
 export const isPos = (c: { list: string }) => c.list === POS_LIST;

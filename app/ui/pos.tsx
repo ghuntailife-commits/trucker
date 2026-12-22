@@ -20,10 +20,11 @@ import { realPresentations } from '../../src/reports/presented';
 import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
-  GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, movedPolicies, dncFromLog, dialBlock, isStopped,  policyLine, totalCoverage, peopleOf, callable, needsFixing,
+  GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
   fixOf, personKey, addReferral, policyHistory, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
+import { dialBlock, dncFromLog, isStopped, movedPolicies } from '../../src/pos/policy';
 import { planImport } from '../../src/contacts/importer';
 
 type D = ReturnType<typeof useDialer>;
