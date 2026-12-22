@@ -218,7 +218,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const f = houseFacts(c, d.now);
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
   // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
-  const [pal, setPal] = usePalette();
+  const pal = 'sage';   // George picked Sage + cream as the team default (12/21 10:05 PM); navy/butter kept in CSS
   const briefs0 = insuredBriefs(c, d.now);
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
@@ -243,9 +243,6 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
       <button className="btn" onClick={onBack} title="See every household in a list (Esc)"><Ic d={IC.back} /> List view</button>
       <b>{pos >= 0 ? `Household ${pos + 1} of ${total}` : ''}</b>
       <span className="posnavr">
-        <select className="pospal" value={pal} onChange={e => setPal(e.target.value as Pal)} aria-label="Policy colors" title="Policy colors">
-          <option value="sage">Colors: Sage</option><option value="navy">Colors: Navy</option><option value="butter">Colors: Butter</option>
-        </select>
         {extra}
         <button className="btn sq" disabled={pos <= 0} onClick={() => onGo(-1)} title="Previous household (↑)" aria-label="Previous household"><Ic d={IC.up} /></button>
         <button className="btn sq" disabled={pos < 0 || pos >= total - 1} onClick={() => onGo(1)} title="Next household (↓)" aria-label="Next household"><Ic d={IC.down} /></button>
@@ -325,13 +322,6 @@ function PosAiBrief({ c }: { c: Contact }) {
       {b.sources.length > 0 && <div className="aisrc muted">Sources: {b.sources.map(s => `[${s.n}] ${s.title}`).join(' · ')}</div>}
     </div>}
   </section>;
-}
-
-type Pal = 'sage' | 'navy' | 'butter';
-/** Policy colors, kept per browser (George picks the team default later). */
-function usePalette() {
-  const [pal, set] = useState<Pal>(() => { try { const v = localStorage.getItem('dispatch-pos-palette'); return v === 'navy' || v === 'butter' ? v : 'sage'; } catch { return 'sage'; } });
-  return [pal, (v: Pal) => { set(v); try { localStorage.setItem('dispatch-pos-palette', v); } catch { /* */ } }] as const;
 }
 
 /** Call any number: one already on the household keeps its history; a new one is added to the insured first. */
