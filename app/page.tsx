@@ -31,6 +31,7 @@ import { funnel, rangeFor } from '../src/reports/results';
 import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
+import { CommandCenter } from './ui/commandCenter';
 import { AllSearch } from './ui/allSearch';
 import { ArcPage } from './ui/arc';
 import { realPresentations } from '../src/reports/presented';
@@ -736,6 +737,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // keys: 1-9 results, C call, N note, / search, U undo, R re-sort, S skip, B backup, Esc
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); d.undo(); return; }
@@ -1016,7 +1018,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             <Ico d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" size={15} />
             <input ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
                    onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
-            <span className="kc">/</span>
+            <CommandCenter key={agent} blocked={!!call || auto || !!modal || !!quo || !!tw.incoming || !!tw.live}
+              items={pages.filter(p=>!MENU_PAGES.includes(p) && p!=='library' && p!=='admin')
+                .map(p=>({label:PAGE_LABEL[p],detail:'Go to page',run:()=>{setQ('');setPage(p);}}))}
+              find={text=>pages.includes('today') ? d.find(text) : []}
+              select={id=>{setQ('');setPicked(id);setPage('today');}}/>
             {(results.length > 0 || (isAdmin && q.trim().length >= 2)) && (
               <div className="results">
                 {results.map(c => (
