@@ -21,3 +21,21 @@ it('excludes unverified findings only for the affected speaker',()=>{
     {key:'recap',detected:1,usable:2,excluded:0}
   ]);
 });
+
+import {exampleDialogue} from '../app/ui/showInsights';
+import {cues} from '../src/reports/showInsights';
+import {validateObservation} from '../src/coach/showAnalysis';
+it('scripts all behaviors with valid turns and both comparison groups for the new eight',()=>{
+  const counts=new Map<string,number>();
+  for(let i=0;i<96;i++){
+    const {lines,findings}=exampleDialogue(i);
+    const result=validateObservation({usable:true,findings},lines);
+    expect('reading' in result && result.reading.findings).toEqual(findings);
+    for(const f of findings)counts.set(f.key,(counts.get(f.key)??0)+1);
+  }
+  expect(counts.size).toBe(cues.length);
+  for(const k of ['offer','agree','confirm','flexible','urgency','decider','followup','fallback']){
+    expect(counts.get(k)).toBeGreaterThanOrEqual(10);
+    expect(counts.get(k)).toBeLessThanOrEqual(86);
+  }
+});

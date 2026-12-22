@@ -14,7 +14,7 @@ export function exampleDialogue(i:number){
   const intro=a('We’ll go over how to use your union benefits and name your beneficiaries.');
   add('purpose',intro);
   const job=c('I just got off the night shift.'), follow=a('Night shift can be tough. How did it go today?');
-  if(i%2===0){add('rapport',job,follow,c('Busy, but we finished early.'));add('reflect',job,follow)}
+  if(i%2===0){add('rapport',job,follow,c('Busy, but we finished early.'));add('reflect',job,follow);add('followup',job,follow)}
   else lines[follow-1]='Agent: Thanks for taking a moment.';
   if(i%4===0){
     const q=c('How do I use the discount card?'), answer=a('At a participating pharmacy, show the card before paying for a prescription.');
@@ -25,8 +25,23 @@ export function exampleDialogue(i:number){
     const reason=c('I want to put my family in order. I need to make a will.');
     add('reason',reason);add('tailored',reason,a('Since a will is your priority, we can start with the will kit and go through the checklist.'));
   }
-  const offer=a('Would six or seven work better?'),choice=c('Seven works better.');
-  add('choice',offer,choice);
+  if(i%3===1)add('flexible',a('We can work around your shift or meet on your day off.'));
+  if(i%4===2)add('urgency',a('Let’s meet this week so you can use the card before your pharmacy visit.'));
+  if(i%5===0)add('decider',a('Who makes benefit decisions in your household?'),c('My spouse and I decide together.'));
+  if(i%4===0)add('partner',a('Will your spouse join us?'),c('Yes, we’ll join together from home.'));
+  if(i%5===3)add('availability',a('What else do you have on Tuesday night?'),c('I finish at five and have the evening free.'));
+  if(i%3===0)add('duration',a('The meeting takes about twenty minutes.'));
+  if(i%4===3)add('link',a('Tap the link in my message to open the meeting.'),c('I see the join button now.'));
+  if(i%4!==3){
+    const options=i%4===0;
+    const offer=a(options?'Would Tuesday at six or seven work better?':'Would Tuesday at seven work for you?');
+    const choice=c(options?'Seven works better.':'Yes, that works.');
+    add('offer',offer);add(options?'choice':'agree',offer,choice);
+    if(i%3===0)add('confirm',choice,a('Great, Tuesday at seven it is.'));
+  }else{
+    const proposed=c('Could we meet Tuesday at seven?');
+    add('confirm',proposed,a('Yes, Tuesday at seven works.'));
+  }
   if(i%4===1){
     const conflict=c('My shift sometimes runs late.');add('conflict',conflict);
     if(i%3===0)add('solved',conflict,a('Would moving to your day off work?'),c('Yes, that solves it.'));
@@ -39,6 +54,8 @@ export function exampleDialogue(i:number){
   }else if(i%2)add('hesitant',c('I think so, unless I get called in.'));
   else c('Okay, thanks.');
   if(i%4<2)add('text',a('Will you reply to my confirmation text?'),c('Yes, I will.'));
+  if(i%4===2)add('backup',a('Text me before the meeting if your shift changes.'));
+  if(i%5===2)add('fallback',a('If Tuesday falls through, can we use Wednesday at six as a backup?'),c('Yes, Wednesday at six is my backup.'));
   if(i%2)add('recap',a('At seven, open the meeting link in my text.'));
   return {lines,findings};
 }
@@ -105,7 +122,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
-      </div><p>One billable AI request per call, or two if the first gets no answer. Start with 20 to check transcript quality. This view clears when you leave or change dates. Reviewed calls are saved, so opening them again is free. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
+      </div><p>A timeout can trigger a second billable request. Start with 20 to check transcript quality. This view clears when you leave or change dates. Saved results can be reused for the same transcript and review version. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
       {skipped.map(r=><p key={r.number}>Call {r.number} · {r.label}</p>)}
@@ -162,7 +179,7 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
           <strong>{key==='repeat'?'Client read-back':'Agent recap'}</strong>
           <span>{key==='repeat'?'Client repeats the agreed day and time.':'Agent restates the time and next step.'}</span>
           <b>{usable?detected+' of '+usable+' detected':'No usable evidence'}</b>
-          <span>{excluded} unverified</span>
+          <span>{usable-detected} not detected · {excluded} unknown</span>
         </button>)}
     </div>
     <p>One call can include both. Select either behavior to check the transcript evidence.</p>
@@ -170,15 +187,22 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
     {best&&<button className={s.top} onClick={()=>{select(best.c[0]);setDisplay('All')}}>Largest observed gap with 20+ per side · {behaviorName(best.c)} {pp(best.gap)} ›</button>}
     <div className={s.frame}>
       <div className={s.menu} role="group" aria-label="Choose a behavior">
-        {results.map(({c,gap,enough,early},i)=><div key={c[0]}>
-          {(!i||results[i-1].c[1]!==c[1])&&<div className={s.kicker}>{c[1]}</div>}
-          <button type="button" aria-pressed={selected===c[0]} onClick={()=>{select(c[0]);setDisplay('All')}}><span>{behaviorName(c)}</span><b className={!enough?s.muted:undefined}>{!enough?'Limited':early?'Early signal':pp(gap)}</b></button>
-        </div>)}
+        {[...new Set(results.map(r=>r.c[1]))].map(group=>{
+          const items=results.filter(r=>r.c[1]===group);
+          return <details key={group+def[1]} open={def[1]===group}>
+            <summary className={s.kicker}>{group} ({items.length})</summary>
+            {items.map(({c,gap,enough,early,excluded})=>
+              <button key={c[0]} type="button" aria-pressed={selected===c[0]} onClick={()=>{select(c[0]);setDisplay('All')}}>
+                <span>{behaviorName(c)}{excluded>0&&<small className={s.unknown}>{excluded} unknown</small>}</span>
+                <b className={!enough?s.muted:undefined}>{!enough?'Limited':early?'Early signal':pp(gap)}</b>
+              </button>)}
+          </details>;
+        })}
       </div>
       <div className={s.detail} aria-live="polite">
         <h3>{behaviorName(def)}</h3><p>{def[3]}</p>
-        {excluded>0&&<p>{excluded} excluded due to unverified evidence.</p>}
-        {!enough?<p className={s.notice}>Limited data · {a.n} detected, {b.n} not detected. Review examples below while more bookings accumulate.</p>:<>
+        <p>{a.n} detected · {b.n} not detected · {excluded} unknown. Unknowns are excluded from both groups.</p>
+        {!enough?<p className={s.notice}>Limited data. Review examples below while more bookings accumulate.</p>:<>
         {early&&<p className={s.notice}>Early signal · {a.yes+b.yes} shows. Avoid coaching conclusions from this sample.</p>}
         {([['Detected',a],['Not detected',b]] as const).map(([label,stat])=><div className={s.bar} key={label}>
           <div><span>{label}</span><b>{count(stat)}</b></div><div><i style={{width:((stat.rate??0)*100)+"%"}}/></div>
@@ -199,12 +223,12 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
       </div>
     </div>
     <div className={s.cards}>
-      <Buckets title="What happened after the ask?" rows={rs.filter(r=>known(r,'ask','promise'))} items={[
+      <Buckets total={rs.length} title="What happened after the ask?" rows={rs.filter(r=>known(r,'ask','promise'))} items={[
         ['Commitment within 4 turns',answeredAsk],['Asked · no commitment within 4 turns',r=>has(r,'ask')&&!answeredAsk(r)],
         ['No direct ask detected',r=>!has(r,'ask')]]}/>
-      <Buckets title="Benefit explanation" rows={rs.filter(r=>known(r,'purpose','example','tailored','detail'))} items={['No explanation detected','Purpose only','Concrete example','Personalized example','Detailed walkthrough'].map(label=>[label,r=>stages(r)===label])}/>
-      <Buckets title="Client share of words" rows={rs} items={[['Below 25%',r=>r.clientShare<.25],['25–49%',r=>r.clientShare>=.25&&r.clientShare<.5],['50% or more',r=>r.clientShare>=.5],['Agent spoke 100+ words straight',r=>r.longestAgentRun>=100]]}/>
-      <Buckets title="Commitment and text follow-through" rows={rs.filter(r=>known(r,'promise'))} items={[
+      <Buckets total={rs.length} title="Benefit explanation" rows={rs.filter(r=>known(r,'purpose','example','tailored','detail'))} items={['No explanation detected','Purpose only','Concrete example','Personalized example','Detailed walkthrough'].map(label=>[label,r=>stages(r)===label])}/>
+      <Buckets total={rs.length} title="Client share of words" rows={rs} items={[['Below 25%',r=>r.clientShare<.25],['25–49%',r=>r.clientShare>=.25&&r.clientShare<.5],['50% or more',r=>r.clientShare>=.5],['Agent spoke 100+ words straight',r=>r.longestAgentRun>=100]]}/>
+      <Buckets total={rs.length} title="Commitment and text follow-through" rows={rs.filter(r=>known(r,'promise')&&typeof r.sample.messages?.['Confirmation reply']==='boolean')} items={[
         ['Committed · confirmed',r=>has(r,'promise')&&r.sample.messages?.['Confirmation reply']===true],
         ['Committed · no confirmation',r=>has(r,'promise')&&r.sample.messages?.['Confirmation reply']===false],
         ['No commitment · confirmed',r=>!has(r,'promise')&&r.sample.messages?.['Confirmation reply']===true],
@@ -212,8 +236,8 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
     </div>
   </>;
 }
-function Buckets({title,rows,items}:{title:string;rows:Reviewed[];items:[string,(r:Reviewed)=>boolean][]}){
-  return <div className={s.card}><h3>{title}</h3>{items.map(([name,fn])=>{
+function Buckets({title,rows,items,total}:{title:string;total:number;rows:Reviewed[];items:[string,(r:Reviewed)=>boolean][]}){
+  return <div className={s.card}><h3>{title}</h3>{total>rows.length&&<p>{total-rows.length} unknown · excluded</p>}{items.map(([name,fn])=>{
     const group=summary(rows.filter(fn));
     return <div key={name}><span>{name}</span><b>{group.n<10||rows.length-group.n<10?group.n+' bookings':(group.yes<30?'Early · ':'')+count(group)}</b></div>
   })}</div>
