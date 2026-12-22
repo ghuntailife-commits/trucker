@@ -67,3 +67,6 @@ Separate review branch from current main e163032 and #14 0b3ed96. Preserve POS, 
 
 ## Codex · combined review file detail
 Also reserving app/ui/newEvent.tsx for preselecting the existing appointment or callback dialog from commands. Contact appointment duration changes require a shared calendar data contract with Claude. No changes to production settings.
+
+## Codex · combined review tests
+Also reserving app/ui/reminders.tsx, app/ui/experienceMetrics.ts and test/experienceMetrics.test.ts for reminder stack controls and isolated analytics checks. No changes to reminder delivery.
