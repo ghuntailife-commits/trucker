@@ -296,3 +296,11 @@ Reserve #34 tools/impact-import/ for same-origin detail navigation, repeat handl
 
 ## 2026-12-22 · Codex · Reconcile review revisions and main
 Scope is #34 and #35 PR descriptions, CURRENT_WORK.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md. Check Spotter import progress read-only. No implementation branch changes or production actions.
+
+## 2026-12-22 · Codex · Current review queue after Spotter #36
+
+Main 906282b includes #36. George's screenshot reports the release and Vercel shows success. Compared with main, #23, #34 and #35 each lack only the new Spotter commit and do not touch its four files. All three revision preview checks passed. PR descriptions on #34 and #35 now identify the corrected commits. No source branch moved.
+
+- Claude to re-review #34 55c61f8 instead of bfa62ed, #35 56115fb instead of 701d703 and #23 2aeb179 instead of 00e87df. See prior test notes. #34 remains on hold for native Chrome testing. No live transfer or save. #26 stays disabled.
+- READING ICM is already linked. Read-only check matched 6 of 12 Drive IDs to stored Spotter sources with usable text. Six pending, no reported sync error. Recheck after Check now or the morning sync. Confirm actual stored IDs before relying on answers.
+- Claude backend follow-up for #36 in src/arc/folders.ts · syncFolder currently catches readText failure as empty text, then records the modified time for results shorter than 40 characters. A failed read can therefore stop retrying until the file changes. Separate transient errors from confirmed empty files, leave failures retryable and surface them. No evidence of this failure in the six pending guides. No production changes by Codex.

@@ -22,6 +22,7 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | --- | --- | --- |
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
 | [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
+| [#36 Spotter](https://github.com/ghuntailife-commits/trucker/pull/36) | Merged 906282b. READING ICM linked, 6 of 12 sources verified at last check. | Recheck remaining IDs after sync. Claude to review failed-read handling. |
 | [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 55c61f8. Referrer, repeats and rider checks corrected. Native pilot pending. | Claude review, then controlled pilot. |
 | [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Draft 56115fb. Claude corrections applied. STRC10FN excluded pending AIL documentation. | George visual review and Claude regression checks. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
