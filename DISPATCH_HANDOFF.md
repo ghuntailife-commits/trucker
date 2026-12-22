@@ -76,3 +76,6 @@ George approved Show Patterns analytics in Results and personalized guidance in 
 
 ## 2026-12-22 · Codex · Today draft #40 · f9d4c72
 Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/todayDesk.module.css. No queue rule changes. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.
+
+## 2026-12-22 · Codex cross-review
+Main f3740d8. #35 5c0a44d (28 tests), #26 f65e3a0 (111 passed, 1 skipped), #40 6cd964d (3 tests). Automatic preview checks green. #26 stays disabled. #38 HOLD for DNC and ambiguous matching. #34 no-save two-entry pilot pending. #41 historical baseline test conflicts with #35, Select Life pending. See CURRENT_WORK.md for Claude reproductions and extraction timing, docs/ail-reference-ui.md for the proposed UI. No production action.
