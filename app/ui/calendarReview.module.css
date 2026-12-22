@@ -1,0 +1,15 @@
+.peek,.notice {background:linear-gradient(115deg,var(--panel2),var(--panel));border:1px solid var(--line);color:var(--text);border-radius:12px;font-size:13px;line-height:1.45}
+.peek {position:fixed;pointer-events:none;z-index:500;box-shadow:0 10px 30px #07153625;padding:10px 13px;width:min(272px,92vw);max-height:145px;overflow:hidden}
+.peek strong,.peek span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.peek span {color:var(--link);font-weight:600;font-variant-numeric:tabular-nums}
+.peek small {color:var(--muted)}
+.notice {padding:12px;margin:12px 0}
+.notice p {margin:4px 0}
+.choices {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.today::before {box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 15%,transparent)}
+@media(prefers-reduced-motion:no-preference){
+ .peek{animation:reveal .14s ease both}
+ .today::before{animation:signal 3s ease-in-out infinite}
+ @keyframes reveal{from{opacity:0;transform:translateY(3px)}}
+ @keyframes signal{50%{box-shadow:0 0 0 6px transparent}}
+}

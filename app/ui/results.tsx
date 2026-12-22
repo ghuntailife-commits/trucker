@@ -7,6 +7,7 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
 import { PeriodNav } from './homeExec';
+import { PeriodReview } from './periodReview';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
 import { TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
@@ -108,6 +109,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
       <TeamView.Provider value={!!team}>
       <div className="rgrid">
         {tab === 'team' && team?.overview}
+        {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={pickR} />}
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}

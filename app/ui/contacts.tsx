@@ -131,8 +131,9 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   const [deck, setDeck0] = useState<'truckers' | 'hardcards' | 'all'>('all');
   useEffect(() => { try { const v = localStorage.getItem('dispatch-contacts-deck'); if (v === 'truckers' || v === 'hardcards' || v === 'all') setDeck0(v); } catch { /* no storage */ } }, []);
   const setDeck = (v: typeof deck) => { setDeck0(v); setList(''); try { localStorage.setItem('dispatch-contacts-deck', v); } catch { /* no storage */ } };
-  const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards') === (c.list === 'Hardcards'), [hasHc, deck]);
-  const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, all: d.contacts.length }), [d.contacts]);
+  const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards' ? c.list === 'Hardcards' : c.list !== 'Hardcards' && c.list !== 'POS'), [hasHc, deck]);
+  // POS policyholders (George, 2026-12-21) have their own page; they count under All here, not Truckers
+  const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, pos: d.contacts.filter(c => c.list === 'POS').length, all: d.contacts.length }), [d.contacts]);
   const scoped=useMemo(()=>contacts.filter(c=>inDeck(c)&&inList(c)),[contacts,inDeck,inList]);
   const flags=useMemo(()=>contactSignals(contacts,d.log,d.now,d.cfg.callHours),[contacts,d.log,d.now,d.cfg.callHours]);
   const signalCounts=useMemo(()=>{
@@ -401,7 +402,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
               {whose && <label className="whose"><span>Contacts of</span><select aria-label="Whose contacts" value={whose.id} onChange={e => { setPicked(new Set()); setSel(null); whose.onPick(e.target.value); }}>
                 {whose.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
               {hasHc &&               <div className="seg deck2" role="tablist" aria-label="Which contacts">
-                {([['truckers', 'Truckers', deckCount.all - deckCount.hardcards], ['hardcards', 'Hardcards', deckCount.hardcards], ['all', 'All', deckCount.all]] as const).map(([k, label, n]) =>
+                {([['truckers', 'Truckers', deckCount.all - deckCount.hardcards - deckCount.pos], ['hardcards', 'Hardcards', deckCount.hardcards], ['all', 'All', deckCount.all]] as const).map(([k, label, n]) =>
                   <button key={k} role="tab" aria-selected={deck === k} className={deck === k ? 'on' : ''} onClick={() => setDeck(k)}>{label} <span className="n">{n.toLocaleString('en-US')}</span></button>)}
               </div>}
             </div>}

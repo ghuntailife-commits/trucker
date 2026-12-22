@@ -10,7 +10,7 @@ export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
 export type AgentId = string;
 export type ViewerId = AgentId | 'boss';
-export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
+export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'pos' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
 /** Pages reached from the profile menu, not the top bar. */
 export const MENU_PAGES: Page[] = ['settings', 'status'];
 
@@ -55,6 +55,8 @@ export interface AgentSetting {
   yearGoal?: number;
   /** Rank in the agency (George, 2026-12-20): master general agent, general agent, supervising agent, agent. */
   rank?: Rank;
+  /** POS policyholders page (George, 2026-12-21): only agents given POS contacts see it. Off until turned on. */
+  pos?: boolean;
   /** The agent's company code, like DVF71. */
   code?: string;
 }
@@ -151,11 +153,12 @@ export function configFor(rules: Partial<RuleSettings> | undefined): Config {
 /** What each role can open. The boss sees results and totals only, never contact details. */
 export function pagesFor(role: Role): Page[] {
   // Team lives inside Results now, and Admin holds settings, status, numbers and costs (George, 2026-12-20)
-  if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
+  // 'pos' shows only for agents with POS turned on (page.tsx checks AgentSetting.pos)
+  if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
   // a manager has no list of their own: they start on the Team page and open agents with View as
   if (role === 'manager') return ['team', 'arc'];
-  if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
-  if (role === 'agent') return ['home', 'today', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
+  if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc'];
+  if (role === 'agent') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc'];
   return ['team'];
 }
 export const canSeeContacts = (role: Role) => role !== 'boss';
@@ -234,6 +237,7 @@ export function agentChanges(before: AgentSetting[], after: AgentSetting[]): str
     if (!!a.twilioMms !== !!b.twilioMms) out.push(`${a.name}: picture texts ${a.twilioMms ? 'on' : 'off'}`);
     if ((a.forwardTo ?? '') !== (b.forwardTo ?? '')) out.push(`${a.name}: incoming calls forward to ${a.forwardTo || '(Dispatch only)'}`);
     if ((a.carrier ?? '') !== (b.carrier ?? '')) out.push(`${a.name}: calls go through ${a.carrier === 'telnyx' ? 'Telnyx' : a.carrier === 'twilio' ? 'Twilio' : 'the team carrier'}`);
+    if (!!a.pos !== !!b.pos) out.push(`${a.name}: POS policyholders page ${a.pos ? 'on' : 'off'}`);
     if (a.coaching !== b.coaching) out.push(`${a.name}: Monday coaching note ${a.coaching ? 'on' : 'off'}`);
     if (a.states.join() !== b.states.join()) out.push(`${a.name}: states ${a.states.join(', ') || '(none)'}`);
     if (a.active !== b.active) out.push(`${a.name}: ${a.active ? 'active' : 'paused'}`);

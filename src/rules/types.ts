@@ -64,6 +64,8 @@ export interface Contact {
   spouse?: Spouse | null;
   /** Automatic reminders turned off for this appointment: the appointment time they were turned off for (a new time turns them back on). */
   remOffAt?: number | null;
+  /** POS contacts (George, 2026-12-21): the existing policyholder's policies, read from Impact (src/pos/policy.ts). */
+  pos?: import('../pos/policy').PosRecord;
 }
 
 export type EventKind = 'Dial' | 'Tag' | 'Swap' | 'Note' | 'Import';
