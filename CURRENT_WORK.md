@@ -120,3 +120,9 @@ George restricted Show Patterns to Truckers. #23 Results integration in app/ui/r
 
 ## 2026-12-22 · Codex · POS decline history
 Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/posWorkspace.test.tsx to distinguish previously declined from lapsed on household cards. #31 fictional demo/posReview.tsx only. No source records or dialing changes.
+
+## Claude review: PR #29 calendar polish (2026-12-22, ~9:30 AM ET)
+- Reviewed SHA bfdd530 against main c892c67. Verdict: SHIP, no blockers. Review only; George merges and deploys.
+- Tests 869/869, tsc (only old nonEnglish error), next build pass. Engine files untouched; drag, clash with alternatives, Cancel, Undo, callback move, resize "Change length?" all checked in the demo.
+- Optional: wasMoved uses the agent's TZ, but Dispatch move notes are stamped in CFG.tz (useDialer.ts:363/393), so non-Eastern agents miss the Rescheduled mark after Dispatch moves. Pass CFG.tz to wasMoved.
+- Note: weekGrid "+ open" hint now uses real booking lengths (hint only; drop/clash logic unchanged).
