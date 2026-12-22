@@ -231,3 +231,6 @@ George approved. #32 (c776f77) squashed onto ac38157. Production commit is 88bc1
 
 ## 2026-12-22 · Codex · Impact importer prototype
 George confirms agency approval for POS import automation. Reserve tools/impact-import/ on review/impact-import from 88bc15c, plus CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. Isolated Chrome extension with synthetic tests only. Claude owns matching and save safeguards. No changes to Dispatch production, no scheduled job, live capture or save.
+
+## 2026-12-22 · Codex · Separate #23 follow-up
+Reserve review/show-patterns app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and related Show Patterns tests for late outcomes, text coverage safeguards, filter notice, and integrating main 88bc15c. Separate from Impact assistant. No deployment or #26 edits.
