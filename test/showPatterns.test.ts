@@ -1,0 +1,57 @@
+import {it,expect} from 'vitest';
+import {analyze,bookings,comparisons,type Booking,type Evidence} from '../src/reports/showPatterns';
+import {TAGS} from '../src/rules/tags';
+import {contact,TZ,et} from './helpers';
+const booked=et(16,9), start=et(18,14), resolved=et(18,15);
+const phone='2025550149';
+const b:Booking={booked,start,resolved,shown:true,phone,note:''};
+const c=contact({id:'a',phone,notes:'11/16: Scheduled Wed 11/18 2:00 PM - will kit and discount card'});
+const tag=(at:number,tag:string)=>({at,kind:'Tag' as const,contactId:c.id,tag,count:1,dials:2,list:'X',first:'Test',last:'Case',phone});
+const first=tag(booked,TAGS.scheduled), result=tag(resolved,TAGS.presented);
+const range={from:resolved,to:resolved+3600000,label:'One hour'};
+const call:Evidence={type:'call',phone,at:booked,id:'c',seconds:180,call:'1'};
+const tx:Evidence={type:'transcript',phone,at:booked+600000,id:'t',call:'1',text:'Can I count on you at 6 pm? How was your day?'};
+const sms:Evidence={type:'out',phone,at:start-600000,id:'m',text:'Appointment reminder'};
+const reply:Evidence={type:'in',phone,at:start-500000,id:'r',text:'YES!'};
+it('deduplicates a move and a later sale, and recognizes the dated booking note',()=>{
+ const v=bookings([result,first,tag(booked+100,TAGS.scheduled),tag(resolved+1,TAGS.sold)],[c],range,TZ);
+ expect(v.rows).toHaveLength(1);
+ expect(v.rows[0]).toMatchObject({start,shown:true,booked});
+ expect(analyze(v.rows,[])[0].topics).toBe(2);
+ expect(analyze(v.rows,[],true)[0].topics).toBeUndefined();
+});
+it('keeps no-shows but excludes pending, immediate and unbooked outcomes',()=>{
+ expect(bookings([first,tag(resolved,TAGS.noshow)],[c],range,TZ).rows[0].shown).toBe(false);
+ expect(bookings([first],[c],range,TZ).rows).toEqual([]);
+ expect(bookings([first,tag(booked+1,TAGS.calledInto),result],[c],range,TZ).rows).toEqual([]);
+ expect(bookings([result],[c],range,TZ).unmatched).toBe(1);
+});
+it('omits ambiguous household numbers and moved slots',()=>{
+ expect(bookings([first,result],[c,{...c,id:'b'}],range,TZ).rows[0].phone).toBe('');
+ expect(bookings([first,result],[{...c,notes:c.notes+' | Appointment moved to 3 PM'}],range,TZ).rows[0].start).toBeUndefined();
+});
+it('links delayed transcripts by call id and limits analysis to the booking conversation',()=>{
+ const a=analyze([b],[call,call,tx])[0];
+ expect(a.duration).toBe(180);
+ expect(a.cues['Attendance commitment']).toBe(true);
+ expect(a.cues['Rapport question']).toBe(true);
+ expect(analyze([b],[call,{...tx,call:'2'}])[0].transcript).toBe(false);
+ expect(analyze([b],[call,{...call,id:'second'},tx])[0].duration).toBeUndefined();
+});
+it('does not count late, ambiguous or negative replies as confirmations',()=>{
+ expect(analyze([b],[sms,reply])[0].messages?.['Confirmation reply']).toBe(true);
+ for(const r of [{...reply,at:start},{...reply,at:booked},{...reply,text:'Yes but I need to cancel'},{...reply,phone:'2025550150'}])
+   expect(analyze([b],[sms,r])[0].messages?.['Confirmation reply']).toBe(false);
+ expect(analyze([b],[reply])[0].messages?.['Confirmation reply']).toBeUndefined();
+});
+it('separates logged reminders from ordinary texts and excludes unknown times',()=>{
+ expect(analyze([b],[{...sms,automatic:true,text:''}])[0].messages?.['Logged reminder']).toBe(true);
+ expect(analyze([b],[sms])[0].messages?.['Logged reminder']).toBe(false);
+ expect(analyze([{...b,start:undefined}],[sms])[0].messages).toBeUndefined();
+});
+it('does not treat missing conversation evidence as absence or rank tiny samples',()=>{
+ const records=[...analyze([b],[call,tx]),...analyze([{...b,shown:false,note:'Hello'}],[]),...analyze([b],[])];
+ const v=comparisons(records).find(x=>x.label==='Attendance commitment')!;
+ expect([v.yes.n,v.no.n,v.diff,v.eligible]).toEqual([1,1,100,false]);
+ expect(comparisons([])[0].diff).toBeNull();
+});
