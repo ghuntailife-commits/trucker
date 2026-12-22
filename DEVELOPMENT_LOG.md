@@ -364,3 +364,7 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 ## 2026-12-22 · Codex · Release preparation #44 and #45
 
 Opened #44 (14c1142, Today) and draft #45 (ce3394b, POS) on f3740d8. Vercel successful on each. Locally combined shared files without conflict, 12 focused suites 146/146, importer 13/13, AIL index check passed. Full suite/build results from Claude are per candidate only. Verified #35 payer fallback correction. Hold POS for opt-out failure and initial registry readiness review. Extension pilot multiple-tab fix separate from repository batch build. No deployment, data changes, live calls or AI activation.
+
+## 2026-12-22 · Codex · Today #44 release and POS handoff
+
+George approved #44 only. Squash merged 14c1142 into f3740d8 as f2d1528eeebcb164a7362ecd33e3b700e9966266. All 12 files match. [Vercel production deployment](https://vercel.com/ghunt/dispatch/7mf6HSnu3JahMSnf9wJ6Jp18sx82) successful. Confirmed signed-in Today on www.dispatchdialer.com shows Next in queue, Full table and Up next. 101 focused tests passed locally with pending POS changes. No live calls, policy writes, migrations or AI activation. #45 remains draft ce3394b awaiting the corrections in CURRENT_WORK.md and fresh review.
