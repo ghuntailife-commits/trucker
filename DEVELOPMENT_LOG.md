@@ -302,3 +302,7 @@ Draft 5be1377. Repeat imports keep agent corrections; a shared phone or address 
 
 ## 2026-12-22 · Claude · Today backend contracts (Priority 6)
 Draft PR #39 at 9905cff: `TodayRow.reason` + src/today/contracts.ts for Codex's Today redesign. Read-only; same rows and order as main (34,179-row randomized check). 910 tests, build pass. Proposals for the `line` memo move and on-screen caller ID wait on Codex / George. Nothing merged or deployed.
+
+
+## 2026-12-22 · Codex · Today draft #40 · f9d4c72
+Built compact and full table modes, surfaced configured goals, current-number history, next queued contact and next meeting. Isolated Chromium review with fictional data and simulated controls at widths 390, 768, 1100, 1200, 1366, 1500 and 2250. Checked row selection, sort retained across view change, schedule focus, no page overflow. Narrow layouts scroll inside the queue. Screenshots use simplified header and 1500×960 at 1x and 2250×1440 at 2/3 scale. No live calls, saves or full local app test. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.

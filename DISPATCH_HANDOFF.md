@@ -71,3 +71,7 @@ Goal is to learn which observable booking behaviors correlate with attendance. I
 
 ## 2026-12-22 · Product direction
 George approved Show Patterns analytics in Results and personalized guidance in Coaching. George approved agency automation. Review the biweekly Impact helper separately from the POS list. See BUSINESS_RULES and DEVELOPMENT_LOG for proposed controls and test findings. No release approval.
+
+
+## 2026-12-22 · Codex · Today draft #40 · f9d4c72
+Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/todayDesk.module.css. No queue rule changes. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.

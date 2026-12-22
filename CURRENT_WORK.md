@@ -405,3 +405,7 @@ Branch `claude/today-backend-contracts` · [draft PR #39](https://github.com/ghu
 - **"Up next" must read `line[1..]` from app/page.tsx,** not `d.today`. That memo decides auto-advance.
 - **Proposed, not built:** (1) move the `line` memo into src/today/line.ts, pure move with tests, timed with Codex since it's in page.tsx; (2) show the Twilio/Telnyx caller ID, picked only on the server today: routes write chosen `from` to the existing call `quo_events` row, hooks expose `activeFrom`. Touches live call routes, needs George's OK. (3) "time left at this pace" from the log.
 - No dialing rule, eligibility, suppression, resting or auto-advance changes. Not for release on its own.
+
+
+## 2026-12-22 · Codex · Today draft #40 · f9d4c72
+Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/todayDesk.module.css. No queue rule changes. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.
