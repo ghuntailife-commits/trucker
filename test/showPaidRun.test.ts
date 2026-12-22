@@ -121,10 +121,13 @@ it.skipIf(MODE!=='dry'&&MODE!=='live')('runs the private validation once',async(
     const res=await POST(new Request('https://private.test/',{method:'POST',body:JSON.stringify({agent:AGENT,id:c.id,consent:REVIEW_CONSENT,booked:c.sample.source?.booked,index:c.sample.source?.logIndex})}));
     const value=await res.json(),ms=Date.now()-start;
     if(value.reading)out.push({n,shown:c.sample.shown,reviewed:{...c,...value.reading},ms});
-    else out.push({n,shown:c.sample.shown,skip:!real&&wouldSend>before?'would send':capped?'not sent: limit':value.reason??'stopped: '+res.status,ms});
+    else out.push({n,shown:c.sample.shown,skip:!real&&wouldSend>before?'would send':capped?'not sent: limit':value.reason??'stopped: '+res.status+' '+value.error,ms});
   }
   // Labels carried over from the first benchmark. Only what they covered is scored; everything else has no label.
-  const refs:Partial<Record<Cue,number[]>>={duration:frozen.map(f=>f[0]).filter(i=>i!==17&&i!==19),ask:[7,15,43],repeat:[7,8,34,44,51,53]};
+  // Meeting length means the same as it did then. The other two changed meaning, so they are compared but not scored: "ask"
+  // was about obstacles, and the old read-back labels point at the agent repeating the time, which is now "confirm".
+  const refs:Partial<Record<Cue,number[]>>={duration:frozen.map(f=>f[0]).filter(i=>i!==17&&i!==19)};
+  const compared:Partial<Record<Cue,number[]>>={...refs,ask:[7,15,43],confirm:[7,8,34,44,51,53]},readback=compared.confirm!;
   const known=out.filter(o=>!o.n.startsWith('new-'));
   const gold=known.map(o=>({id:o.n,yes:Object.fromEntries(Object.entries(refs).filter(([,is])=>is!.includes(+o.n)).map(([k])=>[k,[] as number[]])),unlabeled:cues.map(c=>c[0]).filter(k=>!refs[k])}));
   const runs=new Map(known.map(o=>[o.n,{answer:o.reviewed?{reading:o.reviewed}:{skipped:true as const,reason:(o.skip??'invalid') as 'invalid'},ms:o.ms}]));
@@ -141,9 +144,9 @@ it.skipIf(MODE!=='dry'&&MODE!=='live')('runs the private validation once',async(
       tokens:ledger.lines.reduce((t,l)=>({input:t.input+(l.usage?.input_tokens??0),cached:t.cached+(l.usage?.cache_read_input_tokens??0),written:t.written+(l.usage?.cache_creation_input_tokens??0),output:t.output+(l.usage?.output_tokens??0)}),{input:0,cached:0,written:0,output:0})},
     seconds:{total:Math.round(out.reduce((n,o)=>n+o.ms,0)/1000),slowest:Math.round(Math.max(...out.map(o=>o.ms))/1000)},
     coverage:{noLength:reviewed.filter(r=>r.unmeasured).length,longQuiet:reviewed.filter(r=>r.gap).length,refusedFindings:reviewed.reduce((n,r)=>n+(r.dropped??0),0)},
-    oldLabelsFit:{repeatAsClient:refs.repeat!.map(i=>[i,fits('repeat',i)]),repeatAsAgent:refs.repeat!.map(i=>[i,fits('confirm',i)])},
+    oldLabelsFit:{repeatAsClient:readback.map(i=>[i,fits('repeat',i)]),repeatAsAgent:readback.map(i=>[i,fits('confirm',i)])},
     behaviors:cues.map(([key])=>{const x=comparison(reviewed,key);return {key,seen:x.a.n,seenShows:x.a.yes,notSeen:x.b.n,notSeenShows:x.b.yes,unknown:x.excluded,gap:x.gap==null?null:+(100*x.gap).toFixed(1),lo:x.lo==null?null:+(100*x.lo).toFixed(1),hi:x.hi==null?null:+(100*x.hi).toFixed(1),enough:x.enough}}),
-    wrong:Object.keys(refs).map(k=>({key:k,extra:known.filter(o=>o.reviewed?.findings.some(f=>f.key===k)&&!refs[k as Cue]!.includes(+o.n)).map(o=>o.n),missed:known.filter(o=>o.reviewed&&refs[k as Cue]!.includes(+o.n)&&!o.reviewed.findings.some(f=>f.key===k)).map(o=>o.n)}))};
+    wrong:Object.keys(compared).map(k=>({key:k,extra:known.filter(o=>o.reviewed?.findings.some(f=>f.key===k)&&!compared[k as Cue]!.includes(+o.n)).map(o=>o.n),missed:known.filter(o=>o.reviewed&&compared[k as Cue]!.includes(+o.n)&&!o.reviewed.findings.some(f=>f.key===k)).map(o=>o.n)}))};
   writeFileSync(join(dir,'answers.json'),JSON.stringify(out.map(o=>({n:o.n,shown:o.shown,skip:o.skip,ms:o.ms,...(o.reviewed?{reading:{findings:o.reviewed.findings,unknown:o.reviewed.unknown,gap:o.reviewed.gap,unmeasured:o.reviewed.unmeasured}}:{})}))),{mode:0o600});
   writeFileSync(join(dir,'report.json'),JSON.stringify(report,null,1),{mode:0o600});
   writeFileSync(join(dir,'scores.md'),table(evaluate(gold,runs,'labeled calls')),{mode:0o600});
