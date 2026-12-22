@@ -91,3 +91,7 @@ Approved by George: STRC10FN is term (exact code only); LWLR and RWLR are whole 
 
 ### Show Patterns AI eligibility · George · 2026-12-22
 A call qualifies only when one Truckers contact, still on the agent's list, holds the number and nobody in a POS household does, including additional household numbers. The call itself must match the booking. When its completion time is on file, transcript arrival time cannot override it. Ambiguous evidence is unknown. George approves any live or paid run separately.
+
+## 2026-12-22 · Proposed · Correct a mistaken Dispatch opt-out
+
+George to approve permissions. Suggested flow: agents request review from the blocked number. Only an authorized agency admin may correct a specific mistaken internal entry. Show masked number, scope, original event, date, actor and competing blocks. Require evidence of the entry error, written reason and confirmation. Block stays active while pending. Record an immutable correction referencing the original event, actor and time. Reject stale changes and recheck all active blocks across agents on the server. Keep blocked when uncertain. No clearing customer opt-outs, carrier STOP, library restrictions or another independent event. No automatic call, text, queue addition or reimport override. No control enabled until server enforcement and George's approval.
