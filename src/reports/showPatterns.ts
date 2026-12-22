@@ -64,7 +64,8 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     const starts=apptTimesInNotes(original,b.at,tz).filter(at=>at>b.at&&at<=e.at+60*minute);
     // An old slot after a move is unsafe for text attribution. Do not infer the slot from result time.
     const moved=lines.some(l=>/appointment moved|moved in google calendar/i.test(l));
-    const start=!moved&&starts.length===1&&Math.abs(starts[0]-e.at)<=12*60*minute?starts[0]:undefined;
+    // The one-hour early-entry bound is enforced above. Allow three days for late reporting.
+    const start=!moved&&starts.length===1&&e.at-starts[0]<=3*DAY_MS?starts[0]:undefined;
     rows.push({contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
       note:starts.length===1?original.split(' - ').slice(1).join(' - '):''});
   }
@@ -136,10 +137,20 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
 }
 
 export function textCoverage(rows:Sample[]){
-  const shows=rows.filter(r=>r.shown), missed=rows.filter(r=>!r.shown);
-  const measured=(group:Sample[])=>group.filter(r=>r.messages!=null).length;
-  return {shows:measured(shows),totalShows:shows.length,missed:measured(missed),totalMissed:missed.length,
-    complete:rows.length>0&&rows.every(r=>r.messages!=null)};
+  let shows=0, missed=0, totalShows=0;
+  for(const row of rows){
+    if(row.shown)totalShows++;
+    if(row.messages!=null){
+      if(row.shown)shows++;
+      else missed++;
+    }
+  }
+  const totalMissed=rows.length-totalShows;
+  // Compare counts before rounding so exactly 80% and exactly 10 points both qualify.
+  const eligible=totalShows>0 && totalMissed>0 &&
+    shows*5>=totalShows*4 && missed*5>=totalMissed*4 &&
+    Math.abs(shows*totalMissed-missed*totalShows)*10<=totalShows*totalMissed;
+  return {shows,totalShows,missed,totalMissed,eligible};
 }
 
 export const tally=(rows:Sample[])=>{
@@ -156,7 +167,7 @@ export function comparisons(rows:Sample[]){
   for(const [key] of topics)add('Benefits covered',key,r=>r.cues[key]);
   add('Benefits covered','Two or more topics',r=>r.topics==null?undefined:r.topics>=2);
   // Incomplete time or phone evidence can skew the headline toward one outcome.
-  if(!textCoverage(rows).complete)return groups;
+  if(!textCoverage(rows).eligible)return groups;
   for(const key of ['Appointment text','Logged reminder','Text in final two hours','Reply after text','Confirmation reply'])add('Text activity',key,r=>r.messages?.[key]);
   return groups;
 }

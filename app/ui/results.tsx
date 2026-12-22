@@ -95,8 +95,9 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
   // restrict production when an agent returns to Results or opens Sales.
   const [kind, setKind] = useState<'all' | 'truckers' | 'hardcards' | 'pos'>('all');
   const hasPos = useMemo(() => d.contacts.some(c => c.list === 'POS') || d.sales.some(x => x.who?.list === 'POS'), [d.contacts, d.sales]);
+  const allowListFilter = hasPos && (tab === 'overview' || tab === 'pres' || tab === 'dialing');
   const dd: D = useMemo(() => {
-    if (!hasPos || kind === 'all' || tab === 'sales' || tab === 'history' || tab === 'team') return d;
+    if (!allowListFilter || kind === 'all') return d;
     const kOf = (list: string | undefined) => (list === 'POS' ? 'pos' : list === 'Hardcards' ? 'hardcards' : 'truckers');
     const listOf = new Map<string, string>();
     for (const e of d.log) listOf.set(e.contactId, e.list);
@@ -104,7 +105,7 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
     for (const c of d.contacts) listOf.set(c.id, c.list);
     const keep = (id: string) => kOf(listOf.get(id)) === kind;
     return { ...d, contacts: d.contacts.filter(c => keep(c.id)), log: d.log.filter(e => keep(e.contactId)), sales: d.sales.filter(x => keep(x.contactId)), noSales: d.noSales.filter(x => keep(x.contactId)) };
-  }, [d, kind, hasPos, tab]);
+  }, [d, kind, allowListFilter]);
   const pickR = drillFor(dd);
   return (
     <div className="respage">
@@ -117,7 +118,7 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
         </div>
         <div className="rtools">
           {head}
-          {hasPos && tab !== 'shows' && tab !== 'history' && tab !== 'team' && tab !== 'sales' && <div className="seg mini" role="group" aria-label="Which contacts">
+          {allowListFilter && <div className="seg mini" role="group" aria-label="Which contacts">
             {([['all', 'All'], ['truckers', 'Truckers'], ['hardcards', 'Hardcards'], ['pos', 'POS']] as const).map(([k, l]) =>
               <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}
           </div>}
