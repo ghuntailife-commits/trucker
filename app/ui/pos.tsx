@@ -22,7 +22,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, policyHistory, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, policyHistory, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -154,7 +154,9 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                 const sameRoles=owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
                 const wl=briefs.reduce((s,b)=>s+b.wl,0), term=briefs.reduce((s,b)=>s+b.term,0), acc=briefs.reduce((s,b)=>s+b.acc,0);
                 const kind=tagKind(c.tag);
-                const accent=kind==='callback'?list.callback:kind==='scheduled'?list.appointment:kind==='none'&&!c.dials?list.untouched:'';
+                const missing=!hasNum(c)&&kind==='none'&&!c.dials;
+                const unknown=unclassifiedPlans(history.inForce);
+                const accent=missing?list.warn:kind==='callback'?list.callback:kind==='scheduled'?list.appointment:kind==='none'&&!c.dials?list.untouched:'';
                 const nums=people.flatMap(p=>p.numbers), fresh=callable(c).filter(x=>!x.n.last).length;
                 const total=nums.filter(n=>n.num).length, fix=nums.length-total;
                 const next=c.callAt&&isOpen(c)?mdTime(c.callAt,TZ):'';
@@ -163,7 +165,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                 const recent=nums.filter(n=>n.last).sort((a,b)=>b.last!.at-a.last!.at)[0]?.last;
                 const activity=!c.tag&&recent&&c.lastDialed===recent.at?RES_LABEL[recent.result]:lastActivity(c);
                 const note=f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/,'');
-                return <tr key={c.id} onClick={()=>{setView('page');openHouse(c.id)}}>
+                return <tr key={c.id} onClick={()=>openHouse(c.id)}>
                   <td>
                     <button type="button" className={list.name}>{c.first} {c.last}</button>
                     <small>{[f.age&&'Age '+f.age,f.place].filter(Boolean).join(' · ')}</small>
@@ -180,11 +182,12 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                     {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
                     {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
                     {acc>0&&<small className={list.accident}>Accidental {money(acc)}</small>}
-                    {!wl&&!term&&!acc&&<small>No active amount</small>}
+                    {!!unknown.length&&<small className={list.warn}>Excluded · verify {unknown.join(', ')}</small>}
+                    {!unknown.length&&!wl&&!term&&!acc&&<small>No active amount</small>}
                     <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
                   </td>
                   <td>
-                    <strong className={accent?list.badge+' '+accent:undefined}>{kind==='scheduled'?'Appointment':activity||'Not called'}</strong>
+                    <strong className={accent?list.badge+' '+accent:undefined}>{missing?'Needs a number':kind==='scheduled'?'Appointment':activity||'Not called'}</strong>
                     {next&&<small className={list.scheduled}>{next}</small>}
                     <small>{c.dials} dial{c.dials===1?'':'s'}{c.lastDialed?' · '+mdTime(c.lastDialed,TZ):''}</small>
                     <small>{total} number{total===1?'':'s'}{fresh?' · '+fresh+' untried':''}{fix>0&&<span className={list.warn}> · {fix} to fix</span>}</small>
@@ -250,6 +253,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
+  const householdLife=briefs.reduce((sum,b)=>sum+lifeTotal(b),0);
+  const unknown=unclassifiedPlans(f.inForce);
   const [person,filter]=useState('');
   const [folded,fold]=useState<Set<string>>(()=>new Set());
   const [drawer,setDrawer]=useState(false);
@@ -309,12 +314,13 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Household base coverage</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Household life coverage</span><b>{householdLife ? money(householdLife) : '—'}</b></div>
               <div><span>Household premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
+          {!!unknown.length&&<div className="phmulti">Excluded from coverage totals · verify {unknown.join(', ')}</div>}
           {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people with policy records in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
           {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>

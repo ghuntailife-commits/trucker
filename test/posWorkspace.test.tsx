@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {reviewItems,PolicyFlags,sections} from '../app/ui/posWorkspace';
-import {insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
+import {coverageKind,ownerPayerOf,unclassifiedPlans,insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
   return {name,fields:{Stage:stage},beneficiary:'Parker Lane',requirements:'',alerts:[],plans:[],owner:'',payer:'',owners:''} as unknown as PosPolicy;
@@ -69,4 +69,26 @@ it('ends navigation at Referrals and shows only extra flags beside a policy stat
   expect(html.match(/Verify/g)).toHaveLength(1);
   expect(html).toContain('Check record');
   expect(html).not.toContain('Lapsed');
+});
+
+it('uses the main banner only when the policy owner is absent and never infers a payer',()=>{
+ const p:PosPolicy={...record('LANE, AVERY'),owners:'LANE, MORGAN'};
+ const c={pos:{policies:[p]}} as Contact;
+ expect(insuredBriefs(c,1)[0]).toMatchObject({owners:['Morgan Lane'],payers:[]});
+ expect(ownerPayerOf(c,'Morgan Lane')).toEqual({owner:1,payer:0});
+ p.owner='LANE CASEY';
+ expect(insuredBriefs(c,1)[0].owners).toEqual(['Casey Lane']);
+ p.owner='';p.assocOf='123';
+ expect(insuredBriefs(c,1)[0].owners).toEqual(['Avery Lane']);
+});
+it('keeps unconfirmed codes and accidental base benefits out of life totals',()=>{
+ const policies=['WLEX4FN','TERM20','ADB','STRC10FN','UNVERIFIED','WP'].map(plan=>({
+   ...record('LANE, AVERY'),plans:[{plan,coverage:10000,age:'',cease:'',annPrem:0}]
+ }));
+ const [brief]=insuredBriefs({pos:{policies}} as Contact,1);
+ expect(brief).toMatchObject({wl:10000,term:10000,acc:10000});
+ expect(lifeTotal(brief)).toBe(20000);
+ expect(unclassifiedPlans(policies)).toEqual(['STRC10FN','UNVERIFIED']);
+ expect(coverageKind('STRC10FN')).toBeNull();
+ expect(coverageKind('NWLPFS')).toBe('wl');
 });

@@ -335,7 +335,7 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
           ins.numbers.push({ id: pid('pn'), num: '', label, formText: fx.text, from: pol.policyNumber });
       }
     }
-    for (const [raw, role] of [[pol.owner, 'Owner'], [pol.payer, 'Payer'], [pol.spouseName, 'Spouse'], [pol.beneficiary, 'Beneficiary']] as const)
+    for (const [raw, role] of [[recordedOwner(pol), 'Owner'], [pol.payer, 'Payer'], [pol.spouseName, 'Spouse'], [pol.beneficiary, 'Beneficiary']] as const)
       for (const nm0 of splitNames(raw)) {
         // Impact writes owner and payer "LAST FIRST" like the insured block; beneficiaries come "FIRST LAST"
         const w = nm0.split(/\s+/);
@@ -599,7 +599,7 @@ export function houseFacts(c: Contact, now: number): HouseFacts {
   const oldest = issues.length ? Math.min(...issues) : null;
   const notes = notesNewestFirst(c.notes).filter(l => !/POS policy .* from Impact/.test(l));
   return {
-    age: main?.age ?? '', owner: displayNameSafe(main?.owners || main?.owner || main?.name || ''),
+    age: main?.age ?? '', owner: main ? ownerDisplay(ownerName(main)) : '',
     oldestIssue: oldest, oldestYears: yearsSince(oldest, now),
     coverage: live.reduce((s, p) => s + (basePlan(p)?.coverage ?? 0), 0),
     monthly: live.reduce((s, p) => s + monthlyOf(p), 0),
@@ -608,7 +608,7 @@ export function houseFacts(c: Contact, now: number): HouseFacts {
     lastNote: notes[0] ?? '',
   };
 }
-const displayNameSafe = (s: string) => (s ? displayName(s.split('\n')[0]) : '');
+
 
 /** What kind of coverage a plan line is (George 12/21 9:38 PM: totals split whole life / term / accidental).
  *  TERM ILL (terminal illness), WP, GIO and similar riders carry no death benefit of their own. */
@@ -617,10 +617,19 @@ export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   if (/^(ADB|ADD|AD&D|AD)$/.test(p) || /^ADB/.test(p)) return 'acc';
   if (/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(p)) return null;
   if (/TERM|^T\d|^(CTR|STR|RTR|TR|CR)$/.test(p)) return 'term';
-  return 'wl';
+  if (/^(?:WHOLE LIFE\b|[NX]?WL[A-Z0-9]*$)/.test(p)) return 'wl';
+  return null;
 }
-const ownerName = (p: PosPolicy) => (p.owner || p.name || `${p.last}, ${p.first}`);
-const payerName = (p: PosPolicy) => (p.payer || ownerName(p));
+export function unclassifiedPlans(policies: PosPolicy[]) {
+  return [...new Set(policies.flatMap(p => p.plans.map(line => line.plan.trim().toUpperCase()))
+    .filter(code => !coverageKind(code) && !/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(code)))];
+}
+function recordedOwner(p: PosPolicy) {
+  const banner = !p.assocOf && !/^Insured\b/i.test(p.owners?.trim()) ? p.owners?.trim() : '';
+  return p.owner?.trim() || banner || '';
+}
+const ownerName = (p: PosPolicy) => recordedOwner(p) || p.name || `${p.last}, ${p.first}`;
+const payerName = (p: PosPolicy) => (p.payer?.trim() || '');
 /** "VAVROCK JAMIE" (Impact's owner/payer order) → "Jamie Vavrock". */
 export const ownerDisplay = (raw: string) => { const n = raw.trim(); if (!n) return ''; if (n.includes(',')) return displayName(n); const w = n.split(/\s+/); return w.length > 1 ? displayName(`${w[0]}, ${w.slice(1).join(' ')}`) : displayName(n); };
 
@@ -646,8 +655,9 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
     b.active++;
     for (const x of p.plans) { const k = coverageKind(x.plan); if (k) b[k] += x.coverage; }
     b.monthly += monthlyOf(p);
-    const o = ownerDisplay(ownerName(p)), y = ownerDisplay(payerName(p));
-    if (o && !b.owners.some(z => samePerson(z, o))) b.owners.push(o);
+    for (const o of splitNames(ownerName(p)).map(ownerDisplay))
+      if (o && !b.owners.some(z => samePerson(z, o))) b.owners.push(o);
+    const y = ownerDisplay(payerName(p));
     if (y && !b.payers.some(z => samePerson(z, y))) b.payers.push(y);
   }
   return out.map(({ key: _k, ...b }) => b);
@@ -656,9 +666,9 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
 export function ownerPayerOf(c: Contact, name: string): { owner: number; payer: number } {
   let owner = 0, payer = 0;
   for (const p of c.pos?.policies ?? []) {
-    if (isWithdrawn(p) || isLapsed(p)) continue;
-    if (samePerson(ownerDisplay(ownerName(p)), name)) owner++;
-    if (samePerson(ownerDisplay(payerName(p)), name)) payer++;
+    if (isWithdrawn(p) || isLapsed(p) || isPending(p)) continue;
+    if (splitNames(ownerName(p)).some(o => samePerson(ownerDisplay(o), name))) owner++;
+    if (payerName(p) && samePerson(ownerDisplay(payerName(p)), name)) payer++;
   }
   return { owner, payer };
 }
