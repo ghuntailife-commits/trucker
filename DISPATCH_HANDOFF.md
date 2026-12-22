@@ -2,6 +2,8 @@
 
 Updated December 22, 2026, Eastern time. George Hunt owns Dispatch at dispatchdialer.com. This is a working record of decisions and evidence, not a transcript or deployment authorization. GitHub repository [ghuntailife-commits/trucker](https://github.com/ghuntailife-commits/trucker). The guides live on **docs/dispatch-shared-context** in [PR #2](https://github.com/ghuntailife-commits/trucker/pull/2). Read them there until integrated. Use **main** for shipped code and Vercel plus the live version for production state.
 
+**Visual reviews** · George requests screenshots with fictional data at 100% and 67% by default. Preview links have been unreliable. Include the images directly in chat.
+
 ## Restart in a new thread
 
 > Resume Dispatch as Codex, my UI and usability lead. Use GitHub ghuntailife-commits/trucker. Fetch DISPATCH_HANDOFF.md on docs/dispatch-shared-context and follow its reading list. Check current main, PR heads, reviews and deployment evidence. Reconcile newer decisions before acting. Tell me what shipped, what is blocked and what to do next. Start with the unresolved POS review if still open. Preserve Claude's work. No deployment or production changes without my explicit approval.
@@ -20,7 +22,7 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | --- | --- | --- |
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
 | [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
-| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | Draft f1d1127. Simulated tests only. | Claude review, then controlled pilot. |
+| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | Draft f1d1127. Live read-only page rules checked on two households. Native extension unverified. | Claude review, then controlled pilot. |
 | [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Draft 75bca8e. | George visual review and Claude regression checks. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
 | [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 2aeb179 on 88bc15c. | Claude re-review late outcomes, timing coverage and filter notice. |
