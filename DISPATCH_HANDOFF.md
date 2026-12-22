@@ -25,6 +25,7 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | [#36 Spotter](https://github.com/ghuntailife-commits/trucker/pull/36) | Merged 906282b. READING ICM linked, 6 of 12 sources verified at last check. | Recheck remaining IDs after sync. Claude to review failed-read handling. |
 | [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 56b8adf. Pending dates and reciprocal pages revised. | Claude review, then controlled pilot. |
 | [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Review acbb08c. STRC10FN confirmed by George as 10-year renewable and convertible term. | George visual review and Claude regression checks. |
+| [#41 AIL dictionary](https://github.com/ghuntailife-commits/trucker/pull/41) | Claude 99a62d3 on main f3740d8. Definitions only, POS totals unchanged. 913/913 tests, build. | Codex review of interface (docs/ail-dictionary.md) and Spotter answer. George decides on approving list-documented coverage kinds. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
 | [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Shipped f3740d8. | Keep #26 disabled. |
 | [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | Draft dcd75a7 on main f3740d8. 1,010 tests, build pass. Production disabled. | Codex review, then George decides on one labeled validation run. No live AI before that. |

@@ -79,3 +79,6 @@ George confirmed STRC10FN is 10-year renewable and convertible term. Count activ
 ## POS repeat imports (George, 2026-12-22; in draft #38, not live)
 - A repeat POS import keeps agent corrections, notes, results, callbacks, sales and opt-outs. It never deletes a policy or marks it lapsed because it is missing.
 - Never join unrelated people on a shared phone or address alone.
+
+## Proposed · AIL policy dictionary (PR #41, 2026-12-22)
+Approved by George: STRC10FN is term (exact code only); LWLR and RWLR are whole life (form 21000, 4.5% CV). Definitions in the dictionary never change a total by themselves. **Proposed**: count whole life, term and accidental as AIL's plan list describes an exact code (coverage.ts `SOURCE_EXACT_APPROVED`, off). Unknown codes stay visible and out of totals, never defaulted to whole life. Codes AIL's list does not define (RATED, PERM TABL, AP1GO, NOWOP, CHR, SPR...) stay unknown until an AIL source or George defines them.

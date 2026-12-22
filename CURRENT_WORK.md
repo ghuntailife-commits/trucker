@@ -426,3 +426,8 @@ Branch `claude/today-backend-contracts` · [draft PR #39](https://github.com/ghu
 
 ## 2026-12-22 · Codex · Today draft #40 · f9d4c72
 Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/todayDesk.module.css. No queue rule changes. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.
+
+## 2026-12-22 · Claude · AIL policy dictionary · PR #41 · 99a62d3
+Branch claude/project-thread-u3rv78 on main f3740d8. src/ail/{dictionary,glossary,coverage,spotter}.ts, src/ail/data/planRows.json (from AIL's 129-page plan list; PDF not in Git), scripts/ail-dictionary/extract.mjs, test/ailDictionary.test.ts, docs/ail-dictionary.md; small hooks in app/api/arc/ask and app/api/pos/brief routes. 13 new tests, 913/913 full suite, build passes, typecheck only the known nonEnglish error. src/pos/policy.ts untouched.
+Cross-check (compareWithDispatch over 2,254 listed codes): main coverageKind counts 286 list-term codes, 152 accident codes and 1,483 cancer/hospital/other codes as whole life. #35 has 0 direct conflicts but leaves 286 term, 126 whole life (SRWL, SRGWL...) and 152 accident codes unclassified; it counts 21 Select Life codes (WLS*, form 21000, comment "WL 100K+") as whole life that the list only calls "Select Life".
+**Codex**: review the interface in docs/ail-dictionary.md for POS hover/expand, unknown-code markers, Spotter reference search. Import the dictionary lazily on the client (0.5 MB JSON). **POS thread**: if George approves, #35 can call `calculationKind` from src/ail/coverage.ts instead of its own regex. No release authorization.
