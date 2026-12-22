@@ -1,4 +1,5 @@
 'use client';
+import { ImpactInstall } from './impactInstall';
 import review from './posReview.module.css';
 import { AilReference } from './ailReference';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
@@ -788,6 +789,7 @@ function PosImport({ d, onClose, dnc = [], check }: { d: D; onClose: () => void;
   };
   return <Dialog title="Import POS policies" onClose={onClose} wide="x">
     {!plan ? <>
+      {!text && <ImpactInstall />}
       <p className="hint">Paste the policy text from Impact. A whole household page (with its Associated Household Policies) or many pages in a row is fine. Policies for the same household go together, and every person on them keeps their own numbers. A phone that says DO NOT CALL was a wrong number: it shows as needing a new one. Nothing saves until you check the list on the next step.</p>
       <textarea className="posta" value={text} onChange={e => setText(e.target.value)} placeholder="Paste policy text here" aria-label="Policy text" autoFocus />
       {asked && <p className={review.notice} role="alert">{asked}</p>}

@@ -6,6 +6,7 @@
   "permissions": ["scripting"],
   "host_permissions": ["https://mobile.impact.ailife.com/*"],
   "optional_host_permissions": ["https://dispatchdialer.com/*","https://www.dispatchdialer.com/*"],
+  "externally_connectable": {"matches":["https://dispatchdialer.com/*","https://www.dispatchdialer.com/*"]},
   "action": {"default_title": "Review Impact POS"},
   "background": {"service_worker": "launch.js"}
 }
