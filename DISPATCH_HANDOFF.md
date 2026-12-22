@@ -23,11 +23,11 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
 | [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
 | [#36 Spotter](https://github.com/ghuntailife-commits/trucker/pull/36) | Merged 906282b. READING ICM linked, 6 of 12 sources verified at last check. | Recheck remaining IDs after sync. Claude to review failed-read handling. |
-| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 55c61f8. Referrer, repeats and rider checks corrected. Native pilot pending. | Claude review, then controlled pilot. |
-| [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Draft 56115fb. Claude corrections applied. STRC10FN excluded pending AIL documentation. | George visual review and Claude regression checks. |
+| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 56b8adf. Pending dates and reciprocal pages revised. | Claude review, then controlled pilot. |
+| [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | HOLD 2f7f7b9. Whole-life and payer corrections awaiting re-review. STRC10FN excluded pending AIL documentation. | George visual review and Claude regression checks. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
-| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 2aeb179 on 88bc15c. | Claude re-review late outcomes, timing coverage and filter notice. |
-| [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | **HOLD** 0359508 stacked on #23. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
+| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | 2aeb179 passed Claude review on 906282b. | Await George’s approval. |
+| [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | Development a746116 stacked on #23. Production disabled. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
 | [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
 | #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |
 

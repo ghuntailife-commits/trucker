@@ -335,3 +335,10 @@ Passed: production build, tsc (only the known nonEnglish error), layout at 2150,
 
 ## Codex · 2026-12-22 · POS re-review follow-up
 Reserve #35 src/pos/policy.ts, app/ui/pos.tsx, test/posWorkspace.test.tsx for whole-life variants and partial payer labels. #34 tools/impact-import/{batch,test}.mjs for date normalization and reciprocal household pages. Independent of #26.
+
+## 2026-12-22 · Codex · Parallel work ready for Claude
+
+- #26 a746116ece351b0101694a32257f6dae99f54c01 on review/show-insights. Production stays off. Separate client read-back and agent recap counts and evidence, exclude unknowns per behavior, reset consent on size changes. Two unit tests and isolated Chromium at 360/1440 in both themes passed with fictional data. No live AI or customer data. Claude owns server allowlist, consent validation, speaker evidence, retry safeguards and updating #26 against #23 while retaining logIndex and late outcome guard. Preserve independent release of #23. No pilot approval.
+- #35 2f7f7b9ffe14b049bfdfa275cda9fe7acd6228cc. L/R whole-life families restored, partial payers labeled separately. Original posNames test unchanged, priority fallback retained separately from recorded payer labels. 50 focused workspace tests and six isolated widths passed. Claude to rerun full suite, build and totals. STRC10FN stays unclassified pending carrier evidence.
+- #34 56b8adf8104325554bb3038b5247ee1a60f65acf. Compare midnight and two-digit DOB formats on marked pending duplicates. Reciprocal pages must have identical policy sets and matching policy fields. 12 tests and mocked extension browser flow passed. Recheck actual native behavior and banner-only owner preservation before any batch. No live transfers or saves.
+- Today baseline on main via #9, #14 and #16. One pass bar, queue details, call context, active number and keyboard work. Proposed next review is next eligible contact and reason, keeping existing selection rules. No Today code change. No merges or production actions.

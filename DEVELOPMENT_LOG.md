@@ -283,3 +283,10 @@ Main 906282b includes #36. George's screenshot reports the release and Vercel sh
 
 ## 2026-12-22 · Claude · Re-review of #34 55c61f8 and #35 56115fb
 #34 passes for George's no-save two-entry test (885 tests, build, real extension with made-up pages); two holds to refine before a batch. #35 HOLD: LWLR and RWLR whole life codes drop out of life totals and posNames.test.ts fails (886/887). Details in CURRENT_WORK.md. Nothing merged, deployed or saved.
+
+## 2026-12-22 · Codex · Parallel work ready for Claude
+
+- #26 a746116ece351b0101694a32257f6dae99f54c01 on review/show-insights. Production stays off. Separate client read-back and agent recap counts and evidence, exclude unknowns per behavior, reset consent on size changes. Two unit tests and isolated Chromium at 360/1440 in both themes passed with fictional data. No live AI or customer data. Claude owns server allowlist, consent validation, speaker evidence, retry safeguards and updating #26 against #23 while retaining logIndex and late outcome guard. Preserve independent release of #23. No pilot approval.
+- #35 2f7f7b9ffe14b049bfdfa275cda9fe7acd6228cc. L/R whole-life families restored, partial payers labeled separately. Original posNames test unchanged, priority fallback retained separately from recorded payer labels. 50 focused workspace tests and six isolated widths passed. Claude to rerun full suite, build and totals. STRC10FN stays unclassified pending carrier evidence.
+- #34 56b8adf8104325554bb3038b5247ee1a60f65acf. Compare midnight and two-digit DOB formats on marked pending duplicates. Reciprocal pages must have identical policy sets and matching policy fields. 12 tests and mocked extension browser flow passed. Recheck actual native behavior and banner-only owner preservation before any batch. No live transfers or saves.
+- Today baseline on main via #9, #14 and #16. One pass bar, queue details, call context, active number and keyboard work. Proposed next review is next eligible contact and reason, keeping existing selection rules. No Today code change. No merges or production actions.
