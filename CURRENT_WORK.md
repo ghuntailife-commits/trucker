@@ -668,3 +668,7 @@ claude/pos-release-candidate 3288a1d = main f2d1528 + #38 ca27752 + #35 d63ef4c 
 ## 2026-12-22 · Claude · Call and extension checks on candidate 3288a1d (POS thread)
 Signed-in run against a stand-in database, calls captured and not placed: 29/29. Packaged extension 0.3.0 against the same candidate: 15/15. Nothing further pending on #38 ca27752 or #34 0822529 until Codex's review.
 - POS thread on 3288a1d: 29/29 signed-in call checks against a stand-in database (calls captured, none placed; incl. first use, database down, import refused when Do Not Call can't be read) and packaged 0.3.0 extension 15/15 in Chromium (3 Dispatch tabs, 3 windows, both addresses).
+
+## 2026-12-22 · George approved 14 senior codes and retained POS dispositions
+
+George approved exactly the 14 senior codes in #45 3288a1d for whole-life totals. No new POS Do Not Call button. Keep Not interested / Refused for ordinary declines and all genuine opt-out protections. Codex preparing isolated review/pos-senior-14 on #45 (src/ail/coverage.ts, src/pos/ailIndex.json, test/posWorkspace.test.tsx, docs/ail-dictionary.md). Claude retains the release candidate and final validation. No approval to deploy.
