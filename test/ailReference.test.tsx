@@ -23,3 +23,8 @@ it('finds codes, natural wording, forms and printed plan numbers',()=>{
   expect(findEntries('5 230 45').some(e=>e.code==='TRC10FN')).toBe(true);
   expect(findEntries('  ')).toEqual([]);
 });
+it('uses dictionary match kinds and classification holds',()=>{
+  for(const code of ['WOP','LTLR-MN'])expect(describeCode(code).normalized).toBe(false);
+  for(const code of ['WLSMS','RWLSMS','WLSLMS'])expect(describeCode(code)).toMatchObject({select:true,trusted:false});
+  for(const code of ['WLS18M','WLSPL'])expect(describeCode(code).select).toBe(false);
+});

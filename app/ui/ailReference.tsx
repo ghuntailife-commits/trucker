@@ -5,7 +5,7 @@ import s from './ailReference.module.css';
 type Lookup=typeof import('./ailLookup');
 type Info=ReturnType<Lookup['describe']>;
 
-function Definition({info,code,pick,displayText}:{displayText:Lookup['displayText'];info:Info;code:string;pick:(code:string)=>void}){
+function Definition({info,code,pick}:{info:Info;code:string;pick:(code:string)=>void}){
   const {entry:e,family,status,meaning,cite,normalized,select,trusted}=info;
   const fields=e?[
     ['Form',e.forms.join(', ')],['Plan number',e.planCodes.join(', ')],
@@ -19,12 +19,12 @@ function Definition({info,code,pick,displayText}:{displayText:Lookup['displayTex
     {!normalized&&e&&<>
       {!!fields.length&&<dl>{fields.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
       {e.currentlySold!==null&&<p>Listed for new sales at publication · {e.currentlySold?'Yes':'No'}</p>}
-      {[...e.conflicts,...e.notes].map((note,i)=><p key={i}>{displayText(note)}</p>)}
+      {[...e.conflicts,...e.notes].map((note,i)=><p key={i}>{note}</p>)}
     </>}
     {family&&<div className={s.chips}>{family.members.slice(0,8).map(m=><button type="button" key={m.key} onClick={()=>pick(m.code)}>{m.code}</button>)}</div>}
     {cite&&<div className={s.cite}><strong>Source</strong> {cite}</div>}
     {e&&e.sources.some(x=>x.text)&&<details><summary>View source wording</summary>
-      {e.sources.map((x,i)=>x.text?<p key={i}>{x.page&&<b>p. {x.page} · </b>}{displayText(x.text)}</p>:null)}
+      {e.sources.map((x,i)=>x.text?<p key={i}>{x.page&&<b>p. {x.page} · </b>}{x.text}</p>:null)}
     </details>}
     <p className={s.fine}>{select?'Do not infer whole life coverage from the comment column. ':''}Reference only. Check the policy for current benefits and status.</p>
   </article>;
@@ -65,7 +65,7 @@ function Reference({db,initial,retry,close}:{db:Lookup|null|undefined;initial:st
           const info=db.describe(e.code);
           return <button key={e.key} type="button" onClick={()=>pick(e.code)}><b>{e.code}</b><span>{info.meaning}</span><small>{info.status}</small></button>
         })}</div>
-       </>:choice?<Definition key={choice} displayText={db.displayText} info={db.describe(choice)} code={choice} pick={pick}/>:<>
+       </>:choice?<Definition key={choice} info={db.describe(choice)} code={choice} pick={pick}/>:<>
         <p>Look up an abbreviation or search by the wording on the policy.</p>
         <div className={s.chips}>{['STRC10FN','LWLRMN','SRWLMS','ADB','WP'].map(c=><button key={c} type="button" onClick={()=>pick(c)}>{c}</button>)}</div>
        </>}
