@@ -664,3 +664,6 @@ claude/pos-release-candidate 3288a1d = main f2d1528 + #38 ca27752 + #35 d63ef4c 
 - Extension ZIP /mnt/project-files/pos/impact-import-assistant-0.3.0.zip: manifest at root, files match tools/impact-import 0.3.0.
 - Release notes: first call after release can say "Call not placed" once while the server builds the Do Not Call list; Try again works. SRWL/SRGWL and unknown codes leave totals (pending approval) vs production counting them as whole life.
 - Rollback: redeploy main f2d1528. No migration, env or config. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · Call and extension checks on candidate 3288a1d (POS thread)
+Signed-in run against a stand-in database, calls captured and not placed: 29/29. Packaged extension 0.3.0 against the same candidate: 15/15. Nothing further pending on #38 ca27752 or #34 0822529 until Codex's review.
