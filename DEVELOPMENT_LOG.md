@@ -389,3 +389,7 @@ Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150
 ## 2026-12-22 · Codex independent review #45 3288a1d and 872d3e3
 
 #45 HOLD. 171 focused tests passed on both 3288a1d and 872d3e3, 18 extension tests passed on the rebuild. Reviewed independently rendered fictional layouts, not original project files. Senior totals and warnings corrected in 872d3e3. CURRENT_WORK.md 10d8a59e documents paid-up billing, inferred owner, ambiguous extension tab and graded description findings. No deployment, live import or actual calls.
+
+## 2026-12-22 · Codex · Chrome Web Store preparation
+
+Prepared docs/impact-store-submission.md in ff0cc84. Draft only. Existing privacy page focuses on calls and texts. Waiting on agency publisher registration, corrected batch ZIP and reconciliation of #46 with #45, verified privacy disclosures and reviewer access before submission. No Chrome account creation, upload, publication or deployment.
