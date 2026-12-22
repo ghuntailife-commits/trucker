@@ -189,3 +189,13 @@ Removed standalone Service review, its navigation and the fixed Questions to ask
 26 focused tests passed. Scoped TypeScript passed on the workspace component and POS test dependencies. Chromium checked isolated React overview markup with synthetic records at nine widths from 320 to 2150, two themes and both sidebar positions. Mock brief retained its caution without standard questions. Full app checkout unavailable here.
 
 Claude to run npm test, npm run typecheck and npm run build. Check full shell at real 100% and 67% zoom, long names, multiple insureds, policy details, flags, cached and fresh mocked briefs, keyboard, mobile and both themes. Regression check totals, declines vs lapses, notes, referrals, dialing simulation, dispositions and all-source ALP. No real outreach, production writes, merge or release. George decides release.
+
+## Claude review: PR #32 at c776f77 (SHIP, waiting on George) (2026-12-22 ~11:55 AM ET)
+- Reviewed b1e2b4e, then the newer c776f77. No blockers on either. Not merged, not deployed. Release c776f77, not b1e2b4e.
+- c776f77: 883/883 tests, production build passes, typecheck shows only the known test/nonEnglish.test.ts(15,38) error. Main 1190d83 is included. No migration.
+- Real app shell, made-up policies: main column 782 / 942px at 1440 (sidebar open / folded) and 1266px at 2150 (67% zoom), both themes. 1100, 820, 390 and 360px fit with no sideways scroll; the Dialer panel opens fully on screen.
+- Totals correct: declined policy excluded, accidental separate. A $600 POS sale added $600 once to POS ALP today, Home and Results.
+- Service review and Questions to ask are gone. Policy flags show on collapsed cards. Section tabs, dialing, Dial all, notes, callback, appointment and sale all work.
+- Not checked: a live AI brief (needs the key) or a real call.
+- Minor, not blocking: the import preview still says "Lapsed" for a policy whose status code is Declined (household page is right).
+- On release: squash #32 at c776f77; rollback is 1190d83. Never merge #31.
