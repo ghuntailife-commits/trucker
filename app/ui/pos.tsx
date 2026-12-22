@@ -1,8 +1,9 @@
 'use client';
+import review from './posReview.module.css';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
 // inbox of households, and each household on its own detail page (‹ Inbox, "3 / 294", up/down to the previous or
 // next household). The page holds the household's people and every number (a number the form marked DO NOT CALL shows
-// so, in red, and can be edited), big action buttons (a Call button per number, Text, Callback, Booked, Pres done,
+// as needing replacement and can be edited), big action buttons (a Call button per number, Text, Callback, Booked, Pres done,
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
@@ -497,7 +498,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
       {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
           {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}
-          <small className="muted">{isStopped(c, n.num) ? 'Asked not to be called · ' : ''}{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
+          <small className="muted">{isStopped(c, n.num) ? 'Opted out · calls blocked · ' : ''}{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
         <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || !!dialBlock(c, n.num)} onClick={() => manualCall(n.id)}><Ic d={IC.phone} /> Call</button>
       </div>)}
       {!nums.length && <p className="hint">No numbers yet. <button className="linkish" onClick={()=>{close();jump('Household')}}>Review household numbers</button></p>}
@@ -555,7 +556,7 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
               <span className="hhlbl">{n.label}</span>
               {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
                 <span className="hhno">{phone(n.num)}</span>
-                {isStopped(c, n.num) && <span className="hhst wrong">Asked not to be called</span>}
+                {isStopped(c, n.num) && <span className={review.stop}>Opted out · calls blocked</span>}
                 <span className={`hhst ${n.last ? n.last.result : isStopped(c, n.num) ? '' : 'new'}`}>{n.last ? `${RES_LABEL[n.last.result]} · ${md(n.last.at, TZ)}` : 'Not tried'}</span>
                 <span className="hhact">
                   <select className="hhmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
@@ -588,8 +589,8 @@ function FixSlot({ n, onSave, onRemove }: { n: PosNumber; onSave: (num: string) 
   const [num, setNum] = useState('');
   const [open, setOpen] = useState(false);
   if (!open) return <>
-    <span className="hhdnc" title={`Impact has this written instead of a number: the number was wrong${n.past?.length ? ` (was ${phone(n.past[n.past.length - 1].num)})` : ''}`}>{n.formText || 'No number'} · needs a new number</span>
-    <span className="hhact"><button className="linkish" onClick={() => setOpen(true)}>Fix</button>
+    <span className={review.replace} title={`Impact: ${n.formText || 'No number'}${n.past?.length ? ` (was ${phone(n.past[n.past.length - 1].num)})` : ''}`}>{n.formText ? 'Wrong number' : 'Missing number'} · needs replacement</span>
+    <span className="hhact"><button className="linkish" onClick={() => setOpen(true)}>Add replacement</button>
       <button className="linkish muted hhx" onClick={onRemove} title="Remove: nothing to put here" aria-label={`Remove the ${n.label.toLowerCase()} line`}>✕</button></span>
   </>;
   return <form className="hhfixf" onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
@@ -746,20 +747,40 @@ function PosImport({ d, onClose, dnc = [] }: { d: D; onClose: () => void; dnc?: 
         <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim()} onClick={read}>Read policies</button></span>
       </div>
     </> : <>
-      {moved.size > 0 && <p className="hint" role="alert"><b>Household matches changed. Nothing was saved.</b> Review the highlighted rows before saving again.</p>}
-      {open > 0 && <p className="hint" role="status"><b>{open} polic{open === 1 ? 'y needs' : 'ies need'} your review.</b> Choose the household in the last column, or leave the policy out. Then you can save.</p>}
+      {moved.size > 0 && <p className={review.notice} role="alert"><b>Household matches changed. Nothing was saved.</b> Review the highlighted rows before saving again.</p>}
+      {open > 0 && <p className={review.notice} role="status"><b>{open} polic{open === 1 ? 'y needs' : 'ies need'} your review.</b> Choose a household for each highlighted policy or leave it out.</p>}
       <p className="hint">{plan.length ? `Found ${plan.length} polic${plan.length === 1 ? 'y' : 'ies'} for ${homes} household${homes === 1 ? '' : 's'}. ${good.length} will save.` : 'No policies found in that text. Check that it includes the PolicyNumber line.'}</p>
       <div className="tscroll" style={{ maxHeight: 420 }}>
-        <table className="rt">
+        <table className={`rt ${review.preview}`}>
           <thead><tr><th>Insured</th><th>Policy</th><th>Numbers</th><th>What happens</th></tr></thead>
           <tbody>{plan.map((l, i) => {
             const p = l.contact?.pos?.policies.find(x => x.policyNumber === l.policyNumber);
             return <tr key={i} className={moved.has(l.policyNumber) || l.action === 'review' ? 'posmoved' : l.action === 'skip' ? 'muted' : ''}>
               <td><b>{l.name}</b>{p?.age && <small className="muted"> · {p.age}</small>}</td>
               <td>{l.policyNumber}{p && <small className="muted"> · {policyLine(p)}</small>}</td>
-              <td>{p ? [p.home && `Home ${phone(p.home)}`, p.mobile && `Mobile ${phone(p.mobile)}`, ...fixOf(p).map(f => `${f.which === 'home' ? 'Home' : 'Mobile'}: ${f.text}`)].filter(Boolean).join(' · ') : ''}</td>
-              <td>{l.result}{l.options && <select className="pospick" value={picks[l.policyNumber] ?? ''} onChange={e => choose(l.policyNumber, e.target.value)} aria-label={`Household for policy ${l.policyNumber}`}>
-                <option value="" disabled>Choose…</option>{l.options.map(o => <option key={o.dest} value={o.dest}>{o.label}</option>)}</select>}</td>
+              <td>{p && <>
+                {(['home','mobile'] as const).map(field => {
+                  const num = p[field];
+                  if (!num) return null;
+                  return <span className={review.phone} key={field}>{field === 'home' ? 'Home' : 'Mobile'} {phone(num)}
+                    {l.contact && isStopped(l.contact,num) && <span className={review.stop}>Opted out · calls blocked</span>}
+                  </span>;
+                })}
+                {fixOf(p).map(f => <span key={f.which} title={f.text} className={review.replace}>
+                  {f.which === 'home' ? 'Home' : 'Mobile'} · marked wrong in Impact</span>)}
+              </>}</td>
+              <td>
+                {moved.has(l.policyNumber) && <div><span className={review.flag}>Household match changed</span></div>}
+                {l.result}
+                {l.options && <fieldset className={review.pick}>
+                  <legend>Household for policy {l.policyNumber}</legend>
+                  {l.options.map(o => <label key={o.dest}>
+                    <input type="radio" name={`pos-household-${i}`} checked={picks[l.policyNumber] === o.dest}
+                      onChange={() => choose(l.policyNumber,o.dest)} />
+                    <span>{o.label}</span>
+                  </label>)}
+                </fieldset>}
+              </td>
             </tr>;
           })}</tbody>
         </table>
