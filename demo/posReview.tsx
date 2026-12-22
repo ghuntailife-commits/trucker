@@ -15,6 +15,10 @@ const home=[
  policy('EX20115','Daniel','Hayes',43,'Term',50000,19,'Lapsed','EX20104','Daniel','Morgan Hayes')]
 home.push(policy('EX20118','Casey','Hayes',38,'Whole Life',65000,94,'Lapsed','EX20104','Casey','Daniel Hayes'))
 home[3].fields.StatusCode='Declined'
+home.push(policy('EX20123','Daniel','Hayes',43,'20 Year Term',100000,32.25,'Active','EX20104','Daniel','Morgan Hayes'))
+home[4].fields.IssueDate='11/02/25'
+home[4].fields.Paidto='01/02/27'
+home[4].fields.DueDay='02'
 home[0].plans.push({plan:'ADB',coverage:25000,annPrem:36,cease:'65',age:'38'})
 const data=[home,[policy('EX30517','Nina','Brooks',51,'Whole Life',100000,124.5,'Active','','Nina','Grace Brooks')],[policy('EX41621','Jordan','Mills',35,'Term',120000,33,'Pending')],[policy('EX57841','Riley','Knight',56,'Whole Life',35000,67)]]
 const initial=data.map((policies,i)=>{

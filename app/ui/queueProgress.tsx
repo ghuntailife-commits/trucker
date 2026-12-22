@@ -10,14 +10,14 @@ export function QueueProgress({rows, label, priority, onPriority}:{
     else if(row.quiet) quiet++;
   }
   const total=rows.length;
-  return <section className={styles.band} aria-label="Queue progress">
+  if (label==='All' && !quiet && !priority) return null;
+  return <section className={styles.band} aria-label="Queue details">
     <div>
-      <strong>{label} · {total ? (total-done).toLocaleString()+' remaining' : 'No contacts'}</strong>
-      <span>{done.toLocaleString()} of {total.toLocaleString()} done</span>
+      {label!=='All' && <strong>{label} · {total ? (total-done).toLocaleString()+' remaining' : 'No contacts'}</strong>}
       {!!quiet && <span>{quiet} outside local hours</span>}
       {!!priority && label!=='Priority' && <button className="linkish" onClick={onPriority}>View priority ({priority}) ›</button>}
     </div>
-    <progress aria-label={label+' contacts completed'} value={done} max={total||1}/>
+
   </section>;
 }
 

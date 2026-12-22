@@ -29,12 +29,20 @@ export function CommandCenter({items,find,select,blocked}:{
     return ()=>window.removeEventListener('keydown',key);
   });
   const q=query.trim();
-  const contacts:Item[]=q.length>=2 ? find(q).slice(0,8).map(c=>({
+  const terms=q.toLowerCase().split(/\s+/);
+  const phone=q.replace(/\D/g,'');
+  const contacts:Item[]=q.length>=2 ? find(q).filter(c=>{
+    if(phone.length>=2 && /^[+() .0-9-]+$/.test(q))
+      return [c.phone,c.backup].some(v=>v?.replace(/\D/g,'').includes(phone));
+    const fields=[c.first,c.last,c.company,c.city,c.state,c.email,c.phone,c.backup].join(' ').toLowerCase();
+    return terms.every(term=>fields.includes(term));
+  }).slice(0,8).map(c=>({
     label:[c.first,c.last].filter(Boolean).join(' ')||'Contact',
     detail:[c.phone||c.backup,c.company,c.state].filter(Boolean).join(' · '),
     run:()=>select(c.id)
   })):[];
-  const options=[...items.filter(item=>item.label.toLowerCase().includes(q.toLowerCase())),...contacts];
+  const pages=items.filter(item=>item.label.toLowerCase().includes(q.toLowerCase()));
+  const options=q ? [...pages,...contacts] : [...pages.filter(p=>p.detail==='Go to page'),...pages.filter(p=>p.detail!=='Go to page')];
   const active=Math.max(0,Math.min(index,options.length-1));
   function pick(i:number) {
     const item=options[i];
@@ -44,7 +52,7 @@ export function CommandCenter({items,find,select,blocked}:{
   }
   return <>
     <button type="button" className={styles.trigger} disabled={blocked} aria-label="Open command center"
-      aria-keyshortcuts="Control+k Meta+k" title="Command center · Ctrl or ⌘ K" onClick={launch}>⌘ K</button>
+      aria-keyshortcuts="Control+k Meta+k" title="Command center · Ctrl or ⌘ K" onClick={launch}>⌘/Ctrl K</button>
     <dialog className={styles.dialog} ref={dialog} aria-label="Command center" onClose={()=>setQuery('')}
       onKeyDown={e=>e.stopPropagation()}>
       <div className={styles.head}>

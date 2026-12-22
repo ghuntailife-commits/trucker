@@ -7,7 +7,7 @@
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
 import w from './posWorkspace.module.css';
-import { Navigation, ServiceReview, jump, policyHistory, policiesFor } from './posWorkspace';
+import { Navigation, ServiceReview, jump } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -21,7 +21,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, policyHistory, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -221,7 +221,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
   // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
   const pal = 'sage';   // George picked Sage + cream as the team default (12/21 10:05 PM); navy/butter kept in CSS
-  const briefs0 = insuredBriefs(c, d.now).map(b=>({...b,...policyHistory(policiesFor(pols,b.name),d.now)}));
+  const briefs0 = insuredBriefs(c, d.now).map(b=>({...b,...policyHistory(policiesFor(ordered,b.name),d.now)}));
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
@@ -284,8 +284,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Base coverage in force</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
-              <div><span>Premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
+              <div><span>Household · base coverage</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Household premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
@@ -299,15 +299,28 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               onClick={()=>focusPolicy(b.name,b.declines.length===1?b.declines[0]:undefined)}>
               Previously declined{b.declines.length>1?' ('+b.declines.length+')':''} <span aria-hidden="true">→</span>
             </button>}
+            {b.active>0&&<div className={w.totals}>
+              <div><span>Total life coverage</span><strong>{lifeTotal(b)?money(lifeTotal(b)):'—'}</strong></div>
+              <div><span>Total premium / mo</span><strong>{b.monthly?pct(b.monthly):'—'}</strong></div>
+            </div>}
             <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
             <div className={w.bene}><small>Beneficiary on file</small> {b.benes.join(' · ')||'Not listed'}</div>
-            <div className="brnums">
+            {b.active>0&&<div className="brnums">
               <div><span>Whole life</span><b>{b.wl ? money(b.wl) : '—'}</b></div>
               <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
               <div><span>Accidental</span><b>{b.acc ? money(b.acc) : '—'}</b></div>
-              <div><span>Premium</span><b>{b.monthly ? `${pct(b.monthly)}/mo` : '—'}</b></div>
-            </div>
+            </div>}
             <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
+            {b.inForce.length>0&&<details className={w.billing}>
+              <summary>Review billing · {b.inForce.length} in force</summary>
+              <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
+              {b.inForce.map(p=><button type="button" key={p.policyNumber} onClick={()=>focusPolicy(b.name,p)}>
+                <strong>{p===main?'Main · ':''}#{p.policyNumber} · {p.fields.IssueDate||'Issue date unavailable'} →</strong>
+                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
+                <span>Paid to {p.fields.Paidto||'—'} · {p.fields.BillingMode||'Billing mode unavailable'}{p.fields.DueDay?' · Due day '+p.fields.DueDay:''}</span>
+                {p.fields.LoanValue&&<span>Loan value · {p.fields.LoanValue}</span>}
+              </button>)}
+            </details>}
             <button className={w.link} onClick={()=>focusPolicy(b.name)}>View policies for {b.name.split(' ')[0]} →</button>
           </div>)}</div>
         </section>
@@ -421,23 +434,40 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
   const [when, setWhen] = useState(''), [email, setEmail] = useState(''), [note, setNote] = useState('');
   const [pad, setPad] = useState(false);
   const [round, setRound] = useState<string[] | null>(null);   // Dial all: numbers already called this round
-  const latest = useRef(c); latest.current = c;
+  const latest = useRef({c,api}); latest.current = {c,api};
+  const queued = useRef<number | null>(null);
+  function cancelQueued(){
+    if (queued.current!==null) window.clearTimeout(queued.current);
+    queued.current=null;
+  }
+  // A queued next number belongs to this household and this round only.
+  useEffect(()=>()=>cancelQueued(),[c.id]);
+  const manualCall=(id:string)=>{
+    if(api.inCall)return;
+    cancelQueued();
+    setRound(null);
+    api.onCallNumber(c,id);
+  };
   const [, tick] = useState(0);
   useEffect(() => { if (!onCall) return; const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, [onCall]);
   useEffect(() => { setPending(null); setWhen(''); setEmail(''); setNote(''); setRound(null); setPad(false); }, [c.id]);
   const whenRef = useRef<HTMLInputElement>(null);
   const curNum = nums.find(x => x.n.id === cur);
-  const dialAll = () => { const first = callable(c)[0]; if (!first) return; setRound([first.n.id]); api.onCallNumber(c, first.n.id); };
+  const dialAll = () => { const first = callable(c)[0]; if (!first || api.inCall) return; cancelQueued(); setRound([first.n.id]); api.onCallNumber(c, first.n.id); };
   const press = (k: PosKey | 'sold' | 'presented') => {
+    cancelQueued();
     if (k === 'sold' || k === 'presented') { if (onCall) api.onEnd(c); setRound(null); api.onAction(c, k); return; }
-    if ((k === 'callback' || k === 'appt') && !when.trim()) { setPending(k); setTimeout(() => whenRef.current?.focus(), 0); return; }
+    if ((k === 'callback' || k === 'appt') && (pending!==k || !when.trim())) { if(pending!==k){setWhen('');setEmail('')} setPending(k); setTimeout(() => whenRef.current?.focus(), 0); return; }
     api.onResult(c, k, { when: k === 'callback' || k === 'appt' ? when : '', email: k === 'appt' ? email : '', note });
     setPending(null); setWhen(''); setEmail(''); setNote('');
     // Dial all: no answer, voicemail or a wrong number goes straight to the household's next number
     if (round && (k === 'noanswer' || k === 'voicemail' || k === 'bad')) {
-      setTimeout(() => {
-        const cc = latest.current, nx = callable(cc).find(x => !round.includes(x.n.id));
-        if (nx) { setRound([...round, nx.n.id]); api.onCallNumber(cc, nx.n.id); }
+      queued.current=window.setTimeout(() => {
+        queued.current=null;
+        const {c:cc,api:current}=latest.current;
+        if(cc.id!==c.id || current.inCall){setRound(null);return}
+        const nx = callable(cc).find(x => !round.includes(x.n.id));
+        if (nx) { setRound([...round, nx.n.id]); current.onCallNumber(cc, nx.n.id); }
         else { setRound(null); d.say('Every number in the household has been called.'); }
       }, 700);
     } else setRound(null);
@@ -448,9 +478,10 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
+      if(e.repeat || e.defaultPrevented || !document.getElementById('pos-line')?.getClientRects().length)return;
       const k = KEYS.find(x => x[1] === e.key);
       if (k) { e.preventDefault(); press(k[0]); }
-      else if (e.key.toLowerCase() === 'c' && !onCall && next) { e.preventDefault(); api.onCallNumber(c, next.n.id); }
+      else if (e.key.toLowerCase() === 'c' && !api.inCall && next) { e.preventDefault(); manualCall(next.n.id); }
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
@@ -468,7 +499,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
           {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}
           <small className="muted">{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
-        <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => api.onCallNumber(c, n.id)}><Ic d={IC.phone} /> Call</button>
+        <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => manualCall(n.id)}><Ic d={IC.phone} /> Call</button>
       </div>)}
       {!nums.length && <p className="hint">No numbers yet. <button className="linkish" onClick={()=>{close();jump('Household')}}>Review household numbers</button></p>}
     </div>

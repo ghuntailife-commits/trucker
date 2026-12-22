@@ -19,8 +19,8 @@ const TIMES = Array.from({ length: 34 }, (_, i) => 6 * 60 + i * 30);   // 6:00 A
 const label = (m: number) => { const h = Math.floor(m / 60); return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`; };
 const lengthLabel = (m: number) => m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`;
 
-export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, onBook, onSave, clash }: {
-  at: number; contacts: Contact[]; edit?: MyEvent; onClose: () => void;
+export function NewEvent({ initialKind, at, contacts, edit, copy, len, kindColor, onClose, onBook, onSave, clash }: {
+  initialKind?:'appt'|'callback'; at: number; contacts: Contact[]; edit?: MyEvent; onClose: () => void;
   /** Duplicate: start from `copy`'s details as a new event. */ copy?: MyEvent;
   /** Minutes dragged out on the calendar. */ len?: number;
   /** The color own events get when they have none. */ kindColor?: string;
@@ -31,7 +31,7 @@ export function NewEvent({ at, contacts, edit, copy, len, kindColor, onClose, on
 }) {
   const base = edit ?? copy;
   // dragged out longer than a half hour: that's time for yourself, not a contact's 30-minute appointment
-  const [kind, setKind] = useState<Kind>(base || (len && len > 30) ? 'mine' : 'appt');
+  const [kind, setKind] = useState<Kind>(base || (len && len > 30) ? 'mine' : initialKind ?? 'appt');
   const [date, setDate] = useState(dateOf(edit?.start ?? at));
   const [min, setMin] = useState(minOf(edit?.start ?? at));
   const [allDay, setAllDay] = useState(!!base?.allDay);

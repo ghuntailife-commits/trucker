@@ -1,7 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
-import { addDays, parts } from '../../src/rules/time';
+import { paceSeries, calendarIndex } from './experienceMetrics';
+import { addDays } from '../../src/rules/time';
 import { pAt, type SaleRecord } from '../../src/rules/results';
 import { Panel, fmt$, fmtK } from './charts';
 import styles from './periodReview.module.css';
@@ -10,23 +11,6 @@ type Period = ReturnType<typeof productionWindow>;
 type Scope = 'Total'|'Standard'|'Trial';
 type Props = {period:Period; sales:SaleRecord[]; tz:string; goal:number;
   open:(title:string, match:(s:SaleRecord)=>boolean)=>void};
-
-function calendarIndex(at:number,tz:string) {
-  const p=parts(at,tz);
-  return Date.UTC(p.y,p.m-1,p.d)/86400000;
-}
-
-export function paceSeries(sales:SaleRecord[], start:number, days:number, tz:string, scope:Scope) {
-  const bins=Array<number>(days).fill(0);
-  const first=calendarIndex(start,tz), end=addDays(start,days,tz);
-  for (const sale of sales) {
-    const at=pAt(sale);
-    if(at<start || at>=end || (scope!=='Total' && sale.alpType!==scope)) continue;
-    bins[calendarIndex(at,tz)-first]+=sale.alp;
-  }
-  let total=0;
-  return bins.map(amount=>total+=amount);
-}
 
 export function PeriodReview({period:p,sales,tz,goal,open}:Props) {
   const [scope,setScope]=useState<Scope>('Total');
@@ -40,6 +24,7 @@ export function PeriodReview({period:p,sales,tz,goal,open}:Props) {
   const matched=Math.min(previousDays,day);
   const delta=actual[matched-1]-before[matched-1];
   const peak=Math.max(...actual,...before,1);
+  const exact=(value:number)=>value.toLocaleString('en-US',{style:'currency',currency:'USD'});
   const length=Math.max(p.days,previousDays);
   const x=(n:number)=>n/length*1000;
   const y=(n:number)=>150-140*n/peak;
@@ -60,11 +45,24 @@ export function PeriodReview({period:p,sales,tz,goal,open}:Props) {
         </div>
         {scope==='Total' && p.current && goal>0 && <span>{actual[count-1]>=goal?'Goal reached':fmt$(goal-actual[count-1])+' to goal'} · {fmt$(goal)} target</span>}
       </div>
-      <div className={styles.values}>
+      <div className={styles.values} aria-live="off">
         <button onClick={()=>show(p.start,day,p.title)}><span>{p.label} · {date(p.start,day)}</span><strong>{fmt$(actual[day-1])} ›</strong></button>
         <button onClick={()=>show(p.prevStart,matched,prev.label)}><span>{prev.label} · {date(p.prevStart,matched)}</span><strong>{fmt$(before[matched-1])} ›</strong></button>
         <div><span>Through day {matched} of both</span><strong>{delta>0?'+':delta<0?'−':''}{fmt$(Math.abs(delta))}</strong></div>
       </div>
+      <details className="dispatch-disclosure">
+        <summary>Daily ALP and cumulative totals</summary>
+        <div className="tscroll"><table className="qt"><thead><tr><th>Day</th><th>{p.label}</th><th>Daily ALP</th><th>Running ALP</th><th>{prev.label} running ALP</th></tr></thead>
+          <tbody>{actual.map((value,i)=><tr key={i}>
+            <td>{i+1}</td><td>{date(p.start,i+1)}</td>
+            <td><button className="linkish" onClick={()=>{
+              const from=addDays(p.start,i,tz),to=addDays(from,1,tz);
+              open(scope+' ALP · '+date(p.start,i+1),s=>pAt(s)>=from && pAt(s)<to && (scope==='Total'||s.alpType===scope));
+            }}>{exact(value-(actual[i-1]??0))}</button></td>
+            <td>{exact(value)}</td><td>{i<previousDays?exact(before[i]):'—'}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>
       <div className={styles.plot} onPointerMove={e=>{
         if(e.pointerType!=='mouse') return;
         const rect=e.currentTarget.getBoundingClientRect();
@@ -82,7 +80,7 @@ export function PeriodReview({period:p,sales,tz,goal,open}:Props) {
       </div>
       <div className={styles.axis}><span>Day 1</span><span>Solid · {p.label}　 Dashed · {prev.label}</span><span>Day {length}</span></div>
       <div className={styles.slider}>Inspect day {day}
-        <input type="range" aria-label="Inspect production day" min={1} max={count} value={day} disabled={count===1}
+        <input type="range" aria-label="Inspect production day" min={1} max={count} value={day} aria-valuetext={'Day '+day+' · '+date(p.start,day)+' · '+exact(actual[day-1])} disabled={count===1}
           onChange={e=>setCursor(Number(e.target.value))}/>
         <button className="linkish" onClick={()=>setCursor(null)}>Latest</button>
       </div>

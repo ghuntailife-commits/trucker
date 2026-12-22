@@ -2,7 +2,7 @@
 import {build} from 'esbuild'
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 if(process.env.VERCEL_ENV==='production') throw Error('Sample only')
-const r=await build({entryPoints:['demo/posReview.tsx'],bundle:true,minify:true,format:'iife',jsx:'automatic',target:'es2020',write:false,outdir:'review-out',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},
+const r=await build({entryPoints:['demo/posReview.tsx'],bundle:true,minifyWhitespace:true,minifySyntax:true,format:'iife',jsx:'automatic',target:'es2020',write:false,outdir:'review-out',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},
 plugins:[{name:'fictional',setup(b){b.onLoad({filter:/usePosBrief\.ts$/},()=>({loader:'ts',contents:`
 import {useState} from 'react'
 export function usePosBrief(c){

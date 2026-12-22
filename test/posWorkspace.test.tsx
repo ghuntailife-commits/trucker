@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
-import {reviewItems,policiesFor,policyHistory} from '../app/ui/posWorkspace';
-import {insuredBriefs,type PosPolicy} from '../src/pos/policy';
+import {reviewItems} from '../app/ui/posWorkspace';
+import {insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
   return {name,fields:{Stage:stage},beneficiary:'Parker Lane',requirements:'',alerts:[],plans:[],owner:'',payer:'',owners:''} as unknown as PosPolicy;
@@ -35,4 +35,23 @@ it('shows a decline only on the affected card even when Impact files it as lapse
  active.fields.IssueDate='05/01/22';
  expect(policyHistory([active,p],now).since).toEqual(policyHistory([active],now).since);
  expect(policyHistory(policies,now).lapsed).toBe(1);
+});
+it('shows one total per insured across issue years, keeping accidental coverage separate',()=>{
+ const policy=(name:string,year:string,plan:string,coverage:number,monthly:string,status='Active')=>{
+   const p=record(name,status);
+   Object.assign(p.fields,{IssueDate:'01/02/'+year,MonthlyBilling:monthly});
+   p.plans=[{plan,coverage,age:'',cease:'',annPrem:0}];
+   return p;
+ };
+ const primary=policy('LEE, ALEX','19','WLR3MN',75000,'85.50');
+ primary.plans.push({plan:'ADB',coverage:25000,age:'',cease:'',annPrem:0});
+ const all=[primary,policy('LEE, ALEX','25','TERM20',100000,'32.25'),
+   policy('LEE, ALEX','17','TERM20',50000,'19','Lapsed'),
+   policy('LEE, ALEX','24','TERM20',50000,'25','Pending'),
+   policy('LEE, JAMIE','21','TERM20',90000,'38')];
+ const [a,b]=insuredBriefs({pos:{policies:all}} as Contact,Date.now());
+ expect(lifeTotal(a)).toBe(175000);
+ expect(a).toMatchObject({monthly:117.75,active:2,acc:25000});
+ expect(lifeTotal(b)).toBe(90000);
+ expect(policyHistory(policiesFor(all,a.name),Date.now()).inForce.map(lifeOnPolicy)).toEqual([75000,100000]);
 });

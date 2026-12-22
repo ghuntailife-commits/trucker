@@ -3,7 +3,7 @@
 // Spotter, and lay out a plan for the call (adding coverage, ADB match) from the workshop and 50 Mil God's Way POS
 // material. Only policy facts go to Claude: no address, email, phone or full date of birth.
 import type { Contact } from '../rules/types';
-import { insuredBriefs, ownerDisplay, policyStatus, type PosPolicy } from './policy';
+import { insuredBriefs, ownerDisplay, lifeTotal, policiesFor, policyHistory, policyStatus, type PosPolicy } from './policy';
 
 const first = (nm: string) => { const n = ownerDisplay(nm); return n.split(' ')[0] || ''; };
 
@@ -14,7 +14,10 @@ export function policyFacts(c: Contact, now = Date.now()): string {
   const lines: string[] = [];
   const briefs = insuredBriefs(c, now);
   lines.push(`Household of ${c.first} (main policy: ${main ? `${first(main.name)}'s #${main.policyNumber}` : 'unknown'}), ${pols.length} policies, state ${c.state || main?.state || '?'}.`);
-  for (const b of briefs) lines.push(`Insured ${b.name.split(' ')[0]}, age ${b.age || '?'}, ${b.gender || ''}: in force whole life $${b.wl}, term $${b.term}, accidental $${b.acc}, premium $${b.monthly.toFixed(2)}/mo; ${b.active} active, ${b.pending} pending, ${b.lapsed} lapsed.`);
+  for (const b of briefs) {
+    const history=policyHistory(policiesFor(pols,b.name), now);
+    lines.push(`Insured ${b.name.split(' ')[0]}, age ${b.age || '?'}, ${b.gender || ''}: total in-force life $${lifeTotal(b)}, whole life $${b.wl}, term $${b.term}, additional accidental $${b.acc}, premium $${b.monthly.toFixed(2)}/mo; ${b.active} active, ${b.pending} pending, ${history.lapsed} lapsed, ${history.declines.length} previously declined.`);
+  }
   for (const p of pols) {
     const f = p.fields;
     const plans = p.plans.map(x => `${x.plan} cov ${x.coverage} annprem ${x.annPrem} cease ${x.cease} age ${x.age}`).join('; ');
@@ -47,8 +50,8 @@ export function policyCodes(c: Contact): string[] {
   return [...out].slice(0, 40);
 }
 
-/** Cache key: changes when a policy is re-imported (activity date) or added. */
-export const posBriefKey = (c: Contact) => `pos:${c.id}:${(c.pos?.policies ?? []).map((p: PosPolicy) => `${p.policyNumber}.${p.fields.ActivityDate ?? ''}.${p.fields.Stage ?? ''}`).join(',')}`;
+/** Cache key: changes when a policy is re-imported (activity date) or its status changes. */
+export const posBriefKey = (c: Contact) => `pos:${c.id}:${(c.pos?.policies ?? []).map((p: PosPolicy) => `${p.policyNumber}.${p.fields.ActivityDate ?? ''}.${p.fields.Stage ?? ''}${policyStatus(p)==='Declined'?'.declined':''}`).join(',')}`;
 
 export interface PosBrief {
   codes: { code: string; meaning: string }[];
@@ -83,6 +86,8 @@ export const POS_BRIEF_SYSTEM = `You write the policy brief an American Income L
 
 Use the numbered passages (AIL agency material, the ARCbot library, workshops, 50 Mil God's Way POS training, Dispatch's own notes, the ADB match material). Rules:
 - Decode every code and odd word on the policies that an agent might not know (plan codes, rider codes, RATED / table ratings, PERM TABL, POL MD, DLR, requirement codes like AP1/AP1GO/UWLT3/PSRET, NOWOP/NOADB, LOAN=, affiliation codes like PO-POS or UN-WILLKIT, Entry codes, form codes, status codes). Cite the passage like [3] when a passage explains it. When no passage explains it, give your best reading and end it with "(not in our guides, check with your manager)". Never present a guess as fact.
+- Prioritize the main policy. Review the other household policies separately. Keep each insured’s total life coverage and monthly premium together across issue years. Keep accidental coverage separate. Use the recorded billing terms and paid-to date only. Have the agent verify payment status in Impact.
+- A declined application is not a lapse. Never describe a decline as previously in force or suggest reinstating it, even if its stage reads Lapsed.
 - Underwriting statements (rated, trial, decline, limits) only from the ARCbot library or Dispatch rulings, cited.
 - The plan is practical and short: who to reach first (the owner and payer decide), what to review, what to offer (for example an ADB match, more whole life, coverage for a spouse or child who has none, reinstating a lapsed policy), and how to ask for referrals. Base offers on the passages and the actual numbers on the policies.
 - Never name George; credit his material as (Dispatch / our team).

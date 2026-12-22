@@ -8,6 +8,8 @@ import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { eventNote } from '../brief/text';
 import { eventFor } from '../calendar/events';
+import { eventMins } from '../calendar/duration';
+import { googleChange, type SentBooking } from '../calendar/reschedule';
 import { signedInAs } from './kvStore';
 import { addNote } from '../rules/engine';
 import { mdTime } from '../rules/time';
@@ -38,7 +40,7 @@ export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] =
     const email = kind === 'appt' ? c.email?.trim() : undefined;   // prep notes on the event (George, 2026-11-27), never on a client's invite
     // painted its own color on the Appointments calendar: same color in Google Calendar
     const col = look?.events?.[(kind === 'appt' ? 'a' : 'c') + c.id];
-    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email) }), uid: `${c.id}:${kind}`, contactId: c.id, ...(col && GOOGLE_COLOR[col] ? { colorId: GOOGLE_COLOR[col] } : {}) });
+    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email), mins: eventMins(c, kind) }), uid: `${c.id}:${kind}`, contactId: c.id, ...(col && GOOGLE_COLOR[col] ? { colorId: GOOGLE_COLOR[col] } : {}) });
   }
   for (const o of occurrencesBetween(mine, now - 2 * 3_600_000, now + 35 * 86_400_000, tz))
     out.push({ kind: 'callback' as const, title: o.title, start: o.start, end: o.start + o.mins * 60_000, description: o.note ?? '', location: '', guests: o.guests ?? [],
@@ -71,7 +73,10 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
     busy.current = true;
     try {
       for (let round = 0; round < 10; round++) {
-        const j = await call('/api/calendar/sync', { method: 'POST', body: JSON.stringify({ agent, events: wantedEvents(latest.current, Date.now(), mineRef.current, tz, lookRef.current) }) });
+        const events = wantedEvents(latest.current, Date.now(), mineRef.current, tz, lookRef.current);
+        // what this request told Google about each booking: an answer is only applied to the same booking (Codex review)
+        const sent = new Map<string, SentBooking>(events.filter(e => e.contactId).map(e => [e.uid, { kind: e.kind, start: e.start, end: e.end }]));
+        const j = await call('/api/calendar/sync', { method: 'POST', body: JSON.stringify({ agent, events }) });
         if (j.error) { setSt(s => ({ ...s, status: 'error', error: j.error })); break; }
         if (!j.connected) { setSt({ status: j.reconnect ? 'reconnect' : 'off' }); break; }
         // Meet links Google made for the agent's own events: keep them on the event so Dispatch can show "Join"
@@ -81,10 +86,17 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
         }
         const moves = (j.moves ?? []) as Move[];
         if (moves.length) {
+          // read the contacts as they are now, after the request: anything changed here meanwhile is left alone, and
+          // the next sync sends Dispatch's newer version to Google instead
           const byId = new Map(latest.current.map(c => [c.id, c]));
-          const changed = moves.flatMap(m => { const c = byId.get(m.contactId); return c ? [{ ...c, callAt: m.start,
-            notes: addNote(c.notes, `${mdTime(Date.now(), tz)}: Moved in Google Calendar to ${mdTime(m.start, tz)}`) }] : []; });
-          if (changed.length) apply(changed, `${changed.length} appointment${changed.length === 1 ? '' : 's'} moved in Google Calendar.`);
+          const changed = moves.flatMap(m => {
+            const c = byId.get(m.contactId); if (!c) return [];
+            const s1 = (m.uid && sent.get(m.uid)) || sent.get(`${m.contactId}:${m.kind ?? 'appt'}`) || (m.kind ? undefined : sent.get(`${m.contactId}:callback`));
+            const next = googleChange(c, m, s1, Date.now(), tz);
+            return next ? [next] : [];
+          });
+          if (changed.length) apply(changed, `${changed.length} booking${changed.length === 1 ? '' : 's'} changed in Google Calendar.`);
+          if (changed.length < moves.length) again.current = true;   // send Dispatch's newer version right away
         }
         setSt(s => ({ ...s, status: 'connected', error: undefined, lastSync: Date.now(), ...(Array.isArray(j.others) ? { others: j.others as OtherEvent[] } : {}) }));
         if (!j.more) break;
@@ -116,24 +128,26 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
   }, [agent]);
 
   // a few seconds after appointments change, and every 5 minutes
-  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}`).join('|') + JSON.stringify(mine.events) + JSON.stringify(mine.look.events ?? {});
+  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}-${e.end}`).join('|') + JSON.stringify(mine.events) + JSON.stringify(mine.look.events ?? {});
+  // also while the last sync failed (network, Google, database): it tries again by itself (Codex review 2026-12-21)
+  const auto = st.status === 'connected' || st.status === 'error';
   useEffect(() => {
-    if (st.status !== 'connected') return;
+    if (!auto) return;
     const t = setTimeout(() => void sync(), 4000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, ready, mine.ready, st.status === 'connected']);
+  }, [sig, ready, mine.ready, auto]);
   // moves made in Google Calendar: checked every minute while Dispatch is on screen, and as soon as you come back to
   // it (George, 2026-12-02: "if I move an appointment ... and vice versa"); every 5 minutes in the background
   useEffect(() => {
-    if (st.status !== 'connected') return;
+    if (!auto) return;
     let last = Date.now();
     const tick = () => { const gap = document.hidden ? 5 * 60_000 : 60_000; if (Date.now() - last >= gap - 1000) { last = Date.now(); void sync(); } };
     const t = setInterval(tick, 60_000);
     const back = () => { if (!document.hidden && Date.now() - last > 10_000) { last = Date.now(); void sync(); } };
     document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
-  }, [st.status, sync]);
+  }, [auto, sync]);
 
   // Meet presentations: on the agent's own screen, a minute after connecting and every 15 minutes, read new Meet
   // transcripts on the calendar into presentation coaching (app/api/meet/sync). Only contacts with an appointment history are sent.

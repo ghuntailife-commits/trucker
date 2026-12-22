@@ -2,7 +2,7 @@
 import { ColumnResizer } from './ui/colResize';
 import { startIncomingRing, DEFAULT_RING } from '../src/live/ringback';
 import { RingPicker } from './ui/ringPick';
-import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialer } from '../src/app-store/useDialer';
 import type { Contact } from '../src/rules/types';
 import type { DialerKey } from '../src/rules/engine';
@@ -138,6 +138,8 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
+/** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
+const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
 const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
@@ -170,7 +172,7 @@ function Main({ person }: { person?: Person }) {
   const [now] = useState(() => Date.now());
   const [addingAgent, setAddingAgent] = useState(false);
   const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
-  if (!t.ready) return <div className="empty">Loading…</div>;
+  if (!t.ready) return <div className="empty dispatch-loading" role="status">Loading Dispatch…</div>;
   if (t.viewer === 'boss') return (
     <div className="shell">
       <div className="demo-banner">Demo: the boss&rsquo;s view. Results and totals for the team, no contact details. Austin&rsquo;s and Gracie&rsquo;s numbers are made up.</div>
@@ -261,6 +263,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [licOpen, setLicOpen] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
   const [moveIds, setMoveIds] = useState<string[] | null>(null);
+  const [quick,setQuick] = useState<'add'|'appt'|'callback'|null>(null);
   const [openAppt, setOpenAppt] = useState<{ id: string; at: number | null } | null>(null);   // Home > appointment > its card   // admin: Contacts tab > Move to another agent
   const [allOpen, setAllOpen] = useState<string | null>(null);   // admin: search every agent
   // admin: bring an agent's old-sheet work into Dispatch; reopens itself after Google's permission screen
@@ -942,7 +945,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const nextKind = nextRow ? briefKind(nextRow.why) ?? (talkedBefore(nextRow.contact) ? 'retry' : null) : null;
   const ai = useAiBrief(current, aiKind, me.name, d.now, TZ, brief, nextRow && nextKind ? { c: nextRow.contact, kind: nextKind } : null);
   const shown = ai.b ?? brief;
-  if (!d.ready) return <div className="empty">Loading…</div>;
+  if (!d.ready) return <div className="empty dispatch-loading" role="status">Loading Dispatch…</div>;
   const s = d.stats;
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
   // notes from before the main number changed sit apart, closed (George, 2026-12-05: a promoted backup showed the old number's "wrong number" notes)
@@ -1028,11 +1031,17 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <div className="tools">
           <div className="search">
             <Ico d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" size={15} />
-            <input ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
+            <input aria-label="Search contacts" ref={searchRef} placeholder="Search…" title="Find a contact by name, phone, last four digits, company or city" value={q} onChange={e => setQ(e.target.value)}
                    onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
             <CommandCenter key={agent} blocked={!!call || auto || !!modal || !!quo || !!tw.incoming || !!tw.live}
-              items={pages.filter(p=>!MENU_PAGES.includes(p) && p!=='library' && p!=='admin')
-                .map(p=>({label:PAGE_LABEL[p],detail:'Go to page',run:()=>{setQ('');setPage(p);}}))}
+              items={[
+                ...(pages.includes('contacts') && agent===selfId ? [{label:'Add contact',detail:'Open form',run:()=>{setQ('');setQuick('add');setPage('contacts');}}] : []),
+                ...(pages.includes('appts') ? (['appt','callback'] as const).map(action=>({
+                  label:action==='appt'?'Schedule appointment':'Schedule callback',detail:'Open calendar form',
+                  run:()=>{setQ('');setOpenAppt(null);setQuick(action);setPage('appts');}
+                })) : []),
+                ...pages.filter(p=>!MENU_PAGES.includes(p) && p!=='library' && p!=='admin')
+                .map(p=>({label:PAGE_LABEL[p],detail:'Go to page',run:()=>{setQ('');setPage(p);}}))]}
               find={text=>pages.includes('today') ? d.find(text) : []}
               select={id=>{setQ('');setPicked(id);setPage('today');}}/>
             {(results.length > 0 || (isAdmin && q.trim().length >= 2)) && (
@@ -1077,7 +1086,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             { group: 'More', key: 'cv', label: 'Cash value calculator', sub: 'Guaranteed values from the AIL rate book', onClick: () => setCvFor({}) },
             { group: 'More', key: 'keys', label: 'Keyboard shortcuts', onClick: () => setKeysOpen(true) },
             { group: 'More', key: 'export', label: 'Export my contacts', sub: `${d.contacts.length.toLocaleString('en-US')} as CSV`, onClick: exportAll },
-            { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Back to the copy from your sheet', onClick: d.resetDemo, hidden: LIVE },
+            { group: 'More', key: 'reset', label: 'Reset demo data', sub: 'Restore sample contacts', onClick: d.resetDemo, hidden: LIVE },
             { group: 'More', key: 'out', label: 'Sign out', onClick: () => { signOut(); }, hidden: !LIVE },
           ]} />
         </div>
@@ -1087,6 +1096,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
 
+      <Suspense fallback={<div className="empty dispatch-loading" role="status">Loading {PAGE_LABEL[page]}…</div>}>
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
         go={setPage} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
@@ -1094,7 +1104,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
-      {page === 'contacts' && <ContactsPage d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
+      {page === 'contacts' && <ContactsPage addRequested={quick==='add'} onRequested={()=>setQuick(null)} d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
@@ -1128,7 +1138,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
-      {page === 'appts' && <AppointmentsPage rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
+      {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
       {page !== 'arc' && pages.includes('arc') && <>
@@ -1470,6 +1480,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       </main>
       </>}
 
+      </Suspense>
       <footer className="foot">
         {LIVE ? <span><i className={saveSt?.state === 'failed' ? 'dotbad' : 'dotok'} />{saveSt?.state === 'failed' ? `Not saved yet, trying again (${saveSt.error})` : saveSt?.state === 'saving' ? 'Saving…' : `All changes saved${saveSt ? ` · ${timeOnly(saveSt.at)}` : ''}`}</span>
           : <span><i className="dotok" />All changes saved in this browser{lastSave ? ` · last save ${timeOnly(lastSave)}` : ''}</span>}
@@ -1651,7 +1662,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       )}
       {milestone && d.sales.filter(s => s.contactId === milestone.contact && !s.spouse).length >= milestone.count &&
         <div className="dispatch-win" role="status"><span aria-hidden="true">✦</span>{milestone.title}</div>}
-      {d.toast && <SwipeAway key={d.toast.text} base="translateX(-50%)" onGone={d.clearToast} className={`toast ${d.toast.kind}`}>{d.toast.text}</SwipeAway>}
+      {d.toast && <SwipeAway key={d.toast.text} base="translateX(-50%)" onGone={d.clearToast} role={d.toast.kind==='warn'?'alert':'status'} className={`toast ${d.toast.kind}`}>
+        <span>{d.toast.text}</span>
+        {page==='appts' && d.canUndo && d.toast.kind!=='warn' && CAL_UNDO[d.undoLabel ?? ''] && /appointment|callback/i.test(d.toast.text) &&
+          <button className="dispatch-undo" onClick={()=>{d.clearToast();d.undo();}}>Undo {CAL_UNDO[d.undoLabel ?? '']}</button>}
+        <button className="dispatch-dismiss" aria-label="Dismiss notification" onClick={d.clearToast}>×</button>
+      </SwipeAway>}
       {textIn && <SwipeAway onGone={() => setTextIn(null)} className="textin" role="status"><div><b>Text from {textIn.name}</b><span>{textIn.text}</span></div>
         <button className="btn primary sm" onClick={() => { setQuo({ id: textIn.id, apptAt: null, first: 'reply' }); setTextIn(null); }}>Reply</button>
         <button className="linkish" onClick={() => setTextIn(null)} aria-label="Dismiss">✕</button></SwipeAway>}

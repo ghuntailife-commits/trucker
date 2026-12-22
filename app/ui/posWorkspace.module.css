@@ -27,10 +27,10 @@
 .root :global(.brmain){background:var(--green-soft);color:var(--green-ink);font-size:12px}
 .root :global(.brrel){background:var(--panel2);border-color:var(--line);color:var(--ink)}
 .root :global(.brwho){gap:6px 14px}
-.root :global(.brnums){grid-template-columns:repeat(4,minmax(0,1fr));padding:10px 0;gap:10px}
+.root :global(.brnums){grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0;gap:10px}
 .root :global(.brnums) b{letter-spacing:-.02em;white-space:nowrap;font-size:18px}
 .root :global(.brief){container-type:inline-size}
-@container(max-width:455px){.root :global(.brnums){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:345px){.root :global(.brnums){grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}}
 .root :global(.phmulti){background:var(--panel2);border-color:var(--line);color:var(--ink);font-size:14px}
 .bene{font-size:14px}
 .bene small{margin-right:5px}
@@ -134,3 +134,14 @@
 .root .declined{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;width:fit-content;background:color-mix(in srgb,var(--red) 9%,var(--panel));color:var(--red);border:1px solid color-mix(in srgb,var(--red) 27%,var(--line));border-radius:6px;font:600 13px/1.35 system-ui;padding:6px 9px;margin:5px 0;cursor:pointer}
 .root .declined:hover{text-decoration:underline}
 .root .declined:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:9px;background:linear-gradient(118deg,var(--green-soft),var(--panel2));border-radius:9px;padding:11px 12px;color:var(--text)}
+.totals span{display:block;font:600 12px/1.35 system-ui;color:var(--ink)}
+.totals strong{font:600 clamp(20px,6cqw,27px)/1.25 var(--serif);font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.025em;overflow-wrap:anywhere}
+.totals>div:first-child strong{color:var(--green-ink)}
+.billing{font-size:14px;min-width:0}
+.billing summary{cursor:pointer;color:var(--text);font-weight:600;padding:5px 0}
+.billing summary:hover,.billing button strong{color:var(--link)}
+.billing p{margin:5px 0 8px;color:var(--ink);line-height:1.45}
+.billing button{display:grid;gap:4px;width:100%;padding:10px 4px;text-align:left;font:inherit;border:0;border-top:1px solid var(--line);background:none;color:var(--text);overflow-wrap:anywhere;cursor:pointer}
+.billing button:hover{background:var(--panel2)}
+.billing :is(button,summary):focus-visible{outline:2px solid var(--link);outline-offset:1px}
