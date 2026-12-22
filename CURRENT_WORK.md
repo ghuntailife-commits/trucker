@@ -699,3 +699,6 @@ claude/pos-release-candidate bd26a57 = 3288a1d + #47 872d3e3 (14 senior codes, k
 - No Do Not Call button added to POS: keys are No answer, Voicemail, Callback, Appointment, Sold, Presented no sale, Not interested, Wrong number, Hung up; Refused view kept; opt-out protections unchanged.
 - Validation: 1046/1046 vitest (171 files), extension 19/19 + verify.cjs, typecheck only test/nonEnglish.test.ts (production baseline), build pass, index 290/14/20/14, Today demo harness 27 PASS / 3 SKIP + Do Not Call blocks C and Call, POS fictional browser: senior SRWLFN counted, paid-up premium excluded, no assumed owner shown, screenshots 100/67/phone day/night redone, no page overflow, no page errors.
 - Rollback: main f2d1528. No migration, env or config.
+
+## 2026-12-22 · Claude · #34 90eae26 matches the candidate's extension 0.3.1 (POS thread)
+Took 52a2483 into review/impact-import, plus one README line. 19/19 tests. Packaged ZIP impact-import-assistant-0.3.1.zip run in Chromium against candidate bd26a57: 18/18, including an error-page Dispatch tab that stops the fill and works again once closed. Hand out the ZIP built from the candidate, not from #34: the build bundles src/pos, so #34 alone lacks the AIL index.
