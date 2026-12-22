@@ -1,0 +1,24 @@
+.notice {padding:10px 14px;border-radius:9px;color:var(--amber);background:var(--amber-bg);font-size:14px;line-height:1.5}
+.preview td {line-height:1.5;overflow-wrap:anywhere}
+.preview tr:global(.posmoved) td {background:color-mix(in srgb,var(--amber-bg) 36%,var(--panel))}
+.preview tr:global(.posmoved) td:first-child {box-shadow:inset 3px 0 var(--amber);padding-left:10px}
+.flag,.replace,.stop {display:inline-block;border-radius:6px;padding:3px 8px;line-height:1.45;font-size:12px;font-weight:600;white-space:normal}
+.flag,.replace {color:var(--amber);background:var(--amber-bg)}
+.stop {color:var(--red);background:var(--red-bg)}
+.phone {display:block;min-width:135px;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.pick {min-inline-size:0;width:100%;border:0;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.pick legend {font-size:12px;color:var(--muted);padding:0 0 5px;font-weight:600}
+.pick label {display:flex;align-items:center;gap:9px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer;color:var(--text);line-height:1.45;font-size:13px;overflow-wrap:anywhere}
+.pick input {margin:0;flex:none;width:16px;height:16px;accent-color:var(--link)}
+.pick label:hover,.pick label:has(:checked) {background:var(--cur);border-color:var(--link)}
+.pick label:focus-within {outline:2px solid var(--link);outline-offset:1px}
+@media(min-width:761px){.preview td:last-child {min-width:285px;width:43%}}
+@media(max-width:760px){
+  .preview,.preview tbody,.preview tr,.preview tr td {display:block;width:100%}
+  .preview thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .preview tr {border-bottom:2px solid var(--line)}
+  .preview tr td:nth-child(n) {padding:5px 10px;border:0;text-align:left;white-space:normal}
+  .preview tr td:last-child {padding-bottom:12px}
+  .preview td:nth-child(2)::before {content:'Policy '}
+  .pick label {min-height:44px}
+}

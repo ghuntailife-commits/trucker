@@ -1,10 +1,11 @@
 // Ring my cell (George, 2026-11-27): Dispatch rings the agent's own phone from the contact's local number, and
 // when they pick up it says who, then connects the contact (bridge-twiml). Also hangs that call up from the screen.
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
 import { DAILY_CAP, dialsToday, lastFromFor, publicUrl, readCell, teamTwilioNumbers, twilioApi, within } from '../../../../src/twilio/server';
 import { twilioE164 } from '../../../../src/twilio/twilio';
 import { cellReady } from '../../../../src/twilio/cell';
+import { checkCall, prepareLater, REFUSED } from '../../../../src/optout/server';
 import { pickFrom } from '../../../../src/quo/localMatch';
 
 export async function POST(req: Request) {
@@ -25,6 +26,9 @@ export async function POST(req: Request) {
     if (!cellReady(pref)) return NextResponse.json({ error: 'Add your cell number under Ring my cell first.' }, { status: 400 });
     const to = twilioE164(body.to ?? '');
     if (!to) return NextResponse.json({ error: 'That number is not a full 10-digit number.' }, { status: 400 });
+    const may = await checkCall(db, to);
+    if (may === 'unknown') after(() => prepareLater(db));
+    if (may !== 'ok') return NextResponse.json({ error: REFUSED[may] }, { status: may === 'blocked' ? 400 : 503 });
     const pool = teamTwilioNumbers(team);
     const used = await within(4000, dialsToday(db), {} as Record<string, number>);
     const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });

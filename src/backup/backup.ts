@@ -37,7 +37,8 @@ export async function readAll(db: SupabaseClient, keys?: string[]): Promise<Row[
   return keys ? out : out.filter(r => !SKIP.test(r.key));
 }
 
-export async function backupNow(db: SupabaseClient, now = Date.now()) {
+/** `also`: more nightly work on the rows this already read. */
+export async function backupNow(db: SupabaseClient, now = Date.now(), also?: (rows: Row[]) => Promise<void>) {
   await ensureBucket(db);
   const rows = await readAll(db);
   const body = pack(rows);
@@ -47,6 +48,7 @@ export async function backupNow(db: SupabaseClient, now = Date.now()) {
   const { data: list } = await db.storage.from(BUCKET).list('', { limit: 200 });
   const old = (list ?? []).map(f => f.name).filter(f => !keepFile(f, now));
   if (old.length) await db.storage.from(BUCKET).remove(old);
+  await also?.(rows);
   return { file: name, rows: rows.length, bytes: body.length, removed: old.length };
 }
 

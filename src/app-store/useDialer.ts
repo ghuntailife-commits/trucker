@@ -2,6 +2,7 @@
 // The dialer's state on the agent's screen. Every click is applied here first with the same rules the server uses,
 // so the screen changes instantly. In the demo the data lives in this browser only; with the database connected,
 // each change is also sent to the server in the background.
+import { keepOptOut } from '../optout/optOut';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Contact, LogEvent } from '../rules/types';
 import { DEFAULT_CONFIG, type Config } from '../rules/config';
@@ -298,7 +299,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       const c = prev.contacts.find(x => x.id === id);
       if (!c) { say('That contact is gone. The list was refreshed.', 'warn'); return prev; }
       const t = Date.now();
-      const r = fn(c, t);
+      const r0 = fn(c, t), r = { ...r0, contact: keepOptOut(c, r0.contact, t) };
       if (r.refused) { say(r.refused, 'warn'); return prev; }
       if (r.ignored) { if (r.message) say(r.message, 'warn'); return r.contact !== c ? { ...prev, contacts: prev.contacts.map(x => (x.id === id ? r.contact : x)) } : prev; }
       say(r.message);
@@ -517,7 +518,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const batch = useCallback((label: string, change: { changed?: Contact[]; added?: Contact[]; removed?: string[]; events?: LogEvent[] }, message: string) => {
     setS(prev => {
       if (!prev) return prev;
-      const changed = new Map((change.changed ?? []).map(c => [c.id, c]));
+      const was = new Map(prev.contacts.map(c => [c.id, c]));
+      const changed = new Map((change.changed ?? []).map(c => [c.id, keepOptOut(was.get(c.id), c, Date.now())]));
       const removed = new Set(change.removed ?? []);
       const before = prev.contacts.filter(c => changed.has(c.id) || removed.has(c.id));
       const snap: Snapshot = { label, before, added: (change.added ?? []).map(c => c.id), logLen: prev.log.length,

@@ -1,11 +1,15 @@
 'use client';
+import { optedOut, optOutNote } from '../../src/optout/optOut';
+import review from './posReview.module.css';
+import { AilReference } from './ailReference';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
 // inbox of households, and each household on its own detail page (‹ Inbox, "3 / 294", up/down to the previous or
 // next household). The page holds the household's people and every number (a number the form marked DO NOT CALL shows
-// so, in red, and can be edited), big action buttons (a Call button per number, Text, Callback, Booked, Pres done,
+// as needing replacement and can be edited), big action buttons (a Call button per number, Text, Callback, Booked, Pres done,
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
+import list from './posList.module.css';
 import w from './posWorkspace.module.css';
 import { Navigation, PolicyFlags, jump } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
@@ -21,9 +25,10 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, policyHistory, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, isPaidUp, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
+import { dialBlock, dncFromLog, isStopped, movedPolicies } from '../../src/pos/policy';
 import { planImport } from '../../src/contacts/importer';
 
 type D = ReturnType<typeof useDialer>;
@@ -62,7 +67,9 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: {
+export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dnc, checkDnc }: {
+  /** numbers on Do Not Call in the contact library, when this person can see it */ dnc?: string[];
+  /** asks the server which of these numbers are on Do Not Call for anyone on the team; throws when it can't tell */ checkDnc?: (nums: string[]) => Promise<string[]>;
   d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean;
   /** open this household (from Contacts) */ openFirst?: string | null; onOpened?: () => void;
 }) {
@@ -96,11 +103,11 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
   const [order, setOrder] = useState<string[]>([]);
   const openHouse = (id: string) => { setOrder(rows.map(c => c.id)); setOpenId(id); };
   // George 2026-12-21: households are scrolled through one page at a time like Impact Mobile; the list is an option
-  const [view, setView0] = useState<'page' | 'list'>('page');
-  useEffect(() => { try { if (localStorage.getItem('dispatch-pos-view') === 'list') setView0('list'); } catch { /* no storage */ } }, []);
+  const [view, setView0] = useState<'page' | 'list' | null>(null);
+  useEffect(() => { try { setView0(localStorage.getItem('dispatch-pos-view') === 'list' ? 'list' : 'page'); } catch { setView0('page'); } }, []);
   const setView = (v: 'page' | 'list') => { setView0(v); try { localStorage.setItem('dispatch-pos-view', v); } catch { /* no storage */ } };
   useEffect(() => { if (openFirst && d.byId.get(openFirst)) { openHouse(openFirst); onOpened?.(); } }, [openFirst]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!openFirst && view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = openId ? d.byId.get(openId) : undefined;
 
   if (cur) {
@@ -110,68 +117,96 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
       <Household key={cur.id} c={cur} d={d} pos={i} total={order.length} api={api}
         onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
         extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
-      {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
+      {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
     </>;
   }
   return (
-    <>
-      <section className="hero">
-        <div className="title">
-          <div className="eyebrow">Existing policyholders from Impact</div>
-          <h1>POS</h1>
-          <div className="passbar"><span>Click a name to open the household. Work it, then the down arrow takes you to the next one.</span></div>
+    <main className={list.inbox}>
+      <header className={list.header}>
+        <div><div className="eyebrow">Policy servicing · Impact</div><h1>POS households</h1></div>
+        <div className={list.actions}>
+          {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
+          <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Switch to your POS households in Today">Power dial in Today</button>
+          <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view →</button>
         </div>
-        {strip}
-      </section>
-
-      <main className="work single">
-        <section className="panel queue">
-          <div className="toolbar posinbox">
-            <label>Last activity<select value={tab} onChange={e => setTab(e.target.value as Tab)}>{TABS.map(([t, l]) => <option key={t} value={t}>{l} ({counts[t]})</option>)}</select></label>
-            <label>Sort by<select value={sort} onChange={e => setSort(e.target.value as Sort)}>
-              <option value="work">Who to call first</option><option value="newest">Assign date, newest first</option><option value="name">Name</option><option value="city">City</option></select></label>
-            <input className="libq" type="search" placeholder="Search name, zip, policy #, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search POS" />
-            <span className="tbtns">
-              {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
-              <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Today switches to your POS households, with auto-dial and the usual result keys">Power dial in Today</button>
-              <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view, one at a time</button>
-            </span>
-          </div>
-          {!all.length ? <div className="empty posempty">
-            <b>No POS households yet.</b>
-            <p>{canImport ? 'Press Import policies and paste the policy text from Impact (a whole household page is fine). Paste one or many at once; you see every one before anything saves.' : 'Your POS households show here once they are imported.'}</p>
-          </div> : <div className="tscroll tall">
-            <table className="qt pos">
-              <thead><tr><th>Name</th><th className="num">Age</th><th>Client since</th><th>Owner</th><th className="num">Coverage</th><th className="num">Premium</th><th>City, State</th><th>Numbers</th><th>Last activity</th><th className="num">Dials</th><th>Call notes</th></tr></thead>
-              <tbody>
-                {rows.map(c => {
-                  const f = {...houseFacts(c, d.now),...policyHistory(c.pos?.policies??[],d.now)}, nums = peopleOf(c).flatMap(x => x.numbers);
-                  const ins = peopleOf(c).filter(x => x.roles.includes('Insured'));
-                  const left = callable(c).filter(x => !x.n.last).length, fix = nums.filter(n => !n.num).length;
-                  return <tr key={c.id} onClick={() => { setView('page'); openHouse(c.id); }}>
-                    <td className="strong"><button type="button" className={`poslink ${w.listName}`}>{c.first} {c.last}</button>
-                      {f.policies > 1 && <span className="poscomb" title={`${f.policies} policies in the household`}>{f.policies} policies</span>}
-                      {ins.length > 1 && <span className="posmulti" title={ins.map(x => x.name).join(', ')}>{ins.length} insured</span>}</td>
-                    <td className="num">{f.age}</td>
-                    <td className="tnum">{f.oldestIssue ? <>{new Date(f.oldestIssue).getFullYear()} <small className="muted">· {f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small></> : ''}</td>
-                    <td>{f.owner}</td>
-                    <td className="num">{f.coverage ? money(f.coverage) : '—'}{f.lapsed ? <small className="posbad"> · {f.lapsed} lapsed</small> : null}{f.declines.length>0 && <small className="posbad"> · {f.declines.length} declined</small>}</td>
-                    <td className="num">{f.monthly ? `$${f.monthly.toFixed(2)}/mo` : '—'}</td>
-                    <td>{f.place}</td>
-                    <td>{nums.filter(n => n.num).length}{left ? <small className="muted"> · {left} new</small> : null}{fix ? <span className="posdnc">{fix} to fix</span> : null}</td>
-                    <td>{lastActivity(c) ? <span className="pill">{lastActivity(c)}{c.callAt && isOpen(c) ? ` · ${md(c.callAt, TZ)}` : ''}</span> : <span className="muted">New</span>}{c.lastDialed ? <small className="muted"> {mdTime(c.lastDialed, TZ)}</small> : null}</td>
-                    <td className="num">{c.dials}</td>
-                    <td className="posnote" title={f.lastNote}>{f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/, '')}</td>
-                  </tr>;
-                })}
-                {!rows.length && <tr><td colSpan={11} className="muted">Nobody here{q ? ' for that search' : ''}.</td></tr>}
-              </tbody>
+      </header>
+      {strip}
+      <section className={list.panel} aria-label="POS household list">
+        <div className={list.views} role="group" aria-label="Quick filters">
+          {([['all','All households'],['fresh','Not called'],['booked','Follow-up'],['noanswer','No answer'],['fix','Numbers to fix']] as const).map(([id,label])=>
+            <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label} <span>{counts[id]}</span></button>)}
+        </div>
+        <div className={list.toolbar}>
+          <input type="search" placeholder="Search name, ZIP, policy # or phone" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search POS" />
+          <label>Activity<select value={tab} onChange={e=>setTab(e.target.value as Tab)}>{TABS.map(([t,l])=><option key={t} value={t}>{l} ({counts[t]})</option>)}</select></label>
+          <label>Sort by<select value={sort} onChange={e=>setSort(e.target.value as Sort)}>
+            <option value="work">Who to call first</option><option value="newest">Assign date, newest first</option><option value="name">Name</option><option value="city">City</option>
+          </select></label>
+          <div role="status">{rows.length} of {all.length}{(q||tab!=='all')&&<button type="button" onClick={()=>{setQ('');setTab('all')}}>Clear filters</button>}</div>
+        </div>
+        {!all.length ? <div className="empty posempty">
+          <b>No POS households yet.</b>
+          <p>{canImport ? 'Import policy text from Impact to review your first batch.' : 'Your POS households will appear here once imported.'}</p>
+        </div> : !rows.length ? <div className="empty posempty"><b>No matching households</b><p>Adjust your search or clear the filters.</p></div> :
+          <div className={list.scroll}>
+            <table className={list.table} aria-label="Policy servicing households">
+              <thead><tr><th>Household</th><th>Policies &amp; people</th><th>Coverage &amp; premium</th><th>Activity &amp; numbers</th><th>Latest note</th></tr></thead>
+              <tbody>{rows.map(c=>{
+                const policies=c.pos?.policies??[], f=houseFacts(c,d.now), history=policyHistory(policies,d.now);
+                const people=peopleOf(c), briefs=insuredBriefs(c,d.now);
+                const activeInsured=briefs.filter(b=>b.active>0);
+                const unique=(names:string[])=>names.filter((name,i)=>names.findIndex(other=>samePerson(name,other))===i);
+                const owners=unique(briefs.flatMap(b=>b.owners)), payers=unique(briefs.flatMap(b=>b.payers));
+                const partialPayer=history.inForce.some(p=>!p.payer?.trim());
+                const sameRoles=!partialPayer&&owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
+                const wl=briefs.reduce((s,b)=>s+b.wl,0), term=briefs.reduce((s,b)=>s+b.term,0), acc=briefs.reduce((s,b)=>s+b.acc,0);
+                const kind=tagKind(c.tag);
+                const missing=!hasNum(c)&&kind==='none'&&!c.dials;
+                const unknown=unclassifiedPlans(history.inForce);
+                const accent=missing?list.warn:kind==='callback'?list.callback:kind==='scheduled'?list.appointment:kind==='none'&&!c.dials?list.untouched:'';
+                const nums=people.flatMap(p=>p.numbers), fresh=callable(c).filter(x=>!x.n.last).length;
+                const total=nums.filter(n=>n.num).length, fix=nums.length-total;
+                const next=c.callAt&&isOpen(c)?mdTime(c.callAt,TZ):'';
+                const pending=policies.filter(p=>policyStatus(p)==='Pending').length;
+                const flags=[pending&&pending+' pending',history.lapsed&&history.lapsed+' lapsed',history.declines.length&&history.declines.length+' declined'].filter(Boolean);
+                const recent=nums.filter(n=>n.last).sort((a,b)=>b.last!.at-a.last!.at)[0]?.last;
+                const activity=!c.tag&&recent&&c.lastDialed===recent.at?RES_LABEL[recent.result]:lastActivity(c);
+                const note=f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/,'');
+                return <tr key={c.id} onClick={()=>openHouse(c.id)}>
+                  <td>
+                    <button type="button" className={list.name}>{c.first} {c.last}</button>
+                    <small>{[f.age&&'Age '+f.age,f.place].filter(Boolean).join(' · ')}</small>
+                    {history.oldestIssue&&<small>Since {new Date(history.oldestIssue).getFullYear()} · {history.oldestYears} yr{history.oldestYears===1?'':'s'}</small>}
+                  </td>
+                  <td>
+                    <strong>{history.inForce.length} of {f.policies} active{activeInsured.length>0?' · '+activeInsured.length+' insured':''}</strong>
+                    {activeInsured.length>1&&<small>Insured · {activeInsured.map(b=>b.name).join(', ')}</small>}
+                    {!!owners.length&&<small>{sameRoles?'Owner & payer':'Owner'} · {owners.join(', ')}</small>}
+                    {!sameRoles&&!!payers.length&&<small className={list.payer}>{partialPayer?'Payer on some policies':'Payer'} · {payers.join(', ')}</small>}
+                    {!!flags.length&&<small className={list.warn}>{flags.join(' · ')}</small>}
+                  </td>
+                  <td><span className={list.mobile}>Coverage &amp; premium</span>
+                    {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
+                    {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
+                    {acc>0&&<small className={list.accident}>Accidental {money(acc)}</small>}
+                    {!!unknown.length&&<small className={list.warn}>Excluded · verify {unknown.map(planToVerify).join(', ')}</small>}
+                    {!unknown.length&&!wl&&!term&&!acc&&<small>No active amount</small>}
+                    <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
+                  </td>
+                  <td>
+                    <strong className={accent?list.badge+' '+accent:undefined}>{missing?'Needs a number':kind==='scheduled'?'Appointment':activity||'Not called'}</strong>
+                    {next&&<small className={list.scheduled}>{next}</small>}
+                    <small>{c.dials} dial{c.dials===1?'':'s'}{c.lastDialed?' · '+mdTime(c.lastDialed,TZ):''}</small>
+                    <small>{total} number{total===1?'':'s'}{fresh?' · '+fresh+' untried':''}{fix>0&&<span className={list.warn}> · {fix} to fix</span>}</small>
+                  </td>
+                  <td><span className={list.mobile}>Latest note</span><span className={list.note} title={f.lastNote}>{note||'—'}</span><span aria-hidden="true" className={list.arrow}>›</span></td>
+                </tr>;
+              })}</tbody>
             </table>
           </div>}
-        </section>
-      </main>
-      {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
-    </>
+      </section>
+      {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
+    </main>
   );
 }
 
@@ -225,6 +260,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
+  const householdLife=briefs.reduce((sum,b)=>sum+lifeTotal(b),0);
+  const unknown=unclassifiedPlans(f.inForce);
   const [person,filter]=useState('');
   const [folded,fold]=useState<Set<string>>(()=>new Set());
   const [drawer,setDrawer]=useState(false);
@@ -284,12 +321,13 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Household base coverage</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Household life coverage</span><b>{householdLife ? money(householdLife) : '—'}</b></div>
               <div><span>Household premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
+          {!!unknown.length&&<div className="phmulti">Excluded from coverage totals · verify {unknown.map(planToVerify).join(', ')}</div>}
           {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people with policy records in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
           {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
@@ -310,13 +348,13 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
               <div><span>Accidental</span><b>{b.acc ? money(b.acc) : '—'}</b></div>
             </div>}
-            <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
+            <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.declined ? ` · ${b.declined} declined` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
             {b.inForce.length>0&&<details className={w.billing}>
               <summary>Review billing · {b.inForce.length} in force</summary>
               <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
               {b.inForce.map(p=><button type="button" key={p.policyNumber} onClick={()=>focusPolicy(b.name,p)}>
                 <strong>{p===main?'Main · ':''}#{p.policyNumber} · {p.fields.IssueDate||'Issue date unavailable'} →</strong>
-                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
+                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
                 <span>Paid to {p.fields.Paidto||'—'} · {p.fields.BillingMode||'Billing mode unavailable'}{p.fields.DueDay?' · Due day '+p.fields.DueDay:''}</span>
                 {p.fields.LoanValue&&<span>Loan value · {p.fields.LoanValue}</span>}
               </button>)}
@@ -337,7 +375,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
           {!displayed.length&&<p>No matching policies. Select All insured to review the household.</p>}
           <div className="pcards">{displayed.map((p, i) => <Fragment key={p.policyNumber}>
             {i === 1 && !person && <div className="pcassoc">Associated Household Policies</div>}
-            <PolicySummary open={!folded.has(p.policyNumber)} toggle={()=>fold(prev=>{const next=new Set(prev);if(next.has(p.policyNumber))next.delete(p.policyNumber);else next.add(p.policyNumber);return next})} p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />
+            <PolicySummary open={!folded.has(p.policyNumber)} toggle={()=>fold(prev=>{const next=new Set(prev);if(next.has(p.policyNumber))next.delete(p.policyNumber);else next.add(p.policyNumber);return next})} p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api, d.say)} />
           </Fragment>)}</div>
         </section>
 
@@ -377,9 +415,11 @@ function PosAiBrief({ c }: { c: Contact }) {
 }
 
 /** Call any number: one already on the household keeps its history; a new one is added to the insured first. */
-function callNum(c: Contact, raw: string, api: PosCallApi) {
+function callNum(c: Contact, raw: string, api: PosCallApi, say: D['say']) {
   const num = digits10(raw);
   if (num.length !== 10) return;
+  const why = dialBlock(c, num);
+  if (why) { say(`${phone(num)} ${why}. Not dialed.`, 'warn'); return; }
   const have = allNumbers(c).find(x => x.n.num === num);
   if (have) { api.onCallNumber(c, have.n.id); return; }
   const who = peopleOf(c).find(p => p.roles.includes('Insured')) ?? peopleOf(c)[0];
@@ -402,7 +442,7 @@ function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle
         <span className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''}</span></span>
       <span className="pcbarr">
         <span><small>Coverage</small> {b ? money(b.coverage) : '—'}</span>
-        <span><small>Premium</small> {monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
+        <span><small>Premium</small> {isPaidUp(p) ? 'Paid up' : monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
         {yrs != null && <span><small>Issued</small> {p.fields.IssueDate}{` · ${yrs} yrs`}</span>}
         <span className={`pcst ${tone}`}>{st}</span>
         <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
@@ -418,10 +458,12 @@ const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').repl
 function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;c: Contact; d: D; api: PosCallApi }) {
   const people = peopleOf(c);
   // owners and payers first: they make the decision (George 12/21 9:38 PM: reach the payer and owner if you can)
-  const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
-  const weight = (id: string) => { const r = op.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
+  const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name, 'recorded')]));
+  const priority = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
+  const weight = (id: string) => { const r = priority.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
   const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n }))).sort((a, b) => weight(b.pp.id) - weight(a.pp.id));
-  const deciders = people.filter(pp => weight(pp.id) > 0);
+  // the heading names only roles Impact recorded; call order (weight) still assumes the insured owns an unowned policy
+  const deciders = people.filter(pp => { const r = op.get(pp.id); return !!r && (r.owner > 0 || r.payer > 0); });
   const next = callable(c)[0];
   const cur = c.pos?.current;
   const onCall = api.call?.id === c.id;
@@ -488,13 +530,14 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
         <span className="cb-num">{curNum ? `${curNum.pp.name.split(' ')[0]} · ${curNum.n.label} ${phone(curNum.n.num)}` : api.call?.num}</span></span>
       <span className="endcall">End</span></button>}
     {lastNote&&<button className={w.last} onClick={()=>{close();jump('Notes')}}><b>Latest note →</b><span>{lastNote}</span></button>}
-    {deciders.length > 0 && <div className="pldeciders"><b>Owner &amp; payer</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
+    {deciders.length > 0 && <div className="pldeciders"><b>{(() => { const rs = deciders.map(pp => op.get(pp.id)!); const o = rs.some(r => r.owner), y = rs.some(r => r.payer); return o && y ? 'Owner & payer' : y ? 'Payer' : 'Owner'; })()}</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
     <div className="plnums">
+      {optedOut(c) && <p className="quietnote" role="note">{optOutNote(c)}</p>}
       {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
           {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}
-          <small className="muted">{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
-        <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => manualCall(n.id)}><Ic d={IC.phone} /> Call</button>
+          <small className="muted">{isStopped(c, n.num) ? 'Opted out · calls blocked · ' : ''}{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
+        <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || !!dialBlock(c, n.num)} onClick={() => manualCall(n.id)}><Ic d={IC.phone} /> Call</button>
       </div>)}
       {!nums.length && <p className="hint">No numbers yet. <button className="linkish" onClick={()=>{close();jump('Household')}}>Review household numbers</button></p>}
     </div>
@@ -503,7 +546,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
       <button className={`btn ${pad ? 'on' : ''}`} aria-expanded={pad} onClick={() => setPad(p => !p)}>Dialpad</button>
       <button className="btn" disabled={!hasNum(c)} onClick={() => api.onAction(c, 'text')}>Text</button>
     </div>
-    {pad && <PosDialpad inCall={api.inCall} onCall={n => callNum(c, n, api)} onClose={() => setPad(false)} />}
+    {pad && <PosDialpad inCall={api.inCall} onCall={n => callNum(c, n, api, d.say)} onClose={() => setPad(false)} />}
     <div className="keys pos">
       {KEYS.map(([k, n, label]) => <button key={k} className={`k ${k === 'appt' ? 'prime' : ''} ${k === 'sold' ? 'sold' : ''} ${pending === k ? 'armed' : ''}`} onClick={() => press(k)}>{label}<small>{n}</small></button>)}
     </div>
@@ -542,7 +585,7 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
         <div className="hhhead">
           <span className="hhav" aria-hidden>{initials(pp.name)}</span>
           <div className="hhname"><NameEdit name={pp.name} onSave={v => save('POS edit', renamePerson(c, pp.id, v), 'Name saved.')} />
-            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
+            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name, 'recorded'); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
         </div>
         <div className="hhnums">
           {pp.numbers.map(n => <div key={n.id} className={`hhnum ${n.last?.result === 'wrong' ? 'wrong' : ''} ${!n.num ? 'fix' : ''}`}>
@@ -551,7 +594,8 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
               <span className="hhlbl">{n.label}</span>
               {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
                 <span className="hhno">{phone(n.num)}</span>
-                <span className={`hhst ${n.last ? n.last.result : 'new'}`}>{n.last ? `${RES_LABEL[n.last.result]} · ${md(n.last.at, TZ)}` : 'Not tried'}</span>
+                {isStopped(c, n.num) && <span className={review.stop}>Opted out · calls blocked</span>}
+                <span className={`hhst ${n.last ? n.last.result : isStopped(c, n.num) ? '' : 'new'}`}>{n.last ? `${RES_LABEL[n.last.result]} · ${md(n.last.at, TZ)}` : 'Not tried'}</span>
                 <span className="hhact">
                   <select className="hhmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
                     <option value="">Mark</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>
@@ -583,8 +627,8 @@ function FixSlot({ n, onSave, onRemove }: { n: PosNumber; onSave: (num: string) 
   const [num, setNum] = useState('');
   const [open, setOpen] = useState(false);
   if (!open) return <>
-    <span className="hhdnc" title="Impact's form has this written instead of a number">{n.formText || 'No number'}</span>
-    <span className="hhact"><button className="linkish" onClick={() => setOpen(true)}>Fix</button>
+    <span className={review.replace} title={`Impact: ${n.formText || 'No number'}${n.past?.length ? ` (was ${phone(n.past[n.past.length - 1].num)})` : ''}`}>{n.formText ? 'Wrong number' : 'Missing number'} · needs replacement</span>
+    <span className="hhact"><button className="linkish" onClick={() => setOpen(true)}>Add replacement</button>
       <button className="linkish muted hhx" onClick={onRemove} title="Remove: nothing to put here" aria-label={`Remove the ${n.label.toLowerCase()} line`}>✕</button></span>
   </>;
   return <form className="hhfixf" onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
@@ -677,7 +721,7 @@ export function PolicyCard({ p, assoc, onDial,compact=false }: { compact?:boolea
       <dl className="posgrid">{grid(GRID_LEFT)}</dl>
       <dl className="posgrid">{grid(GRID_RIGHT)}</dl>
       {p.plans.length > 0 && <div className={w.tableWrap}><table className="posplans"><thead><tr><th>Plan</th><th>Coverage</th><th>{compact?'Annual premium':'AnnPrem'}</th><th>Cease</th><th>Age</th></tr></thead>
-        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table></div>}
+        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan && <AilReference code={x.plan}/>}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table></div>}
     </div>
     <div className="posfoot">
       <div><span className="poslbl">Comments:</span> {p.comments}</div>
@@ -705,51 +749,96 @@ function PosNotes({ c, d }: { c: Contact; d: D }) {
 }
 
 /** Paste policy text (one or many households) or pick .txt files, see what each policy will do, then save them all as one step. */
-function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
+function PosImport({ d, onClose, dnc = [], check }: { d: D; onClose: () => void; dnc?: string[]; check?: (nums: string[]) => Promise<string[]> }) {
   const [text, setText] = useState('');
   const [plan, setPlan] = useState<PosImportLine[] | null>(null);
-  const read = () => setPlan(planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId }));
+  const [moved, setMoved] = useState<Set<string>>(new Set());   // policies whose household changed since the preview
+  const [picks, setPicks] = useState<Record<string, string>>({});   // policy number → the household chosen for it
+  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState('');   // why the team's Do Not Call could not be checked
+  const teamDnc = useRef<string[]>([]);     // numbers in this text on Do Not Call for anyone on the team
+  const planNow = (p: Record<string, string>) => planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId, picks: p, dnc: [...dnc, ...teamDnc.current, ...dncFromLog(d.log, d.contacts)] });
+  // checked with the server first: a number must not become callable because it is new to this agent (George, 2026-12-22)
+  const read = async () => {
+    setMoved(new Set()); setPicks({}); setAsked('');
+    if (check) {
+      setAsking(true);
+      try { teamDnc.current = await check(parsePolicies(text, Date.now()).flatMap(p => [p.home, p.mobile]).filter(Boolean)); }
+      catch { setAsked('Could not check Do Not Call for the team, so nothing was read. Check your connection and press Read policies again.'); return; }
+      finally { setAsking(false); }
+    }
+    setPlan(planNow({}));
+  };
+  const choose = (policy: string, dest: string) => { const p = { ...picks, [policy]: dest }; setPicks(p); setPlan(planNow(p)); };
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
     const parts: string[] = [];
     for (const f of [...files]) parts.push(await f.text());
     setText(t => [t, ...parts].filter(Boolean).join('\n\n')); setPlan(null);
   };
-  const good = plan?.filter(l => l.action !== 'skip') ?? [];
+  const good = plan?.filter(l => l.action !== 'skip' && l.action !== 'review') ?? [];
+  const open = plan?.filter(l => l.action === 'review').length ?? 0;
   const homes = new Set(good.map(l => l.contact?.id)).size;
   const save = () => {
-    if (!plan) return;
-    const { added, changed } = posImportChanges(plan);
+    if (!plan || open) return;
+    // a call result or an edit since the preview is kept: plan again from the contacts as they are now
+    const fresh = planNow(picks), diff = movedPolicies(plan, fresh);
+    if (diff.size) { setPlan(fresh); setMoved(diff); return; }
+    const { added, changed } = posImportChanges(fresh);
     const events = added.length ? [{ at: Date.now(), contactId: '', list: 'POS', first: '', last: '', phone: '', kind: 'Import' as const, count: added.length, tag: '', dials: 0 }] : [];
     d.batch('POS import', { added, changed, events }, `POS: added ${added.length} household${added.length === 1 ? '' : 's'}${changed.length ? `, updated ${changed.length}` : ''}${plan.length - good.length ? `, skipped ${plan.length - good.length}` : ''}.`);
     onClose();
   };
   return <Dialog title="Import POS policies" onClose={onClose} wide="x">
     {!plan ? <>
-      <p className="hint">Paste the policy text from Impact. A whole household page (with its Associated Household Policies) or many pages in a row is fine. Policies for the same household go together, and every person on them keeps their own numbers. A phone that says DO NOT CALL shows that way and can be edited later. Nothing saves until you check the list on the next step.</p>
+      <p className="hint">Paste the policy text from Impact. A whole household page (with its Associated Household Policies) or many pages in a row is fine. Policies for the same household go together, and every person on them keeps their own numbers. A phone that says DO NOT CALL was a wrong number: it shows as needing a new one. Nothing saves until you check the list on the next step.</p>
       <textarea className="posta" value={text} onChange={e => setText(e.target.value)} placeholder="Paste policy text here" aria-label="Policy text" autoFocus />
+      {asked && <p className={review.notice} role="alert">{asked}</p>}
       <div className="row2 dlfoot">
         <label className="btn">Add .txt files<input type="file" accept=".txt,text/plain" multiple hidden onChange={e => { void pick(e.target.files); e.target.value = ''; }} /></label>
-        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim()} onClick={read}>Read policies</button></span>
+        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim() || asking} onClick={() => void read()}>{asking ? 'Checking Do Not Call…' : 'Read policies'}</button></span>
       </div>
     </> : <>
+      {moved.size > 0 && <p className={review.notice} role="alert"><b>Household matches changed. Nothing was saved.</b> Review the highlighted rows before saving again.</p>}
+      {open > 0 && <p className={review.notice} role="status"><b>{open} polic{open === 1 ? 'y needs' : 'ies need'} your review.</b> Choose a household for each highlighted policy or leave it out.</p>}
       <p className="hint">{plan.length ? `Found ${plan.length} polic${plan.length === 1 ? 'y' : 'ies'} for ${homes} household${homes === 1 ? '' : 's'}. ${good.length} will save.` : 'No policies found in that text. Check that it includes the PolicyNumber line.'}</p>
       <div className="tscroll" style={{ maxHeight: 420 }}>
-        <table className="rt">
+        <table className={`rt ${review.preview}`}>
           <thead><tr><th>Insured</th><th>Policy</th><th>Numbers</th><th>What happens</th></tr></thead>
           <tbody>{plan.map((l, i) => {
             const p = l.contact?.pos?.policies.find(x => x.policyNumber === l.policyNumber);
-            return <tr key={i} className={l.action === 'skip' ? 'muted' : ''}>
+            return <tr key={i} className={moved.has(l.policyNumber) || l.action === 'review' ? 'posmoved' : l.action === 'skip' ? 'muted' : ''}>
               <td><b>{l.name}</b>{p?.age && <small className="muted"> · {p.age}</small>}</td>
-              <td>{l.policyNumber}{p && <small className="muted"> · {policyLine(p)}</small>}</td>
-              <td>{p ? [p.home && `Home ${phone(p.home)}`, p.mobile && `Mobile ${phone(p.mobile)}`, ...fixOf(p).map(f => `${f.which === 'home' ? 'Home' : 'Mobile'}: ${f.text}`)].filter(Boolean).join(' · ') : ''}</td>
-              <td>{l.result}</td>
+              <td>{l.policyNumber}{p && <small className="muted"> · {p.plans[0]?.plan ? <><AilReference code={p.plans[0].plan}/>{policyLine(p).slice(p.plans[0].plan.length)}</> : policyLine(p)}</small>}</td>
+              <td>{p && <>
+                {(['home','mobile'] as const).map(field => {
+                  const num = p[field];
+                  if (!num) return null;
+                  return <span className={review.phone} key={field}>{field === 'home' ? 'Home' : 'Mobile'} {phone(num)}
+                    {l.contact && isStopped(l.contact,num) && <span className={review.stop}>Opted out · calls blocked</span>}
+                  </span>;
+                })}
+                {fixOf(p).map(f => <span key={f.which} title={f.text} className={review.replace}>
+                  {f.which === 'home' ? 'Home' : 'Mobile'} · marked wrong in Impact</span>)}
+              </>}</td>
+              <td>
+                {moved.has(l.policyNumber) && <div><span className={review.flag}>Household match changed</span></div>}
+                {l.result}
+                {l.options && <fieldset className={review.pick}>
+                  <legend>Household for policy {l.policyNumber}</legend>
+                  {l.options.map(o => <label key={o.dest}>
+                    <input type="radio" name={`pos-household-${i}`} checked={picks[l.policyNumber] === o.dest}
+                      onChange={() => choose(l.policyNumber,o.dest)} />
+                    <span>{o.label}</span>
+                  </label>)}
+                </fieldset>}
+              </td>
             </tr>;
           })}</tbody>
         </table>
       </div>
       <div className="row2 dlfoot"><button className="btn" onClick={() => setPlan(null)}>Back</button>
-        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!good.length} onClick={save}>Save {good.length}</button></span></div>
+        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!good.length || open > 0} onClick={save}>Save {good.length}</button></span></div>
     </>}
   </Dialog>;
 }
