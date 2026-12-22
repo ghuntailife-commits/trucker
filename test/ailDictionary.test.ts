@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { codeKey, dictionaryStats, explainCode, familyStem, lookupCode, productFrom, searchDictionary, dictionaryLines, codesIn } from '../src/ail/dictionary';
+import { allEntries, rejoin, codeKey, dictionaryStats, explainCode, familyStem, lookupCode, productFrom, searchDictionary, dictionaryLines, codesIn } from '../src/ail/dictionary';
 import { calculationKind, classifyCoverage, compareWithDispatch } from '../src/ail/coverage';
 import { dictionaryAnswer, dictionaryContext } from '../src/ail/spotter';
 
@@ -134,5 +134,32 @@ describe('review fixes (Codex cross-review, 2026-12-22)', () => {
     expect(dictionaryAnswer('what does strc10fn mean')!.answer).toMatch(/renewable and convertible/);
     expect(dictionaryAnswer('what does lwlrmn stand for')!.answer).toMatch(/Whole life/);
     expect(dictionaryAnswer('is LWLRMN whole life?')!.codes).toEqual(['LWLRMN']);
+  });
+});
+
+describe('second review (2026-12-22 PM)', () => {
+  test('RWLSMN: its plan code is scanned as "1 2.2.1 25" inside the Select Life series, so it is held', () => {
+    const e = lookupCode('RWLSMN').entry!;
+    expect(e.planCodes).toContain('1 2.2.1 25'); // kept as printed, never repaired
+    expect(e.seriesCodes).toEqual(['1 227']);
+    expect(classifyCoverage('RWLSMN')).toMatchObject({ kind: null, basis: 'held' });
+  });
+  test('WLSPL: "whol e Life Male Sngl Prm" reads as single-premium whole life (not Select Life)', () => {
+    expect(rejoin('whol e Life')).toBe('whole Life');
+    const e = lookupCode('WLSPL').entry!;
+    expect(e.productType).toBe('whole_life');
+    expect(e.seriesCodes).toEqual(['1 625']);
+    expect(classifyCoverage('WLSPL')).toMatchObject({ kind: 'wl', basis: 'source_exact', reviewed: false });
+    expect(calculationKind('WLSPL')).toBeNull();
+  });
+  test('agentDescription: short, from the source words only, never approval notes', () => {
+    expect(lookupCode('STRC10FN').entry!.agentDescription).toBe('10-year renewable and convertible term life insurance.');
+    expect(lookupCode('TRC10FN').entry!.agentDescription).toBe('10-year renewable and convertible term life · female, non-smoker');
+    expect(lookupCode('TC20FN').entry!.agentDescription).toMatch(/^20-year level term life/);
+    expect(lookupCode('WLSPL').entry!.agentDescription).toMatch(/^Single-premium whole life/);
+    expect(lookupCode('WLSMS').entry!.agentDescription).toMatch(/^Select Life plan \(coverage type not confirmed\)/);
+    expect(lookupCode('TL10').entry!.agentDescription).toBeNull(); // conflicting rows
+    expect(lookupCode('NOWOP').entry!.agentDescription).toBeNull(); // no AIL source
+    for (const e of allEntries()) if (e.agentDescription) expect(e.agentDescription, e.code).not.toMatch(/George|Dispatch|approv|source|list/i);
   });
 });

@@ -31,7 +31,7 @@ classifyCoverage('TRC10FN')          // { kind: 'term', basis: 'source_exact', r
 ```
 
 `DictEntry` fields: `code` (as printed, never rewritten), `key`, `kind` ('plan' | 'term'), `name`, `definition`,
-`category`, `subcategory`, `productType`, `aliases`, `planCodes`, `forms`, `series`, `variant` {sex, tobacco, state},
+`category`, `subcategory`, `productType`, `aliases`, `planCodes`, `forms`, `series`, `seriesCodes` (plan-code series the rows sit in, e.g. "1 227"), `agentDescription` (short plain-English line for agents, or null), `variant` {sex, tobacco, state},
 `currentlySold`, `coverage` {life, accidental, rider, restriction} (null = source silent), `limitations`, `sources`
 [{doc, page, planCode, text, parse}], `verification`, `conflicts`, `notes`.
 
@@ -70,3 +70,10 @@ keep their raw text and page for review. Google Docs also turned "$...$" spans i
 the extractor rebuilds what it can and flags the rest. The list covers plan codes only: it has no rider
 list, billing modes, policy statuses, requirements, nonforfeiture options or beneficiary terms. Those categories exist
 in the schema and glossary, empty or unknown, until an AIL source for them is added.
+
+## agentDescription
+
+Built only from the source's words: product type plus what the plan name states (term length, renewable/convertible,
+level, term to age N, N-pay, single premium, senior) and sex/tobacco when every row agrees. Select Life reads "Select
+Life plan (coverage type not confirmed)". Null for conflicting rows, needs-review entries and glossary words without an
+AIL meaning. Never contains approval notes or source references; the verbatim wording stays in `name` and `sources`.

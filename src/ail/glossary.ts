@@ -11,6 +11,8 @@ export interface GlossaryTerm {
   term: string;
   name: string | null;
   definition: string | null;
+  /** Short plain-English line for agents; omit when the meaning is not confirmed. */
+  agentDescription?: string;
   category: string;
   subcategory?: string;
   productType?: ProductType;
@@ -28,7 +30,7 @@ const GEORGE = 'George (owner), Dispatch business rule';
 
 export const GLOSSARY: GlossaryTerm[] = [
   // ---- confirmed by George, not on the list as printed --------------------------------------------------------
-  { term: 'STRC10FN', name: '10-year renewable and convertible term', category: 'Term', subcategory: 'Renewable and convertible term', productType: 'term',
+  { term: 'STRC10FN', agentDescription: '10-year renewable and convertible term life insurance.',  name: '10-year renewable and convertible term', category: 'Term', subcategory: 'Renewable and convertible term', productType: 'term',
     definition: 'Term life insurance: 10-year renewable and convertible term. Counts as term and as life coverage; not whole life, not accidental.',
     life: true, accidental: false, rider: null, restriction: null,
     sources: [{ doc: GEORGE, page: null, text: 'George, 2026-12-22: STRC10FN is 10-year renewable and convertible term insurance.' }],
@@ -37,23 +39,23 @@ export const GLOSSARY: GlossaryTerm[] = [
       'Applies to STRC10FN only. Other STRC codes need their own confirmation.'] },
 
   // ---- rider and benefit codes Impact prints on plan rows (not on the plan list) ------------------------------
-  { term: 'ADB', name: 'Accidental death benefit', category: 'Accidental death & dismemberment', subcategory: 'Rider', productType: 'accident', aliases: ['AD', 'ADD', 'AD&D'],
+  { term: 'ADB', agentDescription: 'Accidental death benefit rider. Pays only for accidental death; not life coverage.',  name: 'Accidental death benefit', category: 'Accidental death & dismemberment', subcategory: 'Rider', productType: 'accident', aliases: ['AD', 'ADD', 'AD&D'],
     definition: 'Accidental death benefit rider. Dispatch counts it as accidental coverage, separate from life coverage.',
     life: false, accidental: true, rider: true,
     sources: [{ doc: DISPATCH, page: null, text: 'ADB / ADD / AD&D lines count as accidental (acc), kept out of life totals.' }],
     verification: 'extracted',
     notes: ['The plan list mentions "ADB PROTECTOR" in comments (p. 64) but has no ADB row. Exact contract terms: not in the source.'] },
-  { term: 'WP', name: 'Waiver of premium', category: 'Riders and supplemental benefits', subcategory: 'Waiver of premium', productType: 'rider', aliases: ['WOP'],
+  { term: 'WP', agentDescription: 'Waiver of premium rider. No death benefit of its own.',  name: 'Waiver of premium', category: 'Riders and supplemental benefits', subcategory: 'Waiver of premium', productType: 'rider', aliases: ['WOP'],
     definition: 'Waiver of premium rider. Dispatch treats it as a rider with no death benefit of its own.',
     life: false, accidental: false, rider: true,
     sources: [{ doc: DISPATCH, page: null, text: 'WP carries no death benefit of its own.' }], verification: 'extracted',
     notes: ['Not on the plan list. When premiums are waived and for which disabilities: not in the source.'] },
-  { term: 'GIO', name: 'Guaranteed insurability option', category: 'Riders and supplemental benefits', subcategory: 'Guaranteed insurability options', productType: 'rider',
+  { term: 'GIO', agentDescription: 'Guaranteed insurability option rider. No death benefit of its own.',  name: 'Guaranteed insurability option', category: 'Riders and supplemental benefits', subcategory: 'Guaranteed insurability options', productType: 'rider',
     definition: 'Guaranteed insurability option rider. Dispatch treats it as a rider with no death benefit of its own.',
     life: false, accidental: false, rider: true,
     sources: [{ doc: DISPATCH, page: null, text: 'GIO carries no death benefit of its own.' }], verification: 'extracted',
     notes: ['Not on the plan list. Option dates and amounts: not in the source.'] },
-  { term: 'TERM ILL', name: 'Terminal illness', category: 'Riders and supplemental benefits', subcategory: 'Accelerated benefit', productType: 'rider',
+  { term: 'TERM ILL', agentDescription: 'Terminal illness rider. Not term insurance; no death benefit of its own.',  name: 'Terminal illness', category: 'Riders and supplemental benefits', subcategory: 'Accelerated benefit', productType: 'rider',
     definition: 'Terminal illness rider. Dispatch treats it as a rider with no death benefit of its own (it is not term insurance).',
     life: false, accidental: false, rider: true,
     sources: [{ doc: DISPATCH, page: null, text: 'TERM ILL (terminal illness) carries no death benefit of its own.' }], verification: 'extracted',
@@ -64,23 +66,23 @@ export const GLOSSARY: GlossaryTerm[] = [
     notes: ['Dispatch already treats this as a rider, but no AIL source in the project says what it stands for. Ask George or add the ARC rider list.'] })),
 
   // ---- words the plan list uses inside its descriptions ---------------------------------------------------------
-  { term: 'Ren/Conv', name: 'Renewable and convertible', category: 'Term', subcategory: 'Renewable and convertible term', aliases: ['Ren/Con', 'R&C', 'Ren Conv'],
+  { term: 'Ren/Conv', agentDescription: 'Renewable and convertible (term plans).',  name: 'Renewable and convertible', category: 'Term', subcategory: 'Renewable and convertible term', aliases: ['Ren/Con', 'R&C', 'Ren Conv'],
     definition: 'Used in term plan names ("10 Yr Ren/Conv", "5 Yr Term Ren/Conv"): term that can be renewed and converted.',
     sources: [{ doc: LIST, page: 82, text: '5 230 00 TRC10MS 61000 10 Yr Ren/Conv Male SM NO L8' }], verification: 'extracted',
     notes: ['Conversion rules (to what, until what age) are not in the list.'] },
-  { term: 'NS', name: 'Non-smoker', category: 'Underwriting', subcategory: 'Tobacco class', aliases: ['Non-Sm', 'Non-Smoker'],
+  { term: 'NS', agentDescription: 'Non-smoker rates.',  name: 'Non-smoker', category: 'Underwriting', subcategory: 'Tobacco class', aliases: ['Non-Sm', 'Non-Smoker'],
     definition: 'Non-smoker rate class. Plan codes ending in N (MN, FN, UN) are the non-smoker versions on the list.',
     sources: [{ doc: LIST, page: 82, text: '5 230 05 TRC10MN 61000 Male NS NO L8' }], verification: 'extracted' },
-  { term: 'SM', name: 'Smoker', category: 'Underwriting', subcategory: 'Tobacco class', aliases: ['Smoker'],
+  { term: 'SM', agentDescription: 'Smoker rates.',  name: 'Smoker', category: 'Underwriting', subcategory: 'Tobacco class', aliases: ['Smoker'],
     definition: 'Smoker rate class. Plan codes ending in S (MS, FS, US) are the smoker versions on the list.',
     sources: [{ doc: LIST, page: 82, text: '5 230 00 TRC10MS 61000 10 Yr Ren/Conv Male SM NO L8' }], verification: 'extracted' },
-  { term: 'MT Unisex', name: 'Montana unisex rates', category: 'Underwriting', subcategory: 'Rate basis',
+  { term: 'MT Unisex', agentDescription: 'Unisex-rate version (Montana).',  name: 'Montana unisex rates', category: 'Underwriting', subcategory: 'Rate basis',
     definition: 'Unisex-rate version of a plan, marked "MT Unisex" on the list (Montana). Codes with U in the sex position (US, UN) are these.',
     sources: [{ doc: LIST, page: 60, text: '1 222 06 WLEXUN 21000 MT Unisex Male Non-Sm NO' }], verification: 'extracted' },
-  { term: 'WA', name: 'Washington version', category: 'Other', subcategory: 'State version',
+  { term: 'WA', agentDescription: 'Washington State version of the plan.',  name: 'Washington version', category: 'Other', subcategory: 'State version',
     definition: 'A plan code ending in WA is the Washington State version of the plan.',
     sources: [{ doc: LIST, page: 60, text: '1 222 02 WLEXMSWA 21000 WA Male Smoker NO' }], verification: 'extracted' },
-  { term: 'CV', name: 'Cash value', category: 'Cash values', aliases: ['Cash value'],
+  { term: 'CV', agentDescription: 'Cash value.',  name: 'Cash value', category: 'Cash values', aliases: ['Cash value'],
     definition: 'Cash value. The list notes the cash value interest basis on whole life plans, e.g. "4.5% CV".',
     sources: [{ doc: LIST, page: 60, text: '1 222 20 RWLEXMS 21000 whole Life Male Smoker YES rates - 4.5% CV - band' }], verification: 'extracted',
     notes: ['Actual cash values come from the rate book (src/calc/cashValue.ts), not from this list.'] },
@@ -92,7 +94,7 @@ export const GLOSSARY: GlossaryTerm[] = [
     definition: 'Listed as its own plan code for older plans ("676NFO 858 NFO Opt for 21PLRP"). The list does not spell NFO out.',
     sources: [{ doc: LIST, page: 74, text: '1 676 51 676NFO 858 NFO Opt for 21PLRP' }], verification: 'needs_review',
     notes: ['Read as "nonforfeiture option" from context ("NFO Opt"); not spelled out in the source.'] },
-  { term: 'Pay Life', name: 'Limited-pay life', category: 'Whole life', subcategory: 'Limited pay', aliases: ['PL'],
+  { term: 'Pay Life', agentDescription: 'Life insurance paid for a set number of years.',  name: 'Limited-pay life', category: 'Whole life', subcategory: 'Limited pay', aliases: ['PL'],
     definition: 'Used in older plan names ("21 Pay Life", "20 Pay Life"): life insurance paid for a set number of years.',
     sources: [{ doc: LIST, page: 77, text: '1 781 01 21PL58 807 21 Pay Life NO' }], verification: 'extracted' },
 

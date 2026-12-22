@@ -49,7 +49,9 @@ PAGE HOS FED GOV EMP APP BENFT GTD ISSUE KIDS SPECIAL GROUP BASIC HOSP MED SURG 
 NUMERIC NUMBER SHORT NAME DESCRIPTION CURRENTLY PURE ENDOWMENT JOINT PAY FOR YRS RMS SENIOR CHILD WIFE RIDER RETURN OF AND THE ALL
 ADD ADB ETI NFO PU UW-M UW-F NS SM INC REG IL ME UT VA WI MI CO MD MN AZ AR FL IN KY PA TX OH CA GA OR SC CT NY NJ NC TN MO LA AL MS
 OK KS NE IA SD ND WY ID NV NM HI AK DE DC RI NH VT WV`.split(/\s+/));
-const isCode3 = (a, b, c) => /^[A-Z0-9]$/.test(a) && /^\d{3}$/.test(b) && /^\d{2}$/.test(c);
+// The middle group is sometimes scanned with dots ("1 2.2.1 25" on p. 63): kept as printed, never repaired, so its
+// series comes from the rows around it (src/ail/dictionary.ts).
+const isCode3 = (a, b, c) => /^[A-Z0-9]$/.test(a) && (/^\d{3}$/.test(b) || /^\d\.\d\.\d$/.test(b)) && /^\d{2}$/.test(c);
 // Policy form column: 5 digits (21000), 3-4 digits (844, 1299 is a date so needs context), 1-2 letters + digits (C20000,
 // R4509, L227, RT20, TL100), or a short family word repeated down the column (CDK, CNM, CNMR82).
 const FORM_WORDS = new Set('CDK CNM HBB HGF HLH CDB CDF CDC CDN CNC CNR CGN CGG CCM CIM SCMP SCMH CAF CAR CNMR82 CNM777 CNP777 CAN-CA HIC HAC ISCM'.split(' '));

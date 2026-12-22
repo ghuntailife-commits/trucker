@@ -58,6 +58,12 @@ export interface DictEntry {
   forms: string[];
   /** The plan-code series heading the row belongs to, e.g. "10 Yr Ren/Conv" for 5 230 xx. */
   series: string | null;
+  /** Plan-code series (first two parts, "1 227") the code's rows sit in, including rows whose own plan code was
+   *  unreadable and take the series of the row before them. */
+  seriesCodes: string[];
+  /** Short plain-English line for agents on a call, built only from the source's words (product, term length, pay
+   *  period, sex, tobacco). null when the source gives too little. Source wording stays in name/sources. */
+  agentDescription: string | null;
   /** Variant read from the row: sex, tobacco, state version. Only what the row itself says. */
   variant: { sex: 'male' | 'female' | 'unisex' | null; tobacco: 'smoker' | 'non-smoker' | null; state: string | null };
   /** YES = the list marks it currently sold, NO = not sold now, null = unreadable or mixed. */
@@ -98,8 +104,13 @@ const has = (s: string | null | undefined, re: RegExp) => !!s && re.test(s);
 const scrub = (s: string) => s.replace(/\(?REF(ERENCE)?\s+TERM\s+ENTRY[^)]*\)?/gi, ' ');
 
 /** The product a description names, from its own words only. */
+// The scan splits words ("whol e Life", "Di sabi1ity", "Uni sex", "Li mi ted"): rejoin the words the types depend on.
+const SPLIT_WORDS = ['whole', 'disability', 'hospital', 'unisex', 'limited', 'elimination', 'accident', 'dismemberment', 'endowment', 'annuity', 'renewable', 'premium', 'funeral'];
+const SPLIT_RE = SPLIT_WORDS.map(w => [new RegExp(`\\b${w.split('').map(ch => (ch === 'i' || ch === 'l' ? '[il1]' : ch)).join(' ?')}\\b`, 'gi'), w] as const);
+export const rejoin = (t: string) => SPLIT_RE.reduce((acc, [re, w]) => acc.replace(re, w), t);
+
 export function productFrom(text: string | null | undefined): ProductType {
-  const t = scrub(text ?? '');
+  const t = rejoin(scrub(text ?? ''));
   if (!t.trim()) return 'unknown';
   if (/\brider\b|\brdr\b/i.test(t)) return 'rider';
   if (/medicare/i.test(t)) return 'medicare_supplement';
@@ -132,11 +143,17 @@ function variantOf(text: string): DictEntry['variant'] {
   return { sex, tobacco, state: st ? st[1] : null };
 }
 
+/** One variant for a code printed on several rows: a field the rows disagree on (male on one, female on another) is null. */
+function mergeVariants(vs: DictEntry['variant'][]): DictEntry['variant'] {
+  const one = <K extends keyof DictEntry['variant']>(k: K) => { const set = new Set(vs.map(v => v[k]).filter(x => x != null)); return set.size === 1 ? [...set][0] as DictEntry['variant'][K] : null; };
+  return { sex: one('sex'), tobacco: one('tobacco'), state: one('state') };
+}
+
 /** Rows grouped by series (first two parts of the plan code: "5 230"), in document order. */
 function seriesHeads(rows: PlanRow[]): Map<string, string> {
   const heads = new Map<string, string>();
   for (const r of rows) {
-    if (!r.planCode || !r.description) continue;
+    if (!r.planCode || !r.description || !/^\S \d{3} \d{2}$/.test(r.planCode)) continue;
     const s = r.planCode.slice(0, 5);
     if (heads.has(s)) continue;
     if (productFrom(r.description) !== 'unknown') heads.set(s, r.description.replace(/\s+/g, ' ').trim());
@@ -160,8 +177,11 @@ function build(): Built {
   let lastSeries: string | null = null;
   const seriesOfRow = new Map<PlanRow, string | null>();
   for (const r of PLAN_ROWS) {
-    if (r.planCode) lastSeries = r.planCode.slice(0, 5);
-    seriesOfRow.set(r, r.planCode ? r.planCode.slice(0, 5) : lastSeries);
+    // a plan code scanned cleanly ("5 230 45") names its series; an unreadable one ("1 2.2.1 25") or none takes the
+    // series of the row before it
+    const clean = !!r.planCode && /^\S \d{3} \d{2}$/.test(r.planCode);
+    if (clean) lastSeries = r.planCode!.slice(0, 5);
+    seriesOfRow.set(r, clean ? r.planCode!.slice(0, 5) : lastSeries);
     if (!r.short) continue;
     const k = codeKey(r.short);
     if (!k) continue;
@@ -194,7 +214,7 @@ function build(): Built {
     const fullText = `${own.join(' ')} ${rows.map(r => r.comments ?? '').join(' ')}`;
     const notes: string[] = [];
     if (ownType === 'unknown' && seriesType !== 'unknown') notes.push(`Type taken from its series heading "${seriesName}" (plan code ${series} xx), not from its own row.`);
-    if (rows.some(r => /select life/i.test(r.description ?? '')) || rows.some(r => /^1 (227|627) /.test(r.planCode ?? ''))) notes.push('Select Life series: the list does not call it whole life (only a comment says "WL 100K+"). Held until George confirms.');
+    if (rows.some(r => /select life/i.test(r.description ?? '')) || rows.some(r => /^1 (227|627)$/.test(seriesOfRow.get(r) ?? ''))) notes.push('Select Life series: the list does not call it whole life (only a comment says "WL 100K+"). Held until George confirms.');
     if (rows.some(r => r.form === '21000')) notes.push('Policy form 21000: the form George confirmed for LWLR/RWLR whole life (form alone does not prove the product).');
     if (someRider) notes.push('Listed both as a base plan and as a rider version (different plan codes and forms).');
     if (rows.some(r => r.parse === 'stacked-unbalanced')) notes.push('Some rows were printed stacked and their counts did not match: the plan code pairing may be off. Check the page.');
@@ -208,7 +228,9 @@ function build(): Built {
       productType, aliases: printed.filter(p => p !== code),
       planCodes: [...new Set(rows.map(r => r.planCode).filter((x): x is string => !!x))],
       forms: [...new Set(rows.map(r => r.form).filter((x): x is string => !!x))],
-      series: seriesName, variant: variantOf(fullText),
+      series: seriesName, variant: mergeVariants(rows.map(r => variantOf(rejoin(`${r.description ?? ''} ${r.comments ?? ''}`)))),
+      seriesCodes: [...new Set(rows.map(r => seriesOfRow.get(r)).filter((x): x is string => !!x))],
+      agentDescription: null,
       currentlySold: curr.size === 1 ? curr.has('YES') : null,
       coverage: { life, accidental: productType === 'accident' ? true : life === null ? null : false, rider: riderRow || productType === 'rider' ? true : null, restriction: null },
       limitations: null,
@@ -218,6 +240,7 @@ function build(): Built {
     };
     byKey.set(key, entry);
   }
+  for (const e of byKey.values()) e.agentDescription = agentLine(e);
   const planEntries = byKey.size;
   for (const g of GLOSSARY) {
     const e = fromGlossary(g);
@@ -261,11 +284,45 @@ function describe(t: ProductType, series: string | null, name: string | null, ri
   return `${base ?? 'AIL plan'}${rider && t !== 'rider' ? ' (rider version)' : ''}. ${head}${name ? `This code: "${name}".` : ''}`.trim();
 }
 
+/** "10-year renewable and convertible term life · female, non-smoker". Only the source's own words; null if too thin.
+ *  Select Life gets its name only (its coverage type is held for George). */
+export function agentLine(e: DictEntry): string | null {
+  if (e.kind !== 'plan') return e.agentDescription;
+  if (e.conflicts.length || e.verification === 'needs_review') return null;
+  const words = rejoin(`${e.series ?? ''} ${e.name ?? ''}`);
+  let what: string | null = null;
+  if (e.seriesCodes.some(c => /^1 (227|627)$/.test(c)) || /select life/i.test(words)) what = 'Select Life plan (coverage type not confirmed)';
+  else switch (e.productType) {
+    case 'term': {
+      const rc = words.match(/(\d+)\s*-?\s*y(?:ea)?r\.?\s*(?:term\s*)?ren(?:ewable)?\s*\/?\s*con/i);
+      const lvl = words.match(/(\d+)\s*y(?:ea)?r\.?\s*level/i);
+      const to = words.match(/term to (?:age\s*)?(\d{2,3})/i);
+      what = rc ? `${rc[1]}-year renewable and convertible term life` : lvl ? `${lvl[1]}-year level term life` : to ? `Term life to age ${to[1]}`
+        : /annual(ly)?\s*renew/i.test(words) ? 'Annually renewable term life' : 'Term life insurance';
+      break;
+    }
+    case 'whole_life': {
+      const pay = words.match(/(\d+)\s*pay/i);
+      what = /sngl\s*pr|single\s*prem/i.test(words) ? 'Single-premium whole life' : /senior/i.test(words) ? 'Senior whole life'
+        : pay ? `${pay[1]}-pay whole life` : 'Whole life insurance';
+      break;
+    }
+    case 'unknown': case 'other': return null;
+    default: what = { endowment: 'Endowment life insurance', retirement_income: 'Retirement income plan', annuity: 'Annuity', paid_up: 'Paid-up life insurance',
+      funeral: 'Funeral (final expense) plan', cancer: 'Cancer policy', hospital: 'Hospital indemnity policy', medicare_supplement: 'Medicare supplement',
+      accident: 'Accidental death & dismemberment', disability: 'Disability income', dental: 'Dental policy', rider: 'Rider on a base policy' }[e.productType] ?? null;
+  }
+  if (!what) return null;
+  const v = [e.variant.sex, e.variant.tobacco].filter(Boolean).join(', ');
+  const rider = e.coverage.rider && e.productType !== 'rider' ? ' (rider)' : '';
+  return `${what}${rider}${v ? ` · ${v}` : ''}`;
+}
+
 function fromGlossary(g: GlossaryTerm): DictEntry {
   return {
     code: g.term, key: codeKey(g.term), kind: 'term', name: g.name, definition: g.definition, category: g.category as Category,
     subcategory: g.subcategory ?? null, productType: g.productType ?? 'other', aliases: g.aliases ?? [], planCodes: [], forms: [],
-    series: null, variant: { sex: null, tobacco: null, state: null }, currentlySold: null,
+    series: null, seriesCodes: [], agentDescription: g.agentDescription ?? null, variant: { sex: null, tobacco: null, state: null }, currentlySold: null,
     coverage: { life: g.life ?? null, accidental: g.accidental ?? null, rider: g.rider ?? null, restriction: g.restriction ?? null },
     limitations: g.limitations ?? null, sources: g.sources.map(s => ({ ...s, parse: 'glossary' as const })),
     verification: g.verification, conflicts: [], notes: g.notes ?? [],
