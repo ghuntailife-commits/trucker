@@ -1,0 +1,27 @@
+.wrap{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr);font-variant-numeric:tabular-nums;color:var(--text)}
+.hero,.card,.cover{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:clamp(13px,2vw,24px);min-width:0;box-shadow:0 4px 16px #10274106}
+.hero{background:linear-gradient(122deg,color-mix(in srgb,var(--link) 9%,var(--panel)),var(--panel) 80%)}
+.head,.cover{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+.head+.head{margin-top:22px}
+.head strong{font:600 42px 'Source Serif 4',Georgia,serif;letter-spacing:-.04em}
+.head h2,.card h3{margin:3px 0 8px;font-family:'Source Serif 4',Georgia,serif}
+.head h2{font-size:clamp(21px,2.2vw,28px)}
+.card h3{font-size:19px}
+.insight{max-width:580px;flex:1 1 270px;border-left:3px solid var(--link);padding-left:15px}
+.wrap p,.wrap small,.cover span,.row:first-child{font-size:13px;color:var(--muted);line-height:1.5;margin:5px 0}
+.wrap small{display:block;font-size:11px}
+.cover b{display:block;font-size:22px;margin-top:5px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:16px}
+.row,.band{display:grid;grid-template-columns:minmax(0,1.35fr) 1fr 1fr minmax(72px,.55fr);align-items:center;gap:16px;padding:11px 0;font-size:14px;border-top:1px solid var(--line)}
+.band{grid-template-columns:1fr 1fr}
+.row:first-child{background:var(--panel2);margin:18px 0 0;padding:10px 0;border:0}
+.row:first-child b{color:var(--text)}
+.row>:last-child{text-align:right}
+.rate{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:10px;font-size:12px;color:var(--muted)}
+.rate b{font-size:15px;color:var(--text)}
+.track{display:block;background:var(--line);height:5px;border-radius:8px;width:100%;margin-top:6px}
+.track i{display:block;border-radius:inherit;height:100%;background:var(--link)}
+.row .rate:nth-child(3) i{background:var(--muted)}
+.wrap summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:no-preference){.track i{transition:width .2s ease}.row:hover{background:var(--panel2)}}
+@media(max-width:620px){.row{gap:6px;grid-template-columns:minmax(0,1.4fr) 1fr 1fr 49px;font-size:12px;overflow-wrap:anywhere}.row:first-child{font-size:11px}.rate{font-size:11px}.rate b{font-size:13px}.cover{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cover span{font-size:12px}.wrap{gap:10px}.row>:last-child{text-align:end}}

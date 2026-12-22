@@ -4,6 +4,7 @@
 import { realPresentations } from '../../src/reports/presented';
 import { tagKind } from '../../src/rules/tags';
 import type { ReachFilter } from './experienceMetrics';
+import { ShowPatterns } from './showPatterns';
 import { useSort } from './sort';
 import { Fragment, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -30,13 +31,13 @@ type DrillT = { title: string; sub?: string; sales: number[]; noSales: number[] 
 type Pick = (title: string, s?: ((x: SaleRecord) => boolean) | null, n?: ((x: NoSaleRecord) => boolean) | null, sub?: string) => void;
 const dayOf = (t: number) => startOfDay(t, TZ);
 const wdOf = (t: number) => (parts(t, TZ).wd + 6) % 7;
-type Tab = 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
+type Tab = 'shows' | 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
 /** True when Results shows a group of people (George, 2026-12-20): their numbers added up, nothing to edit. */
 export const TeamView = createContext(false);
 /** In a team view, the name of the agent a record belongs to (contact ids there are 'agent:id'). */
 export const AgentOf = createContext((id: string) => id.split(':')[0]);
 type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['shows','Show patterns'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
 const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' });
@@ -45,11 +46,11 @@ const rate = (b: { reached: number; dials: number }) => Math.min(1, R.pct(b.reac
 const MIN = 30;   // trust a rate once it has about 30 dials
 
 type OnMail = (c: Contact, kind: 'sale' | 'forms' | 'cv') => void;
-export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, head, team, title }: { homeReport?: { range?: R.Range } | null; d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
+export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, onText, onMail, head, team, title }: { evidenceAgent?:string; homeReport?: { range?: R.Range } | null; d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
   /** the Me / Team switch and the people picker (George, 2026-12-20) */ head?: ReactNode;
   /** set when showing a team: the Team overview and daily history panels */ team?: { overview: ReactNode; daily: ReactNode }; title?: string }) {
   const key = team ? 'dispatch-results-tab-team' : 'trucker-results-tab';
-  const tabs = team ? TEAM_TABS : TABS;
+  const tabs = team ? TEAM_TABS : evidenceAgent ? TABS : TABS.filter(([id])=>id!=='shows');
   const [tab0, setTab] = useState<Tab>(() => { if (homeReport) return 'overview'; try { return (localStorage.getItem(key) as Tab) || tabs[0][0]; } catch { return tabs[0][0]; } });
   useEffect(() => { if (homeReport) return; try { setTab((localStorage.getItem(key) as Tab) || tabs[0][0]); } catch { setTab(tabs[0][0]); } }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const tab: Tab = tabs.some(x => x[0] === tab0) ? tab0 : tabs[0][0];
@@ -94,8 +95,9 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
   // restrict production when an agent returns to Results or opens Sales.
   const [kind, setKind] = useState<'all' | 'truckers' | 'hardcards' | 'pos'>('all');
   const hasPos = useMemo(() => d.contacts.some(c => c.list === 'POS') || d.sales.some(x => x.who?.list === 'POS'), [d.contacts, d.sales]);
+  const allowListFilter = hasPos && (tab === 'overview' || tab === 'pres' || tab === 'dialing');
   const dd: D = useMemo(() => {
-    if (!hasPos || kind === 'all' || tab === 'sales' || tab === 'history' || tab === 'team') return d;
+    if (!allowListFilter || kind === 'all') return d;
     const kOf = (list: string | undefined) => (list === 'POS' ? 'pos' : list === 'Hardcards' ? 'hardcards' : 'truckers');
     const listOf = new Map<string, string>();
     for (const e of d.log) listOf.set(e.contactId, e.list);
@@ -103,7 +105,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
     for (const c of d.contacts) listOf.set(c.id, c.list);
     const keep = (id: string) => kOf(listOf.get(id)) === kind;
     return { ...d, contacts: d.contacts.filter(c => keep(c.id)), log: d.log.filter(e => keep(e.contactId)), sales: d.sales.filter(x => keep(x.contactId)), noSales: d.noSales.filter(x => keep(x.contactId)) };
-  }, [d, kind, hasPos, tab]);
+  }, [d, kind, allowListFilter]);
   const pickR = drillFor(dd);
   return (
     <div className="respage">
@@ -116,7 +118,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
         </div>
         <div className="rtools">
           {head}
-          {hasPos && tab !== 'history' && tab !== 'team' && tab !== 'sales' && <div className="seg mini" role="group" aria-label="Which contacts">
+          {allowListFilter && <div className="seg mini" role="group" aria-label="Which contacts">
             {([['all', 'All'], ['truckers', 'Truckers'], ['hardcards', 'Hardcards'], ['pos', 'POS']] as const).map(([k, l]) =>
               <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}
           </div>}
@@ -144,6 +146,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={dd} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={dd} r={range} />}
+        {tab==='shows' && !team && evidenceAgent && <ShowPatterns key={evidenceAgent} agent={evidenceAgent} contacts={d.contacts} log={d.log} range={range} tz={TZ} />}
         {tab === 'history' && (team ? team.daily : <History d={d} pick={pickR} />)}
       </div>
       </Inspect.Provider></TeamView.Provider>

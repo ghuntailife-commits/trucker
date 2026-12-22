@@ -76,7 +76,7 @@ export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, 
     {team && <PeoplePick visible={visible} all={t.team.agents} picked={only} onPick={setPeople} me={t.viewer as AgentId} />}
   </> : null;
 
-  if (!team) return <ResultsPage homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
+  if (!team) return <ResultsPage evidenceAgent={!t.person || t.person.agent_id===agent || t.person.role==='admin' ? agent : undefined} homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
   if (!ready) return <ResultsPage d={d} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
     team={{ overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
   return <AgentOf.Provider value={nameOf}>

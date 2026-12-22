@@ -1,0 +1,173 @@
+import type { Contact, LogEvent } from '../rules/types';
+import {parseState} from '../contacts/states';
+import { tagKind } from '../rules/tags';
+import { digits10 } from '../contacts/phones';
+import { apptTimesInNotes } from '../calendar/events';
+import { md, DAY_MS } from '../rules/time';
+import { realBookings, type Range } from './results';
+import { realPresentations } from './presented';
+
+export interface Evidence {
+  id:string; at:number; phone:string; type:'call'|'transcript'|'in'|'out';
+  automatic?:boolean; call?:string; seconds?:number; text?:string; note?:string;
+}
+export interface Booking {
+  contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
+}
+const minute=60000;
+export function truckerList(name:string){
+  return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
+}
+export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
+  const owners=new Map<string,Set<string>>(), notes=new Map<string,string>();
+  // Check ownership across all lists before narrowing the report. A shared
+  // number must never import a POS or Hardcards transcript into this cohort.
+  const excludedNumbers=new Set<string>(), excludedContacts=new Set<string>();
+  function mark(phone:string,id:string,allowed:boolean){
+    const n=digits10(phone);
+    if(n.length!==10)return;
+    if(!allowed)excludedNumbers.add(n);
+    if(!owners.has(n))owners.set(n,new Set());
+    owners.get(n)!.add(id);
+  }
+  for(const c of contacts){
+    const allowed=truckerList(c.list)&&!c.pos;
+    if(!allowed)excludedContacts.add(c.id);
+    mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
+    notes.set(c.id,c.notes||'');
+  }
+  for(const e of log) mark(e.phone,e.contactId,truckerList(e.list));
+  const scheduled=realBookings(log), presented=realPresentations(log);
+  const pending=new Map<string,LogEvent>(), rows:Booking[]=[];
+  let unmatched=0,ambiguous=0;
+  for(const e of [...log].sort((a,b)=>a.at-b.at)){
+    if(e.kind!=='Tag'||!e.contactId)continue;
+    const id=e.contactId,kind=tagKind(e.tag);
+    if(scheduled.has(e)){pending.set(id,e);continue}
+    if(kind==='scheduled')continue;
+    const b=pending.get(id);
+    const shown=presented.has(e);
+    if(!shown&&kind!=='noshow'){
+      if(['calledInto','callback','dnc','given','bad','notInterested'].includes(kind))pending.delete(id);
+      continue;
+    }
+    pending.delete(id);
+    if(excludedContacts.has(id)||!truckerList(e.list)||(b&&!truckerList(b.list)))continue;
+    if(e.at<range.from || e.at>=range.to)continue;
+    if(!b||e.at<=b.at||e.at-b.at>45*DAY_MS){unmatched++;continue}
+    const phone=digits10(b.phone);
+    const unique=phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1;
+    if(!unique)ambiguous++;
+    const lines=(notes.get(id)||'').split(' | ');
+    const entries=lines.filter(l=>l.startsWith(md(b.at,tz)+': Scheduled '));
+    const original=entries.length===1?entries[0]:'';
+    const starts=apptTimesInNotes(original,b.at,tz).filter(at=>at>b.at&&at<=e.at+60*minute);
+    // An old slot after a move is unsafe for text attribution. Do not infer the slot from result time.
+    const moved=lines.some(l=>/appointment moved|moved in google calendar/i.test(l));
+    // The one-hour early-entry bound is enforced above. Allow three days for late reporting.
+    const start=!moved&&starts.length===1&&e.at-starts[0]<=3*DAY_MS?starts[0]:undefined;
+    rows.push({contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
+      note:starts.length===1?original.split(' - ').slice(1).join(' - '):''});
+  }
+  return {rows,unmatched,ambiguous};
+}
+
+const topics=[
+  ['Will kit',/\bwill kit\b|last will/i],
+  ['Accident coverage',/\bAD&D\b|accidental death|dismemberment|accident coverage/i],
+  ['Discount card',/discount (?:card|plan)|ail plus/i],
+  ['Beneficiaries',/beneficiar(?:y|ies)|emergency contact/i],
+  ['Permanent benefits',/permanent (?:benefits|coverage)|whole life|cash value/i],
+  ['Final expenses',/freedom of choice|final expenses?|funeral/i]
+] as const;
+const signals=[
+  ['Time mentioned',/\b(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|o.clock)|\d{1,2}:\d{2})\b/i],
+  ['Time reserved',/block (?:off|out)|set aside|put (?:it|that) (?:down|in)|mark your calendar|save (?:the|that) time|pencil you in/i],
+  ['Attendance commitment',/count on you|anything (?:come up|prevent)|can you commit|will you be (?:there|available)|i.ll be there|see you then/i],
+  ['Partner invited',/(?:spouse|husband|wife|partner).{0,45}(?:join|present|available|there|attend)/i],
+  ['Join instructions',/zoom|google meet|click (?:on )?the link|join (?:the|our) meeting/i],
+  ['Rapport question',/how (?:are you|is your|was your|long have you|long (?:did|do) you)|how.s (?:your|the)|what do you do for fun/i]
+] as const;
+export type Sample={shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
+const reminder=/\b(remind(?:er|ing)?|appointment|meeting|zoom|google meet|checking in for|scheduled for|confirm(?:ing)? (?:your|our|the))\b/i;
+const affirmative=/^(?:y|yes|yep|yeah|confirmed|confirm|sounds good|see you then|i.ll be there|that works)(?:[.! ,👍✅]+)?$/i;
+export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=false){
+  const byPhone=new Map<string,Evidence[]>(),seen=new Set<string>();
+  for(const e of evidence){
+    const p=digits10(e.phone);
+    if(p.length!==10||seen.has(e.id))continue;
+    seen.add(e.id);
+    if(!byPhone.has(p))byPhone.set(p,[]);
+    byPhone.get(p)!.push(e);
+  }
+  return rows.map(b=>{
+    const events=byPhone.get(b.phone)??[];
+    const cutoff=Math.min(b.start??Infinity,b.resolved);
+    const near=events.filter(e=>e.at<cutoff&&e.at>=b.booked-10*minute&&e.at<=b.booked+5*minute);
+    const calls=near.filter(e=>e.type==='call'&&e.seconds!==0);
+    const call=calls.length===1?calls[0]:undefined;
+    const transcripts=events.filter(e=>e.type==='transcript'&&e.at<cutoff&&e.at>=b.booked-10*minute&&(
+      call?.call ? e.call===call.call : near.includes(e)));
+    const tx=calls.length<2&&transcripts.length===1?transcripts[0]:undefined;
+    const note=[b.note,tx?.note,call?.note].filter(Boolean).join(' ');
+    const text=[tx?.text,transcriptOnly?'':note].filter(Boolean).join('\n').trim();
+    const sample:Sample={shown:b.shown,transcript:!!tx?.text,note:!!note,cues:{}};
+    if(call?.seconds && call.seconds>0)sample.duration=call.seconds;
+    if(text){
+      sample.topics=0;
+      for(const [key,re] of topics){sample.cues[key]=re.test(text); if(sample.cues[key])sample.topics++}
+      for(const [key,re] of signals)sample.cues[key]=re.test(text);
+    }
+    if(b.start&&b.start>b.booked&&b.phone){
+      const msgs=events.filter(e=>e.at>=b.booked&&e.at<cutoff);
+      const sent=msgs.filter(e=>e.type==='out'&&(e.automatic||reminder.test(e.text??'')));
+      const first=Math.min(...sent.map(e=>e.at));
+      const replies=msgs.filter(e=>e.type==='in'&&e.at>first);
+      sample.messages={'Appointment text':sent.length>0,
+        'Logged reminder':sent.some(e=>e.automatic),
+        ...(sent.length?{'Reply after text':replies.length>0,'Confirmation reply':replies.some(e=>affirmative.test(e.text?.trim()??''))}:{})};
+      // Early outcomes truncate observation. Never move the two-hour window back to the result.
+      if(b.start-b.booked>=120*minute && b.resolved>=b.start){
+        const start=b.start;
+        sample.messages['Text in final two hours']=sent.some(e=>e.at>=start-120*minute);
+      }
+    }
+    return sample;
+  });
+}
+
+export function textCoverage(rows:Sample[]){
+  let shows=0, missed=0, totalShows=0;
+  for(const row of rows){
+    if(row.shown)totalShows++;
+    if(row.messages!=null){
+      if(row.shown)shows++;
+      else missed++;
+    }
+  }
+  const totalMissed=rows.length-totalShows;
+  // Compare counts before rounding so exactly 80% and exactly 10 points both qualify.
+  const eligible=totalShows>0 && totalMissed>0 &&
+    shows*5>=totalShows*4 && missed*5>=totalMissed*4 &&
+    Math.abs(shows*totalMissed-missed*totalShows)*10<=totalShows*totalMissed;
+  return {shows,totalShows,missed,totalMissed,eligible};
+}
+
+export const tally=(rows:Sample[])=>{
+  const n=rows.length,shows=rows.filter(r=>r.shown).length;
+  return {n,shows,rate:n?shows/n:null};
+};
+export function comparisons(rows:Sample[]){
+  const groups:{group:string;label:string;yes:ReturnType<typeof tally>;no:ReturnType<typeof tally>;diff:number|null;eligible:boolean}[]=[];
+  function add(group:string,label:string,read:(r:Sample)=>boolean|undefined){
+    const yes=tally(rows.filter(r=>read(r)===true)),no=tally(rows.filter(r=>read(r)===false));
+    groups.push({group,label,yes,no,diff:yes.rate==null||no.rate==null?null:100*(yes.rate-no.rate),eligible:Math.min(yes.n,no.n)>=20});
+  }
+  for(const [key] of signals)add('Booking conversation',key,r=>r.cues[key]);
+  for(const [key] of topics)add('Benefits covered',key,r=>r.cues[key]);
+  add('Benefits covered','Two or more topics',r=>r.topics==null?undefined:r.topics>=2);
+  // Incomplete time or phone evidence can skew the headline toward one outcome.
+  if(!textCoverage(rows).eligible)return groups;
+  for(const key of ['Appointment text','Logged reminder','Text in final two hours','Reply after text','Confirmation reply'])add('Text activity',key,r=>r.messages?.[key]);
+  return groups;
+}
