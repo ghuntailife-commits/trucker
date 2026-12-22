@@ -11,7 +11,8 @@ export async function GET(req: Request) {
   const me = await whoIsCalling(db, req.headers.get('authorization'));
   if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
   if (me.role !== 'admin') return NextResponse.json({ folders: [] });
-  const folders = (await listFolders(db)).map(f => ({ ...f, files: undefined, count: Object.keys(f.files).length }));
+  const folders = (await listFolders(db)).map(f => ({ ...f, files: undefined, empty: undefined, count: Object.keys(f.files).length,
+    failed: Object.values(f.failed ?? {}).map(x => ({ name: x.name, why: x.why, tries: x.tries })) }));
   return NextResponse.json({ folders });
 }
 
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     const b = await req.json() as { link?: string; from?: string; sync?: string; remove?: string };
     const all = await listFolders(db);
     if (b.remove) { const f = all.find(x => x.id === b.remove); if (f) await removeFolder(db, f); return NextResponse.json({ ok: true }); }
-    if (b.sync) { const f = all.find(x => x.id === b.sync); if (!f) return NextResponse.json({ error: 'Not found.' }, { status: 404 }); after(() => syncFolder(db, f).then(() => undefined)); return NextResponse.json({ ok: true }); }
+    if (b.sync) { const f = all.find(x => x.id === b.sync); if (!f) return NextResponse.json({ error: 'Not found.' }, { status: 404 }); after(() => syncFolder(db, f, 240_000, true).then(() => undefined)); return NextResponse.json({ ok: true }); }
     const id = folderId(String(b.link ?? ''));
     if (!id) return NextResponse.json({ error: 'Paste the Google Drive folder link.' }, { status: 400 });
     if (all.some(f => f.id === id)) return NextResponse.json({ error: 'That folder is already linked.' }, { status: 409 });
