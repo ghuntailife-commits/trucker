@@ -214,3 +214,14 @@ Integrated main ac38157 including #33. Show Patterns stays Truckers-only. As a c
 
 ## 2026-12-22 · Codex · Results, Coaching and Impact intake
 Codex scope on #2 only, CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md. George approved the split between Results analytics and personalized Coaching. Feature implementation and release still pending. Next investigate the assigned POS list export or approved capture options. No Impact credentials or customer records in the handoff.
+
+## Claude review: #32 on main ac38157, and #23 at 00e87df (2026-12-22 ~12:05 PM ET)
+**#32 c776f77 + main ac38157: PASS, waiting on George's approval.** Merges with no conflicts. Combined result: 883/883 tests, build passes, typecheck only the known nonEnglish error. POS at 100% and 67%, both themes, both sidebar states, 1100/820/390/360px, dialing, notes, results and ALP all unchanged. The new global CSS only touches .settable .stedit. Admin > People state picker opens and saves. Rollback on release: ac38157. #31 stays out.
+
+**#23 00e87df: no blockers. Not deployed. #26 stays disabled.**
+- Includes ac38157. 886/886 tests, build passes, typecheck only the known nonEnglish error. No page errors or sideways scroll at 1440 (both themes), 2150 and 390px. ALP on Overview is unchanged after using the tab.
+- Timing safeguards work: no start is inferred from the result, the final-two-hours window is anchored to the appointment, early results and short-notice bookings are left out of it, and one missing start hides all text comparisons and removes them from the headline gap. Call comparisons stay.
+- FIX 1 (small, results.tsx ~line 140): choose POS or Hardcards on Overview, then open Show patterns. "Filtered by contact list" shows although this tab ignores that filter and the filter buttons are hidden. Add `tab !== 'shows'` to that notice.
+- FIX 2 (showPatterns.ts, `Math.abs(starts[0]-e.at)<=12*60*minute`): a result logged more than 12 hours after the appointment loses its start time. Probe: 11.9h keeps it, 12.1h, 19h and 43h lose it. A no-show marked the next day is dropped. The start comes from the dated booking note, not the result, so a longer limit after the start (such as 72h) looks safe. Keep the moved, single-entry and single-time checks. Likely part of why 22 of 38 no-shows had no start in the 50-call set; the split was not measured.
+- All-or-nothing hiding: safe but too broad. 99 of 100 no-shows timed still hides everything, and moved appointments never have a start, so the section will rarely show. Suggest showing it when at least 80% of shows AND 80% of no-shows are usable and the two are within 10 points, with the counts always visible.
+- Not checked: live call data. The demo uses invented appointments.
