@@ -737,8 +737,9 @@ export function lifeOnPolicy(p:PosPolicy){
 const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 /** Paid up (reduced paid-up included): coverage stays in force and no premium is due. */
 export const isPaidUp = (p: PosPolicy) => /paid[- ]?up/i.test(`${p.fields.StatusCode ?? ''} ${p.fields.Stage ?? ''}`);
-/** Monthly premium. A paid-up policy owes nothing, so its plan rows' original premiums are never used as a stand-in. */
-export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (isPaidUp(p) ? 0 : p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
+/** Monthly premium. A paid-up policy owes nothing: old billing amounts and plan premiums stay on the policy as Impact shows them
+ *  but never count. */
+export const monthlyOf = (p: PosPolicy) => isPaidUp(p) ? 0 : money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || p.plans.reduce((s, x) => s + x.annPrem, 0) / 12;
 
 export interface HouseFacts {
   age: string; owner: string; oldestIssue: number | null; oldestYears: number | null;
@@ -753,7 +754,7 @@ export function houseFacts(c: Contact, now: number): HouseFacts {
   const oldest = issues.length ? Math.min(...issues) : null;
   const notes = notesNewestFirst(c.notes).filter(l => !/POS policy .* from Impact/.test(l));
   return {
-    age: main?.age ?? '', owner: main ? ownerDisplay(ownerName(main)) : '',
+    age: main?.age ?? '', owner: main ? ownerDisplay(recordedOwner(main)) : '',
     oldestIssue: oldest, oldestYears: yearsSince(oldest, now),
     coverage: live.reduce((s, p) => s + lifeOnPolicy(p), 0),
     monthly: live.reduce((s, p) => s + monthlyOf(p), 0),
@@ -827,7 +828,7 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
     b.active++;
     for (const x of p.plans) { const k = coverageKind(x.plan); if (k) b[k] += x.coverage; }
     b.monthly += monthlyOf(p);
-    for (const o of splitNames(ownerName(p)).map(ownerDisplay))
+    for (const o of splitNames(recordedOwner(p)).map(ownerDisplay))
       if (o && !b.owners.some(z => samePerson(z, o))) b.owners.push(o);
     const y = ownerDisplay(payerName(p));
     if (y && !b.payers.some(z => samePerson(z, y))) b.payers.push(y);
@@ -839,7 +840,8 @@ export function ownerPayerOf(c: Contact, name: string, mode: 'priority' | 'recor
   let owner = 0, payer = 0;
   for (const p of c.pos?.policies ?? []) {
     if (isWithdrawn(p) || isLapsed(p) || isPending(p)) continue;
-    if (splitNames(ownerName(p)).some(o => samePerson(ownerDisplay(o), name))) owner++;
+    // Recorded mode counts only an owner Impact names; call priority assumes the insured owns a policy with no owner
+    if (splitNames(mode === 'priority' ? ownerName(p) : recordedOwner(p)).some(o => samePerson(ownerDisplay(o), name))) owner++;
     // Preserve owner fallback for call priority. Never label it as a recorded payer.
     const raw = payerName(p) || (mode==='priority' ? ownerName(p) : '');
     if (raw && samePerson(ownerDisplay(raw), name)) payer++;

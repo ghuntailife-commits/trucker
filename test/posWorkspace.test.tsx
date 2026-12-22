@@ -79,7 +79,8 @@ it('uses the main banner only when the policy owner is absent and never infers a
  p.owner='LANE CASEY';
  expect(insuredBriefs(c,1)[0].owners).toEqual(['Casey Lane']);
  p.owner='';p.assocOf='123';
- expect(insuredBriefs(c,1)[0].owners).toEqual(['Avery Lane']);
+ // no recorded owner: nothing is shown as the owner (the insured is only assumed for call order)
+ expect(insuredBriefs(c,1)[0].owners).toEqual([]);
 });
 it('keeps unconfirmed codes and accidental base benefits out of life totals',()=>{
  const policies=['WLEX4FN','TERM20','ADB','STRC10FN','UNVERIFIED','WP'].map(plan=>({
@@ -151,4 +152,29 @@ it('keeps reduced paid-up coverage in force with no premium due', async () => {
   expect(monthlyOf(rpu as never)).toBe(0);
   const [b] = insuredBriefs(c, Date.UTC(2026, 11, 22));
   expect(b).toMatchObject({ active: 3, wl: 8200, acc: 2000, monthly: 12 });
+});
+
+it('never counts old billing amounts on a paid-up policy, and keeps them on the record', async () => {
+  const { insuredBriefs, monthlyOf, houseFacts } = await import('../src/pos/policy');
+  const pol = (n: string, fields: Record<string, string>) => ({ policyNumber: n, name: 'DOE, ANN', first: '', last: '', age: '70', gender: 'Female', dob: '', owners: '', owner: '', payer: '', beneficiary: '', address: '', street: '', city: '', state: 'TX', zip: '', home: '', mobile: '', email: '', fix: [], spouseName: '', spouseDob: '', spouseGender: '', language: '', fields: { Stage: 'Active', IssueDate: '01/02/05', ...fields }, plans: [{ plan: 'LWLRFN', coverage: 3200, annPrem: 180, cease: '', age: '' }], comments: '', requirements: '', alerts: [], importedAt: 0 });
+  const stale = [{ StatusCode: 'Reduced Paid Up', AnnualBilling: '180.00' }, { StatusCode: 'Reduced Paid Up', MonthlyBilling: '14.50' }, { StatusCode: 'Paid-Up', MonthlyBilling: '14.50', AnnualBilling: '180.00' }, { StatusCode: 'Premium Paying', Stage: 'Paid Up', MonthlyBilling: '9.00' }];
+  for (const f of stale) {
+    const p = pol('1', f);
+    expect(monthlyOf(p as never)).toBe(0);
+    const c = { id: 'x', first: 'Ann', last: 'Doe', list: 'POS', pos: { policies: [p] } } as never;
+    expect(insuredBriefs(c, Date.UTC(2026, 11, 22))[0]).toMatchObject({ active: 1, wl: 3200, monthly: 0 });
+    expect(houseFacts(c, Date.UTC(2026, 11, 22)).monthly).toBe(0);
+    expect(p.fields).toMatchObject(f);
+  }
+  expect(monthlyOf(pol('2', { StatusCode: 'Premium Paying', MonthlyBilling: '14.50' }) as never)).toBe(14.5);
+});
+
+it('shows only an owner Impact recorded; call priority still assumes the insured owns an unowned policy', async () => {
+  const { insuredBriefs, ownerPayerOf, houseFacts } = await import('../src/pos/policy');
+  const p = { policyNumber: '1', name: 'LANE, MORGAN', first: 'MORGAN', last: 'LANE', age: '50', gender: 'Male', dob: '', owners: '', owner: '', payer: '', beneficiary: '', address: '', street: '', city: '', state: 'TX', zip: '', home: '', mobile: '', email: '', fix: [], spouseName: '', spouseDob: '', spouseGender: '', language: '', fields: { Stage: 'Active', StatusCode: 'Premium Paying', IssueDate: '01/02/20', MonthlyBilling: '10.00' }, plans: [{ plan: 'LWLRMN', coverage: 5000, annPrem: 120, cease: '', age: '' }], comments: '', requirements: '', alerts: [], importedAt: 0 };
+  const c = { id: 'x', first: 'Morgan', last: 'Lane', list: 'POS', pos: { policies: [p] } } as never;
+  expect(ownerPayerOf(c, 'Morgan Lane', 'recorded')).toEqual({ owner: 0, payer: 0 });
+  expect(ownerPayerOf(c, 'Morgan Lane')).toEqual({ owner: 1, payer: 1 });
+  expect(insuredBriefs(c, 1)[0]).toMatchObject({ owners: [], payers: [] });
+  expect(houseFacts(c, 1).owner).toBe('');
 });

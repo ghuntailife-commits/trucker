@@ -25,7 +25,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, isPaidUp, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { dialBlock, dncFromLog, isStopped, movedPolicies } from '../../src/pos/policy';
@@ -354,7 +354,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
               {b.inForce.map(p=><button type="button" key={p.policyNumber} onClick={()=>focusPolicy(b.name,p)}>
                 <strong>{p===main?'Main · ':''}#{p.policyNumber} · {p.fields.IssueDate||'Issue date unavailable'} →</strong>
-                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
+                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
                 <span>Paid to {p.fields.Paidto||'—'} · {p.fields.BillingMode||'Billing mode unavailable'}{p.fields.DueDay?' · Due day '+p.fields.DueDay:''}</span>
                 {p.fields.LoanValue&&<span>Loan value · {p.fields.LoanValue}</span>}
               </button>)}
@@ -442,7 +442,7 @@ function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle
         <span className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''}</span></span>
       <span className="pcbarr">
         <span><small>Coverage</small> {b ? money(b.coverage) : '—'}</span>
-        <span><small>Premium</small> {monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
+        <span><small>Premium</small> {isPaidUp(p) ? 'Paid up' : monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
         {yrs != null && <span><small>Issued</small> {p.fields.IssueDate}{` · ${yrs} yrs`}</span>}
         <span className={`pcst ${tone}`}>{st}</span>
         <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
@@ -462,7 +462,8 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
   const priority = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
   const weight = (id: string) => { const r = priority.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
   const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n }))).sort((a, b) => weight(b.pp.id) - weight(a.pp.id));
-  const deciders = people.filter(pp => weight(pp.id) > 0);
+  // the heading names only roles Impact recorded; call order (weight) still assumes the insured owns an unowned policy
+  const deciders = people.filter(pp => { const r = op.get(pp.id); return !!r && (r.owner > 0 || r.payer > 0); });
   const next = callable(c)[0];
   const cur = c.pos?.current;
   const onCall = api.call?.id === c.id;

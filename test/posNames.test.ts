@@ -32,7 +32,7 @@ describe('POS insured briefs (made-up people)', () => {
   it('splits whole life, term and accidental; terminal illness counts for nothing', () => {
     expect(['WLR3MN', 'ADB', 'TERM ILL', 'WP', 'CTR', 'TERM20'].map(coverageKind)).toEqual(['wl', 'acc', null, null, 'term', 'term']);
   });
-  it('one brief per insured, owner and payer from the policy, blank owner = insured', () => {
+  it('one brief per insured, owner and payer from the policy, blank owner shown blank', () => {
     const plan = (plan: string, coverage: number) => ({ plan, coverage, annPrem: 0, cease: '', age: '' });
     const c = { id: 'x', pos: { policies: [
       pol({ policyNumber: '1', name: 'TESTER, NICHOLAS', first: 'NICHOLAS', last: 'TESTER', plans: [plan('WLR3MN', 20000), plan('ADB', 200000), plan('TERM ILL', 20000)], fields: { MonthlyBilling: '64.32', Stage: 'Active', IssueDate: '04/27/24' } }),
@@ -41,11 +41,12 @@ describe('POS insured briefs (made-up people)', () => {
     ] } } as never;
     const b = insuredBriefs(c, new Date('2026-12-21').getTime());
     expect(b.length).toBe(2);
-    expect(b[0]).toMatchObject({ wl: 50000, acc: 250000, term: 0, active: 2, owners: ['Nicholas Tester'] });
+    expect(b[0]).toMatchObject({ wl: 50000, acc: 250000, term: 0, active: 2, owners: [] });
     expect(Math.round(b[0].monthly * 100)).toBe(11273);
     expect(new Date(b[0].since!).getFullYear()).toBe(2016);
     expect(b[1]).toMatchObject({ owners: ['Jane Tester'], payers: ['Nicholas Tester'] });
     expect(ownerPayerOf(c, 'Nicholas Tester')).toEqual({ owner: 2, payer: 3 });
+    expect(ownerPayerOf(c, 'Nicholas Tester', 'recorded')).toEqual({ owner: 0, payer: 1 });
   });
 });
 
