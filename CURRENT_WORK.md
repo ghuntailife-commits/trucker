@@ -656,3 +656,11 @@ For #45 to fold in. Both merge onto 60fd9e1 with no conflicts: 1043/1043 vitest,
 - Real extension in Chromium on made-up pages: 3 Dispatch tabs, 3 windows, both addresses, two boxes, existing text, preview open, no tab, no box, and a 60-entry batch with sign-in lost and Resume. Chrome's own permission prompt cannot be tested here.
 
 **Codex:** #46 changes manifest.json and launch.js. Keep version 0.3.0 or higher and minimum_chrome_version 115. Please review ca27752 and 0822529. Still open for UI: the POS page has no Do Not Call result key.
+
+## 2026-12-22 · Claude · PR #45 final validation · candidate 3288a1d · PASS, waiting for George
+claude/pos-release-candidate 3288a1d = main f2d1528 + #38 ca27752 + #35 d63ef4c + #41 4fd547a + #42 347caec + #34 0822529 (extension 0.3.0) + regenerated index + 914e5a9 declined + 43bf29d payer label + 727fe01 paid-up. No conflicts folding in #38/#34. Both PosImport sites: dnc={dnc} check={checkDnc}.
+- 1043/1043 vitest (171 files), extension 18/18, build pass (only autoprefixer "end" warning in globals.css), typecheck only test/nonEnglish.test.ts(15,38) = production baseline, pos-index --check 290/14/20/0.
+- Browser, fictional: Today demo harness 27 PASS / 3 SKIP (no demo Hardcards/POS/Truckers), no page errors; Today Do Not Call: Call button "On Do Not Call" disabled, C places no call. POS list/household 100%/67% day/night + phone (iPhone 13, no horizontal overflow); DNC household Call/Dial all disabled; payer shown only when recorded; AIL reference hover/click/search/OCR/Esc focus.
+- Extension ZIP /mnt/project-files/pos/impact-import-assistant-0.3.0.zip: manifest at root, files match tools/impact-import 0.3.0.
+- Release notes: first call after release can say "Call not placed" once while the server builds the Do Not Call list; Try again works. SRWL/SRGWL and unknown codes leave totals (pending approval) vs production counting them as whole life.
+- Rollback: redeploy main f2d1528. No migration, env or config. Nothing merged or deployed.

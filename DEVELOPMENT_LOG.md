@@ -378,3 +378,6 @@ Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150
 
 ## 2026-12-22 · Claude · #38 ca27752 and #34 0822529
 #38: outbound calls need a clear Do Not Call answer on every path (George's rule); failure or an unfinished list blocks and offers Try again. Known effect: while the database is down nobody can call out of Dispatch. #34: extension 0.3.0 finds the one open Import policies box across tabs, windows and both addresses. With #45 60fd9e1: 1043 tests, build pass, 18 extension tests. Fictional data, no calls, no saves, nothing deployed.
+
+## 2026-12-22 · Claude · PR #45 candidate 3288a1d PASS
+#38 ca27752 + #34 0822529 folded in; payer label 43bf29d, paid-up 727fe01, #41 4fd547a. 1043 tests, 18 extension tests, build pass, Today harness 27 pass, POS screenshots incl. phone. Waiting for George's release OK. Nothing merged or deployed.
