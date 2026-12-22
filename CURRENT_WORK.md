@@ -607,3 +607,8 @@ Claude next: #45 claude/pos-release-candidate ce3394b remains draft. Integrate l
 
 ## 2026-12-22 · Claude · Group A LIVE
 George merged #44 (claude/today-release) at 4:38 PM ET: main f2d1528, the same files as the tested RC 14c1142. Rollback = f3740d8. #39 and #43 closed as superseded. #40 (Codex's) is shipped in the same commit and can be closed by Codex. Rebase open branches that touch app/page.tsx on f2d1528.
+
+## 2026-12-22 · Claude · Group C candidate rebuilt on main f2d1528 (Today #44) · 4e63ecd
+claude/pos-release-candidate 4e63ecd = ce3394b + main f2d1528, merged with no conflicts. PR heads unchanged (#34 9cb1697, #35 d63ef4c, #38 fdda01c, #41 c6eba00, #42 347caec). 1018/1018 vitest (170 files), impact-import 13/13, build pass, typecheck only test/nonEnglish.test.ts, pos-index --check passes (290/14/20/0).
+Do Not Call on the new Today screen: every Today dial path (Call button, Enter/C key, auto-dial, backup switch, Call from other pages, reminders) goes through startCall → noCall (dialBlock for POS, optedOut, team opt-outs, Library DNC), the Call button is disabled with "On Do Not Call", and the queue drops DNC-tagged contacts (tagDays.dnc null). Server routes (Twilio voice/bridge, Telnyx) also refuse opted-out numbers. Checked by code and tests; the full Today page was not run in a browser (needs Supabase).
+Browser (fictional, Chromium): POS household tagged Do Not Call shows "Opted out · calls blocked", both Call buttons and Dial all disabled; normal household enabled. Screenshots redone. Nothing merged or deployed.

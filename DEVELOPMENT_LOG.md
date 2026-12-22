@@ -368,3 +368,6 @@ Opened #44 (14c1142, Today) and draft #45 (ce3394b, POS) on f3740d8. Vercel succ
 ## 2026-12-22 · Codex · Today #44 release and POS handoff
 
 George approved #44 only. Squash merged 14c1142 into f3740d8 as f2d1528eeebcb164a7362ecd33e3b700e9966266. All 12 files match. [Vercel production deployment](https://vercel.com/ghunt/dispatch/7mf6HSnu3JahMSnf9wJ6Jp18sx82) successful. Confirmed signed-in Today on www.dispatchdialer.com shows Next in queue, Full table and Up next. 101 focused tests passed locally with pending POS changes. No live calls, policy writes, migrations or AI activation. #45 remains draft ce3394b awaiting the corrections in CURRENT_WORK.md and fresh review.
+
+## 2026-12-22 · Claude · Group C candidate 4e63ecd on main f2d1528
+Rebuilt on main after Today #44. No conflicts. 1018 tests, build pass. Do Not Call blocking checked on Today and POS. Waiting for George's release OK. Nothing merged or deployed.
