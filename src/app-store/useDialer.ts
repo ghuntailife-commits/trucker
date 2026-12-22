@@ -29,6 +29,7 @@ import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/h
 import { whyLabel } from '../rules/schedule';
 import { startOfDay } from '../rules/time';
 import type { Recipe } from '../contacts/dialList';
+import { isPos } from '../pos/policy';
 import { returnToLibrary } from './libraryReturns';
 import { REST_REASON, REST_RULES, toRest } from '../library/resting';
 
@@ -80,17 +81,19 @@ interface Saved {
 }
 /** An agent's own Today settings (George, 2026-11-26): how many, the fresh/retry mix, lists left out. */
 /** The agent's own Today settings (My Today). zonesOff: time zones left off; focus: companies first; freshOnly / retriesOnly. */
-export interface TodayPrefs { /** Which contacts Today dials: truckers (every list but Hardcards) or Hardcards only, never mixed (George, 2026-12-01). */ deck?: 'truckers' | 'hardcards'; listSize?: number; freshShare?: number; offLists?: string[]; zonesOff?: string[]; focus?: string[]; minDials?: number; maxDials?: number }
+export interface TodayPrefs { /** Which contacts Today dials: truckers (every list but Hardcards) or Hardcards only, never mixed (George, 2026-12-01). */ deck?: 'truckers' | 'hardcards' | 'pos'; listSize?: number; freshShare?: number; offLists?: string[]; zonesOff?: string[]; focus?: string[]; minDials?: number; maxDials?: number }
 export function withPrefs(CFG: Config, p?: TodayPrefs): Config {
   if (!p) return CFG;
   return { ...CFG, ...(p.listSize ? { listSize: p.listSize } : {}), ...(p.freshShare != null ? { freshShare: p.freshShare, freshShareByBlock: null } : {}),
     ...(p.focus?.length ? { focusCompanies: p.focus } : {}) };
 }
+/** Which Today deck a contact belongs to. */
+export const deckOf = (c: Contact): 'truckers' | 'hardcards' | 'pos' => (c.list === 'Hardcards' ? 'hardcards' : isPos(c) ? 'pos' : 'truckers');
 const feeds = (s: Saved) => {
   const p = s.prefs ?? {}, off = new Set(p.offLists ?? []), zoff = new Set(p.zonesOff ?? []);
   // callbacks, appointments and follow-ups (tagged) always stay; the zone and dial filters only shape untagged contacts
-  const hc = p.deck === 'hardcards';
-  return s.contacts.filter(c => (hc ? c.list === 'Hardcards' : c.list !== 'Hardcards' && !off.has(c.list))
+  // POS policyholders (George, 2026-12-21) are their own deck too, never mixed into truckers or hardcards
+  return s.contacts.filter(c => deckOf(c) === (p.deck ?? 'truckers') && (p.deck && p.deck !== 'truckers' ? true : !off.has(c.list))
     && (c.tag ? true : !(zoff.has(c.zone || '?')) && (p.maxDials == null || c.dials <= p.maxDials) && (p.minDials == null || c.dials >= p.minDials)));
 };
 
@@ -258,7 +261,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     const pinned: TodayRow[] = [];
     for (const p of pins) {
       const c = byId.get(p.id); if (!c || isHeld(c, now) || skips.has(c.id)) continue;
-      if ((c.list === 'Hardcards') !== (s.prefs?.deck === 'hardcards')) continue;   // a pin stays on its own deck
+      if (deckOf(c) !== (s.prefs?.deck ?? 'truckers')) continue;   // a pin stays on its own deck
       const done = c.lastDialed != null && c.lastDialed >= p.at;
       if (!done) pinned.push({ contact: c, why: 'Added by you', done: false, nextAction: c.callAt, category: 1 });
     }
@@ -558,9 +561,9 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     });
   }, [say, pullInbox]);
   /** Switches Today between Truckers and Hardcards and builds that list fresh (George, 2026-12-01). */
-  const setDeck = useCallback((deck: 'truckers' | 'hardcards') => {
+  const setDeck = useCallback((deck: 'truckers' | 'hardcards' | 'pos') => {
     setS(p => (p ? resort({ ...p, prefs: { ...(p.prefs ?? {}), deck } }, Date.now(), CFG) : p)); setNow(Date.now());
-    say(deck === 'hardcards' ? 'Today is now your Hardcards list. Truckers are off until you switch back.' : 'Today is now your Truckers list. Hardcards are off until you switch back.');
+    say(deck === 'hardcards' ? 'Today is now your Hardcards list. Truckers are off until you switch back.' : deck === 'pos' ? 'Today is now your POS policyholders. Truckers are off until you switch back.' : 'Today is now your Truckers list. Hardcards and POS are off until you switch back.');
   }, [say]);
   /** Takes contacts off this agent's list and sends them back to the contact library with notes and history. */
   const removeToLibrary = useCallback(async (ids: string[], reason: string, agentName: string) => {

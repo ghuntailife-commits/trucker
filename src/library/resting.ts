@@ -18,6 +18,7 @@ const hasNumber = (c: Contact) => !!(c.phone?.trim() || c.backup?.trim());
 /** Why this contact should go back to rest in the library now, or null. */
 export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | null {
   if (c.list === 'Hardcards') return null;                        // George's referral cards stay with the agent
+  if (c.list === 'POS') return null;                              // POS policyholders are the agent's own clients: never to the library
   if (c.lastDialed != null && now - c.lastDialed < SETTLE_MS) return null;
   // George 2026-12-21: Not interested leaves (Hung up stays), and Do not call goes back for a DNC check (not blocked for
   // good: it may be a wrong number or a mix-up; George clears it in the library before anyone gets it again).

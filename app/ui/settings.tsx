@@ -93,7 +93,7 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
         <Panel span={4} title="Agents" meta={<button className="btn sm" disabled={!LIVE} onClick={() => setAdding(true)}>Add agent</button>}>
           <div className="tscroll">
             <table className="rt settable">
-              <thead><tr><th>Agent</th><th>Role</th><th>Under</th><th>Licensed states</th><th>Monthly goal</th><th>Monday note</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Role</th><th>Under</th><th>Licensed states</th><th>Monthly goal</th><th>Monday note</th><th title="Existing policyholders (POS) from Impact: their own page and dialer deck">POS</th></tr></thead>
               <tbody>
                 {agents.map(a => (
                   <tr key={a.id}>
@@ -106,6 +106,7 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
                     <td><input className="money" inputMode="decimal" value={goalText[a.id] ?? ''} aria-label={`${a.name} monthly goal`}
                       onChange={e => { setGoalText(g => ({ ...g, [a.id]: e.target.value })); const n = num(e.target.value); setA(a.id, { goal: n > 0 ? Math.round(n) : 0 }); }} /></td>
                     <td><Toggle on={a.coaching} label={`Monday note for ${a.name}`} onChange={v => setA(a.id, { coaching: v })} /></td>
+                    <td><Toggle on={!!a.pos} label={`POS policyholders for ${a.name}`} onChange={v => setA(a.id, { pos: v })} /></td>
                   </tr>
                 ))}
               </tbody>
