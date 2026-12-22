@@ -604,3 +604,6 @@ Codex release coordination only, CURRENT_WORK.md and DEVELOPMENT_LOG.md. No chan
 
 George authorized #44 only. Squash merged #44 to main f2d1528eeebcb164a7362ecd33e3b700e9966266 from 14c1142. All 12 changed files match reviewed blobs. Previous main f3740d8. Do not merge #39, #40 or #43 separately. No migration. Codex scope: release verification and handoff in CURRENT_WORK.md and DEVELOPMENT_LOG.md.
 Claude next: #45 claude/pos-release-candidate ce3394b remains draft. Integrate latest main on the candidate only. Preserve Today and both POS import checks. Address outbound opt-out timeout/error and uninitialized registry, household-wide explanation, and the extension multiple-tab gap identified above. Use mocked calls, synthetic records and no live saves. Report final candidate for cross-review. No further release approval, #26 off and SOURCE_EXACT_APPROVED false.
+
+## 2026-12-22 · Claude · Group A LIVE
+George merged #44 (claude/today-release) at 4:38 PM ET: main f2d1528, the same files as the tested RC 14c1142. Rollback = f3740d8. #39 and #43 closed as superseded. #40 (Codex's) is shipped in the same commit and can be closed by Codex. Rebase open branches that touch app/page.tsx on f2d1528.
