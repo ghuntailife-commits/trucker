@@ -554,6 +554,35 @@ export const isWithdrawn = (p: PosPolicy) => /withdrawn|not taken|incomplete/i.t
 export const isLapsed = (p: PosPolicy) => !isWithdrawn(p) && /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
 export const isPending = (p: PosPolicy) => /pending|submitted/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
 export const policyStatus = (p: PosPolicy) => (isWithdrawn(p) ? 'Withdrawn' : isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
+export function policiesFor(policies:PosPolicy[],name:string){
+  return !name?policies:policies.filter(p=>samePerson(p.name||p.last+', '+p.first,name));
+}
+// Impact can store a declined application under the broad Lapsed stage.
+// Use the same status as the policy detail and avoid aging the relationship from a decline.
+export function policyHistory(policies:PosPolicy[],now:number){
+  const declines:PosPolicy[]=[],inForce:PosPolicy[]=[];
+  let lapsed=0,since:number|null=null;
+  for(const p of policies){
+    const status=policyStatus(p);
+    if(status==='Declined'){declines.push(p);continue}
+    if(status==='Withdrawn'||status==='Pending')continue;
+    if(status==='Lapsed')lapsed++;
+    else inForce.push(p);
+    const date=impactDate(p.fields.IssueDate,now);
+    if(date!=null&&(since==null||date<since))since=date;
+  }
+  return {declines,lapsed,since,inForce,oldestIssue:since,oldestYears:yearsSince(since,now)};
+}
+
+/** Life coverage is whole life plus term. Accidental benefits are conditional
+ * and must remain separate. Use the same line classifications as insuredBriefs. */
+export function lifeTotal(b:Pick<InsuredBrief,'wl'|'term'>){return b.wl+b.term}
+export function lifeOnPolicy(p:PosPolicy){
+  return p.plans.reduce((total,line)=>{
+    const kind=coverageKind(line.plan);
+    return kind==='wl'||kind==='term'?total+line.coverage:total;
+  },0);
+}
 const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
 
