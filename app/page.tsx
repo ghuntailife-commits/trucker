@@ -1026,7 +1026,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <div className="tools">
           <div className="search">
             <Ico d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" size={15} />
-            <input aria-label="Search contacts" ref={searchRef} placeholder="Search name, phone, last 4, company, city…" value={q} onChange={e => setQ(e.target.value)}
+            <input aria-label="Search contacts" ref={searchRef} placeholder="Search…" title="Find a contact by name, phone, last four digits, company or city" value={q} onChange={e => setQ(e.target.value)}
                    onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
             <CommandCenter key={agent} blocked={!!call || auto || !!modal || !!quo || !!tw.incoming || !!tw.live}
               items={[
