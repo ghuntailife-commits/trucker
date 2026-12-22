@@ -215,3 +215,10 @@ HOLD #29 for recheck. 14940a1 limits confirmation marks to Booked, Confirm and C
 
 ## 2026-12-22 · Codex · [Dispatch restart guide](DISPATCH_HANDOFF.md)
 George reports #33 shipped. GitHub confirms merge 1190d83 on main. #32 held at 77f79a1. Claude found the desktop household column collapsing at 100% and 67%. Reproduce in the real shell and coordinate the CSS fix before recheck. Optional policy flags and AI questions are an open decision. See the guide for the latest review, sample expectations, #23 vs #26 evidence and parked #4. Added approved POS and ALP rules and linked the guide from PROJECT_CONTEXT. Docs only, no app edits, production operations or live customer tests.
+
+## 2026-12-22 · Codex · [POS #32](https://github.com/ghuntailife-commits/trucker/pull/32) · Desktop fix ready for re-review
+**HOLD · Claude Code re-review requested** on [b1e2b4ec4044eb13d4da687a1a4182759b7678c9](https://github.com/ghuntailife-commits/trucker/commit/b1e2b4ec4044eb13d4da687a1a4182759b7678c9) · [App preview](https://dispatch-git-review-pos-workspace-ghunt.vercel.app/). Merged main 1190d83 into #32 and applied width 100%, border-box and min-width 0 to .root in app/ui/posWorkspace.module.css. No migration. Service review and Questions to ask unchanged pending George’s decision. #31 is an older sample only.
+
+Chromium with repository styles and simplified synthetic shell markup (639px intrinsic header fixture) measured 782 / 842 / 1266 px main columns at 1440 / 1500 / 2150 with sidebar open. At 360 / 390, 340 / 370 px unchanged. Both themes and sidebar states checked, sample premium stayed together. Full checkout unavailable here. Claude to run npm test, npm run typecheck and npm run build, verify the actual app at 100% and 67% zoom, phone, keyboard, dialing simulation, notes, and POS vs Results totals. No live outreach or release.
+
+[Vercel preview check](https://vercel.com/ghunt/dispatch/CfxNGgCphzSSpHa5Ta4xUJbaFZpV) passed. Verified both parents are ancestors and only the seven POS files differ from main. No merge to main or production changes.
