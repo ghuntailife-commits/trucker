@@ -34,6 +34,7 @@ import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { QueueProgress, QueueHint } from './ui/queueProgress';
+import { dialLine, priorityDue } from '../src/today/line';
 import queueStyle from './ui/queueProgress.module.css';
 import { AllSearch } from './ui/allSearch';
 import { ArcPage } from './ui/arc';
@@ -230,12 +231,8 @@ type Modal = null | { kind: ResultKind; id: string; amend?: AmendTarget; initial
 type QuoModal = null | { id: string; apptAt?: number | null; first?: TextKey | 'reply'; afterBook?: boolean };
 const UNDO_LABEL: Record<string, string> = { noanswer: 'No answer', voicemail: 'Voicemail', callback: 'Callback', notint: 'Not interested',
   bad: 'Bad number', appt: 'Appointment', hungup: 'Hung up', calledinto: 'Called into', dnc: 'Do not call', note: 'note', sold: 'Sold', presented: 'Presented', noshow: 'No-show', reschedule: 'Move', confirm: 'Confirmed', tag: 'Qualifier' };
-function priorityDue(row: { done: boolean; category: number; why: string }) {
-  return !row.done && row.category === 1 && /^(Callback|Follow-up|No-show)/.test(row.why);
-}
 type Filter = 'Priority' | 'All' | 'Callback' | 'FollowUp' | 'NoShow' | 'NewNumber' | 'Retry' | 'Fresh';
 const FILTERS: [Filter, string][] = [['All', 'All'], ['Priority', 'Priority'], ['Callback', 'Callbacks'], ['FollowUp', 'Follow-ups'], ['NoShow', 'No-shows'], ['NewNumber', 'New numbers'], ['Retry', 'Retry'], ['Fresh', 'Fresh']];
-type TodayRowLike = { contact: Contact; why: string; done: boolean };
 const baseWhy = (why: string) => why.replace(/^DONE TODAY - /, '');
 const groupOf = (why: string): Filter => {
   const k = chipClass(baseWhy(why));
@@ -600,21 +597,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   // The order the dialer goes in: from the picked row down when there is one; otherwise top to bottom as the list
   // shows on screen when the agent sorted it by a column or picked a tab, else the rules' order. A timed callback
   // that comes due still goes first.
-  const line = useMemo(() => {
-    const open = new Map(d.today.filter(r => !r.done).map(r => [r.contact.id, r]));
-    const view = sortState || filter !== 'All' ? rows.filter(r => !r.done) : d.queue;
-    let out = view as TodayRowLike[];
-    if (anchorIds) {
-      const down = anchorIds.map(id => open.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
-      if (down.length) {
-        const anchored = new Set(anchorIds);
-        out = filter === 'Priority' ? [...down.filter(priorityDue), ...view.filter(r => !anchored.has(r.contact.id))] : down;
-      }
-    }
-    // a callback already due when the agent picked a row waits its turn; one that comes due after still cuts in
-    const dueCb = d.queue.find(r => (filter !== 'Priority' || priorityDue(r)) && tagKind(r.contact.tag) === 'callback' && r.contact.callAt != null && r.contact.callAt <= d.now && (!anchorIds || r.contact.callAt > anchorAt));
-    return dueCb ? [dueCb, ...out.filter(r => r.contact.id !== dueCb.contact.id)] : out;
-  }, [anchorIds, anchorAt, d.today, d.queue, d.now, rows, sortState, filter]);
+  const line = useMemo(() => dialLine({ today: d.today, queue: d.queue, rows, now: d.now, anchorIds, anchorAt, sorted: !!sortState, filter }),
+    [anchorIds, anchorAt, d.today, d.queue, d.now, rows, sortState, filter]);
   const fromAnchor = anchorIds ? line[0]?.contact : undefined;
   // clicking a row that's still to call starts dialing there and goes on down the list; a done row just opens (George, 2026-12-03)
   const pickRow = (id: string, done: boolean) => { if (done) { setPicked(id); return; } setAnchor(id); setPicked(null); };
