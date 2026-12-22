@@ -6,7 +6,7 @@ const booked=et(16,9), start=et(18,14), resolved=et(18,15);
 const phone='2025550149';
 const b:Booking={booked,start,resolved,shown:true,phone,note:''};
 const c=contact({id:'a',phone,notes:'11/16: Scheduled Wed 11/18 2:00 PM - will kit and discount card'});
-const tag=(at:number,tag:string)=>({at,kind:'Tag' as const,contactId:c.id,tag,count:1,dials:2,list:'X',first:'Test',last:'Case',phone});
+const tag=(at:number,tag:string)=>({at,kind:'Tag' as const,contactId:c.id,tag,count:1,dials:2,list:'Texas',first:'Test',last:'Case',phone});
 const first=tag(booked,TAGS.scheduled), result=tag(resolved,TAGS.presented);
 const range={from:resolved,to:resolved+3600000,label:'One hour'};
 const call:Evidence={type:'call',phone,at:booked,id:'c',seconds:180,call:'1'};
@@ -54,4 +54,21 @@ it('does not treat missing conversation evidence as absence or rank tiny samples
  const v=comparisons(records).find(x=>x.label==='Attendance commitment')!;
  expect([v.yes.n,v.no.n,v.diff,v.eligible]).toEqual([1,1,100,false]);
  expect(comparisons([])[0].diff).toBeNull();
+});
+
+it('only accepts Truckers bookings and outcomes regardless of Results filters',()=>{
+ for(const list of ['POS','Hardcards','hardcards ','Unknown','']){
+   expect(bookings([{...first,list},result],[c],range,TZ).rows).toHaveLength(0);
+   expect(bookings([first,{...result,list}],[c],range,TZ).rows).toHaveLength(0);
+   expect(bookings([first,result],[{...c,list}],range,TZ).rows).toHaveLength(0);
+ }
+ for(const list of ['Truckers','WV','West Virginia',' Texas '])
+   expect(bookings([{...first,list},{...result,list}],[],range,TZ).rows).toHaveLength(1);
+});
+it('protects cross-list phone collisions and distinguishes time mentions',()=>{
+ const other={...c,id:'b',list:'POS'};
+ const rows=bookings([first,result],[c,other],range,TZ).rows;
+ expect(rows[0].phone).toBe('');
+ expect(analyze(rows,[call,tx])[0].transcript).toBe(false);
+ expect(analyze([b],[call,tx])[0].cues['Time mentioned']).toBe(true);
 });

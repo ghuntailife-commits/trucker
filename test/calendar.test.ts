@@ -24,7 +24,7 @@ describe('calendar sync plan', () => {
     const a = ev('a:appt', now + 3_600_000), later = now + 5 * 3_600_000;
     const g = new Map([['g-a:appt', { start: later, cancelled: false }]]);
     const p = planSync([a], [row(a)], g, now);
-    expect(p.moves).toEqual([{ contactId: 'a', start: later }]); expect(p.upsert).toEqual([]);
+    expect(p.moves).toEqual([{ contactId: 'a', start: later, uid: 'a:appt', kind: 'appt' }]); expect(p.upsert).toEqual([]);
     const both = planSync([{ ...a, start: now + 2 * 3_600_000 }], [row(a)], g, now);
     expect(both.moves).toEqual([]); expect(both.upsert.length).toBe(1);
   });
