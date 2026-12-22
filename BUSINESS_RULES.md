@@ -40,3 +40,6 @@ Claude reviews the data path and checks integration with the DNC check queue. Ge
 - Retire a single source at a time, retaining correction metadata. Independent sources remain active. A new opt-out reactivates its source. Verify the separate Library clearance workflow cannot silently reverse an SMS STOP.
 - Native phone links ask the server once at handoff. Texts, transfers and imports require successful registry verification. The draft applies active entries across channels. Confirm the exact scope of SMS-only requests before rollout.
 - Check normalized US primary, backup and spouse numbers on handout and import. Historical ingestion uses primary or fallback backup. Review ambiguous history and wrong numbers before rollout.
+
+## Proposed · Show patterns
+Read-only analysis by resolved appointment outcome date, with observed booking calls, call notes and pre-appointment text activity. Sample thresholds, timing and keyword definitions are proposed. Never use these associations to change assignment, messaging or dialing rules.

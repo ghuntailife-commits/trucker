@@ -85,3 +85,6 @@ Branch `claude/calendar-engine` ([PR #22](https://github.com/ghuntailife-commits
 - **Reminders.** Keyed by appointment time: resize = no change, move = planned again, move back = never re-sent. "Reminders off" now carried to the moved time (was lost on move).
 - **George decided 9:20 PM:** a callback with no length set holds 10 minutes in Dispatch too, matching Google (was 30). In 660f1c3.
 - Not changed: team calendar blocks still draw 30 min; new bookings from New event start at the default length.
+
+## Codex · Review #22 and explore appointment attendance
+Review Claude's calendar changes read-only. Separate review/show-patterns branch from #22 for app/ui/{resultsHub,results,showPatterns}.tsx, app/ui/showPatterns.module.css, src/reports/showPatterns.ts, src/live/showEvidence.ts, test/showPatterns.test.ts. Separate disposable preview branch for scripts/dispatch-sample.mjs and vercel.json. No dialing, reminder delivery, provider or schema changes.
