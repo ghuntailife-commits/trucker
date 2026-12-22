@@ -64,3 +64,9 @@ Truckers first, including verified state lists. Exclude POS, Hardcards and unkno
 ### Approved · POS policy flags · 2026-12-22
 
 George requested removing the separate Service review and the fixed Questions to ask from POS. Keep factual flags with their policy even when collapsed. An empty beneficiary field describes the imported data only. Preserve the separate policy-specific AI cautions, notes, referrals and household editing. Keep money and units together and give each coverage amount its own space.
+
+### Approved direction · Show Patterns · 2026-12-22
+Keep historical rates, evidence and comparisons in individual Results → Show Patterns. Surface personalized recommendations, examples and an action plan in Coaching using the same evidence and restrictions. This does not authorize live AI or broaden the Truckers cohort.
+
+### Proposed · Fortnightly Impact intake
+Prefer an authorized export with full policy details. If unavailable, evaluate an agency-approved, read-only capture in the agent’s existing signed-in session. Limit to assigned households. Reconcile every source entry and associated policy, flag conflicting repeats, partial records and weak household matches. Preview before save. Preserve history, edits and opt-outs. Never infer a lapse or delete a record because it is absent from a later batch. No credential sharing or AI inference of missing fields.
