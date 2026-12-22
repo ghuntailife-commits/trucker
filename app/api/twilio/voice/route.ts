@@ -6,6 +6,7 @@ import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164, voicemailTwiml, twilioEnv } from '../../../../src/twilio/twilio';
 import { pickFrom } from '../../../../src/quo/localMatch';
 import { missedRow } from '../../../../src/phone/inbox';
+import { isOptedOut } from '../../../../src/optout/server';
 import { greetingTwiml } from '../../../../src/twilio/greeting';
 
 const RING_CELL = false;
@@ -24,7 +25,8 @@ export async function POST(req: Request) {
     if (!to || !team?.agents.some(a => a.id === agent && a.twilio)) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>This number cannot be called.</Say></Response>');
     // Twilio gives up after 15 seconds, so these lookups get 4 seconds together; a slow database just means the
     // usual local-number pick (George, 2026-11-28: calls failed with 11200 while the database was busy)
-    const [used, lastFrom] = await Promise.all([
+    const [optedOut, used, lastFrom] = await Promise.all([
+      within(4000, isOptedOut(db, to), null),   // Do Not Call for anyone on the team (George, 2026-12-22)
       within(4000, dialsToday(db), {} as Record<string, number>),
       // the number this contact already knows us by (a past Dispatch call or text), unless it is resting for the day
       within(4000, (async () => {
@@ -33,6 +35,8 @@ export async function POST(req: Request) {
         return (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from ?? null;
       })(), null),
     ]);
+    if (optedOut) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>This number is on Do Not Call. The call was not placed.</Say></Response>');
+    if (optedOut == null) console.error('optout: not checked for a call', p.CallSid);   // the screen's own check still applied
     const { from } = pickFrom(pool, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
     if (!from) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Add a Twilio number in Dispatch settings first.</Say></Response>');
     // counted for the spam watch (applied: the screen's pull skips it)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addNumber, allNumbers, callable, dialBlock, dncFromLog, isStopped, LEAVE_OUT, markNumber, movedPolicies, needsFixing, NEW_HOME, parsePolicies, peopleOf, planPosImport, posImportChanges, removeNumber, renamePerson, setNumber, startNumber } from '../src/pos/policy';
+import { addNumber, allNumbers, callable, dialBlock, dncFromLog, isStopped, LEAVE_OUT, markNumber, movedPolicies, needsFixing, NEW_HOME, parsePolicies, peopleOf, planPosImport, posAfterPress, posImportChanges, removeNumber, renamePerson, setNumber, startNumber } from '../src/pos/policy';
+import { keepOptOut, optOutNumbers } from '../src/optout/optOut';
 import { TAGS } from '../src/rules/tags';
 import type { Contact, LogEvent } from '../src/rules/types';
 
@@ -178,7 +179,7 @@ describe('people who asked not to be called', () => {
     expect(callable(next)).toEqual([]);
     next = removeNumber(next, id(next, X));
     next = addNumber(next, peopleOf(next)[0].id, X);
-    expect([callable(next), dialBlock(next, X)]).toEqual([[], 'asked not to be called']);
+    expect([callable(next), dialBlock(next, X)]).toEqual([[], 'is on Do Not Call']);
   });
   it('reads the library and the agent’s own history', () => {
     const log = [{ kind: 'Tag', tag: TAGS.dnc, contactId: 'left', phone: '305-555-0132' }, { kind: 'Tag', tag: TAGS.dnc, contactId: 't9', phone: '3055550999' }] as unknown as LogEvent[];
@@ -193,7 +194,40 @@ describe('people who asked not to be called', () => {
   });
   it('a household marked Do Not Call itself keeps its own tag and numbers', () => {
     const c = { ...first(page('7000001')), tag: TAGS.dnc };
-    expect(again(c, page('7000001'))).toMatchObject({ tag: TAGS.dnc, phone: X });
+    const x = again(c, page('7000001'));
+    expect(x).toMatchObject({ tag: TAGS.dnc, phone: X });
+    expect(nums(x)).toEqual([X]);
+  });
+  it('a household marked Do Not Call itself can never be dialed, before or after a repeat import', () => {
+    const c = { ...first(page('7000001', { home: '3055550140' })), tag: TAGS.dnc, notes: 'kept' };
+    for (const x of [c, again(c, page('7000001', { home: '3055550140' })), again(again(c, page('7000001')), page('7000001'))]) {
+      expect(callable(x)).toEqual([]);
+      for (const n of allNumbers(x)) expect(dialBlock(x, n.n.num)).toMatch(/is on Do Not Call.*does not say which number/);
+      expect(dialBlock(x, '3055550999')).toMatch(/is on Do Not Call/);   // a new number typed on the keypad too
+      expect([x.tag, x.notes]).toEqual([TAGS.dnc, 'kept']);
+    }
+    const [l] = plan(page('7000001'), [c]);
+    expect(l.result).toMatch(/household is on Do Not Call\. The mark does not say which number/);
+  });
+  it('a number added by the import or by hand does not open a Do Not Call household', () => {
+    const c = { ...first(page('7000001')), tag: TAGS.dnc };
+    const x = again(c, page('7000001', { home: '3055550888' }));
+    expect(nums(x).sort()).toEqual([X, '3055550888'].sort());
+    expect(callable(addNumber(x, peopleOf(x)[0].id, '3055550777'))).toEqual([]);
+  });
+  it('the Do Not Call result on a POS call blocks the household and keeps its numbers and history', () => {
+    const c = first(page('7000001')), r = posAfterPress(c, { ...c, tag: TAGS.dnc }, 'dnc', 5);
+    expect([callable(r), r.phone, allNumbers(r)[0].n.last]).toEqual([[], X, { at: 5, result: 'reached' }]);
+  });
+  it('a policy that moves to a new household, or a new phone owner, does not free the number', () => {
+    const c = { ...first(page('7000001')), tag: TAGS.dnc };
+    const l = plan(page('7000009', { first: 'DREW', last: 'STONE', street: '9 OAK ST' }), [c])[0];
+    expect([l.action, callable(l.contact!), l.contact!.phone]).toEqual(['new', [], '']);
+  });
+  it('replacing the number on a Do Not Call household keeps the old number off for everyone', () => {
+    const c = { ...first(page('7000001')), tag: TAGS.dnc }, e = keepOptOut(c, setNumber(c, allNumbers(c)[0].n.id, { num: '3055550777' }), 9);
+    expect([callable(e), [...optOutNumbers([e])].sort()]).toEqual([[], [X, '3055550777'].sort()]);
+    expect(callable(plan(page('7000009', { first: 'DREW', last: 'STONE', street: '9 OAK ST' }), [e])[0].contact!)).toEqual([]);
   });
 });
 

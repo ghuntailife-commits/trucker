@@ -5,6 +5,7 @@ import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server
 import { DAILY_CAP, dialsToday, lastFromFor, publicUrl, readCell, teamTwilioNumbers, twilioApi, within } from '../../../../src/twilio/server';
 import { twilioE164 } from '../../../../src/twilio/twilio';
 import { cellReady } from '../../../../src/twilio/cell';
+import { isOptedOut } from '../../../../src/optout/server';
 import { pickFrom } from '../../../../src/quo/localMatch';
 
 export async function POST(req: Request) {
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
     if (!cellReady(pref)) return NextResponse.json({ error: 'Add your cell number under Ring my cell first.' }, { status: 400 });
     const to = twilioE164(body.to ?? '');
     if (!to) return NextResponse.json({ error: 'That number is not a full 10-digit number.' }, { status: 400 });
+    if (await within(4000, isOptedOut(db, to), false)) return NextResponse.json({ error: 'That number is on Do Not Call. The call was not placed.' }, { status: 400 });
     const pool = teamTwilioNumbers(team);
     const used = await within(4000, dialsToday(db), {} as Record<string, number>);
     const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
