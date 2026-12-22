@@ -40,6 +40,10 @@ export interface PosPolicy {
   assocOf?: string;
 }
 
+/** Phone fields to fix on a policy. Policies saved by the first POS version (12/21) have dnc: ['home'|'mobile'] instead. */
+export const fixOf = (p: PosPolicy): PosPolicy['fix'] =>
+  p.fix ?? ((p as unknown as { dnc?: ('home' | 'mobile')[] }).dnc ?? []).map(which => ({ which, text: 'DO NOT CALL' }));
+
 /** What happened the last time this number was called. */
 export type PosNumResult = 'noanswer' | 'vm' | 'wrong' | 'reached';
 /** One phone number for one person in the household. num '' = needs a number (the form had words or nothing usable). */
@@ -267,7 +271,7 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
     if (ins) {
       for (const which of ['home', 'mobile'] as const) {
         const num = which === 'home' ? pol.home : pol.mobile, label = which === 'home' ? 'Home' : 'Mobile';
-        const fx = pol.fix.find(f => f.which === which);
+        const fx = fixOf(pol).find(f => f.which === which);
         if (num) { if (!out.some(pp => pp.numbers.some(n => n.num === num))) ins.numbers.push({ id: pid('pn'), num, label, from: pol.policyNumber }); }
         else if (fx && !ins.numbers.some(n => n.label === label && (n.from === pol.policyNumber || !n.num)))
           ins.numbers.push({ id: pid('pn'), num: '', label, formText: fx.text, from: pol.policyNumber });
@@ -367,7 +371,7 @@ function posIndex(contacts: Contact[]) {
 const addrKey = (p: PosPolicy) => (p.street && p.zip ? `${p.street.toUpperCase().replace(/\s+/g, ' ')}|${p.zip}` : '');
 
 const fmtDate = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
-const fixWords = (p: PosPolicy) => p.fix.map(f => (f.which === 'home' ? 'Home' : 'Mobile')).join(' and ');
+const fixWords = (p: PosPolicy) => fixOf(p).map(f => (f.which === 'home' ? 'Home' : 'Mobile')).join(' and ');
 /** The note line an imported policy leaves on the contact. */
 function importNote(p: PosPolicy, now: number) {
   const fx = fixWords(p);
