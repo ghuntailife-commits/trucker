@@ -788,12 +788,12 @@ function PosStrip({ d, ids, left }: { d: D; ids: Set<string>; left: number }) {
       booked: tags.filter(e => booked.has(e)).length,
       calledInto: new Set(tags.filter(e => e.kind === 'Tag' && e.tag.startsWith('CALLED INTO')).map(e => e.contactId)).size,
       presented: new Set(tags.filter(e => real.has(e)).map(e => e.contactId)).size,
-      sold: sales.length, alp: d.sales.filter(x => ids.has(x.contactId) && sameDay(x.at, d.now, TZ)).reduce((a, x) => a + saleAlp(x), 0),
+      sold: sales.length, alp: d.sales.filter(x => sameDay(x.at, d.now, TZ)).reduce((a, x) => a + saleAlp(x), 0),
     };
   }, [d.log, d.sales, d.now, ids]);
   return <div className="strip">
     {([['Left to dial', left, ''], ['Dials', st.dials, 'blue'], ['Connects', st.connects, 'blue'], ['Booked', st.booked, 'amber'],
-      ['Called into', st.calledInto, ''], ['Presented', st.presented, ''], ['Sold', st.sold, 'green'], ['ALP today', money(st.alp), 'green']] as [string, number | string, string][])
+      ['Called into', st.calledInto, ''], ['Presented', st.presented, ''], ['POS sold', st.sold, 'green'], ['ALP today', money(st.alp), 'green']] as [string, number | string, string][])
       .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</b></div>)}
   </div>;
 }
