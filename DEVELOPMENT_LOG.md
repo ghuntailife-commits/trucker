@@ -360,3 +360,7 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 
 ## 2026-12-22 · Claude · Group C candidate ce3394b PASS
 #38 fdda01c + #35 d63ef4c + #41 c6eba00 + #42 347caec + #34 9cb1697 on f3740d8, with regenerated index and declined fix. 995 tests, 13 extension tests, build pass. Waiting for George's release OK. Nothing merged or deployed.
+
+## 2026-12-22 · Codex · Release preparation #44 and #45
+
+Opened #44 (14c1142, Today) and draft #45 (ce3394b, POS) on f3740d8. Vercel successful on each. Locally combined shared files without conflict, 12 focused suites 146/146, importer 13/13, AIL index check passed. Full suite/build results from Claude are per candidate only. Verified #35 payer fallback correction. Hold POS for opt-out failure and initial registry readiness review. Extension pilot multiple-tab fix separate from repository batch build. No deployment, data changes, live calls or AI activation.
