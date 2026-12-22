@@ -14,7 +14,7 @@ import { PeriodReview } from './periodReview';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
 import { matchingContacts } from './experienceMetrics';
-import { Dialog, TZ_NAME, TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
+import { Dialog, TZ_NAME, TZ_ABBR, TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { notesNewestFirst } from '../../src/rules/notes';
 import type { Contact } from '../../src/rules/types';
@@ -295,13 +295,14 @@ function Activity({d,r,detail,close}:{d:D;r:R.Range;detail:Inspection;close:()=>
     }).reverse();
   },[d.log,detail,r]);
   const matches=useMemo(()=>matchingContacts(d.log,r,detail,TZ),[detail,d.log,r]);
-  const events=detail.outcome || (detail.metric && detail.metric!=='Dials');
+  // No answer is dials minus tagged results, so it lists the dials themselves (like Dials), not tagged records
+  const events=detail.outcome || (detail.metric && detail.metric!=='Dials' && detail.metric!=='No answer');
   const count=events?records.length:matches.length;
   return <Dialog title={detail.title} onClose={close}>
     <p className="hint">{r.label} · {events ? count+' records' : count+' contacts · '+matches.reduce((n,x)=>n+x.dials,0)+' dials · '+matches.reduce((n,x)=>n+x.reached,0)+' reached'}</p>
     {detail.metric==='No answer' && <p>No answer is estimated from total dials minus tagged outcomes. These are all dials in the period.</p>}
     {!count ? <p>No matching activity in this period.</p> :
-    <div className="tscroll activitySheet"><table className="qt"><thead><tr><th>Contact</th>{team && <th>Agent</th>}{events?<th>Time · ET{detail.metric==='Imported'?' · Count':''}</th>:<><th>Dials</th><th>Reached</th></>}</tr></thead>
+    <div className="tscroll activitySheet"><table className="qt"><thead><tr><th>Contact</th>{team && <th>Agent</th>}{events?<th>Time · {TZ_ABBR}{detail.metric==='Imported'?' · Count':''}</th>:<><th>Dials</th><th>Reached</th></>}</tr></thead>
     <tbody>{events ? records.slice(0,limit).map((e,i)=><tr key={i}><td>{team?'Record '+(i+1):[e.first,e.last].join(' ').trim()||'Unknown contact'}</td>{team&&<td>{agentName(e.contactId)}</td>}<td>{f({month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(e.at)}{detail.metric==='Imported'?' · '+e.count:''}</td></tr>)
       : matches.slice(0,limit).map((x,index)=><tr key={x.id}><td>{team?'Contact '+(index+1):x.name}</td>{team && <td>{agentName(x.id)}</td>}<td>{x.dials}</td><td>{x.reached}</td></tr>)}</tbody></table></div>}
     {count>limit && <button className="btn" onClick={()=>setLimit(limit+50)}>Show more</button>}
