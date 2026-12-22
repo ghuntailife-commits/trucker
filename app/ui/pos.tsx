@@ -7,7 +7,7 @@
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
 import w from './posWorkspace.module.css';
-import { Navigation, ServiceReview, jump, policiesFor } from './posWorkspace';
+import { Navigation, ServiceReview, jump, policyHistory, policiesFor } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -145,7 +145,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
               <thead><tr><th>Name</th><th className="num">Age</th><th>Client since</th><th>Owner</th><th className="num">Coverage</th><th className="num">Premium</th><th>City, State</th><th>Numbers</th><th>Last activity</th><th className="num">Dials</th><th>Call notes</th></tr></thead>
               <tbody>
                 {rows.map(c => {
-                  const f = houseFacts(c, d.now), nums = peopleOf(c).flatMap(x => x.numbers);
+                  const f = {...houseFacts(c, d.now),...policyHistory(c.pos?.policies??[],d.now)}, nums = peopleOf(c).flatMap(x => x.numbers);
                   const ins = peopleOf(c).filter(x => x.roles.includes('Insured'));
                   const left = callable(c).filter(x => !x.n.last).length, fix = nums.filter(n => !n.num).length;
                   return <tr key={c.id} onClick={() => { setView('page'); openHouse(c.id); }}>
@@ -155,7 +155,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                     <td className="num">{f.age}</td>
                     <td className="tnum">{f.oldestIssue ? <>{new Date(f.oldestIssue).getFullYear()} <small className="muted">· {f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small></> : ''}</td>
                     <td>{f.owner}</td>
-                    <td className="num">{f.coverage ? money(f.coverage) : '—'}{f.lapsed ? <small className="posbad"> · {f.lapsed} lapsed</small> : null}</td>
+                    <td className="num">{f.coverage ? money(f.coverage) : '—'}{f.lapsed ? <small className="posbad"> · {f.lapsed} lapsed</small> : null}{f.declines.length>0 && <small className="posbad"> · {f.declines.length} declined</small>}</td>
                     <td className="num">{f.monthly ? `$${f.monthly.toFixed(2)}/mo` : '—'}</td>
                     <td>{f.place}</td>
                     <td>{nums.filter(n => n.num).length}{left ? <small className="muted"> · {left} new</small> : null}{fix ? <span className="posdnc">{fix} to fix</span> : null}</td>
@@ -217,11 +217,11 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
   const ordered = main ? [main, ...pols.filter(p => p !== main)] : pols;
-  const f = houseFacts(c, d.now);
+  const f = {...houseFacts(c, d.now),...policyHistory(pols,d.now)};
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
   // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
   const pal = 'sage';   // George picked Sage + cream as the team default (12/21 10:05 PM); navy/butter kept in CSS
-  const briefs0 = insuredBriefs(c, d.now);
+  const briefs0 = insuredBriefs(c, d.now).map(b=>({...b,...policyHistory(policiesFor(pols,b.name),d.now)}));
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
@@ -279,7 +279,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
         <section id="pos-Overview" tabIndex={-1} className="panel poshero">
           <div className="phtop">
             <div>
-              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed>0 && <button className={w.alert} onClick={()=>jump('Service')}>{f.lapsed} inactive · Review</button>}</div>
+              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed+f.declines.length>0 && <button className={w.alert} onClick={()=>jump('Service')}>{f.lapsed+f.declines.length} inactive · Review</button>}</div>
               <h2 className="serif name">{c.first} {c.last}</h2>
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
@@ -290,10 +290,15 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
-          {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people insured in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
+          {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people with policy records in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
           {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
             <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy</span> : null}{(() => { const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
+            {b.declines.length>0 && <button type="button" className={w.declined}
+              aria-label={'Previously declined · View '+b.name+' policy history'}
+              onClick={()=>focusPolicy(b.name,b.declines.length===1?b.declines[0]:undefined)}>
+              Previously declined{b.declines.length>1?' ('+b.declines.length+')':''} <span aria-hidden="true">→</span>
+            </button>}
             <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
             <div className={w.bene}><small>Beneficiary on file</small> {b.benes.join(' · ')||'Not listed'}</div>
             <div className="brnums">

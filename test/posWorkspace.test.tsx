@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {reviewItems,policiesFor} from '../app/ui/posWorkspace';
+import {reviewItems,policiesFor,policyHistory} from '../app/ui/posWorkspace';
 import {insuredBriefs,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
@@ -20,4 +20,19 @@ it('keeps service flags tied to one record',()=>{
 });
 it('keeps pending separate from active and does not make flags for clean records',()=>{
  expect(reviewItems([record('LEE, J','Pending'),all[0]]).map(x=>x.flags)).toEqual([['Pending']]);
+});
+it('shows a decline only on the affected card even when Impact files it as lapsed',()=>{
+ const p=record('HAYES, CASEY','Lapsed');
+ Object.assign(p.fields,{StatusCode:'Declined',IssueDate:'01/01/18',MonthlyBilling:'94'});
+ const policies=[...all,p],now=Date.now();
+ const brief=insuredBriefs({pos:{policies}} as Contact,now);
+ const history=brief.map(b=>policyHistory(policiesFor(policies,b.name),now));
+ expect(history.map(h=>h.declines.length)).toEqual([0,0,1]);
+ expect(history[2]).toMatchObject({lapsed:0,since:null});
+ expect(brief[2]).toMatchObject({active:0,monthly:0,wl:0});
+ expect(reviewItems([p])[0].flags).toContain('Declined');
+ const active=record('HAYES, CASEY');
+ active.fields.IssueDate='05/01/22';
+ expect(policyHistory([active,p],now).since).toEqual(policyHistory([active],now).since);
+ expect(policyHistory(policies,now).lapsed).toBe(1);
 });
