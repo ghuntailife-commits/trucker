@@ -25,15 +25,15 @@ export interface GlossaryTerm {
 }
 
 const LIST = 'AIL plan abbreviation list (ATWORK.TXT)';
-const DISPATCH = 'Dispatch POS rules (src/pos/policy.ts coverageKind, George 2026-12-21)';
-const GEORGE = 'George (owner), Dispatch business rule';
+const DISPATCH = 'Dispatch POS rules (2026-12-21)';
+const GEORGE = 'Dispatch business rule (confirmed by the agency owner)';
 
 export const GLOSSARY: GlossaryTerm[] = [
   // ---- confirmed by George, not on the list as printed --------------------------------------------------------
   { term: 'STRC10FN', agentDescription: '10-year renewable and convertible term life insurance.',  name: '10-year renewable and convertible term', category: 'Term', subcategory: 'Renewable and convertible term', productType: 'term',
     definition: 'Term life insurance: 10-year renewable and convertible term. Counts as term and as life coverage; not whole life, not accidental.',
     life: true, accidental: false, rider: null, restriction: null,
-    sources: [{ doc: GEORGE, page: null, text: 'George, 2026-12-22: STRC10FN is 10-year renewable and convertible term insurance.' }],
+    sources: [{ doc: GEORGE, page: null, text: 'Confirmed by the agency owner, 2026-12-22: STRC10FN is 10-year renewable and convertible term insurance.' }],
     verification: 'verified',
     notes: ['Not on the plan list exactly. The list has TRC10FN, "10 Yr Ren/Conv" Female non-smoker (plan code 5 230 45, form 61000), which agrees.',
       'Applies to STRC10FN only. Other STRC codes need their own confirmation.'] },
@@ -63,7 +63,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   ...['CHR', 'SPR', 'AIR', 'PWR', 'ABR', 'CR'].map((t): GlossaryTerm => ({
     term: t, name: null, definition: null, category: 'Riders and supplemental benefits', productType: 'rider', life: null, accidental: null, rider: true,
     sources: [{ doc: DISPATCH, page: null, text: `${t} is on Dispatch's rider list (no death benefit of its own).` }], verification: 'needs_review',
-    notes: ['Dispatch already treats this as a rider, but no AIL source in the project says what it stands for. Ask George or add the ARC rider list.'] })),
+    notes: ['Dispatch already treats this as a rider, but no AIL source in the project says what it stands for. Ask your manager; the ARC rider list is needed to confirm it.'] })),
 
   // ---- words the plan list uses inside its descriptions ---------------------------------------------------------
   { term: 'Ren/Conv', agentDescription: 'Renewable and convertible (term plans).',  name: 'Renewable and convertible', category: 'Term', subcategory: 'Renewable and convertible term', aliases: ['Ren/Con', 'R&C', 'Ren Conv'],
@@ -85,7 +85,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { term: 'CV', agentDescription: 'Cash value.',  name: 'Cash value', category: 'Cash values', aliases: ['Cash value'],
     definition: 'Cash value. The list notes the cash value interest basis on whole life plans, e.g. "4.5% CV".',
     sources: [{ doc: LIST, page: 60, text: '1 222 20 RWLEXMS 21000 whole Life Male Smoker YES rates - 4.5% CV - band' }], verification: 'extracted',
-    notes: ['Actual cash values come from the rate book (src/calc/cashValue.ts), not from this list.'] },
+    notes: ['Actual cash values come from the rate book (Spotter cash value calculator), not from this list.'] },
   { term: 'ETI', name: 'Extended term (nonforfeiture)', category: 'Nonforfeiture options', subcategory: 'Extended term insurance',
     definition: 'Listed as its own plan code for older plans ("ETI801 707 ETI for 21PL41"). The list does not spell ETI out.',
     sources: [{ doc: LIST, page: 77, text: '1 801 51 ETI801 707 ETI for 21PL41' }], verification: 'needs_review',
@@ -102,6 +102,6 @@ export const GLOSSARY: GlossaryTerm[] = [
   ...['RATED', 'PERM TABL', 'POL MD', 'DLR', 'AP1', 'AP1GO', 'UWLT3', 'PSRET', 'NOWOP', 'NOADB', 'NOGIO', 'PO-POS', 'P-POS', 'RF-REF'].map((t): GlossaryTerm => ({
     term: t, name: null, definition: null, category: /RATED|TABL/.test(t) ? 'Ratings and table ratings' : /^(AP1|AP1GO|UWLT3|PSRET)$/.test(t) ? 'Policy requirements' : /POS|REF/.test(t) ? 'Administrative and processing codes' : 'Policy comments and special notices',
     restriction: /RATED|TABL|^NO/.test(t) ? true : null,
-    sources: [{ doc: 'Impact policy pages seen in Dispatch (src/pos/brief.ts)', page: null, text: `${t} appears on Impact policy pages.` }], verification: 'needs_review',
+    sources: [{ doc: 'Impact policy pages seen in Dispatch', page: null, text: `${t} appears on Impact policy pages.` }], verification: 'needs_review',
     notes: ['Seen on Impact policies; no AIL source in the project defines it yet. Needs the ARC abbreviation material for statuses, requirements and comments.'] })),
 ];

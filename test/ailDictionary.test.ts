@@ -163,3 +163,10 @@ describe('second review (2026-12-22 PM)', () => {
     for (const e of allEntries()) if (e.agentDescription) expect(e.agentDescription, e.code).not.toMatch(/George|Dispatch|approv|source|list/i);
   });
 });
+
+test('nothing agents can see names George or points at code files', () => {
+  for (const e of allEntries()) {
+    const seen = [e.name, e.definition, e.agentDescription, ...e.notes, ...e.conflicts, ...e.sources.flatMap(x => [x.doc, x.text]), explainCode(e.code)?.meaning, explainCode(e.code)?.cite, classifyCoverage(e.code).why].filter(Boolean).join(' | ');
+    expect(seen, e.code).not.toMatch(/George|src\/|\.ts\b/);
+  }
+});

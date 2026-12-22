@@ -214,8 +214,8 @@ function build(): Built {
     const fullText = `${own.join(' ')} ${rows.map(r => r.comments ?? '').join(' ')}`;
     const notes: string[] = [];
     if (ownType === 'unknown' && seriesType !== 'unknown') notes.push(`Type taken from its series heading "${seriesName}" (plan code ${series} xx), not from its own row.`);
-    if (rows.some(r => /select life/i.test(r.description ?? '')) || rows.some(r => /^1 (227|627)$/.test(seriesOfRow.get(r) ?? ''))) notes.push('Select Life series: the list does not call it whole life (only a comment says "WL 100K+"). Held until George confirms.');
-    if (rows.some(r => r.form === '21000')) notes.push('Policy form 21000: the form George confirmed for LWLR/RWLR whole life (form alone does not prove the product).');
+    if (rows.some(r => /select life/i.test(r.description ?? '')) || rows.some(r => /^1 (227|627)$/.test(seriesOfRow.get(r) ?? ''))) notes.push('Select Life series: the list does not call it whole life (only a comment says "WL 100K+"). Held until the agency owner confirms.');
+    if (rows.some(r => r.form === '21000')) notes.push('Policy form 21000: the form confirmed by the agency owner for LWLR/RWLR whole life (form alone does not prove the product).');
     if (someRider) notes.push('Listed both as a base plan and as a rider version (different plan codes and forms).');
     if (rows.some(r => r.parse === 'stacked-unbalanced')) notes.push('Some rows were printed stacked and their counts did not match: the plan code pairing may be off. Check the page.');
     if (printed.some(p => codeKey(p) !== p.toUpperCase().replace(/[\s._/\\,;:()'"-]+/g, ''))) notes.push('The scan shows a letter O or l where a digit belongs; both spellings find this entry.');
@@ -253,7 +253,7 @@ function build(): Built {
   // George's confirmations ride on top of whatever the list says
   for (const c of CONFIRMED) {
     const e = byKey.get(codeKey(c.code));
-    if (e && e.verification !== 'verified') { e.verification = 'verified'; e.notes.unshift(c.note); e.sources.unshift({ doc: 'George (owner), Dispatch business rule', page: null, parse: 'george', text: c.note }); }
+    if (e && e.verification !== 'verified') { e.verification = 'verified'; e.notes.unshift(c.note); e.sources.unshift({ doc: 'Dispatch business rule (confirmed by the agency owner)', page: null, parse: 'george', text: c.note }); }
   }
   const entries = [...byKey.values()];
   const byVerification = { verified: 0, documented: 0, extracted: 0, needs_review: 0 } as Record<Verification, number>;
@@ -331,12 +331,12 @@ function fromGlossary(g: GlossaryTerm): DictEntry {
 
 /** Codes George confirmed himself. */
 export const CONFIRMED: { code: string; note: string }[] = [
-  { code: 'STRC10FN', note: 'George (2026-12-22): STRC10FN is 10-year renewable and convertible term insurance. Counts as term and as life coverage, never whole life or accidental. Exact code only.' },
+  { code: 'STRC10FN', note: 'Confirmed by the agency owner (2026-12-22): STRC10FN is 10-year renewable and convertible term insurance. Counts as term and as life coverage, never whole life or accidental. Exact code only.' },
 ];
 /** Families George confirmed: every code that starts with the prefix. */
 export const CONFIRMED_FAMILIES: { prefix: string; productType: ProductType; note: string }[] = [
-  { prefix: 'LWLR', productType: 'whole_life', note: 'George (2026-12-22): LWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },
-  { prefix: 'RWLR', productType: 'whole_life', note: 'George (2026-12-22): RWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },
+  { prefix: 'LWLR', productType: 'whole_life', note: 'Confirmed by the agency owner (2026-12-22): LWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },
+  { prefix: 'RWLR', productType: 'whole_life', note: 'Confirmed by the agency owner (2026-12-22): RWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },
 ];
 
 const get = () => (built ??= build());

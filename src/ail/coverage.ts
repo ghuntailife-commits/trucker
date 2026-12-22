@@ -46,7 +46,7 @@ export function classifyCoverage(plan: string): Classification {
  *  LWLR/RWLR and a "4.5% CV" note, but the list calls it "Select Life", not whole life; only a comment says "WL 100K+". */
 const HELD: { test: (e: DictEntry) => boolean; why: string }[] = [
   { test: e => e.seriesCodes.some(c => /^1 (227|627)$/.test(c)) || e.planCodes.some(p => /^1 (227|627) /.test(p)) || e.sources.some(s => /select life/i.test(s.text ?? '')),
-    why: 'Select Life (plan series 1 227 / 1 627): the list does not say whole life; held until George confirms.' },
+    why: 'Select Life (plan series 1 227 / 1 627): the list does not say whole life; held until the agency owner confirms.' },
 ];
 
 /** Whole life / term / accidental as AIL's list describes an exact code. Riders of a life type count as that type
