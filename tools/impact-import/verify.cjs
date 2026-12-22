@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
      <li class="paginate_button"><a onclick="show(0)">1</a></li>
      <li class="paginate_button next"><a onclick="show(1)">Next</a></li>
      <script>function show(n){document.querySelector('table').innerHTML='<tr><th>Name</th><th>City</th><th>Zip</th><th>Type</th><th></th></tr>'+['POS','List Lead','POS','Vendor'].slice(2*n,2*n+2).map((type,i)=>'<tr><td><a href="/Lead/InboxDetail?item='+(n*2+i)+'">Example</a></td><td></td><td></td><td>'+type+'</td><td></td></tr>').join('');document.getElementById('range').textContent='Showing '+(2*n+1)+' to '+(2*n+2)+' of 4 entries'}show(0)</script>`});
-   if(pathname==='/Lead/InboxDetail')return r.fulfill({contentType:'text/html',body:'<pre>'+fixture.replace('${id}',search.endsWith('0')?'1234567':'1234568')+'</pre>'});
+   if(pathname==='/Lead/InboxDetail')return r.fulfill({contentType:'text/html',body:'<pre>'+fixture.replace('${id}',search.endsWith('0')?'1234567':'1234568')+'\nThis household has additional policies routing to a different office.</pre>'});
    if(pathname==='/dialog')return r.fulfill({contentType:'text/html',body:'Import POS policies<textarea class="posta" aria-label="Policy text">existing notes</textarea><button onclick="document.title=1">Save</button>'});
    if(['/review.html','/review.js'].includes(pathname))return r.fulfill({path:'dist'+pathname});
    return r.abort();
@@ -36,7 +36,12 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await p.goto('https://example.invalid/review.html#1');p.setDefaultTimeout(6500);
  const click=id=>p.click('#'+id), status=()=>p.innerText('#status');
  await inbox.selectOption('#ddlUserId','Other');await click('scan');await p.waitForSelector('#scan:enabled');assert.match(await status(),/Select Me/);
- await inbox.selectOption('#ddlUserId','Me');await click('scan');await click('capture');await click('stop');await p.waitForTimeout(650);assert.match(await status(),/discarded/);
+ await inbox.selectOption('#ddlUserId','Me');
+ await click('sample');await p.waitForSelector('#sample:enabled');
+ assert.match(await status(),/Test only.*Entries checked · 1.*Unique policies · 1.*Plan rows including repeats · 1/);
+ assert.equal(await p.isVisible('#routing'),true);assert.equal(calls.length,1);assert.equal(await p.isVisible('#review'),false);
+ assert.equal(await dispatch.inputValue('textarea'),'existing notes');
+ await click('scan');await click('capture');await click('stop');await p.waitForTimeout(650);assert.match(await status(),/discarded/);
  await click('scan');await click('capture');
  await p.waitForFunction(()=>!document.querySelector('#review').hidden||!document.querySelector('#scan').disabled);
  console.log(await status());assert.equal(await p.innerText('#unique'),'2');

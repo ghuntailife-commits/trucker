@@ -31,3 +31,19 @@ test('hold conflicting repeats even when Dispatch would keep the first',()=>asse
 test('reject incomplete, empty or unparsed records',()=>{
  for(const t of ['',a.replace('Requirements:',''),a.replace('1234567',''),a.replace('WLEX4FN','?'),a.replace('Stage Active','')])assert.throws(()=>checkPage(t));
 });
+
+test('two visible households with eleven plan rows retain their grouping and routing warning',()=>{
+  function page(index,counts){
+    const blocks=counts.map((n,i)=>{
+      const entry=fixture(String(1200000+index*100+i)).replace('Comments:', 'ADB 2500.00 4.00 01/50 40\n'.repeat(n-1)+'Comments:');
+      return i?entry.slice(entry.indexOf('Insured')):entry;
+    });
+    return blocks[0]+'\nAssociated Household Policies\n'+blocks.slice(1).join('\n');
+  }
+  const first=page(0,[3,2])+'\nThis household has additional policies routing to a different office.';
+  const second=page(1,[4,1,1]).replaceAll('LANE','PARK').replaceAll('AVERY','RILEY').replaceAll('20 TEST','36 SAMPLE').replaceAll('3055550132','3055550178');
+  const result=reconcile([first,second]);
+  assert.equal(result.count,5);
+  assert.deepEqual([first,second].flatMap(page=>checkPage(page).map(p=>p.plans.length)),[3,2,4,1,1]);
+  assert.ok(checkPage(first).some(p=>p.alerts.some(a=>a.includes('additional policies'))));
+});

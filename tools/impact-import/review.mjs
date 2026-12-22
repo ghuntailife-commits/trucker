@@ -35,6 +35,13 @@ async function scan(run){
   let page=await getPage(run,1);
   run.started=true;
   const total=page.total;
+  if(run.sample){
+    run.urls=page.rows.filter(row=>row.pos).slice(0,2).map(row=>row.url);
+    if(!run.urls.length)throw Error('No POS entries visible on page one.');
+    if(new Set(run.urls).size!==run.urls.length)throw Error('Repeated lead link.');
+    $('pos').textContent=run.urls.length;
+    return capture(run);
+  }
   $('total').textContent=total;
   $('progress').max=total;
   while(true){
@@ -79,13 +86,14 @@ async function capture(run){
   $('capture').hidden=true;
   $('progress').value=0;
   $('progress').max=run.urls.length;
-  const pages=[],ids=new Set();
+  const pages=[],ids=new Set(),warnings=[];
   for(const [i,url] of run.urls.entries()){
     active(run);
     status('Reading POS entry '+(i+1)+' of '+run.urls.length+'…');
     const text=await readOne(run,url);
     active(run);
     for(const p of checkPage(text))ids.add(p.policyNumber);
+    if(/additional policies/i.test(text))warnings.push(i+1);
     pages.push(text);
     $('read').textContent=i+1;
     $('progress').value=i+1;
@@ -93,19 +101,30 @@ async function capture(run){
     await delay(650);
   }
   active(run);
-  run.result=reconcile(pages);
+  const result=reconcile(pages);
+  if(warnings.length){
+    $('routing').textContent='Impact flags additional policies on POS entries '+warnings.join(', ')+'. Check routing before import. Counts include visible policies only.';
+    $('routing').hidden=false;
+  }
+  if(run.sample){
+    const rows=pages.reduce((sum,page)=>sum+checkPage(page).reduce((n,p)=>n+p.plans.length,0),0);
+    clear('Test only. Entries checked · '+pages.length+'. Unique policies · '+result.count+'. Plan rows including repeats · '+rows+'. Text discarded. Nothing transferred or saved.',true);
+    return;
+  }
+  run.result=result;
   run.urls=[];
   $('review').hidden=false;
   status('Review required. '+run.result.count+' unique policies and '+run.result.repeats+' identical repeats. No records saved.');
 }
-function clear(message){
+function clear(message,keepCounts=false){
   batch=null;
   $('review').hidden=$('capture').hidden=true;
   $('stop').disabled=$('send').disabled=true;
-  $('scan').disabled=false;
+  $('scan').disabled=$('sample').disabled=false;
+  if(!keepCounts)$('routing').hidden=true;
   $('confirm').checked=false;
   $('progress').value=0;
-  for(const key of ['total','pos','read','unique'])$(key).textContent='—';
+  if(!keepCounts)for(const key of ['total','pos','read','unique'])$(key).textContent='—';
   status(message);
 }
 function start(task){
@@ -116,9 +135,15 @@ function start(task){
     clear('Stopped after '+$('read').textContent+' complete detail pages. No batch transferred. '+issue);
   });
 }
-$('scan').onclick=()=>{
+$('scan').onclick=()=>begin(false);
+$('sample').onclick=()=>begin(true);
+function begin(sample){
   if(!Number.isInteger(source)||source<=0){status('Open your Impact inbox and click the extension there.');return;}
-  batch={urls:[]};
+  if(batch)return;
+  batch={urls:[],sample};
+  $('routing').hidden=true;
+  $('sample').disabled=true;
+  for(const key of ['total','pos','read','unique'])$(key).textContent='—';
   $('scan').disabled=true;
   $('stop').disabled=false;
   $('issues').textContent='';
@@ -130,7 +155,7 @@ $('confirm').onchange=()=>{$('send').disabled=!$('confirm').checked};
 $('site').onchange=()=>{$('confirm').checked=false;$('send').disabled=true};
 $('send').onclick=async()=>{
   const run=batch,origin='https://'+$('site').value;
-  if(!run?.result||!$('confirm').checked)return;
+  if(run?.sample||!run?.result||!$('confirm').checked)return;
   const permission={origins:[origin+'/*']};
   $('send').disabled=$('site').disabled=$('confirm').disabled=true;
   try{

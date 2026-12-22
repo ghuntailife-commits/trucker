@@ -11,6 +11,10 @@ From a repository checkout with npm dependencies installed, run:
 
 For the optional browser harness provide Playwright with Chromium in the test environment. Run node tools/impact-import/verify.cjs. CHROMIUM_PATH can select an installed binary. All browser requests are intercepted locally. The harness mocks Chrome extension APIs. Test the native permission prompts and session expiry separately.
 
+## No-save sample check
+
+With the assigned Me inbox on page one, click the extension and choose **Test first 2 visible POS entries**. This reads at most two POS entries on the first page, without advancing. It reports unique policies, plan rows including repeats, and entry positions with additional-policy notices. Compare against what Impact displays. It discards the sample text and never offers the Dispatch transfer step for the sample. A routing notice means other policies may be outside the current view. Opening a detail tab may leave browser history. Do not choose Check inbox for a limited test.
+
 ## Review flow
 
 1. In Chrome Extensions, enable Developer mode and load the unpacked tools/impact-import/dist folder. Review permissions. The required host is mobile.impact.ailife.com only. No password, cookies, clipboard or downloads API.
