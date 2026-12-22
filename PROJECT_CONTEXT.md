@@ -1,5 +1,7 @@
 # Dispatch engineering guide
 
+**Starting a new chat?** Read [Dispatch handoff](DISPATCH_HANDOFF.md) for release state, review priorities, validation history and the restart prompt. Check live refs before acting.
+
 Dispatch is an insurance agency CRM at dispatchdialer.com. The repository name is trucker. Agents work daily queues, record outcomes, schedule presentations and track annualized life premium (ALP). George administers contact inventory. Speed matters during consecutive calls, and ownership and historical reporting must survive contact moves.
 
 ## Start with the source
