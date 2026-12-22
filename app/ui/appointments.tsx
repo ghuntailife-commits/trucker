@@ -13,6 +13,9 @@ import { LIVE, connectGoogleCalendar } from '../../src/live/supabase';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 import { calendarItems, eventFor, toIcs, type CalItem } from '../../src/calendar/events';
 import { calRange, addMonths, SHOW_ALL, searchCalendar, type CalView, type CalShow, type CalHit } from '../../src/calendar/views';
+import { dayLoad, wasMoved } from '../../src/calendar/capacity';
+import { Capacity, Legend, type Context } from './calendarPolish';
+import polish from './calendarPolish.module.css';
 import { MonthGrid } from './monthGrid';
 import { colorFor, kindColor, hexOf, agentColor, SLOT_HEIGHT, type ColorKind } from '../../src/calendar/colors';
 import { CalSettings, Swatches } from './calSettings';
@@ -77,8 +80,14 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   /** policy summary / no-cost benefits emails from the right-click menu (George, 2026-11-28) */ onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
   /** from Home: open this contact's appointment card (George, 2026-11-27) */ open?: { id: string; at: number | null } | null; onOpened?: () => void }) {
   // the day the calendar is looking at; Day/Week/Month/List all show around it (George, 2026-12-01: full calendar)
+  const [moreTools,setMoreTools]=useState(false);
   const [anchor, setAnchor] = useState(() => startOfDay(d.now, TZ));
   const [sel, setSel] = useState<string | null>(null);
+  const pickBlock=(key:string)=>{
+    setSel(key);
+    if(window.matchMedia('(max-width: 1180px)').matches)
+      requestAnimationFrame(()=>document.querySelector('#schedule-view .adetail')?.scrollIntoView({block:'start'}));
+  };
   const mine = useMyEvents(agent);
   const [creating, setCreating] = useState<{ at: number; initialKind?:'appt'|'callback'; edit?: Occurrence; copy?: MyEvent; len?: number } | null>(null);
   // colors and look, saved with the agent's own events (src/calendar/colors.ts)
@@ -96,7 +105,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   const pickView = (v: CalView) => { setView(v); try { localStorage.setItem('dispatch-appt-view', v); } catch { /* */ } };
   const toggle = (k: keyof CalShow) => setShow(s => { const n = { ...s, [k]: !s[k] }; try { localStorage.setItem('dispatch-cal-show', JSON.stringify(n)); } catch { /* */ } return n; });
   const firstDay = look.weekStart ?? 1;
-  const { start, end, days: allDays } = calRange(view, anchor, TZ, firstDay);
+  const { start, end, days: allDays } = useMemo(()=>calRange(view, anchor, TZ, firstDay),[view,anchor,firstDay]);
   // the team calendar: other agents' appointments and callbacks in their own colors (admin and team leads)
   const others = (teamAgents ?? []).filter(a => a.id !== agent);
   const teamOn = show.team && others.length > 0;
@@ -188,6 +197,27 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   const pickedG = sel?.startsWith('g') ? gEvents.find(e => 'g' + e.id === sel) : undefined;
   // Own events, with repeats spread out: this week for the calendar, the next two weeks for openings and clashes.
   const occ = useMemo(() => occurrencesBetween(mine.events, start, end, TZ), [mine.events, start, end]);
+  const context = useMemo(() => {
+    const map=new Map<string,Context>();
+    for(const it of items){
+      const person=d.byId.get(it.contactId);
+      if(!person)continue;
+      const notes=person.notes || '';
+      map.set(it.key,{moved:it.kind==='appt' && wasMoved(notes,it.at,TZ),
+        place:[person.city,person.state].filter(Boolean).join(', '),
+        note:lastCallNotes(notes)?.text.slice(0,180)});
+    }
+    return map;
+  },[items,d.byId]);
+  const loads=useMemo(()=>{
+    if(view==='month'||view==='list')return [];
+    const busy=occ.filter(e=>!e.allDay).map(e=>({start:e.start,end:e.start+e.mins*60000}));
+    for(const g of cal?.others??[])if(!g.allDay)busy.push({start:g.start,end:g.end});
+    for(const x of d.contacts)if(x.callAt!=null && ['scheduled','callback'].includes(tagKind(x.tag)))
+      busy.push({start:x.callAt,end:x.callAt+holdMins(x)*60000});
+    return allDays.filter(t=>view!=='grid'||show.weekends||parts(t,TZ).wd%6!==0)
+      .map(t=>dayLoad(t,d.now,TZ,mine.hours,busy,items));
+  },[view,occ,cal?.others,d.contacts,d.now,mine.hours,items,allDays,show.weekends]);
   const hits = useMemo(() => searchCalendar(q, d.contacts, mine.events, d.now), [q, d.contacts, mine.events, d.now]);
   // a search result picked: select it once its day is on screen
   useEffect(() => {
@@ -339,7 +369,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   };
 
   return (
-    <div className="apptpage">
+    <div className={`apptpage ${polish.page}`}>
       <section className="hero">
         <div className="title">
           <div className="eyebrow">{longDay.format(d.now)}</div>
@@ -349,7 +379,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         <div className="strip s7">{stats.map(([k, v, tone]) => <div className="cell" key={k}><span>{k}</span><b className={tone}>{v}</b></div>)}</div>
       </section>
 
-      <div className="weekbar">
+      <div className={`weekbar ${polish.tools}`} data-expanded={moreTools}>
         <div className="seg mini">
           <button onClick={() => step(-1)} aria-label="Previous" title="Previous (←)">‹</button>
           <button className={anchor === today ? 'on' : ''} onClick={() => setAnchor(today)} title="Today (T)">Today</button>
@@ -362,6 +392,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
           {([['day', 'Day', 'D'], ['grid', 'Week', 'W'], ['month', 'Month', 'M'], ['list', 'List', 'L']] as [CalView, string, string][]).map(([v, l, k]) =>
             <button key={v} className={view === v ? 'on' : ''} onClick={() => pickView(v)} title={`${l} (${k})`}>{l}</button>)}
         </div>
+        <button type="button" className={`btn ${polish.mobile}`} aria-expanded={moreTools} onClick={()=>setMoreTools(v=>!v)}>{moreTools?'Fewer tools':'More tools'}</button>
         <span className="calsearch">
           <input type="search" placeholder="Search calendar" aria-label="Search calendar" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ(''); }} />
           {hits.length > 0 && <div className="calhits">{hits.map(h => <button key={h.kind + h.id + h.at} onClick={() => { setQ(''); goDay(h.at, view === 'month' || view === 'list' ? 'day' : undefined); setSel(h.kind === 'event' ? null : null); setFocusHit(h); }}>
@@ -395,13 +426,14 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
       {teamOn && <div className="teamlegend panel">{tcal.error ? <span className="warnline">Team calendar: {tcal.error}</span> : tcal.loading && !tcal.rows.length ? <span className="hint">Loading the team calendar…</span> : null}
         {others.map(a => <label key={a.id} title={`Show ${a.name}'s appointments and callbacks`}><input type="checkbox" checked={!hideAgents.includes(a.id)}
           onChange={() => setHideAgents(h => h.includes(a.id) ? h.filter(x => x !== a.id) : [...h, a.id])} /><i style={{ ['--sw' as string]: agentHex(a.id) }} />{a.name}</label>)}</div>}
-      <main className="apptwork">
-        {view === 'month' ? <MonthGrid canMove={canMove} onMove={previewMove} days={days} month={calRange('month', anchor, TZ, firstDay).month!.m} items={items} mine={occ} outside={gEvents} team={teamBlocks} firstDay={firstDay} today={today} sel={sel} onPick={setSel}
+      {view!=='list' && <Legend/>}
+      <main id="schedule-view" className={`apptwork ${polish.workspace}`}>
+        {view === 'month' ? <MonthGrid key={start} context={context} canMove={canMove} onMove={previewMove} days={days} month={calRange('month', anchor, TZ, firstDay).month!.m} items={items} mine={occ} outside={gEvents} team={teamBlocks} firstDay={firstDay} today={today} sel={sel} onPick={pickBlock}
           onSlot={t => t < today ? d.say('That day has passed. Pick a day still ahead.', 'warn') : setCreating({ at: Math.max(t + mine.hours.start * 60_000, Math.ceil(d.now / BLOCK_MS) * BLOCK_MS) })}
           onDay={t => goDay(t, 'day')} paint={paint} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} />
-        : view === 'grid' || view === 'day' ? <WeekGrid key={view + (look.density ?? '')} days={days} items={items} mine={occ} outside={gEvents} team={teamBlocks} hours={mine.hours} onResizeMine={resizeMine} onResize={resizeTo} onMoveMine={moveMine}
+        : view === 'grid' || view === 'day' ? <WeekGrid context={context} loads={loads} onDay={t=>goDay(t,"day")} key={view + start + (look.density ?? '')} days={days} items={items} mine={occ} outside={gEvents} team={teamBlocks} hours={mine.hours} onResizeMine={resizeMine} onResize={resizeTo} onMoveMine={moveMine}
           onMenu={(key, x, y) => setMenu({ key, x, y })} paint={paint} slotPx={SLOT_HEIGHT[look.density ?? 'comfy']} solid={look.style === 'solid'}
-          onSlot={(at, len) => at < d.now - BLOCK_MS ? d.say('That time has passed. Pick a time still ahead.', 'warn') : setCreating({ at, len })} today={today} now={d.now} sel={sel} onPick={setSel} canMove={canMove} onMove={previewMove}
+          onSlot={(at, len) => at < d.now - BLOCK_MS ? d.say('That time has passed. Pick a time still ahead.', 'warn') : setCreating({ at, len })} today={today} now={d.now} sel={sel} onPick={pickBlock} canMove={canMove} onMove={previewMove}
           tone={pillTone} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} /> :
         <section className="panel week">
           {days.map((t, i) => {
@@ -427,6 +459,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         </section>}
 
         <aside className="apptside">
+          {sel && <button className={`btn ${polish.back}`} onClick={()=>{setSel(null);document.getElementById("schedule-view")?.scrollIntoView({block:"start"})}}>↑ Back to calendar</button>}
           <section className="panel adetail">
             {pickedG ? <div className="pad16"><div className="eyebrow">Google Calendar</div><h2 className="dn">{pickedG.title}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(pickedG.start)} – {timeOnly(pickedG.end)} {TZ_ABBR}</dd></dl>
@@ -441,6 +474,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
+          <Capacity loads={loads} today={today} open={t=>{goDay(t,"day"); document.getElementById("schedule-view")?.scrollIntoView()}}/>
           <section className="panel needs2">
             <div className="ph"><h2>Needs a result</h2><span>{needs.length}</span></div>
             {needs.map(x => {
