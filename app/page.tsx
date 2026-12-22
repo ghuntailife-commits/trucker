@@ -31,6 +31,8 @@ import { funnel, rangeFor } from '../src/reports/results';
 import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
+import { QueueProgress, QueueHint } from './ui/queueProgress';
+import queueStyle from './ui/queueProgress.module.css';
 import { AllSearch } from './ui/allSearch';
 import { ArcPage } from './ui/arc';
 import { realPresentations } from '../src/reports/presented';
@@ -440,7 +442,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [backupMode, setBackupMode] = useState(false);
   const [q, setQ] = useState('');
   const [modal, setModal] = useState<Modal>(null);
-  const [call, setCall] = useState<{ id: string; at: number } | null>(null);
+  const [call, setCall] = useState<{ id: string; at: number; displayedNumber?: string; alternate?: boolean } | null>(null);
   // calling inside Dispatch (Twilio), for agents who have it on (George, 2026-11-27)
   const callNow = useRef(call); callNow.current = call;
   // auto-dial logs the calls nobody picks up, and voicemail machines, by itself; it only asks when a person answers (George, 2026-11-28)
@@ -637,9 +639,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     if (!current?.id || !tableRef.current) return;
     const el = tableRef.current.querySelector<HTMLElement>(`[data-row="${current.id}"]`);
     if (el) {
+      const motion = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
       const box = tableRef.current, top = el.offsetTop - 44, bottom = el.offsetTop + el.offsetHeight;
-      if (top < box.scrollTop) box.scrollTo({ top, behavior: 'smooth' });
-      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTo({ top: bottom - box.clientHeight + 8, behavior: 'smooth' });
+      if (top < box.scrollTop) box.scrollTo({ top, behavior: motion });
+      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTo({ top: bottom - box.clientHeight + 8, behavior: motion });
     }
   }, [current?.id]);
 
@@ -679,7 +682,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const startCall = (c: Contact, useBackup = false) => {
     const num = (useBackup && c.backup ? c.backup : c.phone || c.backup).replace(/[^\d+]/g, '');
     if (!num) return;
-    setPicked(c.id); setCall({ id: c.id, at: Date.now() }); setCountdown(null);
+    setPicked(c.id); setCall({ id: c.id, at: Date.now(), displayedNumber: useBackup && c.backup ? c.backup : c.phone || c.backup,
+      alternate: !!c.backup && (useBackup || !c.phone) }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);
     if (tw.ready) void tw.start(num, `${c.first} ${c.last}`.trim(), autoRef.current).then(ok => { if (ok === false && !cellPref.ready) phoneApp(); });
     // Dispatch calling is on but not connected: say why instead of quietly opening the phone app (George, 2026-12-04, Nolan)
@@ -737,7 +741,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable;
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button,a,summary,[role="button"],[data-row]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); d.undo(); return; }
       if (typing || modal || quo || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
@@ -1151,7 +1157,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
             </div>
-            <div className="tscroll" ref={tableRef}>
+            <QueueProgress rows={rows} label={FILTERS.find(([key])=>key===filter)?.[1] ?? filter}
+              priority={counts.Priority} onPriority={()=>changeQueue('Priority')}/>
+            <div className={`tscroll ${queueStyle.queue}`} ref={tableRef}>
               <table className="qt">
                 <thead><tr>
                   {qth('n', '#', 'num', 1)}{qth('why', 'Why')}{qth('name', 'Contact')}{qth('phone', 'Phone')}{qth('loc', 'Location · Zone')}{qth('company', 'Company — Role')}
@@ -1165,7 +1173,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     const label = r.done ? `Done · ${baseWhy(r.why)}` : r.why;
                     return (
                       <tr key={c.id} data-row={c.id} className={`${r.done ? 'done' : ''} ${isCur ? 'cur' : ''} ${sold ? 'sold' : ''} ${r.quiet ? 'quiet' : ''}`}
-                          onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); pickRow(c.id, r.done); } }}
+                          onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.target===e.currentTarget && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); pickRow(c.id, r.done); } }}
                           onContextMenu={e => { e.preventDefault(); setRowMenu({ id: c.id, x: e.clientX, y: e.clientY }); }}>
                         <td className="num muted">{r.n}</td>
                         <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>{r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
@@ -1273,6 +1281,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <h2 key={current.id} className="serif name dispatch-contact">{current.first} {current.last}</h2>
               <div className="sub">{current.company}{current.job ? ` — ${current.job}` : ''}</div>
               <div className="sub muted">{current.city}, {current.state} · {ZONE_NAME[current.zone] ?? current.zone} · {localTime(current.zone, d.now)} local</div>
+              <QueueHint key={current.id} reason={baseWhy(why) || 'Selected contact'} done={!!currentRow?.done}
+                last={current.lastDialed ? mdTime(current.lastDialed,TZ):''} attempt={current.dials}
+                callback={tagKind(current.tag)==='callback' && current.callAt!=null
+                  ? (current.callAt<=d.now?'Callback due · ':'Callback · ')+mdTime(current.callAt,TZ):''}/>
               {currentRow?.quiet && <p className="quietnote">{currentRow.quiet === 'late' ? 'After 9 PM' : 'Before 8 AM'} for them right now. Best to call when their hours open.</p>}
               {d.scorer.ready && currentRow?.category === 3 && d.scorer.reason(current) && <div className="match">Good match · {d.scorer.reason(current)}</div>}
               <div className="quals" role="group" aria-label="Quick qualifiers">
@@ -1285,6 +1297,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
 
               {(shown || lastCall || known.length > 0) && (
+                <details className={queueStyle.brief} open>
+                  <summary>Call brief and history</summary>
                 <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
                   <div className="bhead"><span className="eyebrow">Call brief</span>
                     <small>{ai.b ? 'written by Claude' : ai.busy ? 'Claude is writing…' : brief ? 'from notes and history' : ''}</small></div>
@@ -1303,17 +1317,18 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map((f, i) => <span key={i} className="bkfact">{i > 0 ? ' · ' : ''}{f.fact}<button className="bkx" aria-label={`Remove: ${f.fact}`} title="Not right or not about them: remove" onClick={() => d.dropFact(current.id, g.topic, f.fact)}>✕</button></span>)}{g.topic === 'That day' ? <small> ({md(g.items[0].at, TZ)})</small> : null}</dd></Fragment>)}</dl>
                   </div>}
                 </div>
+                </details>
               )}
               {call?.id === current.id ? (
                 <button className="callbtn live" title="Hung up? Click to end the call here, then pick how it went" onClick={() => endCall(current.id)}>
                   <span className="cb-ico"><LiveWave level={tw.live && !tw.live.cell ? tw.level : null} /></span>
-                  <span className="cb-txt"><small className="cb-lbl">{tw.live?.cell ? 'On your cell' : tw.live && tw.live.state !== 'open' ? (tw.live.state === 'ringing' ? 'Ringing…' : 'Connecting…') : 'On the call'} <b>{fmtSecs(Math.round((Date.now() - call.at) / 1000))}</b></small><span className="cb-num">{dialNum}</span></span>
+                  <span className="cb-txt"><small className="cb-lbl">{tw.live?.cell ? 'On your cell' : tw.live && tw.live.state !== 'open' ? (tw.live.state === 'ringing' ? 'Ringing…' : 'Connecting…') : 'On the call'} <b>{fmtSecs(Math.round((Date.now() - call.at) / 1000))}</b></small><span className="cb-num">{call.displayedNumber ?? dialNum}{call.alternate && ' · Backup'}</span></span>
                   <span className="endcall"><Ico d={IC.phone} size={16} /> End</span>
                 </button>
               ) : (
                 <button className="callbtn" disabled={!dialNum} onClick={() => startCall(current, backupMode)}>
                   <span className="cb-ico"><Ico d={IC.phone} size={22} /></span>
-                  <span className="cb-txt"><small className="cb-lbl">{dialNum ? `Call ${current.first || ''}`.trim() : 'No number to call'}
+                  <span className="cb-txt"><small className="cb-lbl">{dialNum ? `Call ${current.first || ''} · ${(backupMode || !current.phone) && current.backup ? 'Backup' : 'Main'}`.trim() : 'No number to call'}
                     {tw.ready && dialNum ? <span className="via" title={cellPref.ready ? `Rings your cell ${cellPref.pref.cell} first, then connects` : 'Calls through Dispatch from your local number'}>{cellPref.ready ? 'Your cell' : 'Dispatch'}</span>
                       : quoOn && dialNum && <span className="via" title={localLine(me, dialNum)?.title}>{localLine(me, dialNum)?.label ?? 'Quo'}</span>}</small>
                     <span className="cb-num">{dialNum || '—'}</span></span>
@@ -1411,7 +1426,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <span className={`tx ${chipClass(r.why) || 'Retry'}`}>{r.why}</span>
               </button>
             ))}
-            {line.length <= 1 && <p className="hint">Nobody else is due right now.</p>}
+            {!line.some(r=>r.contact.id!==current?.id) && <p className="hint">Nobody else is due right now.</p>}
             {!LIVE && <button className="linkish reset" onClick={d.resetDemo}>Reset demo data</button>}
           </section>
         </aside>
@@ -1422,7 +1437,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         {LIVE ? <span><i className={saveSt?.state === 'failed' ? 'dotbad' : 'dotok'} />{saveSt?.state === 'failed' ? `Not saved yet, trying again (${saveSt.error})` : saveSt?.state === 'saving' ? 'Saving…' : `All changes saved${saveSt ? ` · ${timeOnly(saveSt.at)}` : ''}`}</span>
           : <span><i className="dotok" />All changes saved in this browser{lastSave ? ` · last save ${timeOnly(lastSave)}` : ''}</span>}
         {d.canUndo && <button className="linkish undo" onClick={d.undo}>Undo {UNDO_LABEL[d.undoLabel ?? ''] ?? d.undoLabel}</button>}
-        {page === 'today' && <span className="keyshelp">1–6 result · C call / end call · N note · / search · U undo · R re-sort · S skip</span>}
+        {page === 'today' && <span className="keyshelp">{isFollowUp ? '1 Sale · 2 Still no sale · 3 No answer' : '1–9 result · C call / end · B number · N note · / search · U undo · R re-sort · S skip'}</span>}
       </footer>
       </div></div>
 
