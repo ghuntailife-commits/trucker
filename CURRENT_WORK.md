@@ -50,3 +50,6 @@ Nits (no blocker): the Clients card's "›" wraps onto its own line at 1440 px. 
 
 ## Codex · 2026-12-21 · Calendar, Today and Results
 Starting from main 9fe78cf. Reserving app/ui/{appointments,weekGrid,calendarReview}.tsx and calendarReview.module.css for Calendar, app/page.tsx and app/ui/{queueProgress.tsx,queueProgress.module.css} for Today, app/ui/{results.tsx,charts.tsx,periodReview.tsx,periodReview.module.css} for Analytics. UI and scoped styles only, separate review branches. Claude owns engine and data. Session log in DEVELOPMENT_LOG.md.
+
+## Codex · additional roadmap drafts · 2026-12-21
+Reserving app/globals.css for global interaction states, app/page.tsx and app/ui/commandCenter.{tsx,module.css} for keyboard navigation, and app/ui/library.tsx with app/ui/inventory.module.css for admin filters. Separate review drafts from 9fe78cf. Reconcile page.tsx with Today and Library with suppression before merging. No edits in src/library, src/rules or useDialer.
