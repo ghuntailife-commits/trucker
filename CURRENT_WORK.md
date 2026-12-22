@@ -313,3 +313,6 @@ Main 906282b includes #36. George's screenshot reports the release and Vercel sh
 - Not checked: live call and text history, and how often real data meets the 80% rule. The demo's text section is visible, so the hidden message was not seen in the full app (Codex checked it in isolation).
 - On release: squash 2aeb179 onto main; rollback is the main commit before it. If main moves again, retest the combination.
 - When refreshing #26: keep both the new start guard and logIndex.
+
+## 2026-12-22 · George approved parallel development of #26 only
+Codex reserves app/ui/showInsights.tsx, app/ui/showInsights.module.css and test/showInsightEvidence.test.tsx on review/show-insights for explicit client vs agent evidence and consent isolation. Claude owns backend validation and integration with #23. Keep production disabled. No live data or pilot authorized by this change. POS reviews #34/#35 continue independently.
