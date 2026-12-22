@@ -153,12 +153,13 @@ export function configFor(rules: Partial<RuleSettings> | undefined): Config {
 /** What each role can open. The boss sees results and totals only, never contact details. */
 export function pagesFor(role: Role): Page[] {
   // Team lives inside Results now, and Admin holds settings, status, numbers and costs (George, 2026-12-20)
+  // POS sits right under Today (George, 2026-12-21)
   // 'pos' shows only for agents with POS turned on (page.tsx checks AgentSetting.pos)
-  if (role === 'admin') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
+  if (role === 'admin') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
   // a manager has no list of their own: they start on the Team page and open agents with View as
   if (role === 'manager') return ['team', 'arc'];
-  if (role === 'lead') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc'];
-  if (role === 'agent') return ['home', 'today', 'phone', 'appts', 'contacts', 'pos', 'needs', 'results', 'coach', 'arc'];
+  if (role === 'lead') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
+  if (role === 'agent') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   return ['team'];
 }
 export const canSeeContacts = (role: Role) => role !== 'boss';

@@ -532,6 +532,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return () => { clearInterval(flash); document.title = title; note?.close(); };
   }, [ringPhone]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keypad, setKeypad] = useState(false);
+  const [posOpen, setPosOpen] = useState<string | null>(null);   // a POS household to open (from Contacts)
   // the call bar opens into a card with the contact, a note box and result buttons, on any page (George, 2026-11-30)
   const [cardOpen, setCardOpen0] = useState(false);
   useEffect(() => { try { setCardOpen0(localStorage.getItem('dispatch-callcard') === '1'); } catch { /* no storage */ } }, []);
@@ -667,6 +668,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   /** Text button on client panels: the Quo text box when Quo is on (otherwise the panels use the computer's texting app). */
   // the text that fits opens first: no-show follow-up, 1 hour before, morning of, night before (George, 2026-11-27)
   const textFirst = (c: Contact): TextKey => { const k = tagKind(c.tag), at = k === 'scheduled' ? c.callAt : null;
+    if (c.list === 'POS' && at == null) return 'posMissed';
     return suggestText(at, d.now, k === 'noshow', at != null && sameDay(at, d.now, TZ)); };
   const quoFor = (c: Contact) => setQuo({ id: c.id, apptAt: tagKind(c.tag) === 'scheduled' ? c.callAt : null, first: textFirst(c) });
   // the Phone tab (George, 2026-11-28): texts like a messenger app, missed calls, keypad
@@ -1030,7 +1032,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   return (
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
-      <Sidebar sb={sb} page={page} go={p => setPage(p)} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
+      <Sidebar sb={sb} page={page} go={p => setPage(p)} night={{ on: theme === 'dark', toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark') }} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
         ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
@@ -1075,7 +1077,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             title={`Contact health · ${hc.fix} to fix · ${hc.check} to review`}>
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
-          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
+          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} themeHere={false} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
             { group: 'My setup', key: 'reminders', label: 'My reminders', sub: me.autoRemind ? 'Your automatic appointment reminder texts' : 'Set up automatic appointment reminder texts', onClick: () => setRemOpen(true), hidden: !me.twilioText && !isAdmin },
@@ -1113,23 +1115,32 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
-      {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
+      {page === 'contacts' && <ContactsPage d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} zoom={zoom} />}
-      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} inCall={!!call}
-        onCallNumber={(c, numId) => {   // click a number: it becomes the one the result is about; the call card takes the result (George, 2026-12-21)
-          const c2 = startNumber(c, numId);
-          if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
-          startCall(c2);
-        }}
-        onAction={(c, a) => {
-          if (a === 'text') { if (textContact) textContact(c.id); else d.say('Texting is not on for you yet.', 'warn'); return; }
-          if (a === 'sold' || a === 'presented') { setModal({ kind: a, id: c.id }); return; }
-          if (a === 'noshow') { d.outcome(c.id, 'noshow'); return; }
-          if (a === 'notint') { d.press(c.id, 'notint', { when: '', email: '', note: '', backupMode: false }); if (call?.id === c.id) endCall(c.id); return; }
-          setPicked(c.id); setPage('today'); setTimeout(() => setPending(a), 0);   // Callback / Book need a time: Today has the box for it
+      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
+        api={{
+          call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call,
+          onCallNumber: (c, numId) => {   // click a number: it becomes the one the result is about (George, 2026-12-21)
+            const c2 = startNumber(c, numId);
+            if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
+            startCall(c2);
+          },
+          onEnd: c => endCall(c.id),
+          onResult: (c, key, o) => {   // the same result keys as Today, on the number being called
+            d.press(c.id, key, { when: o.when, email: o.email, note: o.note, backupMode: false });
+            if (key === 'appt' && (c.phone || c.backup) && autoBooked(c)) { kickReminders(); setTimeout(() => d0.say(`${c.first}'s confirmation text goes out automatically.`), 1500); }
+            else if (key === 'appt' && textOn && (c.phone || c.backup)) { const id = c.id; setTimeout(() => setQuo({ id, first: 'booked', afterBook: true }), 0); }
+            endCall(c.id);
+          },
+          onAction: (c, a) => {
+            if (a === 'text') { if (textOn) quoFor(c); else if (textContact) textContact(c.id); else d.say('Texting is not on for you yet.', 'warn'); return; }
+            if (a === 'sold' || a === 'presented') { setModal({ kind: a, id: c.id }); return; }
+            if (a === 'noshow') { d.outcome(c.id, 'noshow'); return; }
+            if (a === 'notint') { d.press(c.id, 'notint', { when: '', email: '', note: '', backupMode: false }); if (call?.id === c.id) endCall(c.id); return; }
+          },
         }}
         onDialDeck={() => { if (d.deck !== 'pos') d.setDeck('pos'); setPicked(null); setPage('today'); }} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}

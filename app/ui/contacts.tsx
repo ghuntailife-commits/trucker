@@ -20,6 +20,7 @@ import { needsGroup } from '../../src/contacts/needs';
 import { EDIT_LABELS, STATUS_PICK, editFieldsOf, planEdit, type EditFields } from '../../src/contacts/edit';
 import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach, SpouseLine } from './shared';
 import { CtxMenu, contactEntries, RemoveDialog, HoldNote } from './contactActions';
+import { PeoplePanel } from './pos';
 import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
 import { DialListBuilder, useSavedFilters, MultiPick } from './dialList';
@@ -67,7 +68,7 @@ export function ContactsPage(props: Parameters<typeof ContactsWorkspace>[0]) {
   return <ContactsWorkspace key={props.d.agent} {...props} />;
 }
 
-function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
+function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose, onOpenPos }: { d: D; onDial: (id: string) => void; /** open a POS household on the POS page */ onOpenPos?: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
   /** admin only: imports also check every other agent's contacts */ allAgents?: { id: string; name: string }[];
   /** admin only: move the ticked contacts to another agent (George, 2026-11-27) */ onMove?: (ids: string[]) => void;
   /** admin only: whose contacts these are, and switch to another agent's without leaving Contacts (George, 2026-12-20) */
@@ -128,10 +129,12 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
 
   // Hardcards apart from the trucker contacts, each on its own tab (George, 2026-12-05); remembered in this browser
   const hasHc = useMemo(() => d.contacts.some(c => c.list === 'Hardcards'), [d.contacts]);
-  const [deck, setDeck0] = useState<'truckers' | 'hardcards' | 'all'>('all');
-  useEffect(() => { try { const v = localStorage.getItem('dispatch-contacts-deck'); if (v === 'truckers' || v === 'hardcards' || v === 'all') setDeck0(v); } catch { /* no storage */ } }, []);
+  // POS policyholders get their own section too (George, 2026-12-21)
+  const hasPos = useMemo(() => d.contacts.some(c => c.list === 'POS'), [d.contacts]);
+  const [deck, setDeck0] = useState<'truckers' | 'hardcards' | 'pos' | 'all'>('all');
+  useEffect(() => { try { const v = localStorage.getItem('dispatch-contacts-deck'); if (v === 'truckers' || v === 'hardcards' || v === 'pos' || v === 'all') setDeck0(v); } catch { /* no storage */ } }, []);
   const setDeck = (v: typeof deck) => { setDeck0(v); setList(''); try { localStorage.setItem('dispatch-contacts-deck', v); } catch { /* no storage */ } };
-  const inDeck = useCallback((c: Contact) => !hasHc || deck === 'all' || (deck === 'hardcards' ? c.list === 'Hardcards' : c.list !== 'Hardcards' && c.list !== 'POS'), [hasHc, deck]);
+  const inDeck = useCallback((c: Contact) => (!hasHc && !hasPos) || deck === 'all' || (deck === 'hardcards' ? c.list === 'Hardcards' : deck === 'pos' ? c.list === 'POS' : c.list !== 'Hardcards' && c.list !== 'POS'), [hasHc, hasPos, deck]);
   // POS policyholders (George, 2026-12-21) have their own page; they count under All here, not Truckers
   const deckCount = useMemo(() => ({ hardcards: d.contacts.filter(c => c.list === 'Hardcards').length, pos: d.contacts.filter(c => c.list === 'POS').length, all: d.contacts.length }), [d.contacts]);
   const scoped=useMemo(()=>contacts.filter(c=>inDeck(c)&&inList(c)),[contacts,inDeck,inList]);
@@ -398,11 +401,12 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
               {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => {chooseView('all');setBoard(true);}}>Board</button></span>}
             </nav></div>
           <section className="panel queue">
-            {(hasHc || whose) && <div className="toolbar">
+            {(hasHc || hasPos || whose) && <div className="toolbar">
               {whose && <label className="whose"><span>Contacts of</span><select aria-label="Whose contacts" value={whose.id} onChange={e => { setPicked(new Set()); setSel(null); whose.onPick(e.target.value); }}>
                 {whose.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
-              {hasHc &&               <div className="seg deck2" role="tablist" aria-label="Which contacts">
-                {([['truckers', 'Truckers', deckCount.all - deckCount.hardcards - deckCount.pos], ['hardcards', 'Hardcards', deckCount.hardcards], ['all', 'All', deckCount.all]] as const).map(([k, label, n]) =>
+              {(hasHc || hasPos) && <div className="seg deck2" role="tablist" aria-label="Which contacts">
+                {([['truckers', 'Truckers', deckCount.all - deckCount.hardcards - deckCount.pos], ['hardcards', 'Hardcards', deckCount.hardcards], ['pos', 'POS', deckCount.pos], ['all', 'All', deckCount.all]] as const)
+                  .filter(([k]) => (k !== 'hardcards' || hasHc) && (k !== 'pos' || hasPos)).map(([k, label, n]) =>
                   <button key={k} role="tab" aria-selected={deck === k} className={deck === k ? 'on' : ''} onClick={() => setDeck(k)}>{label} <span className="n">{n.toLocaleString('en-US')}</span></button>)}
               </div>}
             </div>}
@@ -436,7 +440,7 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
                   if (next) chooseView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all', review);
                   else setGroup(f.view as Group);
                   setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
-                  if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
+                  if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'pos' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>
                   <button className="bkx" aria-label={`Delete saved filter ${f.name}`} onClick={() => saved.del(f.name)}>✕</button></span>)}</div>}
               {!!chips.length && <div className="ctChips">
                 <strong role="status">{rows.length.toLocaleString()} of {counts.all.toLocaleString()} in selected lists</strong>
@@ -531,15 +535,15 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
         </div>
 
         {c && <aside ref={inspector} tabIndex={-1} aria-label="Contact details" className="sidecol">
-          {next ? <RecordPanel key={c.id} best={bestOf(c)} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail}
+          {next ? <RecordPanel key={c.id} best={bestOf(c)} agentName={agentName} c={c} d={d} pill={pillFor(c) as [string, string]} lost={lost.get(c.id)} onDial={onDial} onCall={onCall} onText={onText} onMail={onMail} onOpenPos={onOpenPos}
               wide={wide} onWide={() => setWide(w => !w)} onClose={() => {
                 setSel(null); setWide(false);
                 const row = origin.current;
                 if (row?.classList.contains('cur')) requestAnimationFrame(() => row.focus());
                 origin.current = null;
               }} onToday={onToday.has(c.id)}
-              editor={<Detail formOnly key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />} />
-            : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} />}
+              editor={<Detail formOnly key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} onOpenPos={onOpenPos} />} />
+            : <Detail key={c.id} c={c} d={d} focus={focus} lists={lists} onDial={onDial} onCall={onCall} onText={onText} onDelete={() => setDialog('delete')} onOpenPos={onOpenPos} />}
         </aside>}
       </main>
 
@@ -600,7 +604,7 @@ function RowMore({ c, d, pill, next, onToday, onDial, onCall, onText, onMail, on
   </div>;
 }
 
-function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists, formOnly }: { formOnly?: boolean; c: Contact; d: D; focus?: { field: keyof EditFields; n: number } | null; lists: string[]; onDial: (id: string) => void; onCall?: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
+function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists, formOnly, onOpenPos }: { formOnly?: boolean; onOpenPos?: (id: string) => void; c: Contact; d: D; focus?: { field: keyof EditFields; n: number } | null; lists: string[]; onDial: (id: string) => void; onCall?: (id: string) => void; onDelete: () => void; onText?: (id: string) => void }) {
   const start = useMemo(() => fieldsOf(c), [c]);
   const [f, setF] = useState(start);
   const [note, setNote] = useState('');
@@ -630,6 +634,10 @@ function Detail({ c, d, onDial, onCall, onDelete, onText, focus, lists, formOnly
       <HoldNote d={d} c={c} />
       {!!c.quals?.length && <div className="quals static">{c.quals.map(q => <span key={q} className="on">{q}</span>)}</div>}
       <SpouseLine c={c} />
+      {c.list === 'POS' && <div className="posincontact">
+        <div className="lhead"><b>Household</b>{onOpenPos && <button className="btn sm" onClick={() => onOpenPos(c.id)}>Open household page</button>}</div>
+        <PeoplePanel c={c} d={d} />
+      </div>}
       <div className="dact">
         <button className="callbtn sm" disabled={!c.phone} onClick={() => onDial(c.id)}>Open in dialer</button>
         <button className="btn" onClick={() => d.pin(c.id, true)} title="Put them at the top of Today">Call next</button>

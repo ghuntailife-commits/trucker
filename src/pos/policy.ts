@@ -6,6 +6,7 @@ import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
 import { parseState } from '../contacts/states';
 import { zoneFor } from '../contacts/zones';
+import { notesNewestFirst } from '../rules/notes';
 
 export const POS_LIST = 'POS';
 export const isPos = (c: { list: string }) => c.list === POS_LIST;
@@ -40,6 +41,10 @@ export interface PosPolicy {
   assocOf?: string;
 }
 
+/** Phone fields to fix on a policy. Policies saved by the first POS version (12/21) have dnc: ['home'|'mobile'] instead. */
+export const fixOf = (p: PosPolicy): PosPolicy['fix'] =>
+  p.fix ?? ((p as unknown as { dnc?: ('home' | 'mobile')[] }).dnc ?? []).map(which => ({ which, text: 'DO NOT CALL' }));
+
 /** What happened the last time this number was called. */
 export type PosNumResult = 'noanswer' | 'vm' | 'wrong' | 'reached';
 /** One phone number for one person in the household. num '' = needs a number (the form had words or nothing usable). */
@@ -49,7 +54,23 @@ export interface PosNumber { id: string; num: string; label: string; /** the for
 export interface PosPerson { id: string; name: string; roles: string[]; numbers: PosNumber[] }
 /** A POS household: its policies, newest import first, and everyone on them with their numbers (George, 2026-12-21).
  *  Kept on the contact so the dialer has it on the call. current = the number being dialed right now. */
-export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string }
+export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string; service?: PosService }
+/** The POS service call (George, 2026-12-21): what was reviewed, when, and the referrals collected. */
+export interface PosService { done?: Record<string, number>; referrals?: PosReferral[] }
+export interface PosReferral { name: string; relation: string; phone: string; at: number; contactId?: string }
+export const SERVICE_ITEMS: [string, string][] = [
+  ['benes', 'Beneficiaries reviewed'], ['numbers', 'Phone numbers confirmed'], ['address', 'Address and email confirmed'],
+  ['benefits', 'No-cost benefits explained'], ['lapsed', 'Lapsed policies discussed'], ['needs', 'Asked about new coverage needs'],
+];
+export function setService(c: Contact, key: string, on: boolean, at: number): Contact {
+  const sv = c.pos?.service ?? {}, done = { ...(sv.done ?? {}) };
+  if (on) done[key] = at; else delete done[key];
+  return { ...c, pos: { ...(c.pos ?? { policies: [] }), service: { ...sv, done } } };
+}
+export function addReferral(c: Contact, r: PosReferral): Contact {
+  const sv = c.pos?.service ?? {};
+  return { ...c, pos: { ...(c.pos ?? { policies: [] }), service: { ...sv, referrals: [...(sv.referrals ?? []), r] } } };
+}
 
 // The billing/status grid, in the order Impact shows it (left column, then right column).
 export const GRID_LEFT = ['SpecialBilling', 'MonthlyBilling', 'QtrBilling', 'SemBilling', 'AnnualBilling', 'DafBalance', 'UlfBalance', 'DafBilled',
@@ -70,7 +91,7 @@ const labelOf = (m: string) => m.replace(/\s*:\s*$/, '').trim();
 
 /** The banner line: "REID, WENDY  50  Female". */
 const HEAD_RE = /^\s*([A-Z][A-Za-z'.\- ]*,\s*[A-Za-z][A-Za-z'.\- ]*?)\s+(\d{1,3})\s+(Male|Female|M|F)(?:\s{2,}Owner\(s\)\s*:.*)?\s*$/im;
-const PLAN_ROW = /^\s*([A-Z0-9]{1,10})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
+const PLAN_ROW = /^\s*([A-Z0-9]{1,10}(?: [A-Z][A-Z0-9]{1,9})?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const clean = (s: string) => s.replace(/[ \t]+/g, ' ').trim();
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'\-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase());
@@ -176,12 +197,12 @@ export function parsePolicy(text: string, now: number): PosPolicy | null {
   // name: banner "LAST, FIRST" first, else the Insured block "LAST FIRST"
   let last = '', first = '', name = '';
   if (head) { name = clean(head[1]); [last, first] = name.split(',').map(clean); }
-  else if (insuredName) { name = insuredName; const w = insuredName.split(/\s+/); last = w[0] ?? ''; first = w.slice(1).join(' '); }
+  else if (insuredName) { const w = insuredName.split(/\s+/); last = w[0] ?? ''; first = w.slice(1).join(' '); name = first ? `${last}, ${first}` : last; }
   if (!policyNumber && !name) return null;
 
   const phoneOf = (v: string | undefined) => { const d = digits10(v ?? ''); return d.length === 10 ? d : ''; };
   const fix: PosPolicy['fix'] = [];
-  for (const [which, v] of [['home', vals.Home], ['mobile', vals.Mobile]] as const) if (v && /[A-Za-z]/.test(v) && !phoneOf(v)) fix.push({ which, text: v });
+  for (const [which, v] of [['home', vals.Home], ['mobile', vals.Mobile]] as const) if (v && /[A-Za-z]/.test(v) && !phoneOf(v) && !/^\s*(not available|n\/?a|none|unknown)\s*$/i.test(v)) fix.push({ which, text: v });
   const addr = splitAddress(address);
   const gender = head?.[3] ? (head[3][0].toUpperCase() === 'F' ? 'Female' : 'Male') : vals.Gender === 'F' ? 'Female' : vals.Gender === 'M' ? 'Male' : vals.Gender ?? '';
   return {
@@ -203,6 +224,8 @@ export function parsePolicies(text: string, now: number): PosPolicy[] {
   for (const ch of splitChunks(text)) {
     const p = parsePolicy(ch.text, now);
     if (!p) continue;
+    // Impact can list a policy twice (the issued record, then "Policy Pending data"): the first one is the live record
+    if (p.policyNumber && out.some(o => o.policyNumber === p.policyNumber)) continue;
     if (ch.assoc && main) p.assocOf = main; else main = p.policyNumber;
     out.push(p);
   }
@@ -245,36 +268,81 @@ export function splitNames(raw: string): string[] {
   const lastWord = parts[parts.length - 1].includes(',') ? parts[parts.length - 1].split(',')[0].trim() : parts[parts.length - 1].split(' ').slice(-1)[0];
   return parts.map((x, i) => (i < parts.length - 1 && !/[\s,]/.test(x) ? `${x} ${lastWord}` : x));
 }
+const NICK: Record<string, string> = {
+  BILL: 'WILLIAM', BILLY: 'WILLIAM', WILL: 'WILLIAM', LIAM: 'WILLIAM', BOB: 'ROBERT', BOBBY: 'ROBERT', ROB: 'ROBERT', ROBBIE: 'ROBERT',
+  DICK: 'RICHARD', RICK: 'RICHARD', RICH: 'RICHARD', RICKY: 'RICHARD', JIM: 'JAMES', JIMMY: 'JAMES', JAMIE: 'JAMES', MIKE: 'MICHAEL',
+  TOM: 'THOMAS', TOMMY: 'THOMAS', JOE: 'JOSEPH', JOEY: 'JOSEPH', TONY: 'ANTHONY', DAVE: 'DAVID', STEVE: 'STEVEN', STEPHEN: 'STEVEN',
+  CHRIS: 'CHRISTOPHER', DAN: 'DANIEL', DANNY: 'DANIEL', MATT: 'MATTHEW', PAT: 'PATRICK', TED: 'EDWARD', ED: 'EDWARD', EDDIE: 'EDWARD',
+  LIZ: 'ELIZABETH', BETH: 'ELIZABETH', BETTY: 'ELIZABETH', KATHY: 'KATHERINE', KATE: 'KATHERINE', KATIE: 'KATHERINE', CATHERINE: 'KATHERINE',
+  SUE: 'SUSAN', SUSIE: 'SUSAN', PEGGY: 'MARGARET', MAGGIE: 'MARGARET', MEG: 'MARGARET', PEG: 'MARGARET', JENNY: 'JENNIFER', JEN: 'JENNIFER',
+  BARB: 'BARBARA', DEB: 'DEBORAH', DEBBIE: 'DEBORAH', DEBRA: 'DEBORAH', PATTY: 'PATRICIA', TRISH: 'PATRICIA', CINDY: 'CYNTHIA', SANDY: 'SANDRA',
+  CHUCK: 'CHARLES', CHARLIE: 'CHARLES', HANK: 'HENRY', LARRY: 'LAWRENCE', JERRY: 'GERALD', GREG: 'GREGORY', JEFF: 'JEFFREY', KEN: 'KENNETH',
+  RON: 'RONALD', DON: 'DONALD', ALEX: 'ALEXANDER', ANDY: 'ANDREW', DREW: 'ANDREW', NICK: 'NICHOLAS', NICKY: 'NICHOLAS', SAM: 'SAMUEL', BEN: 'BENJAMIN',
+};
+const SUFFIX = /^(JR|SR|II|III|IV)$/;
+/** Last name, first name and suffix, from "LAST, FIRST M" or "FIRST M LAST". */
+function nameParts(name: string): { last: string; first: string; sfx: string } {
+  const up = name.toUpperCase().replace(/[^A-Z ,'-]/g, ' ');
+  let w: string[], last: string;
+  if (up.includes(',')) { const [l, f] = up.split(','); last = l.trim(); w = f.trim().split(/\s+/).filter(Boolean); }
+  else { w = up.trim().split(/\s+/).filter(Boolean); last = w.length > 1 ? w.pop()! : ''; }
+  const sfx = w.filter(x => SUFFIX.test(x)).join(' ') || (SUFFIX.test(last) ? last : '');
+  return { last: SUFFIX.test(last) ? (w.pop() ?? '') : last, first: w.find(x => !SUFFIX.test(x)) ?? '', sfx };
+}
+const firstKey = (f: string) => NICK[f] ?? f;
+/** NICK and NICHOLAS VAVROCK on two policies are one person: same last name and the same first name or its short form.
+ *  Jr and Sr stay apart. */
+export function samePerson(a: string, b: string): boolean {
+  if (personKey(a) === personKey(b)) return true;
+  const x = nameParts(a), y = nameParts(b);
+  if (!x.last || !y.last || x.last !== y.last || !x.first || !y.first || x.sfx !== y.sfx) return false;
+  if (firstKey(x.first) === firstKey(y.first)) return true;
+  const [s, l] = x.first.length <= y.first.length ? [x.first, y.first] : [y.first, x.first];
+  return s.length >= 3 && l.startsWith(s);
+}
 let pidSeq = 0;
 const pid = (pre: string) => `${pre}${Date.now().toString(36)}${(pidSeq++).toString(36)}`;
 
 /** Everyone on these policies, merged into the people already on the household (their numbers and call results stay). */
 export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] = []): PosPerson[] {
   const out = existing.map(p => ({ ...p, roles: [...p.roles], numbers: [...p.numbers] }));
-  const find = (name: string) => out.find(p => personKey(p.name) === personKey(name));
-  const add = (name: string, role: string) => {
-    if (!personKey(name)) return null;
+  const find = (name: string) => out.find(p => personKey(p.name) === personKey(name)) ?? out.find(p => samePerson(p.name, name));
+  let lastName = '';
+  const add = (name0: string, role: string) => {
+    if (!personKey(name0)) return null;
+    // a beneficiary written with a first name only ("JAMIE") is someone in the house with that first name, else carries the insured's last name
+    let name = name0;
+    if (!/[\s,]/.test(name0.trim())) {
+      const f = firstKey(name0.trim().toUpperCase());
+      const hit = out.find(p => firstKey(nameParts(p.name).first) === f);
+      if (hit) name = hit.name; else if (lastName) name = `${name0.trim()} ${lastName}`;
+    }
     let p = find(name);
     if (!p) { p = { id: pid('pp'), name: displayName(name), roles: [], numbers: [] }; out.push(p); }
     if (!p.roles.includes(role)) p.roles.push(role);
     return p;
   };
   // insured first (they carry the numbers), then everyone else named on the policy
-  for (const pol of [...policies].reverse()) {
+  for (const pol of policies) {
     const ins = add(pol.name || `${pol.first} ${pol.last}`, 'Insured');
+    lastName = nameParts(pol.name || `${pol.first} ${pol.last}`).last;
     if (ins) {
       for (const which of ['home', 'mobile'] as const) {
         const num = which === 'home' ? pol.home : pol.mobile, label = which === 'home' ? 'Home' : 'Mobile';
-        const fx = pol.fix.find(f => f.which === which);
+        const fx = fixOf(pol).find(f => f.which === which);
         if (num) { if (!out.some(pp => pp.numbers.some(n => n.num === num))) ins.numbers.push({ id: pid('pn'), num, label, from: pol.policyNumber }); }
         else if (fx && !ins.numbers.some(n => n.label === label && (n.from === pol.policyNumber || !n.num)))
           ins.numbers.push({ id: pid('pn'), num: '', label, formText: fx.text, from: pol.policyNumber });
       }
     }
     for (const [raw, role] of [[pol.owner, 'Owner'], [pol.payer, 'Payer'], [pol.spouseName, 'Spouse'], [pol.beneficiary, 'Beneficiary']] as const)
-      for (const nm of splitNames(raw))
-        if (personKey(nm) !== personKey(pol.name)) add(nm, role);
+      for (const nm0 of splitNames(raw)) {
+        // Impact writes owner and payer "LAST FIRST" like the insured block; beneficiaries come "FIRST LAST"
+        const w = nm0.split(/\s+/);
+        const nm = (role === 'Owner' || role === 'Payer') && !nm0.includes(',') && w.length > 1 ? `${w[0]}, ${w.slice(1).join(' ')}` : nm0;
+        if (!samePerson(nm, pol.name)) add(nm, role);
         else if (ins && !ins.roles.includes(role)) ins.roles.push(role);
+      }
   }
   // people with numbers first, the insured before the rest
   return out.sort((a, b) => +!a.numbers.length - +!b.numbers.length || +!a.roles.includes('Insured') - +!b.roles.includes('Insured'));
@@ -361,7 +429,7 @@ function posIndex(contacts: Contact[]) {
 const addrKey = (p: PosPolicy) => (p.street && p.zip ? `${p.street.toUpperCase().replace(/\s+/g, ' ')}|${p.zip}` : '');
 
 const fmtDate = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
-const fixWords = (p: PosPolicy) => p.fix.map(f => (f.which === 'home' ? 'Home' : 'Mobile')).join(' and ');
+const fixWords = (p: PosPolicy) => fixOf(p).map(f => (f.which === 'home' ? 'Home' : 'Mobile')).join(' and ');
 /** The note line an imported policy leaves on the contact. */
 function importNote(p: PosPolicy, now: number) {
   const fx = fixWords(p);
@@ -463,3 +531,52 @@ export function posImportChanges(plan: PosImportLine[]): { added: Contact[]; cha
   for (const id of added.keys()) changed.delete(id);
   return { added: [...added.values()], changed: [...changed.values()] };
 }
+
+// ---- Household facts for the inbox and the household page (George, 2026-12-21) ----------------------------------
+
+const RIDER = /^(WP|ADB|ADD|GIO|TERM ILL|CHR|CR|SPR|AIR|PWR|ABR)$/i;
+/** The policy's base plan (not a rider): "XWLPF 17,810". */
+export const basePlan = (p: PosPolicy): PosPlan | undefined => p.plans.find(x => !RIDER.test(x.plan)) ?? p.plans[0];
+export const riders = (p: PosPolicy) => p.plans.filter(x => x !== basePlan(p));
+/** Impact dates are MM/DD/YY (sometimes MM/DD/YYYY): a two-digit year past this year is 19xx. */
+export function impactDate(s: string | undefined, now = Date.now()): number | null {
+  const m = (s ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/);
+  if (!m) return null;
+  let y = +m[3];
+  if (m[3].length === 2) { const yy = new Date(now).getFullYear() % 100; y += y > yy + 1 ? 1900 : 2000; }
+  const t = new Date(y, +m[1] - 1, +m[2]).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+const YEAR = 365.25 * 86400000;
+export const yearsSince = (t: number | null, now: number) => (t == null ? null : Math.max(0, Math.floor((now - t) / YEAR)));
+/** Withdrawn / not taken: the policy never went in force (Impact still files it under Stage "Lapsed"). */
+export const isWithdrawn = (p: PosPolicy) => /withdrawn|not taken|incomplete/i.test(p.fields.StatusCode ?? '');
+export const isLapsed = (p: PosPolicy) => !isWithdrawn(p) && /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
+export const isPending = (p: PosPolicy) => /pending|submitted/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
+export const policyStatus = (p: PosPolicy) => (isWithdrawn(p) ? 'Withdrawn' : isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
+const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
+export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
+
+export interface HouseFacts {
+  age: string; owner: string; oldestIssue: number | null; oldestYears: number | null;
+  coverage: number; monthly: number; active: number; lapsed: number; policies: number; place: string; lastNote: string;
+}
+/** What the POS inbox shows for a household: the insured's age, the oldest policy, owner, in-force coverage and premium. */
+export function houseFacts(c: Contact, now: number): HouseFacts {
+  const pols = c.pos?.policies ?? [];
+  const main = pols.find(p => !p.assocOf) ?? pols[0];
+  const live = pols.filter(p => !isLapsed(p) && !isPending(p) && !isWithdrawn(p));
+  const issues = pols.map(p => impactDate(p.fields.IssueDate, now)).filter((t): t is number => t != null);
+  const oldest = issues.length ? Math.min(...issues) : null;
+  const notes = notesNewestFirst(c.notes).filter(l => !/POS policy .* from Impact/.test(l));
+  return {
+    age: main?.age ?? '', owner: displayNameSafe(main?.owners || main?.owner || main?.name || ''),
+    oldestIssue: oldest, oldestYears: yearsSince(oldest, now),
+    coverage: live.reduce((s, p) => s + (basePlan(p)?.coverage ?? 0), 0),
+    monthly: live.reduce((s, p) => s + monthlyOf(p), 0),
+    active: live.length, lapsed: pols.filter(isLapsed).length, policies: pols.length,
+    place: [c.city || (main?.city ?? ''), c.state || (main?.state ?? '')].filter(Boolean).map((x, i) => (i === 0 ? x.toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()) : x)).join(', '),
+    lastNote: notes[0] ?? '',
+  };
+}
+const displayNameSafe = (s: string) => (s ? displayName(s.split('\n')[0]) : '');
