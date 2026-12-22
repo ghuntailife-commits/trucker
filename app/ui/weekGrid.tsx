@@ -295,7 +295,7 @@ export function WeekGrid({ context, loads, onDay, days, items, mine, today, now,
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPeek(null); onPick(b.key); } }}>
                     {mark && <Mark kind={mark}/>}
                     <b>{short(b.at)}</b> <span>{b.name}</span>
-                    {h>=48 && !stretching && <small><span className={css.detail}>{symbol?.[1]??b.label} · {Math.round(b.len/60000)}m</span><span className={css.range}>{short(b.at)}–{short(b.at+b.len)}</span></small>}
+                    {h>=48 && !stretching && <small><span className={css.detail}>{symbol?.[1]??b.label} · {Math.round(b.len/60000)}m</span><span className={css.range}>{short(b.at)}–{short(b.at+b.len)}</span><span className={css.start}>{short(b.at)}</span></small>}
                     {(b.kind === 'mine' || (b.movable && !!onResize && (b.kind === 'appt' || b.kind === 'callback'))) && <i className="wg-grip" title="Drag to make it longer or shorter"
                       onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
                         setDrag({ key: b.key, x0: e.clientX, y0: e.clientY, grab: 0, moved: false, day: dayOf(b.at), slot: 0, resize: true, len: b.len }); }} />}
