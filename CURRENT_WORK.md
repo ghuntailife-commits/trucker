@@ -251,3 +251,6 @@ George requested POS list improvements in addition to the Impact assistant. Sepa
 George requested a few real policies without saving. Tested the visible inbox selection, extraction boundaries, grouping and plan-row rules in browser memory against two assigned POS entries. Five visible policies (two primary, three associated), all 11 plan rows matched the visible tables. One Impact notice about additional policies routed to a different office was retained. Count only visible records. No real records transferred to Dispatch or stored in the repo. This was a partial test, not an installed-extension run. Direct navigation returned to the inbox once while normal link clicks worked. Verify background-tab navigation, delayed loading, permissions, every parsed field and duplicate handling before a batch. Recommend a limited test mode without transfer and a clear count of office routing notices. No production changes.
 
 George wants screenshots as the default for Dispatch UI reviews. Delivered #35 at 100% and 67% equivalent using fictional data on a 1500 × 960 canvas.
+
+## 2026-12-22 · Codex follow-up
+Reserve #35 app/ui/pos.tsx and app/ui/posList.module.css for grouped coverage, activity and household roles. #34 tools/impact-import/ for no-save validation and routing notices. Screenshots with fictional households only. No production writes.
