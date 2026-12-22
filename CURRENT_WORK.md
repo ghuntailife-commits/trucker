@@ -127,3 +127,6 @@ Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/po
 - Tests 869/869, tsc (only old nonEnglish error), next build pass. Engine files untouched; drag, clash with alternatives, Cancel, Undo, callback move, resize "Change length?" all checked in the demo.
 - Optional: wasMoved uses the agent's TZ, but Dispatch move notes are stamped in CFG.tz (useDialer.ts:363/393), so non-Eastern agents miss the Rescheduled mark after Dispatch moves. Pass CFG.tz to wasMoved.
 - Note: weekGrid "+ open" hint now uses real booking lengths (hint only; drop/clash logic unchanged).
+
+## 2026-12-22 · Codex · Calendar refinements
+PR #29 stays on hold. Correct Called into badges in app/ui/calendarPolish.tsx and add test/calendarStatus.test.ts. Refresh #30 scripts/dispatch-sample.mjs with a fictional historical call for recheck. No merge or production release.
