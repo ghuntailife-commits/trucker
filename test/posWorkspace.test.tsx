@@ -141,3 +141,14 @@ it('counts a declined application apart from lapsed policies on the insured summ
   const [b] = insuredBriefs(c, Date.UTC(2026, 11, 22));
   expect(b).toMatchObject({ active: 1, lapsed: 1, declined: 1, wl: 5000 });
 });
+
+it('keeps reduced paid-up coverage in force with no premium due', async () => {
+  const { insuredBriefs, monthlyOf, policyStatus } = await import('../src/pos/policy');
+  const pol = (n: string, stage: string, status: string, monthly: string, plan: string, cov: number, prem: number) => ({ policyNumber: n, name: 'DOE, ANN', first: '', last: '', age: '70', gender: 'Female', dob: '', owners: '', owner: '', payer: '', beneficiary: '', address: '', street: '', city: '', state: 'TX', zip: '', home: '', mobile: '', email: '', fix: [], spouseName: '', spouseDob: '', spouseGender: '', language: '', fields: { Stage: stage, StatusCode: status, IssueDate: '01/02/05', MonthlyBilling: monthly }, plans: [{ plan, coverage: cov, annPrem: prem, cease: '', age: '' }], comments: '', requirements: '', alerts: [], importedAt: 0 });
+  const rpu = pol('1', 'Active', 'Reduced Paid Up', '', 'LWLRFN', 3200, 180);
+  const c = { id: 'x', first: 'Ann', last: 'Doe', list: 'POS', pos: { policies: [rpu, pol('2', 'Active', 'Premium Paying', '12.00', 'RWLRFN', 5000, 144), pol('3', 'Active', 'Paid-Up', '', 'ADB', 2000, 30)] } } as never;
+  expect(policyStatus(rpu as never)).toBe('Paid up');
+  expect(monthlyOf(rpu as never)).toBe(0);
+  const [b] = insuredBriefs(c, Date.UTC(2026, 11, 22));
+  expect(b).toMatchObject({ active: 3, wl: 8200, acc: 2000, monthly: 12 });
+});

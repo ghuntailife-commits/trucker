@@ -704,7 +704,7 @@ export const yearsSince = (t: number | null, now: number) => (t == null ? null :
 export const isWithdrawn = (p: PosPolicy) => /withdrawn|not taken|incomplete/i.test(p.fields.StatusCode ?? '');
 export const isLapsed = (p: PosPolicy) => !isWithdrawn(p) && /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
 export const isPending = (p: PosPolicy) => /pending|submitted/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
-export const policyStatus = (p: PosPolicy) => (isWithdrawn(p) ? 'Withdrawn' : isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
+export const policyStatus = (p: PosPolicy) => (isWithdrawn(p) ? 'Withdrawn' : isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : isPaidUp(p) ? 'Paid up' : p.fields.Stage || 'Active');
 export function policiesFor(policies:PosPolicy[],name:string){
   return !name?policies:policies.filter(p=>samePerson(p.name||p.last+', '+p.first,name));
 }
@@ -735,7 +735,10 @@ export function lifeOnPolicy(p:PosPolicy){
   },0);
 }
 const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
-export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
+/** Paid up (reduced paid-up included): coverage stays in force and no premium is due. */
+export const isPaidUp = (p: PosPolicy) => /paid[- ]?up/i.test(`${p.fields.StatusCode ?? ''} ${p.fields.Stage ?? ''}`);
+/** Monthly premium. A paid-up policy owes nothing, so its plan rows' original premiums are never used as a stand-in. */
+export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (isPaidUp(p) ? 0 : p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
 
 export interface HouseFacts {
   age: string; owner: string; oldestIssue: number | null; oldestYears: number | null;
