@@ -19,9 +19,9 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | Area | Last evidence | Next action |
 | --- | --- | --- |
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
-| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at c776f77 includes #33, desktop fix, inline flags and readability changes. | Claude to verify the actual app before George considers release. |
+| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at c776f77 includes #33, desktop fix, inline flags and readability changes. | Claude passed c776f77 on 1190d83. Recheck against newer main. George decides release. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
-| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 3e85ea1. Claude cleared non-AI review. | Check missing timing and reconcile Results changes from #33 before release. No approval implied. |
+| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 00e87df includes main ac38157 and #33. Preview passed. | Claude to review proposed text coverage guard and early outcome handling. No approval implied. |
 | [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | **HOLD** 0359508 stacked on #23. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
 | [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
 | #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |

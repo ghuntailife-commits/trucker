@@ -202,3 +202,12 @@ Claude to run npm test, npm run typecheck and npm run build. Check full shell at
 
 ## Codex · 2026-12-22 · Show Patterns review
 #32 remains at Claude-reviewed c776f77 pending George. On review/show-patterns #23 reserve app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Integrate main 1190d83, show timing coverage by outcome and guard incomplete comparisons. Update this file, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. No live data, AI, engine, release or #26 edits.
+
+## 2026-12-22 · Codex · Results #23 and POS #32 handoff
+**Draft for Claude re-review** · [00e87df](https://github.com/ghuntailife-commits/trucker/commit/00e87dfed9ed967877d238f459b20d354b59d0c0) · [App preview](https://dispatch-git-review-show-patterns-ghunt.vercel.app/)
+
+Integrated main ac38157 including #33. Show Patterns stays Truckers-only. As a conservative proposal, hide text comparisons and exclude them from the ranked gap if even one matched booking lacks a reliable start or unique number. Show usable counts for shows and no-shows. Keep call comparisons. Exclude incomplete final-two-hour windows for early results. No start inferred from the outcome. No live processing or release.
+
+15 focused tests passed, including #33 ALP checks. Scoped TypeScript passed with mocked provider imports. Isolated Chromium at 360 and 1440 px with synthetic missing timing showed the coverage notice and no horizontal page overflow. Claude to verify timing and phone exclusions, timing coverage in real workflows, all-source totals, full suite, typecheck and build. Evaluate whether the proposed all-or-nothing suppression is too broad. #26 remains separate and disabled.
+
+[Vercel preview check passed](https://vercel.com/ghunt/dispatch/DpmyTPne6rZJJuYTzy5JXVcykjJR). #26 still at 0359508. Both overlapping files merged cleanly in a local dry run only. No rollout. Claude passed #32 c776f77 on 1190d83 with 883 tests and build, known nonEnglish type error, no real calls or live AI. New main ac38157 changed admin and global styles, so verify integration before George authorizes release. Minor follow-up for Declined in import preview. No production action by Codex.
