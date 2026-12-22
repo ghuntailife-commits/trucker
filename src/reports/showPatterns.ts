@@ -73,7 +73,7 @@ const signals=[
   ['Join instructions',/zoom|google meet|click (?:on )?the link|join (?:the|our) meeting/i],
   ['Rapport question',/how (?:are you|is your|was your|long have you|long (?:did|do) you)|how.s (?:your|the)|what do you do for fun/i]
 ] as const;
-export type Sample={shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
+export type Sample={source?:{id:string;lines:string[];contact?:string;delay?:number};shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
 const reminder=/\b(remind(?:er|ing)?|appointment|meeting|zoom|google meet|checking in for|scheduled for|confirm(?:ing)? (?:your|our|the))\b/i;
 const affirmative=/^(?:y|yes|yep|yeah|confirmed|confirm|sounds good|see you then|i.ll be there|that works)(?:[.! ,👍✅]+)?$/i;
 export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=false){
@@ -97,6 +97,7 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
     const note=[b.note,tx?.note,call?.note].filter(Boolean).join(' ');
     const text=[tx?.text,transcriptOnly?'':note].filter(Boolean).join('\n').trim();
     const sample:Sample={shown:b.shown,transcript:!!tx?.text,note:!!note,cues:{}};
+    if(tx?.text)sample.source={id:tx.id,lines:tx.text.split('\n'),contact:b.contactId,delay:b.start?(b.start-b.booked)/minute:undefined};
     if(call?.seconds && call.seconds>0)sample.duration=call.seconds;
     if(text){
       sample.topics=0;
