@@ -138,6 +138,8 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
+/** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
+const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
 const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
@@ -1651,9 +1653,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <div className="dispatch-win" role="status"><span aria-hidden="true">✦</span>{milestone.title}</div>}
       {d.toast && <SwipeAway key={d.toast.text} base="translateX(-50%)" onGone={d.clearToast} role={d.toast.kind==='warn'?'alert':'status'} className={`toast ${d.toast.kind}`}>
         <span>{d.toast.text}</span>
-        {page==='appts' && d.canUndo && ((d.undoLabel==='reschedule' && /mov|resched/i.test(d.toast.text)) ||
-          (d.undoLabel==='Move callback' && /callback moved/i.test(d.toast.text))) &&
-          <button className="dispatch-undo" onClick={()=>{d.clearToast();d.undo();}}>Undo {d.undoLabel==='reschedule'?'reschedule':'callback move'}</button>}
+        {page==='appts' && d.canUndo && d.toast.kind!=='warn' && CAL_UNDO[d.undoLabel ?? ''] && /appointment|callback/i.test(d.toast.text) &&
+          <button className="dispatch-undo" onClick={()=>{d.clearToast();d.undo();}}>Undo {CAL_UNDO[d.undoLabel ?? '']}</button>}
         <button className="dispatch-dismiss" aria-label="Dismiss notification" onClick={d.clearToast}>×</button>
       </SwipeAway>}
       {textIn && <SwipeAway onGone={() => setTextIn(null)} className="textin" role="status"><div><b>Text from {textIn.name}</b><span>{textIn.text}</span></div>

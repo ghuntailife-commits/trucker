@@ -26,6 +26,7 @@ import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { useAiBrief } from '../../src/live/useAiBrief';
 import { occurrencesBetween, REPEAT_LABEL, type MyEvent, type Occurrence } from '../../src/calendar/myEvents';
 import { BLOCK_MS, nextOpenings, type WorkHours } from '../../src/calendar/grid';
+import { eventMins, holdMins, LENGTH_CHOICES, lengthLabel } from '../../src/calendar/duration';
 import { alertLabel } from '../../src/calendar/colors';
 import { Dialog } from './shared';
 import { addNote } from '../../src/rules/engine';
@@ -168,10 +169,15 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
     const x = d.byId.get(it.contactId); if (!x || !canMove(it)) return;
     if (at < d.now) return d.say('That time has already passed. Drop it on a time still ahead.', 'warn');
     setSel(it.key);
-    if (it.kind === 'appt') return d.outcome(x.id, 'reschedule', { when: at });
-    const md = fmt({ month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    d.batch('Move callback', { changed: [{ ...x, callAt: at, notes: addNote(x.notes, `${fmt({ month: 'numeric', day: 'numeric' }).format(d.now)}: Callback moved to ${md.format(at)}`) }] },
-      `${x.first} ${x.last}: callback moved to ${md.format(at)}.`);
+    // calendar engine (2026-12-21): the move is checked against the contact as it is when it lands (it.at = what this
+    // screen showed), and the length the agent set goes with it
+    d.rebook(x.id, it.kind === 'appt' ? 'appt' : 'callback', { at }, it.at);
+  };
+  /** Stretch (grid) or pick a length (detail panel, phones). */
+  const resizeTo = (it: CalItem, mins: number) => {
+    const x = d.byId.get(it.contactId); if (!x || !canMove(it)) return;
+    setSel(it.key);
+    d.rebook(x.id, it.kind === 'appt' ? 'appt' : 'callback', { mins }, it.at);
   };
 
   // The agent's own Google Calendar events (busy, read only), when Google Calendar is connected.
@@ -208,8 +214,10 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   // Open times inside the agent's working hours (George, 2026-11-26): New event starts at the first one, and
   // "Next 3 openings" lists three to offer a contact on the call.
   const openings = (n: number) => {
-    const taken = d.contacts.filter(x => x.callAt != null && x.callAt > d.now && (tagKind(x.tag) === 'scheduled' || tagKind(x.tag) === 'callback')).map(x => x.callAt!);
-    return nextOpenings(n, d.now, mine.hours, taken, [...soon.map(e => ({ start: e.start, len: e.mins * 60_000 })), ...gBusy], t => startOfDay(t, TZ), t => parts(t, TZ).wd);
+    // each booking holds its own length (calendar engine, 2026-12-21; 30 minutes when none was set, as before)
+    const taken = d.contacts.filter(x => x.callAt != null && x.callAt + holdMins(x) * 60_000 > d.now && (tagKind(x.tag) === 'scheduled' || tagKind(x.tag) === 'callback'))
+      .map(x => ({ start: x.callAt!, len: holdMins(x) * 60_000 }));
+    return nextOpenings(n, d.now, mine.hours, [], [...taken, ...soon.map(e => ({ start: e.start, len: e.mins * 60_000 })), ...gBusy], t => startOfDay(t, TZ), t => parts(t, TZ).wd);
   };
   const nextOpen = () => openings(1)[0] ?? startOfDay(d.now, TZ) + DAY_MS + mine.hours.start * 60_000;
   useEffect(()=>{
@@ -224,11 +232,12 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
     const busy: {start:number; end:number; label:string}[] = [];
     for (const x of d.contacts) {
       if (x.id !== it.contactId && x.callAt != null && ['scheduled','callback'].includes(tagKind(x.tag)))
-        busy.push({start:x.callAt,end:x.callAt+BLOCK_MS,label:'Appointment or callback'});
+        busy.push({start:x.callAt,end:x.callAt+holdMins(x)*60_000,label:'Appointment or callback'});
     }
     for (const o of occ) busy.push({start:o.start,end:o.start+o.mins*60000,label:'Personal event'});
     for (const g of cal?.others ?? []) if (!g.allDay) busy.push({start:g.start,end:g.end,label:'Google Calendar'});
-    const clashes = (t:number) => busy.filter(b=>b.start<t+BLOCK_MS && b.end>t);
+    const len = (it.mins ?? 30)*60_000;   // the whole booking, not just its first half hour
+    const clashes = (t:number) => busy.filter(b=>b.start<t+len && b.end>t);
     const conflicts = clashes(at);
     const available:number[] = [];
     const {start:open,end:close,days:workdays} = mine.hours;
@@ -236,12 +245,12 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
     const dayEnd = addDays(day,1,TZ);
     const inHours = (t:number) => {
       const p = parts(t,TZ), minute = p.h*60+p.mi;
-      return workdays.includes(p.wd) && minute>=open && minute+BLOCK_MS/60000<=close;
+      return workdays.includes(p.wd) && minute>=open && minute+len/60000<=close;
     };
     const outside = !inHours(at);
     if (conflicts.length || outside) {
-      for (let t=day; t+BLOCK_MS<=dayEnd; t+=BLOCK_MS) {
-        if (t>=start && t+BLOCK_MS<=end && t>d.now && t!==it.at && inHours(t) && !clashes(t).length) available.push(t);
+      for (let t=day; t+len<=dayEnd; t+=BLOCK_MS) {
+        if (t>=start && t+len<=end && t>d.now && t!==it.at && inHours(t) && !clashes(t).length) available.push(t);
       }
       available.sort((a,b)=>Math.abs(a-at)-Math.abs(b-at)||a-b);
     }
@@ -383,7 +392,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         {view === 'month' ? <MonthGrid canMove={canMove} onMove={previewMove} days={days} month={calRange('month', anchor, TZ, firstDay).month!.m} items={items} mine={occ} outside={gEvents} team={teamBlocks} firstDay={firstDay} today={today} sel={sel} onPick={setSel}
           onSlot={t => t < today ? d.say('That day has passed. Pick a day still ahead.', 'warn') : setCreating({ at: Math.max(t + mine.hours.start * 60_000, Math.ceil(d.now / BLOCK_MS) * BLOCK_MS) })}
           onDay={t => goDay(t, 'day')} paint={paint} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} />
-        : view === 'grid' || view === 'day' ? <WeekGrid key={view + (look.density ?? '')} days={days} items={items} mine={occ} outside={gEvents} team={teamBlocks} hours={mine.hours} onResizeMine={resizeMine} onMoveMine={moveMine}
+        : view === 'grid' || view === 'day' ? <WeekGrid key={view + (look.density ?? '')} days={days} items={items} mine={occ} outside={gEvents} team={teamBlocks} hours={mine.hours} onResizeMine={resizeMine} onResize={resizeTo} onMoveMine={moveMine}
           onMenu={(key, x, y) => setMenu({ key, x, y })} paint={paint} slotPx={SLOT_HEIGHT[look.density ?? 'comfy']} solid={look.style === 'solid'}
           onSlot={(at, len) => at < d.now - BLOCK_MS ? d.say('That time has passed. Pick a time still ahead.', 'warn') : setCreating({ at, len })} today={today} now={d.now} sel={sel} onPick={setSel} canMove={canMove} onMove={previewMove}
           tone={pillTone} nameOf={it => { const x = contactFor(d, it); return { name: x ? `${x.first} ${x.last}` : 'Deleted contact', company: x?.company ?? '' }; }} /> :
@@ -421,7 +430,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
               : sel?.startsWith('t') ? (() => { const tb = teamBlocks.find(b => b.key === sel); return tb ? <div className="pad16"><div className="eyebrow">Team calendar</div><h2 className="dn">{tb.name}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(tb.at)} {TZ_ABBR}</dd>{tb.company && <><dt>Company</dt><dd>{tb.company}</dd></>}<dt>What</dt><dd>{tb.label}</dd></dl>
                 <p className="hint">To change it, use View as to open their Dispatch.</p></div> : null; })()
-              : picked && c ? <Detail rem={rem} agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined}
+              : picked && c ? <Detail rem={rem} agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined} onLength={canMove(picked) ? mins => resizeTo(picked, mins) : undefined}
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
@@ -468,7 +477,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
       {creating && <NewEvent initialKind={creating.initialKind} at={creating.at} edit={creating.edit} copy={creating.copy} len={creating.len} kindColor={hexOf(kindColor(look, 'mine'))} contacts={d.contacts}
         clash={(at, mins, skip) => {
           const end = at + mins * 60_000;
-          const c2 = d.contacts.find(x => x.id !== skip && x.callAt != null && (tagKind(x.tag) === 'scheduled' || tagKind(x.tag) === 'callback') && x.callAt < end && x.callAt + BLOCK_MS > at);
+          const c2 = d.contacts.find(x => x.id !== skip && x.callAt != null && (tagKind(x.tag) === 'scheduled' || tagKind(x.tag) === 'callback') && x.callAt < end && x.callAt + holdMins(x) * 60_000 > at);
           if (c2) return `${c2.first} ${c2.last} (${tagKind(c2.tag) === 'scheduled' ? 'appointment' : 'callback'}) at ${timeOnly(c2.callAt!)}`;
           const e2 = soon.find(e => e.seriesId !== creating.edit?.seriesId && e.start < end && e.start + e.mins * 60_000 > at);
           if (e2) return `“${e2.title}” at ${timeOnly(e2.start)}`;
@@ -482,8 +491,9 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
           <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>
         <div className={styles.notice} aria-live="polite">
-          <strong>{timeOnly(proposal.at)} – {timeOnly(proposal.at+BLOCK_MS)} {TZ_ABBR}</strong>
-          {proposal.it.kind==='callback' && <p>30-minute grid slot · 10-minute calendar callback</p>}
+          <strong>{timeOnly(proposal.at)} – {timeOnly(proposal.at+(proposal.it.mins ?? 30)*60_000)} {TZ_ABBR}</strong>
+          {(() => { const x = d.byId.get(proposal.it.contactId); const k = proposal.it.kind === 'appt' ? 'appt' : 'callback';
+            return x && eventMins(x, k) !== holdMins(x) ? <p>Holds {holdMins(x)} minutes here · {eventMins(x, k)}-minute Google Calendar {k === 'appt' ? 'appointment' : 'callback'}</p> : null; })()}
           {review?.local && <p>Contact’s local time · {review.local}</p>}
           {review?.outside && <p>Outside your working hours</p>}
           {review?.conflicts.map((b,i)=><p className="clash" key={i}>{b.label} overlaps · {timeOnly(b.start)} – {timeOnly(b.end)}</p>)}
@@ -554,17 +564,19 @@ function MineDetail({ e, onEdit, onDelete, onCopy, color, kindHex, onColor }: { 
   </div>;
 }
 
-function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, color, kindHex, onColor, onMail }: { rem?: RemProps; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
+function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText, onText, onCancel, onLength, color, kindHex, onColor, onMail }: { /** pick a length without dragging (calendar engine, 2026-12-21) */ onLength?: (mins: number) => void; rem?: RemProps; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; agentName: string; it: CalItem; c: Contact; d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onResult: OnResult; onQuoText?: (id: string, at: number, tomorrow: boolean) => void; onText?: (id: string) => void; onCancel?: () => void;
   color?: string; kindHex: string; onColor: (c: string | undefined) => void }) {
   const phone = c.phone || c.backup;
   const open = tagKind(c.tag) === 'scheduled' && it.kind === 'appt';
+  // a booking still open: its length shows, and can be changed (calendar engine, 2026-12-21)
+  const bookKind = c.callAt === it.at && (open || (it.kind === 'callback' && tagKind(c.tag) === 'callback')) ? (it.kind === 'appt' ? 'appt' as const : 'callback' as const) : null;
   const soon = open && it.at >= d.now && it.at < startOfDay(d.now, TZ) + 2 * DAY_MS;
   const confirmed = it.label === 'Confirmed';
   const tomorrow = it.at >= startOfDay(d.now, TZ) + DAY_MS;
   const notes = notesNewestFirst(c.notes).slice(0, 4);
   const target = resultTarget(it);
   const ics = () => saveText(`${c.first}-${c.last}.ics`.toLowerCase(),
-    toIcs([{ ...eventFor(c, it.kind === 'callback' ? 'callback' : 'appt', it.at, { email: c.email, note: eventNote(c, d.now, !!c.email?.trim()) }), uid: `${c.id}-${it.at}` }], Date.now()), 'text/calendar');
+    toIcs([{ ...eventFor(c, it.kind === 'callback' ? 'callback' : 'appt', it.at, { email: c.email, note: eventNote(c, d.now, !!c.email?.trim()), mins: eventMins(c, it.kind === 'callback' ? 'callback' : 'appt') }), uid: `${c.id}-${it.at}` }], Date.now()), 'text/calendar');
   return (
     <div className="pad16">
       <div className="eyebrow">{it.label}{it.detail ? ' · ' + it.detail : ''}</div>
@@ -572,12 +584,16 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
       <p className="dsub">{[c.company, c.job].filter(Boolean).join(' — ')}</p>
       <div className="dacts reachrow"><Reach id={c.id} phone={phone} first={c.first} onText={d.byId.has(c.id) ? onText : undefined} onCall={d.byId.has(c.id) ? onCall : undefined} /></div>
       <dl className="dl">
-        <dt>When</dt><dd>{it.allDay ? fmt({ weekday: 'short', month: 'numeric', day: 'numeric' }).format(it.at) : whenFull.format(it.at) + ' ' + TZ_ABBR}
+        <dt>When</dt><dd>{it.allDay ? fmt({ weekday: 'short', month: 'numeric', day: 'numeric' }).format(it.at) : whenFull.format(it.at) + (bookKind ? ' – ' + timeOnly(it.at + eventMins(c, bookKind) * 60_000) : '') + ' ' + TZ_ABBR}
           {!it.allDay && c.zone && c.zone !== TZ_ABBR && ZONE_NAME[c.zone] ? <span className="hint"> · {localTime(c.zone, it.at)} {ZONE_NAME[c.zone]}</span> : null}</dd>
         <dt>Phone</dt><dd>{phone ? (onCall && d.byId.has(c.id) ? <button className="linkish" onClick={() => onCall(c.id)}>{phone}</button> : <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>) : <span className="hint">No number</span>}</dd>
         <dt>Where</dt><dd>{[c.city, c.state].filter(Boolean).join(', ') || '—'}</dd>
         {c.email && <><dt>Email</dt><dd>{c.email}</dd></>}
         {!!c.quals?.length && <><dt>Notes</dt><dd>{c.quals.join(' · ')}</dd></>}
+        {bookKind && onLength && <><dt><label htmlFor={'len-' + c.id}>Length</label></dt><dd>
+          <select id={'len-' + c.id} value={eventMins(c, bookKind)} onChange={e => onLength(+e.target.value)}>
+            {[...new Set([...LENGTH_CHOICES, eventMins(c, bookKind)])].sort((a, b) => a - b).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
+          </select></dd></>}
       </dl>
       <SpouseLine c={c} />
       <div className="colorrow"><span>Color</span><Swatches value={color} def={kindHex} onPick={onColor} /></div>

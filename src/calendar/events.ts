@@ -6,6 +6,7 @@ import { tagKind } from '../rules/tags';
 import { DAY_MS, addDays, parts, startOfDay, zoned } from '../rules/time';
 import { fmtPhone, digits10 } from '../contacts/phones';
 import type { SaleRecord, NoSaleRecord } from '../rules/results';
+import { holdMins } from './duration';
 
 export type EventKind = 'appt' | 'callback';
 
@@ -19,8 +20,8 @@ export interface CalEvent {
   guests: string[];
 }
 
-/** The event for a booked appointment (30 min) or callback (10 min). Same title and details as the v27 sheet. */
-export function eventFor(c: Contact, kind: EventKind, when: number, opts: { email?: string; note?: string } = {}): CalEvent {
+/** The event for a booked appointment (30 min) or callback (10 min), or `opts.mins` when the agent set a length. Same title and details as the v27 sheet. */
+export function eventFor(c: Contact, kind: EventKind, when: number, opts: { email?: string; note?: string; mins?: number } = {}): CalEvent {
   const name = `${c.first.trim()} ${c.last.trim()}`.trim();
   const ph = c.phone.trim() || c.backup.trim();
   const pf = fmtPhone(ph) ?? ph;
@@ -30,7 +31,7 @@ export function eventFor(c: Contact, kind: EventKind, when: number, opts: { emai
   const description = `Phone: ${pf}\nUnion / Company: ${co}` + (zone && zone !== '?' ? `\nContact time zone: ${zone}` : '')
     + (note ? `\n\n${note}` : '');
   return {
-    kind, title, start: when, end: when + (kind === 'callback' ? 10 : 30) * 60_000, description,
+    kind, title, start: when, end: when + (opts.mins ?? (kind === 'callback' ? 10 : 30)) * 60_000, description,
     location: [c.city.trim(), st].filter(Boolean).join(', '),
     guests: opts.email?.trim() ? [opts.email.trim()] : [],
   };
@@ -94,6 +95,8 @@ export interface CalItem {
   allDay?: boolean;
   label: string;          // status shown on the card
   detail?: string;
+  /** Booked appointments and callbacks: minutes held on the calendar (calendar engine, 2026-12-21). */
+  mins?: number;
 }
 
 /** Monday 00:00 of the week holding `ms`. */
@@ -154,10 +157,10 @@ export function calendarItems(contacts: Contact[], sales: SaleRecord[], noSales:
     if (c.callAt == null || !inRange(c.callAt)) continue;
     if (k === 'scheduled') {
       const confirmed = c.confirmedAt != null && c.confirmedAt >= today;
-      out.push({ key: 'a' + c.id, contactId: c.id, kind: 'appt', at: c.callAt,
+      out.push({ key: 'a' + c.id, contactId: c.id, kind: 'appt', at: c.callAt, mins: holdMins(c),
         label: c.callAt < now ? 'Did they show?' : confirmed ? 'Confirmed' : c.callAt < today + 2 * DAY_MS ? 'Confirm' : 'Booked' });
     } else if (k === 'callback') {
-      out.push({ key: 'c' + c.id, contactId: c.id, kind: 'callback', at: c.callAt, label: 'Callback' });
+      out.push({ key: 'c' + c.id, contactId: c.id, kind: 'callback', at: c.callAt, mins: holdMins(c), label: 'Callback' });
     }
   }
   sales.forEach((s, i) => { if (claimed.has('s' + i) || s.spouse) return; const at = when(s.contactId, s.at); if (inRange(at)) out.push({ key: 's' + i, contactId: s.contactId, kind: 'sold', at, label: 'Sold',

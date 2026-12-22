@@ -25,11 +25,12 @@ type Block = { key: string; at: number; len: number; name: string; company: stri
 /** A teammate's appointment or callback on the team calendar: read only. */
 export type TeamBlock = { key: string; at: number; name: string; company: string; label: string; color: string };
 
-export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, onMove, onMoveMine, onResizeMine, onSlot, onMenu, nameOf, tone, hours, outside = [], team = [], paint, slotPx = 26, solid = false }: {
+export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, onMove, onResize, onMoveMine, onResizeMine, onSlot, onMenu, nameOf, tone, hours, outside = [], team = [], paint, slotPx = 26, solid = false }: {
   /** The color of a block (src/calendar/colors.ts). */ paint: (key: string, kind: string, own?: string) => string;
   slotPx?: number; solid?: boolean; team?: TeamBlock[];
   hours?: WorkHours; outside?: { id: string; title: string; start: number; end: number }[]; days: number[]; items: CalItem[]; mine: MyEvent[]; today: number; now: number; sel: string | null;
   onPick: (key: string) => void; canMove: (it: CalItem) => boolean; onMove: (it: CalItem, at: number) => void;
+  /** Stretch a booked appointment or callback (calendar engine, 2026-12-21). */ onResize?: (it: CalItem, mins: number) => void;
   onMoveMine: (id: string, at: number) => void; onResizeMine: (id: string, mins: number) => void; onSlot: (at: number, mins?: number) => void; onMenu: (key: string, x: number, y: number) => void;
   nameOf: (it: CalItem) => { name: string; company: string }; tone: (it: CalItem) => string;
 }) {
@@ -39,7 +40,7 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   const allDay = items.filter(it => it.allDay);
   const allDayMine = mine.filter(e => e.allDay);
   const blocks: Block[] = [
-    ...items.filter(it => !it.allDay).map(it => { const n = nameOf(it); return { key: it.key, at: it.at, len: BLOCK_MS, name: n.name, company: n.company, label: it.label, kind: it.kind, tone: tone(it), movable: canMove(it), color: paint(it.key, it.kind === 'appt' && it.label === 'Confirmed' ? 'confirmed' : it.kind) }; }),
+    ...items.filter(it => !it.allDay).map(it => { const n = nameOf(it); return { key: it.key, at: it.at, len: (it.mins ?? SLOT_MIN) * 60_000, name: n.name, company: n.company, label: it.label, kind: it.kind, tone: tone(it), movable: canMove(it), color: paint(it.key, it.kind === 'appt' && it.label === 'Confirmed' ? 'confirmed' : it.kind) }; }),
     ...mine.filter(e => !e.allDay).map(e => ({ key: 'm' + e.id, at: e.start, len: e.mins * 60_000, name: e.title, company: e.note ?? '', label: 'My event', kind: 'mine', tone: 'grey', movable: true, color: paint('m' + e.id, 'mine', e.color) })),
     // the agent's own Google Calendar events: busy time, read only (George, 2026-11-27)
     ...outside.map(e => ({ key: 'g' + e.id, at: e.start, len: Math.max(BLOCK_MS, e.end - e.start), name: e.title, company: 'Google Calendar', label: 'Google', kind: 'gcal', tone: 'grey', movable: false, color: paint('g' + e.id, 'gcal') })),
@@ -138,7 +139,12 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
       if (!d) return;
       const b = blocks.find(x => x.key === d.key);
       if (!d.moved || !b) { onPick(d.key); return; }
-      if (d.resize) { if (d.len && d.len !== b.len) onResizeMine(b.key.slice(1), d.len / 60_000); return; }
+      if (d.resize) {
+        if (!d.len || d.len === b.len) return;
+        if (b.kind === 'mine') onResizeMine(b.key.slice(1), d.len / 60_000);
+        else { const it = items.find(x => x.key === b.key); if (it) onResize?.(it, d.len / 60_000); }
+        return;
+      }
       const target = where(event.clientX, event.clientY, d.grab);
       const rect = scroller.current?.getBoundingClientRect();
       if (!target || !rect || event.clientY < rect.top || event.clientY >= rect.bottom || event.clientX < rect.left || event.clientX >= rect.right) return;
@@ -271,7 +277,7 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                     onClick={() => { if (!b.movable) onPick(b.key); }}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPeek(null); onPick(b.key); } }}>
                     <b>{short(b.at)}</b> <span>{b.name}</span>
-                    {b.kind === 'mine' && <i className="wg-grip" title="Drag to make it longer or shorter"
+                    {(b.kind === 'mine' || (b.movable && !!onResize && (b.kind === 'appt' || b.kind === 'callback'))) && <i className="wg-grip" title="Drag to make it longer or shorter"
                       onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
                         setDrag({ key: b.key, x0: e.clientX, y0: e.clientY, grab: 0, moved: false, day: dayOf(b.at), slot: 0, resize: true, len: b.len }); }} />}
                     {stretching && <em className="wg-len">{timeOnly(b.at)}–{timeOnly(b.at + drag.len!)}</em>}

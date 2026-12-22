@@ -14,6 +14,7 @@ import { TAGS, tagKind, tagShort } from '../rules/tags';
 import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
 import { addNote, dropNoteLine } from '../rules/engine';
+import { moveBooking, type BookingChange } from '../calendar/reschedule';
 import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
@@ -355,6 +356,11 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   /** An outgoing Quo call counts as a dial (see quoDial). */
   const quoDialed = useCallback((id: string, at: number, via: 'Quo' | 'Dispatch' = 'Quo', secs = 0) => commit(id, `${via} call`, (c, t) => quoDial(c, at, t, via, secs)), [commit]);
   const confirm = useCallback((id: string) => commit(id, 'confirm', (c, t) => confirmAppt(c, t, CFG)), [commit]);
+  /** Calendar engine (2026-12-21): move and/or resize a booked appointment or callback from the calendar. Reads the
+   *  contact as it is now (not as the screen last drew it), so a newer change is never overwritten; one Undo step. */
+  const rebook = useCallback((id: string, kind: 'appt' | 'callback', change: BookingChange, seen?: number | null) =>
+    commit(id, change.at != null && change.mins == null ? (kind === 'appt' ? 'reschedule' : 'Move callback') : kind === 'appt' ? 'Resize appointment' : 'Resize callback',
+      (c, t) => moveBooking(c, kind, change, t, CFG.tz, seen)), [commit]);
   const qual = useCallback((id: string, q: string) => commit(id, 'tag', c => toggleQual(c, q)), [commit]);
   /** Automatic reminders off (or back on) for this contact's current appointment (George, 2026-12-11). */
   const remindersOff = useCallback((id: string, off: boolean) => commit(id, 'reminders', c => ({ contact: { ...c, remOffAt: off ? c.callAt : null }, events: [],
@@ -384,7 +390,10 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       if (key === 'reschedule' && tagKind(c.tag) === 'scheduled' && form?.when != null) {
         const md = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' });
         const mdt = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        return { contact: { ...c, callAt: form.when, confirmedAt: null, notes: addNote(c.notes, `${md.format(t)}: Appointment moved to ${mdt.format(form.when)}`) },
+        // the length the agent set, and reminders turned off for it, stay with the appointment (calendar engine, 2026-12-21)
+        const moved = moveBooking(c, 'appt', { at: form.when }, t, CFG.tz);
+        const base = moved.refused ? { ...c, callAt: form.when, confirmedAt: null } : moved.contact;
+        return { contact: { ...base, notes: addNote(c.notes, `${md.format(t)}: Appointment moved to ${mdt.format(form.when)}`) },
           events: [], message: `${c.first} ${c.last}: appointment moved.` };
       }
       const r = disposition(c, tag, t, CFG, { when: form?.when ?? null });
@@ -620,5 +629,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
   return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, rebook, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

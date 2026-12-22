@@ -8,6 +8,7 @@ import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { eventNote } from '../brief/text';
 import { eventFor } from '../calendar/events';
+import { eventMins, withBooking } from '../calendar/duration';
 import { signedInAs } from './kvStore';
 import { addNote } from '../rules/engine';
 import { mdTime } from '../rules/time';
@@ -38,7 +39,7 @@ export function wantedEvents(contacts: Contact[], now: number, mine: MyEvent[] =
     const email = kind === 'appt' ? c.email?.trim() : undefined;   // prep notes on the event (George, 2026-11-27), never on a client's invite
     // painted its own color on the Appointments calendar: same color in Google Calendar
     const col = look?.events?.[(kind === 'appt' ? 'a' : 'c') + c.id];
-    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email) }), uid: `${c.id}:${kind}`, contactId: c.id, ...(col && GOOGLE_COLOR[col] ? { colorId: GOOGLE_COLOR[col] } : {}) });
+    out.push({ ...eventFor(c, kind, c.callAt, { email, note: eventNote(c, now, !!email), mins: eventMins(c, kind) }), uid: `${c.id}:${kind}`, contactId: c.id, ...(col && GOOGLE_COLOR[col] ? { colorId: GOOGLE_COLOR[col] } : {}) });
   }
   for (const o of occurrencesBetween(mine, now - 2 * 3_600_000, now + 35 * 86_400_000, tz))
     out.push({ kind: 'callback' as const, title: o.title, start: o.start, end: o.start + o.mins * 60_000, description: o.note ?? '', location: '', guests: o.guests ?? [],
@@ -82,9 +83,14 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
         const moves = (j.moves ?? []) as Move[];
         if (moves.length) {
           const byId = new Map(latest.current.map(c => [c.id, c]));
-          const changed = moves.flatMap(m => { const c = byId.get(m.contactId); return c ? [{ ...c, callAt: m.start,
-            notes: addNote(c.notes, `${mdTime(Date.now(), tz)}: Moved in Google Calendar to ${mdTime(m.start, tz)}`) }] : []; });
-          if (changed.length) apply(changed, `${changed.length} appointment${changed.length === 1 ? '' : 's'} moved in Google Calendar.`);
+          // the length comes over too when it was changed in Google Calendar (calendar engine, 2026-12-21)
+          const changed = moves.flatMap(m => { const c = byId.get(m.contactId); if (!c) return [];
+            const moved = m.start !== c.callAt;
+            let next = c;
+            try { next = withBooking(c, 'appt', { at: m.start, ...(m.mins != null ? { mins: m.mins } : {}) }); } catch { next = withBooking(c, 'appt', { at: m.start }); }
+            const what = moved ? `Moved in Google Calendar to ${mdTime(m.start, tz)}` : `Length changed in Google Calendar to ${m.mins} minutes`;
+            return [{ ...next, notes: addNote(c.notes, `${mdTime(Date.now(), tz)}: ${what}`) }]; });
+          if (changed.length) apply(changed, `${changed.length} appointment${changed.length === 1 ? '' : 's'} changed in Google Calendar.`);
         }
         setSt(s => ({ ...s, status: 'connected', error: undefined, lastSync: Date.now(), ...(Array.isArray(j.others) ? { others: j.others as OtherEvent[] } : {}) }));
         if (!j.more) break;
@@ -116,7 +122,7 @@ export function useGoogleCalendar(agent: string, contacts: Contact[], tz: string
   }, [agent]);
 
   // a few seconds after appointments change, and every 5 minutes
-  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}`).join('|') + JSON.stringify(mine.events) + JSON.stringify(mine.look.events ?? {});
+  const sig = wantedEvents(contacts, 0).map(e => `${e.uid}@${e.start}-${e.end}`).join('|') + JSON.stringify(mine.events) + JSON.stringify(mine.look.events ?? {});
   useEffect(() => {
     if (st.status !== 'connected') return;
     const t = setTimeout(() => void sync(), 4000);
