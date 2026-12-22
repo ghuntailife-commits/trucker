@@ -105,3 +105,7 @@ Integrated #14 with main through #15 in #16. Extended command shortcuts, calenda
 - Smoke test: production bundles contain PR #14 strings (Projection starts after the first full day, Go to page, Rest ends within 7 days, No prior dials) plus DNC check / Hung up from PR #6.
 - PR #4 (DNC registry / suppression) still separate and not deployed.
 - wip/auto-results merged with main (7e483eb).
+
+## 2026-12-21 8:45 PM ET - Hotfix: stacked names in Today On the line (Claude)
+- Bug from PR #9 (in #14): QueueHint and the name h2 were siblings with the same React key (current.id), so old names piled up when picking rows. QueueHint now key qh-<id>, PosOnLine pos-<id>.
+- LIVE main 858a28d (George tapped; includes POS #18 023d8a9). 806 tests, build passed, Vercel success. Lesson for reviews: never reuse the same key on sibling elements.
