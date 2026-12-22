@@ -195,3 +195,6 @@ Verified 28 focused tests and both Vercel builds. Exercised filter by insured, c
 
 ## 2026-12-22 · Codex · Calendar refinements
 Retargeted #29 to main and integrated c892c67 in bfdd530. Phone summary now groups three scheduling counts above four results. Narrow overlapping cards show start times when tall enough. Refreshed fictional preview #30 at 1f320b8 (never merge). 60 focused tests passed. Local Chromium covered four views, keyboard selection, length changes, Undo and conflict warnings from 360 to 2150 px, plus desktop drag, alternative openings and cancellation in both themes. Live Google sync and outbound reminders untested. Pending Claude review and George approval. No production changes.
+
+## 2026-12-22 · Codex · Show Patterns validation
+Truckers only per George. #23 3e85ea1 targets main, #26 0359508 targets #23, demo-only #27 7a87a8a. Vercel checks green. 33 focused tests and local browser checks (360–2150 px, light and dark). Delayed transcript and scope checks use mocked storage. No paid inference, real-data rerun, team validation or production changes. Revalidate saved row matching and client read-back with manually labeled Truckers calls before enabling. The existing encrypted offline test is unchanged and its prior request settings should not be used as evidence of current accuracy.
