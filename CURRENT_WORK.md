@@ -70,3 +70,6 @@ Also reserving app/ui/newEvent.tsx for preselecting the existing appointment or 
 
 ## Codex · combined review tests
 Also reserving app/ui/reminders.tsx, app/ui/experienceMetrics.ts and test/experienceMetrics.test.ts for reminder stack controls and isolated analytics checks. No changes to reminder delivery.
+
+## Codex · isolated preview only
+Separate review/dispatch-sample branch from #16 for George. Files vercel.json and scripts/dispatch-sample.mjs only. Static browser bundle with no server API or project environment, repository sample contacts and local-only controls. Never merge this preview branch.
