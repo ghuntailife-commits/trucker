@@ -156,3 +156,11 @@ LIVE: main cf02171 (squash of #29 at 14940a1, on c892c67), authorized by George.
 
 ## 2026-12-22 · Codex · Thread continuity
 Owner Codex on docs/dispatch-shared-context. Files CURRENT_WORK.md, DISPATCH_HANDOFF.md, PROJECT_CONTEXT.md, BUSINESS_RULES.md and DEVELOPMENT_LOG.md. Consolidate decisions, verified review state, design guidance and restart instructions. Documentation only. Leave all feature branches and releases to their existing owners.
+
+## Claude review: PR #32 77f79a1 (HOLD) and PR #33 0df7046 (LIVE) (2026-12-22 ~11:30 AM ET)
+- #33 merged to main as 1190d83 (George chose: ship #33 now, #32 waits). Vercel deployment completed. 875/875 tests, build passes.
+- #32 HOLD, not merged. 878/878 tests, build passes. BLOCKER: on desktop .posdetail shrinks to its content (main column ~245px at 1440, 1500 and 2150px wide) because posWorkspace.module.css:13 sets container-type:inline-size on .posmain inside a margin:auto flex item.
+  Fix: `.root{width:100%;box-sizing:border-box;min-width:0}` in posWorkspace.module.css. An equivalent rule on .posdetail measured 842px main column at 1500 and 1266px at 2150; phones unaffected.
+- George to decide on #32: keep or remove "Service review" and "Questions to ask" (he dropped the service call on 12/21).
+- Optional: import preview says "Lapsed" for a policy whose status is Declined; use policyStatus().
+- Next for Codex: merge main 1190d83 into #32, apply the fix, send the new SHA for re-review. Never merge #31.
