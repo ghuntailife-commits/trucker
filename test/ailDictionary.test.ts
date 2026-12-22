@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { codeKey, dictionaryStats, explainCode, familyStem, lookupCode, productFrom, searchDictionary, dictionaryLines, codesIn } from '../src/ail/dictionary';
 import { calculationKind, classifyCoverage, compareWithDispatch } from '../src/ail/coverage';
 import { dictionaryAnswer, dictionaryContext } from '../src/ail/spotter';
-import { coverageKind } from '../src/pos/policy';
 
 describe('AIL dictionary: reading the list', () => {
   test('every page was read and the counts hold', () => {
@@ -16,7 +15,8 @@ describe('AIL dictionary: reading the list', () => {
     expect(codeKey(' ltlr-mn ')).toBe('LTLRMN');
     expect(codeKey('RC2OM5O')).toBe('RC20M50');
     const l = lookupCode('rc2om5o');
-    expect(l.match).toBe('exact');
+    expect(l.match).toBe('ocr');
+    expect(lookupCode('rc20m50').match).toBe('exact');
     expect(l.entry?.productType).toBe('cancer');
   });
   test('cross references in cancer rows are not term insurance', () => {
@@ -86,8 +86,10 @@ describe('coverage classification layer', () => {
     expect(calculationKind('QQZZ9')).toBeNull();
     expect(classifyCoverage('RC20M50').kind).toBeNull(); // cancer: not life
   });
-  test('the cross-check with Dispatch finds term and cancer codes main counts as whole life', () => {
-    const r = compareWithDispatch(coverageKind);
+  test('the cross-check reports codes a Dispatch classifier counts differently', () => {
+    // fixed baseline: main f3740d8 counted TRC10FN and RC20M50 as whole life (any unknown code defaulted to wl).
+    // A fixture, not the live classifier, so this test does not change when #35 fixes the live rule.
+    const r = compareWithDispatch(code => (['TRC10FN', 'RC20M50'].includes(code) ? 'wl' : null));
     expect(r.rows.some(x => x.code === 'TRC10FN' && x.dispatch === 'wl' && x.list === 'term')).toBe(true);
     expect(r.rows.some(x => x.code === 'RC20M50' && x.dispatch === 'wl')).toBe(true);
   });
@@ -106,5 +108,31 @@ describe('Spotter', () => {
     expect(dictionaryAnswer('What does QQZZ9 mean?')).toBeNull();
     expect(dictionaryAnswer('how do I handle the spouse objection')).toBeNull();
     expect(dictionaryContext('client has TRC10FN and LWLRMN')).toMatch(/TRC10FN: Term life/);
+  });
+});
+
+describe('review fixes (Codex cross-review, 2026-12-22)', () => {
+  test('an OCR look-alike of a confirmed code is not confirmed', () => {
+    expect(lookupCode('STRC1OFN').match).toBe('ocr');
+    expect(classifyCoverage('STRC1OFN').basis).not.toBe('george');
+    expect(calculationKind('STRC1OFN')).toBeNull();
+    expect(explainCode('STRC1OFN')?.status).toBe('ocr');
+    expect(dictionaryLines(['STRC1OFN'])[0]).toMatch(/NOT an exact match/);
+  });
+  test('Select Life is held, never whole life from the WL 100K+ comment', () => {
+    for (const c of ['WLSMS', 'WLSMN', 'RWLSMS', 'RWLSFS', 'WLSFN']) {
+      const k = classifyCoverage(c);
+      expect(k.kind, c).toBeNull();
+      expect(k.basis, c).toBe('held');
+    }
+    expect(lookupCode('WLSMS').entry?.productType).toBe('unknown');
+    expect(lookupCode('WLSMS').entry?.notes.join(' ')).toMatch(/Select Life/);
+    // a WLS code the list itself calls whole life is not Select Life
+    expect(lookupCode('WLS18M').entry?.productType).toBe('whole_life');
+  });
+  test('Spotter reads codes typed in lower case', () => {
+    expect(dictionaryAnswer('what does strc10fn mean')!.answer).toMatch(/renewable and convertible/);
+    expect(dictionaryAnswer('what does lwlrmn stand for')!.answer).toMatch(/Whole life/);
+    expect(dictionaryAnswer('is LWLRMN whole life?')!.codes).toEqual(['LWLRMN']);
   });
 });

@@ -83,6 +83,8 @@ export interface DictEntry {
 // ---- normalising ------------------------------------------------------------------------------------------------
 
 /** "ltlr mn", "LTLR-MN", "LTLRMN " → "LTLRMN". OCR: "RC2OM5O" → "RC20M50" (letter O right after a digit is a zero). */
+/** Same as codeKey without the OCR repair: what was literally typed or printed. */
+export const plainKey = (s: string) => String(s ?? '').toUpperCase().replace(/[\s._/\\,;:()'"-]+/g, '');
 export function codeKey(s: string): string {
   let k = String(s ?? '').toUpperCase().replace(/[\s._/\\,;:()'"-]+/g, '');
   for (let i = 0; i < 3; i++) k = k.replace(/(\d)O/g, '$10').replace(/(\d)L(?=\d)/g, '$11');
@@ -176,10 +178,9 @@ function build(): Built {
     const own = rows.map(r => (r.description ?? '').trim()).filter(Boolean);
     const ownType = own.map(productFrom).find(t => t !== 'unknown') ?? 'unknown';
     const seriesType = productFrom(seriesName);
-    // last resort: the comment column names the product ("L8 WL 100K+" on Select Life rows)
-    const commentType = productFrom(rows.map(r => r.comments ?? '').join(' '));
-    const fromComment = ownType === 'unknown' && seriesType === 'unknown' && (commentType === 'whole_life' || commentType === 'term');
-    const productType: ProductType = ownType !== 'unknown' ? ownType : seriesType !== 'unknown' ? seriesType : fromComment ? commentType : 'unknown';
+    // The comment column is never used for the type (George, 2026-12-22: Select Life is not whole life just because a
+    // comment says "WL 100K+").
+    const productType: ProductType = ownType !== 'unknown' ? ownType : seriesType;
     // a rider form (R1400, L227...) or "Rider" in the comments makes a term/whole life row a rider of that kind
     const isRider = (r: PlanRow) => /\brider\b|\brdr\b/i.test(`${r.description ?? ''} ${r.comments ?? ''}`);
     const riderRow = rows.every(isRider);
@@ -193,7 +194,7 @@ function build(): Built {
     const fullText = `${own.join(' ')} ${rows.map(r => r.comments ?? '').join(' ')}`;
     const notes: string[] = [];
     if (ownType === 'unknown' && seriesType !== 'unknown') notes.push(`Type taken from its series heading "${seriesName}" (plan code ${series} xx), not from its own row.`);
-    if (fromComment) notes.push(`Type read from the comment column ("${rows.map(r => r.comments).filter(Boolean)[0]}"), not the description.`);
+    if (rows.some(r => /select life/i.test(r.description ?? '')) || rows.some(r => /^1 (227|627) /.test(r.planCode ?? ''))) notes.push('Select Life series: the list does not call it whole life (only a comment says "WL 100K+"). Held until George confirms.');
     if (rows.some(r => r.form === '21000')) notes.push('Policy form 21000: the form George confirmed for LWLR/RWLR whole life (form alone does not prove the product).');
     if (someRider) notes.push('Listed both as a base plan and as a rider version (different plan codes and forms).');
     if (rows.some(r => r.parse === 'stacked-unbalanced')) notes.push('Some rows were printed stacked and their counts did not match: the plan code pairing may be off. Check the page.');
@@ -285,7 +286,9 @@ const get = () => (built ??= build());
 
 // ---- lookups ----------------------------------------------------------------------------------------------------
 
-export type MatchKind = 'exact' | 'alias' | 'confirmed_family' | 'family';
+/** exact = the code as typed is a listed code. ocr = it only matches after reading a letter O/l as a digit (a misread,
+ *  never used for calculations). */
+export type MatchKind = 'exact' | 'ocr' | 'alias' | 'confirmed_family' | 'family';
 export interface Lookup {
   /** What was asked, untouched. */
   input: string;
@@ -301,7 +304,7 @@ export function lookupCode(input: string): Lookup {
   const k = codeKey(input);
   if (!k) return { input, match: null, entry: null };
   const exact = byKey.get(k);
-  if (exact) return { input, match: 'exact', entry: exact };
+  if (exact) return { input, match: plainKey(input) === k ? 'exact' : 'ocr', entry: exact };
   const al = aliasKeys.get(k);
   if (al && byKey.get(al)) return { input, match: 'alias', entry: byKey.get(al)! };
   const fam = CONFIRMED_FAMILIES.find(f => k.startsWith(f.prefix));
@@ -353,7 +356,7 @@ export function searchDictionary(q: string, limit = 25): DictEntry[] {
 
 const PAGE = (e: DictEntry) => [...new Set(e.sources.map(s => s.page).filter((p): p is number => p != null))].slice(0, 4);
 /** One-line meaning for a code, from the dictionary only. null when the code is not in it. */
-export function explainCode(code: string): { code: string; meaning: string; status: Verification | 'family' | 'unknown'; cite: string } | null {
+export function explainCode(code: string): { code: string; meaning: string; status: Verification | 'ocr' | 'family' | 'unknown'; cite: string } | null {
   const l = lookupCode(code);
   if (l.entry) {
     const e = l.entry;
@@ -364,6 +367,7 @@ export function explainCode(code: string): { code: string; meaning: string; stat
         : e.kind === 'term' ? (e.verification === 'needs_review' ? '(Meaning not confirmed by an AIL source.)' : '')
         : e.sources.some(x => x.parse === 'clean') ? '(Type from the series heading on the list, not this code\'s own row.)'
         : '(Read from a hard-to-read part of the list: check the page.)'];
+    if (l.match === 'ocr') return { code, meaning: `Probably ${e.code} (read with a letter O or l as a digit): ${bits.filter(Boolean).join(' ')}`, status: 'ocr', cite };
     return { code, meaning: bits.filter(Boolean).join(' '), status: e.verification, cite };
   }
   if (l.family) return { code, meaning: l.family.note, status: 'family', cite: PLAN_SOURCE };
@@ -378,7 +382,7 @@ export function codesIn(text: string): DictEntry[] {
     const raw = m[0];
     if (!/[A-Z]/.test(raw) || raw.length < 2) continue; // codes are typed in capitals in questions and on policies
     const l = lookupCode(raw);
-    if (l.entry && (l.match === 'exact' || l.match === 'alias') && !seen.has(l.entry.key)) {
+    if (l.entry && l.match === 'exact' && !seen.has(l.entry.key)) {
       // plain words in capitals ("WHOLE", "TERM") are not codes unless they look like one
       if (/^[A-Z]{2,}$/.test(raw) && raw.length > 4 && l.entry.kind === 'plan' && !/\d/.test(raw) && /^(WHOLE|TERM|LIFE|CANCER|RIDER|POLICY)$/.test(raw)) continue;
       seen.add(l.entry.key); out.push(l.entry);
@@ -392,7 +396,7 @@ export function dictionaryLines(codes: string[]): string[] {
   const out: string[] = [];
   for (const c of codes) {
     const x = explainCode(c);
-    if (x) out.push(`${c}: ${x.meaning} [source: ${x.cite}${x.status === 'family' ? '; NOT an exact match' : ''}]`);
+    if (x) out.push(`${c}: ${x.meaning} [source: ${x.cite}${x.status === 'family' || x.status === 'ocr' ? '; NOT an exact match' : ''}]`);
   }
   return out;
 }

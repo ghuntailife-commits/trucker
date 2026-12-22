@@ -15,8 +15,13 @@ const srcTitle = (e: DictEntry) => (e.kind === 'plan' ? `${PLAN_SOURCE}${pages(e
 /** Candidate codes typed in the question: capital letters and digits, 2-14 long, not ordinary words. */
 function typedCodes(q: string): string[] {
   const out: string[] = [];
-  for (const m of q.matchAll(/\b[A-Z0-9][A-Z0-9@&-]{1,13}\b/g)) {
-    const w = m[0];
+  // capitals ("STRC10FN") or any case with a digit in it ("strc10fn"); plain lower-case words are left alone
+  for (const m of q.matchAll(/\b[A-Za-z0-9][A-Za-z0-9@&-]{1,13}\b/g)) {
+    let w = m[0];
+    if (/\d/.test(w)) w = w.toUpperCase();
+    // a lower-case word of 5+ letters counts only when it is exactly a listed plan code ("lwlrmn")
+    else if (/[a-z]/.test(w) && w.length >= 5 && !/^(whole|level|senior|select|family|child|spouse|cancer|rider|policy|benefit|annual|funeral|single)$/i.test(w) && lookupCode(w.toUpperCase()).match === 'exact' && lookupCode(w.toUpperCase()).entry?.kind === 'plan') w = w.toUpperCase();
+    if (!/^[A-Z0-9@&-]+$/.test(w)) continue;
     if (!/[A-Z]/.test(w) || /^(WHAT|DOES|MEAN|THE|AIL|IS|IT|A|AN|OR|POS|ARC|ID|OK|US|ON|IN|OF)$/.test(w)) continue;
     out.push(w);
   }
