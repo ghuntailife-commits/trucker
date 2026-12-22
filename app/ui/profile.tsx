@@ -15,8 +15,9 @@ const ROLE = { admin: 'Admin', lead: 'Team lead', agent: 'Agent', boss: 'Results
 
 export interface MenuItem { key: string; label: string; sub?: string; onClick: () => void; hidden?: boolean; disabled?: boolean; group?: string }
 
-export function ProfileMenu({ t, me, theme, setTheme, items, profile }: {
+export function ProfileMenu({ t, me, theme, setTheme, items, profile, themeHere = true }: {
   t: Team; me?: AgentSetting; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; items: MenuItem[]; profile?: Profile | null;
+  /** false where the side menu has the Night mode switch */ themeHere?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -46,9 +47,9 @@ export function ProfileMenu({ t, me, theme, setTheme, items, profile }: {
             </select>
           </label>}
           <div className="pmsep" />
-          <button role="menuitemcheckbox" aria-checked={theme === 'dark'} className="pmitem" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+          {themeHere && <button role="menuitemcheckbox" aria-checked={theme === 'dark'} className="pmitem" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             <span>Night mode</span><i className={`tog ${theme === 'dark' ? 'on' : ''}`}><i /></i>
-          </button>
+          </button>}
           {items.filter(i => !i.hidden).map((i, n, all) => (
             <div key={i.key} role="none">
               {/* sections (George, 2026-11-28: a tidier menu) */}

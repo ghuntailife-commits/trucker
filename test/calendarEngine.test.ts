@@ -195,13 +195,13 @@ describe('Google Calendar sync', () => {
     const a = appt();
     const [w] = wantedEvents([a], NOW);
     const plan = planSync([w], [row(w)], new Map([['g-' + w.uid, { start: w.start, end: w.start + 45 * MIN, cancelled: false }]]), NOW);
-    expect(plan.moves).toEqual([{ contactId: a.id, start: w.start, mins: 45 }]);
+    expect(plan.moves).toEqual([{ contactId: a.id, start: w.start, mins: 45, uid: w.uid, kind: 'appt' }]);
   });
   it('a move in Google Calendar keeps the length unless that changed too', () => {
     const a = appt();
     const [w] = wantedEvents([a], NOW);
     const plan = planSync([w], [row(w)], new Map([['g-' + w.uid, { start: w.start + 60 * MIN, end: w.start + 90 * MIN, cancelled: false }]]), NOW);
-    expect(plan.moves).toEqual([{ contactId: a.id, start: w.start + 60 * MIN }]);
+    expect(plan.moves).toEqual([{ contactId: a.id, start: w.start + 60 * MIN, uid: w.uid, kind: 'appt' }]);
   });
   it('Dispatch wins when both sides changed the length since the last sync', () => {
     const a = appt();

@@ -1,4 +1,5 @@
 import type { Contact, LogEvent } from '../rules/types';
+import {parseState} from '../contacts/states';
 import { tagKind } from '../rules/tags';
 import { digits10 } from '../contacts/phones';
 import { apptTimesInNotes } from '../calendar/events';
@@ -14,16 +15,28 @@ export interface Booking {
   contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
 }
 const minute=60000;
+export function truckerList(name:string){
+  return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
+}
 export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
   const owners=new Map<string,Set<string>>(), notes=new Map<string,string>();
-  function mark(phone:string,id:string){
+  // Check ownership across all lists before narrowing the report. A shared
+  // number must never import a POS or Hardcards transcript into this cohort.
+  const excludedNumbers=new Set<string>(), excludedContacts=new Set<string>();
+  function mark(phone:string,id:string,allowed:boolean){
     const n=digits10(phone);
     if(n.length!==10)return;
+    if(!allowed)excludedNumbers.add(n);
     if(!owners.has(n))owners.set(n,new Set());
     owners.get(n)!.add(id);
   }
-  for(const c of contacts){mark(c.phone,c.id);mark(c.backup,c.id);notes.set(c.id,c.notes||'')}
-  for(const e of log) mark(e.phone,e.contactId);
+  for(const c of contacts){
+    const allowed=truckerList(c.list)&&!c.pos;
+    if(!allowed)excludedContacts.add(c.id);
+    mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
+    notes.set(c.id,c.notes||'');
+  }
+  for(const e of log) mark(e.phone,e.contactId,truckerList(e.list));
   const scheduled=realBookings(log), presented=realPresentations(log);
   const pending=new Map<string,LogEvent>(), rows:Booking[]=[];
   let unmatched=0,ambiguous=0;
@@ -39,10 +52,11 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
       continue;
     }
     pending.delete(id);
+    if(excludedContacts.has(id)||!truckerList(e.list)||(b&&!truckerList(b.list)))continue;
     if(e.at<range.from || e.at>=range.to)continue;
     if(!b||e.at<=b.at||e.at-b.at>45*DAY_MS){unmatched++;continue}
     const phone=digits10(b.phone);
-    const unique=phone.length===10&&owners.get(phone)?.size===1;
+    const unique=phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1;
     if(!unique)ambiguous++;
     const lines=(notes.get(id)||'').split(' | ');
     const entries=lines.filter(l=>l.startsWith(md(b.at,tz)+': Scheduled '));
@@ -66,7 +80,7 @@ const topics=[
   ['Final expenses',/freedom of choice|final expenses?|funeral/i]
 ] as const;
 const signals=[
-  ['Time repeated',/\b(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|o.clock)|\d{1,2}:\d{2})\b/i],
+  ['Time mentioned',/\b(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|o.clock)|\d{1,2}:\d{2})\b/i],
   ['Time reserved',/block (?:off|out)|set aside|put (?:it|that) (?:down|in)|mark your calendar|save (?:the|that) time|pencil you in/i],
   ['Attendance commitment',/count on you|anything (?:come up|prevent)|can you commit|will you be (?:there|available)|i.ll be there|see you then/i],
   ['Partner invited',/(?:spouse|husband|wife|partner).{0,45}(?:join|present|available|there|attend)/i],
