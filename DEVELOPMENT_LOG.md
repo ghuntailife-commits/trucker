@@ -396,3 +396,7 @@ Prepared docs/impact-store-submission.md in ff0cc84. Draft only. Existing privac
 
 ## 2026-12-22 · Claude · #45 bd26a57 after Codex HOLD
 Paid-up premiums, recorded-only owners, extension 0.3.1 tab check, graded wording; #47 senior codes in. 1046 tests, extension 19/19, build pass, Today 27 pass. Ready for Codex's release review. Nothing merged or deployed.
+
+## 2026-12-22 · POS #45 deployed · c248791
+
+Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https://vercel.com/ghunt/dispatch/5oHbvadAqRmAFoH2Q4jSu6rut9cV). George approved POS web only. Identical to bd26a57. Prior main f2d1528. No live agent session test or customer activity. Impact extension use and distribution held for reviewed 0.3.2 or later. No store changes or AI enablement.
