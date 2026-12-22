@@ -1,4 +1,5 @@
 'use client';
+import { AilReference } from './ailReference';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
 // inbox of households, and each household on its own detail page (‹ Inbox, "3 / 294", up/down to the previous or
 // next household). The page holds the household's people and every number (a number the form marked DO NOT CALL shows
@@ -677,7 +678,7 @@ export function PolicyCard({ p, assoc, onDial,compact=false }: { compact?:boolea
       <dl className="posgrid">{grid(GRID_LEFT)}</dl>
       <dl className="posgrid">{grid(GRID_RIGHT)}</dl>
       {p.plans.length > 0 && <div className={w.tableWrap}><table className="posplans"><thead><tr><th>Plan</th><th>Coverage</th><th>{compact?'Annual premium':'AnnPrem'}</th><th>Cease</th><th>Age</th></tr></thead>
-        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table></div>}
+        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan && <AilReference code={x.plan}/>}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table></div>}
     </div>
     <div className="posfoot">
       <div><span className="poslbl">Comments:</span> {p.comments}</div>
@@ -741,7 +742,7 @@ function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
             const p = l.contact?.pos?.policies.find(x => x.policyNumber === l.policyNumber);
             return <tr key={i} className={l.action === 'skip' ? 'muted' : ''}>
               <td><b>{l.name}</b>{p?.age && <small className="muted"> · {p.age}</small>}</td>
-              <td>{l.policyNumber}{p && <small className="muted"> · {policyLine(p)}</small>}</td>
+              <td>{l.policyNumber}{p && <small className="muted"> · {p.plans[0]?.plan ? <><AilReference code={p.plans[0].plan}/>{policyLine(p).slice(p.plans[0].plan.length)}</> : policyLine(p)}</small>}</td>
               <td>{p ? [p.home && `Home ${phone(p.home)}`, p.mobile && `Mobile ${phone(p.mobile)}`, ...fixOf(p).map(f => `${f.which === 'home' ? 'Home' : 'Mobile'}: ${f.text}`)].filter(Boolean).join(' · ') : ''}</td>
               <td>{l.result}</td>
             </tr>;
