@@ -1,5 +1,5 @@
 'use client';
-// Contact library (admin, George 2026-11-26): the Contact Library sheet, living in the app. Pick contacts, pick the agent,
+// Contact library (admin, George 2026-11-26): the connected spreadsheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
@@ -242,7 +242,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   };
   const readSheet = async (resume = false) => {
     if (!resume) try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
-    setReading('Reading your Contact Library sheet (read only)…');
+    setReading('Reading your connected spreadsheet (read only)…');
     try {
       const { data } = await db().auth.getSession();
       const token = data.session?.provider_token;
@@ -256,7 +256,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
       const all = tabs.flatMap(x => fromSheet(x.tab, x.rows, i => `${newId()}-${i}`));
       setReading('');
-      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Contact Library sheet (${tabs.length} tabs)` });
+      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `connected spreadsheet (${tabs.length} tabs)` });
     } catch (e) { setReading(''); say((e as Error).message, 'warn'); }
   };
   // back from Google's permission screen: carry on reading the sheet
@@ -283,7 +283,10 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     const r = await lib.undo(id, Date.now());
     say(`${r.back} went back to the library.${r.kept.length ? ` ${r.kept.length} stayed with the agent because they were already called.` : ''}`, r.kept.length ? 'warn' : 'ok');
   };
-  const recent = [...lib.handouts].reverse().slice(0, 5);
+  const [historyLimit, setHistoryLimit] = useState(5);
+  const [historyAgent, setHistoryAgent] = useState('');
+  const matchingHistory = useMemo(()=>lib.handouts.filter(h=>!historyAgent||h.agent===historyAgent).reverse(),[lib.handouts,historyAgent]);
+  const recent = matchingHistory.slice(0,historyLimit);
   const known = new Set(agents.map(a => a.name.toLowerCase()));
 
   return (
@@ -411,11 +414,16 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             </table>
           </div>
           <div className="tfoot"><span>{rows.length > 100 && <ShowCount value={limit} total={rows.length} onChange={setLimit} />} {Math.min(limit, rows.length).toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')}</span>
-            <span>{LIVE ? 'Import a CSV any time. "Bring over Contact Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
-          {recent.length > 0 && <div className="handouts">
-            <h3>Recent sends</h3>
+            <span>{LIVE ? 'Import a CSV any time. "Import from spreadsheet" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
+          {lib.handouts.length > 0 && <div className="handouts">
+            <div className={styles.scope}><h3>Assignment history</h3>
+              <select aria-label="Filter assignment history by agent" value={historyAgent} onChange={e=>{setHistoryAgent(e.target.value);setHistoryLimit(5);}}>
+                <option value="">All agents</option>
+                {[...new Map(lib.handouts.map(h=>[h.agent,h.agentName] as const))].map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select><span>{matchingHistory.length} batches</span></div>
             {recent.map(h => <div key={h.id} className="hrow"><span>{mdTime(h.at, TZ)}</span><b>{h.items.length} to {h.agentName}</b>
-              {h.undoneAt ? <em>Undone {mdTime(h.undoneAt, TZ)}</em> : <button className="btn sm" onClick={() => undo(h.id)}>Undo</button>}</div>)}
+              {h.undoneAt ? <em>Undone {mdTime(h.undoneAt, TZ)}</em> : lib.handouts.slice(-5).some(batch=>batch.id===h.id) ? <button className="btn sm" onClick={() => undo(h.id)}>Undo</button> : <span>Sent</span>}</div>)}
+            {matchingHistory.length>recent.length && <button className="linkish" onClick={()=>setHistoryLimit(n=>n+20)}>Show more assignments</button>}
           </div>}
         </section>
       </main>}
@@ -439,11 +447,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </Dialog>
       )}
       {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
-        <p>Add contacts to the library from a file, or from your Contact Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
+        <p>Add contacts to the library from a file, or from your connected spreadsheet. You&rsquo;ll see what gets added before anything is saved.</p>
         <div className="bar left">
           <label className="btn primary">Choose CSV or Excel files<input type="file" accept={TABLE_FILES} multiple hidden onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
           <label className="btn">Choose a folder<input type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
-          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Contact Library sheet once, read only. Contacts already given out are left out.">Bring over Contact Library sheet</button>}
+          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your connected spreadsheet once, read only. Contacts already given out are left out.">Import from spreadsheet</button>}
         </div>
         <p className="hint">Pick as many files as you like (Ctrl-click or Shift-click), or a whole folder; folders inside it are read too. People in more than one file are added once. Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}

@@ -54,6 +54,7 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial, onCall, onText
   /** start the call right away / open the text box (George, 2026-12-16) */ onCall?: (id: string) => void; onText?: (id: string) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
+  const [expanded,setExpanded] = useState(false);
   const [open, setOpen] = useState<Reminder[]>([]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
   const due = useMemo(() => (on ? dueReminders(contacts, now, apptAlerts, events) : []), [contacts, now, on, apptAlerts, events]);
@@ -73,7 +74,9 @@ export function Reminders({ contacts, on, timeOf, onAppt, onDial, onCall, onText
   const close = (key: string) => setOpen(o => o.filter(x => x.key !== key));
   if (!open.length) return null;
   return <div className="reminders" role="region" aria-label="Reminders">
-    {open.slice(-4).map(r => <SwipeAway key={r.key} onGone={() => close(r.key)} className={`reminder ${r.kind}`} role="alert">
+    {open.length>1 && <button className="btn reminder-stack" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      {expanded?'Show next only':'Show all '+open.length+' reminders'}</button>}
+    {open.slice().sort((a,b)=>a.at-b.at).slice(0,expanded?open.length:1).map(r => <SwipeAway key={r.key} onGone={() => close(r.key)} className={`reminder ${r.kind}`} role="alert">
       <button className="rbody" onClick={() => { close(r.key); if (r.kind === 'appt') onAppt(r.id, r.at); else if (r.kind === 'event') onAppt('', r.at); else onDial(r.id); }}>
         <span className="rkind">{r.kind === 'appt' ? (r.early === 0 ? `Appointment · starting now` : `Appointment · ${timeOf(r.at)}`) : r.kind === 'event' ? `My event · ${timeOf(r.at)}` : `Callback · ${timeOf(r.at)}`}{r.early && r.early >= 60 && r.at > now ? ` · ${r.early >= 1440 ? 'tomorrow' : 'in ' + (r.early / 60) + ' hr'}` : ''}</span>
         <b>{r.name}</b>{r.company && <small>{r.company}</small>}

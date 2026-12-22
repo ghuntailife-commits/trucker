@@ -20,8 +20,8 @@ export function Panel({ title, meta, children, foot, span = 1, className = '' }:
   );
 }
 
-export function Kpi({ label, value, sub, tone = '' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) {
-  return <div className="kpi"><span>{label}</span><b className={tone}>{value}</b>{sub && <small>{sub}</small>}</div>;
+export function Kpi({ onPick, label, value, sub, tone = '' }: { onPick?:()=>void; label: string; value: ReactNode; sub?: ReactNode; tone?: string }) {
+  return <div className="kpi" {...pickable(onPick)}><span>{label}</span><b className={tone}>{value}</b>{sub && <small>{sub}</small>}</div>;
 }
 
 export function Legend({ items }: { items: [Hue, string][] }) {
@@ -120,11 +120,11 @@ export function Donut({ rows, total, center, onPick, sel }: { rows: { label: str
 }
 
 /** One bar split into parts (where the dials went). */
-export function Split({ parts }: { parts: { label: string; count: number; cls: string }[] }) {
+export function Split({ parts, onPick }: { onPick?:(label:string)=>void; parts: { label: string; count: number; cls: string }[] }) {
   const tot = parts.reduce((a, p) => a + p.count, 0) || 1;
   return (
     <div className="split">
-      {parts.filter(p => p.count > 0).map(p => <i key={p.label} className={p.cls} style={{ flexGrow: p.count }} data-tip={`${p.label}: ${p.count.toLocaleString('en-US')} · ${pctTxt(p.count, tot)}`} />)}
+      {parts.filter(p => p.count > 0).map(p => <i key={p.label} {...pickable(onPick?()=>onPick(p.label):undefined,p.label+" · "+p.count)} className={p.cls} style={{ flexGrow: p.count }} data-tip={`${p.label}: ${p.count.toLocaleString('en-US')} · ${pctTxt(p.count, tot)}`} />)}
     </div>
   );
 }
