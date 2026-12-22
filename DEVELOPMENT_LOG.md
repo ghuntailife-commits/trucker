@@ -170,3 +170,10 @@ The mock simulates the latest contact changing during a request. Add a rendered-
 
 ## Codex · Show patterns
 [Show patterns preview](https://dispatch-git-review-show-demo-ghunt.vercel.app/sizes.html) · Results → Show patterns in the individual view. #23 7877929 is a separate draft against #22. #24 bf9e895 is a disposable sample viewer only. Never merge #24. Preview uses 96 fictional appointments and a fixed date sample. No real customer data or production actions. Vercel builds passed. 846 tests passed in the sample build including seven new analytics tests. The four extra calendar probes are separate from that suite. Checked Results at desktop and small phone widths in daylight and night modes, plus the transcript filter. Check authorized staging data coverage and permissions before release. This is keyword-based association analysis, with timing and missing-record limits. No team pooling or causal inference.
+
+## 2026-12-21 · Codex · AI-assisted Show patterns
+[Try the fictional example](https://dispatch-git-review-show-insights-demo-ghunt.vercel.app/sizes.html) under Results → Show patterns → Inside the booking call. Select Client repeats the time and open a no-show to check the numbered dialogue. #26 ab97485 builds on #23. #27 991d732 is a static sample only, never merge it.
+
+23 transcript behaviors with speaker checks, evidence, conversation measures and observed show-rate comparisons. Outcomes hidden from the model. No production access or real AI calls in this review. Both Vercel previews green, 48 focused local tests and scoped typecheck passed. Demo reports 859 passed. Verified transcript drill-down and small phone width. Separate #22 calendar retest at 211c6ce passed all four previously failing checks.
+
+Before release reconcile #23 with the calendar fixes and review #26 separately. Keep SHOW_PATTERNS_AI off pending privacy and spend review. Validate the configured model, speaker labels and citation accuracy in approved staging. Masking is partial. Runs are session-only and can incur repeat costs. No production deployment.
