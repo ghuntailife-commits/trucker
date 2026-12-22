@@ -18,7 +18,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, houseFacts, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, houseFacts, insuredBriefs, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -216,6 +216,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const ordered = main ? [main, ...pols.filter(p => p !== main)] : pols;
   const f = houseFacts(c, d.now);
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
+  const briefs = insuredBriefs(c, d.now);
   // keyboard: up/down (or K/J) move between households, Esc to the list, when not typing
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -248,17 +249,27 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
             <div>
               <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed ? ` · ${f.lapsed} lapsed` : ''}</div>
               <h2 className="serif name">{c.first} {c.last}</h2>
-              <div className="sub muted">{[f.age && `Age ${f.age}`, main?.dob && `DOB ${main.dob}`, f.owner && `Owner ${f.owner}`, main?.language].filter(Boolean).join(' · ')}</div>
-              <div className="sub"><a href={maps} target="_blank" rel="noreferrer">{main?.street ? `${titleCase(main.street)}, ` : ''}{f.place}{main?.zip ? ` ${main.zip}` : ''}</a>{c.email ? <> · {c.email}</> : null}</div>
+              <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
               <div><span>Coverage in force</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
               <div><span>Premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
-              <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).getFullYear() : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
+              <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
-          {insured.length > 1 && <div className="phmulti"><b>{insured.length} people insured in this household</b>, each with their own polic{insured.length > 2 ? 'ies' : 'y'}: {insured.map(x => `${x.name} (${pols.filter(p => personKey(`${p.last} ${p.first}`) === personKey(x.name)).length})`).join(', ')}. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
+          {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people insured in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
+          <div className="briefs">{briefs.map(b => <div key={b.name} className="brief">
+            <div className="brtop"><b>{b.name}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
+            <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
+            <div className="brnums">
+              <div><span>Whole life</span><b>{b.wl ? money(b.wl) : '—'}</b></div>
+              <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
+              <div><span>Accidental</span><b>{b.acc ? money(b.acc) : '—'}</b></div>
+              <div><span>Premium</span><b>{b.monthly ? `${pct(b.monthly)}/mo` : '—'}</b></div>
+            </div>
+            <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
+          </div>)}</div>
           {c.tag && <div className="phtag"><span className="pill">{tagShort(c.tag)}{c.callAt && isOpen(c) ? ` · ${mdTime(c.callAt, TZ)}` : ''}</span></div>}
         </section>
 
@@ -324,7 +335,11 @@ const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').repl
 /** The dialer for a household: every number with its own Call, Dial all (back to back), dialpad, result keys plus Sold. */
 function PosLine({ c, d, api }: { c: Contact; d: D; api: PosCallApi }) {
   const people = peopleOf(c);
-  const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n })));
+  // owners and payers first: they make the decision (George 12/21 9:38 PM: reach the payer and owner if you can)
+  const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
+  const weight = (id: string) => { const r = op.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
+  const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n }))).sort((a, b) => weight(b.pp.id) - weight(a.pp.id));
+  const deciders = people.filter(pp => weight(pp.id) > 0);
   const next = callable(c)[0];
   const cur = c.pos?.current;
   const onCall = api.call?.id === c.id;
@@ -372,9 +387,10 @@ function PosLine({ c, d, api }: { c: Contact; d: D; api: PosCallApi }) {
       <span className="cb-txt"><small className="cb-lbl">On the call <b>{fmtSecs(Math.round((Date.now() - (api.call?.at ?? Date.now())) / 1000))}</b>{round ? ' · Dial all' : ''}</small>
         <span className="cb-num">{curNum ? `${curNum.pp.name.split(' ')[0]} · ${curNum.n.label} ${phone(curNum.n.num)}` : api.call?.num}</span></span>
       <span className="endcall">End</span></button>}
+    {deciders.length > 0 && <div className="pldeciders"><b>Reach the owner or payer:</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
     <div className="plnums">
       {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
-        <span className="plwho"><b>{pp.name}</b><small>{n.label} · {phone(n.num)}</small>
+        <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
           <small className="muted">{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
         <button className="btn sm callbtn2" disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => api.onCallNumber(c, n.id)}><Ic d={IC.phone} /> Call</button>
       </div>)}

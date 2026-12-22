@@ -3839,3 +3839,15 @@ p.err { color: var(--red); font-size: 13px; }
 .pcard .posbody { grid-template-columns: max-content max-content; }
 .pcard .posplans { grid-column: 1 / -1; min-width: 60%; }
 .pcard .posplans td, .pcard .posplans th { white-space: nowrap; }
+/* Per-insured briefs (George 12/21 9:38 PM) */
+.briefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; margin-top: 12px; }
+.brief { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.brtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.brtop b { font-size: 15px; } .brtop span { font-size: 12px; }
+.brwho { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.brwho small, .brnums span { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; margin-right: 3px; }
+.brnums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+.brnums > div { display: grid; } .brnums b { font-variant-numeric: tabular-nums; font-size: 15px; }
+.brfoot { font-size: 12px; }
+.plrole { margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #fff1cc; color: #8a6100; }
+.pldeciders { font-size: 12.5px; padding: 7px 9px; border-radius: 8px; background: #fff7e0; border: 1px solid #f1d58a; }
