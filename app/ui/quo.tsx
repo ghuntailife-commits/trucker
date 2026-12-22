@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { textThread } from '../../src/quo/thread';
 import type { Contact } from '../../src/rules/types';
 import { quoNumbers, type AgentSetting } from '../../src/team/agents';
-import { textFor, renderText, textParts, fancyChars, plainText, checkText, e164, TEXT_LABEL, type TextKey, type MyTexts } from '../../src/quo/quo';
+import { textFor, renderText, textParts, fancyChars, plainText, checkText, e164, TEXT_LABEL, POS_TEXT_KEYS, type TextKey, type MyTexts } from '../../src/quo/quo';
 import { Dialog, TZ, TZ_ABBR } from './shared';
 import { contactTz, ZONE_IANA } from '../../src/rules/time';
 
@@ -25,7 +25,7 @@ export function QuoText({ c, agent, apptAt, first = 'missed', mine, onEditTexts,
   const fill = { agent: agent.name, tz: za, time: apptAt ? new Intl.DateTimeFormat('en-US', { timeZone: zt, hour: 'numeric', minute: '2-digit' }).format(apptAt) : '',
     day: apptAt ? new Intl.DateTimeFormat('en-US', { timeZone: zt, weekday: 'long' }).format(apptAt) : '',
     when: apptAt ? new Intl.DateTimeFormat('en-US', { timeZone: zt, weekday: 'long', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(apptAt) : '' };
-  const keys: TextKey[] = apptAt ? ['booked', 'confirmTomorrow', 'confirmToday', 'hour', 'noShow'] : ['missed', 'noShow', 'followUp'];
+  const keys: TextKey[] = apptAt ? ['booked', 'confirmTomorrow', 'confirmToday', 'hour', 'noShow'] : c.list === 'POS' ? POS_TEXT_KEYS : ['missed', 'noShow', 'followUp'];
   const thread = textThread(c.notes);
   // carrying on a conversation: a blank reply when they texted last (or the agent pressed Reply)
   const replying = first === 'reply' || (thread.length > 0 && !thread[thread.length - 1].mine);

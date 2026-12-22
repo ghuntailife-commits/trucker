@@ -55,8 +55,8 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
   const [rk, setRk] = useState<RangeKind | 'home'>(homeReport?.range && historicalMonth == null ? 'home' : 'month');
   const [drill, setDrill] = useState<DrillT | null>(null);
   const pickR: Pick = (title, sp, np, sub) => setDrill({ title, sub,
-    sales: sp ? d.sales.flatMap((x, i) => (sp(x) ? [i] : [])).reverse() : [],
-    noSales: np ? d.noSales.flatMap((x, i) => (np(x) ? [i] : [])).reverse() : [] });
+    sales: sp ? d.sales.flatMap((x, i) => (sp(x) && (dd === d || dd.sales.includes(x)) ? [i] : [])).reverse() : [],
+    noSales: np ? d.noSales.flatMap((x, i) => (np(x) && (dd === d || dd.noSales.includes(x)) ? [i] : [])).reverse() : [] });
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(key, t); } catch { /* */ } };
   const first = d.log[0]?.at ?? d.now;
   const [selectedMonth, selectMonth] = useState<number | null>(historicalMonth);
@@ -83,6 +83,21 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
   }, [d.byId, d.log, d.sales, d.noSales]);
 
   useTips();
+  // Truckers / Hardcards / POS apart (George, 2026-12-21: POS is its own kind of presentation). The Sales ledger keeps
+  // every sale (it edits sales by their place in the list), with the list shown on each row.
+  const [kind, setKind0] = useState<'all' | 'truckers' | 'hardcards' | 'pos'>(() => { try { return (localStorage.getItem('dispatch-results-kind') as 'pos') || 'all'; } catch { return 'all'; } });
+  const setKind = (k: typeof kind) => { setKind0(k); try { localStorage.setItem('dispatch-results-kind', k); } catch { /* */ } };
+  const hasPos = useMemo(() => d.contacts.some(c => c.list === 'POS') || d.sales.some(x => x.who?.list === 'POS'), [d.contacts, d.sales]);
+  const dd: D = useMemo(() => {
+    if (kind === 'all') return d;
+    const kOf = (list: string | undefined) => (list === 'POS' ? 'pos' : list === 'Hardcards' ? 'hardcards' : 'truckers');
+    const listOf = new Map<string, string>();
+    for (const e of d.log) listOf.set(e.contactId, e.list);
+    for (const x of [...d.sales, ...d.noSales]) if (x.who?.list) listOf.set(x.contactId, x.who.list);
+    for (const c of d.contacts) listOf.set(c.id, c.list);
+    const keep = (id: string) => kOf(listOf.get(id)) === kind;
+    return { ...d, contacts: d.contacts.filter(c => keep(c.id)), log: d.log.filter(e => keep(e.contactId)), sales: d.sales.filter(x => keep(x.contactId)), noSales: d.noSales.filter(x => keep(x.contactId)) };
+  }, [d, kind]);
   return (
     <div className="respage">
       <section className="hero">
@@ -94,6 +109,10 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
         </div>
         <div className="rtools">
           {head}
+          {hasPos && tab !== 'history' && tab !== 'team' && tab !== 'sales' && <div className="seg mini" role="group" aria-label="Which contacts">
+            {([['all', 'All'], ['truckers', 'Truckers'], ['hardcards', 'Hardcards'], ['pos', 'POS']] as const).map(([k, l]) =>
+              <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}
+          </div>}
           {tab !== 'history' && tab !== 'team' && (
             <div className="seg mini" role="group" aria-label="Date range">
               {historicalMonth == null && homeReport?.range && <button className={rk === 'home' ? 'on' : ''} aria-pressed={rk === 'home'} onClick={() => setRk('home')}>{homeReport.range.label}</button>}
@@ -110,10 +129,10 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
       <div className="rgrid">
         {tab === 'team' && team?.overview}
         {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={pickR} />}
-        {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
+        {tab === 'overview' && <Overview d={dd} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
-        {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
-        {tab === 'dialing' && <Dialing d={d} r={range} />}
+        {tab === 'pres' && <Presentations d={dd} r={range} who={who} pick={pickR} />}
+        {tab === 'dialing' && <Dialing d={dd} r={range} />}
         {tab === 'history' && (team ? team.daily : <History d={d} />)}
       </div>
       </TeamView.Provider>
