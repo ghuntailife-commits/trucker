@@ -198,3 +198,6 @@ Retargeted #29 to main and integrated c892c67 in bfdd530. Phone summary now grou
 
 ## 2026-12-22 · Codex · Show Patterns validation
 Truckers only per George. #23 3e85ea1 targets main, #26 0359508 targets #23, demo-only #27 7a87a8a. Vercel checks green. 33 focused tests and local browser checks (360–2150 px, light and dark). Delayed transcript and scope checks use mocked storage. No paid inference, real-data rerun, team validation or production changes. Revalidate saved row matching and client read-back with manually labeled Truckers calls before enabling. The existing encrypted offline test is unchanged and its prior request settings should not be used as evidence of current accuracy.
+
+## 2026-12-22 · Codex · POS prior decline
+PR #32 6c19720 and fictional demo #31 42fd248. Prior declines now open the affected policy and are counted separately from lapses. Pending, withdrawn and declined records do not establish the displayed client-since date. 29 targeted tests plus six-width workflow and visual card checks in both themes passed locally. Re-review the delta from f4f9a70 before release. No production writes.
