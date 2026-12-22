@@ -708,7 +708,8 @@ function PosNotes({ c, d }: { c: Contact; d: D }) {
 function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
   const [text, setText] = useState('');
   const [plan, setPlan] = useState<PosImportLine[] | null>(null);
-  const read = () => setPlan(planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId }));
+  const [moved, setMoved] = useState(false);
+  const read = () => { setMoved(false); setPlan(planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId })); };
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
     const parts: string[] = [];
@@ -719,7 +720,11 @@ function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
   const homes = new Set(good.map(l => l.contact?.id)).size;
   const save = () => {
     if (!plan) return;
-    const { added, changed } = posImportChanges(plan);
+    // a call result or an edit since the preview is kept: plan again from the contacts as they are now
+    const fresh = planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId });
+    const same = (a: PosImportLine[], b: PosImportLine[]) => a.length === b.length && a.every((l, i) => l.policyNumber === b[i].policyNumber && l.action === b[i].action && l.result === b[i].result);
+    if (!same(plan, fresh)) { setPlan(fresh); setMoved(true); return; }
+    const { added, changed } = posImportChanges(fresh);
     const events = added.length ? [{ at: Date.now(), contactId: '', list: 'POS', first: '', last: '', phone: '', kind: 'Import' as const, count: added.length, tag: '', dials: 0 }] : [];
     d.batch('POS import', { added, changed, events }, `POS: added ${added.length} household${added.length === 1 ? '' : 's'}${changed.length ? `, updated ${changed.length}` : ''}${plan.length - good.length ? `, skipped ${plan.length - good.length}` : ''}.`);
     onClose();
@@ -733,6 +738,7 @@ function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
         <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim()} onClick={read}>Read policies</button></span>
       </div>
     </> : <>
+      {moved && <p className="hint" role="alert"><b>Your contacts changed since this preview.</b> Check it again, then save.</p>}
       <p className="hint">{plan.length ? `Found ${plan.length} polic${plan.length === 1 ? 'y' : 'ies'} for ${homes} household${homes === 1 ? '' : 's'}. ${good.length} will save.` : 'No policies found in that text. Check that it includes the PolicyNumber line.'}</p>
       <div className="tscroll" style={{ maxHeight: 420 }}>
         <table className="rt">
