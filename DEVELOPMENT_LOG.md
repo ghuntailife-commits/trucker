@@ -371,3 +371,7 @@ George approved #44 only. Squash merged 14c1142 into f3740d8 as f2d1528eeebcb164
 
 ## 2026-12-22 · Claude · Group C candidate 4e63ecd on main f2d1528
 Rebuilt on main after Today #44. No conflicts. 1018 tests, build pass. Do Not Call blocking checked on Today and POS. Waiting for George's release OK. Nothing merged or deployed.
+
+## 2026-12-22 · Codex · Chrome installation and #26 independent review
+
+Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150 focused tests, scoped TS and five local layout runs with simulated Chrome replies passed. Native local worker check timed out in headless Chromium. Real listing, full extension installation and permissions still unverified. No publication. #26 7b42401 independent HOLD: 306 passed, one private validation skipped, six new synthetic diagnostic probes. See CURRENT_WORK.md for alias double-send, old POS number, evidence and coverage findings. No paid calls, production changes or private validation. Prior 50-call run logged at $0.55, revised cost unknown.
