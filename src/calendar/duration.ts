@@ -1,13 +1,12 @@
 // Calendar engine (2026-12-21): how long a booked appointment or callback lasts.
-// Nothing stored = the defaults Dispatch has always used: an appointment is 30 minutes and a callback is a 10-minute
-// Google Calendar event. On Dispatch's own calendar a callback with no length set still holds a 30-minute slot, as before.
+// Nothing stored = the defaults: an appointment is 30 minutes and a callback 10 minutes, the same in Google Calendar and on
+// Dispatch's own calendar (George, 2026-12-21: callbacks hold 10 minutes, matching Google; they used to hold 30).
 // An agent who resizes a booking stores its length on the contact (Contact.callLen), tied to that booking's time.
 import type { Contact } from '../rules/types';
+import { tagKind } from '../rules/tags';
 
 export type BookKind = 'appt' | 'callback';
 export const DEFAULT_MINS: Record<BookKind, number> = { appt: 30, callback: 10 };
-/** What a booking with no stored length holds on Dispatch's calendar (overlaps, openings, the grid). */
-export const DEFAULT_HOLD_MINS = 30;
 export const MIN_MINS = 5, MAX_MINS = 8 * 60;
 /** Lengths offered where dragging isn't handy (phones, keyboards). */
 export const LENGTH_CHOICES = [10, 15, 20, 30, 45, 60, 90, 120];
@@ -21,8 +20,9 @@ export function storedMins(c: Pick<Contact, 'callAt' | 'callLen'>): number | nul
 }
 /** Event length (Google Calendar, .ics, the "when" line). */
 export const eventMins = (c: Pick<Contact, 'callAt' | 'callLen'>, kind: BookKind) => storedMins(c) ?? DEFAULT_MINS[kind];
-/** Time held on Dispatch's calendar: overlaps, open slots, the grid. */
-export const holdMins = (c: Pick<Contact, 'callAt' | 'callLen'>) => storedMins(c) ?? DEFAULT_HOLD_MINS;
+/** Time held on Dispatch's calendar: overlaps, open slots, the grid. Same as the event length. */
+export const holdMins = (c: Pick<Contact, 'callAt' | 'callLen' | 'tag'>, kind?: BookKind) =>
+  storedMins(c) ?? DEFAULT_MINS[kind ?? (tagKind(c.tag) === 'callback' ? 'callback' : 'appt')];
 
 /** A contact with its booking moved and/or resized. The length moves with the booking; `mins` equal to the
  *  default for the kind clears the stored length so the record stays as it was. */

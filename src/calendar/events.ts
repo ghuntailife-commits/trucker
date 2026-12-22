@@ -157,10 +157,10 @@ export function calendarItems(contacts: Contact[], sales: SaleRecord[], noSales:
     if (c.callAt == null || !inRange(c.callAt)) continue;
     if (k === 'scheduled') {
       const confirmed = c.confirmedAt != null && c.confirmedAt >= today;
-      out.push({ key: 'a' + c.id, contactId: c.id, kind: 'appt', at: c.callAt, mins: holdMins(c),
+      out.push({ key: 'a' + c.id, contactId: c.id, kind: 'appt', at: c.callAt, mins: holdMins(c, 'appt'),
         label: c.callAt < now ? 'Did they show?' : confirmed ? 'Confirmed' : c.callAt < today + 2 * DAY_MS ? 'Confirm' : 'Booked' });
     } else if (k === 'callback') {
-      out.push({ key: 'c' + c.id, contactId: c.id, kind: 'callback', at: c.callAt, mins: holdMins(c), label: 'Callback' });
+      out.push({ key: 'c' + c.id, contactId: c.id, kind: 'callback', at: c.callAt, mins: holdMins(c, 'callback'), label: 'Callback' });
     }
   }
   sales.forEach((s, i) => { if (claimed.has('s' + i) || s.spouse) return; const at = when(s.contactId, s.at); if (inRange(at)) out.push({ key: 's' + i, contactId: s.contactId, kind: 'sold', at, label: 'Sold',

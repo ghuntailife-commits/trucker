@@ -18,13 +18,13 @@ const appt = (over: Partial<Contact> = {}) => contact({ tag: TAGS.scheduled, cal
 const cb = (over: Partial<Contact> = {}) => contact({ tag: TAGS.callback, callAt: et(18, 15), ...over });
 
 describe('lengths: existing records keep the old defaults', () => {
-  it('a booking with no stored length uses 30 / 10 minutes and holds 30 on the calendar', () => {
+  it('a booking with no stored length uses 30 / 10 minutes, on Google and on the calendar alike', () => {
     const a = appt(), c = cb();
     expect(storedMins(a)).toBeNull();
     expect(eventMins(a, 'appt')).toBe(30);
     expect(eventMins(c, 'callback')).toBe(10);
     expect(holdMins(a)).toBe(30);
-    expect(holdMins(c)).toBe(30);
+    expect(holdMins(c)).toBe(10);                          // George 2026-12-21: callbacks hold 10, as in Google
     expect(eventFor(a, 'appt', a.callAt!).end - a.callAt!).toBe(30 * MIN);
     expect(eventFor(c, 'callback', c.callAt!).end - c.callAt!).toBe(10 * MIN);
   });
@@ -42,7 +42,7 @@ describe('lengths: existing records keep the old defaults', () => {
     const a = appt({ callLen: { at: et(18, 14), mins: 60 } }), c = cb();
     const items = calendarItems([a, c], [], [], [], et(16, 0), et(23, 0), NOW, TZ);
     expect(items.find(x => x.contactId === a.id)?.mins).toBe(60);
-    expect(items.find(x => x.contactId === c.id)?.mins).toBe(30);
+    expect(items.find(x => x.contactId === c.id)?.mins).toBe(10);
   });
   it('setting the default length on a booking with none stored leaves the record as it was', () => {
     expect(withBooking(appt(), 'appt', { mins: DEFAULT_MINS.appt }).callLen).toBeNull();

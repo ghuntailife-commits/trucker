@@ -227,7 +227,8 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
         </div>
         {days.map((t, i) => {
           const here = blocks.filter(b => dayOf(b.at) === i);
-          const lay = lanes(here.map(b => ({ key: b.key, start: b.at, len: b.len })));
+          // side by side by the height drawn (a 10-minute callback still draws one half-hour row), overlaps by real length
+          const lay = lanes(here.map(b => ({ key: b.key, start: b.at, len: Math.max(b.len, BLOCK_MS) })));
           const others = here.filter(b => b.key !== drag?.key);
           const starts = others.filter(b => b.kind !== 'mine' && b.kind !== 'gcal').map(b => b.at);
           const busy = others.filter(b => b.kind === 'mine' || b.kind === 'gcal').map(b => ({ start: b.at, len: b.len }));
