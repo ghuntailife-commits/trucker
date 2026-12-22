@@ -35,6 +35,33 @@ export interface TodayRow {
   was?: string;
   /** Outside calling hours in the contact's own time zone right now: still on the list, at the bottom. */
   quiet?: 'early' | 'late';
+  /** Why the rules put the row where they did (Today backend contract, 2026-12-22). Read-only: it explains the order,
+   *  it never changes it. Rows the agent added by hand or from a dialing list don't have one. */
+  reason?: TodayReason;
+}
+
+/** The facts behind a row's place on Today, as the rules saw them. See docs/today-backend-contracts.md. */
+export interface TodayReason {
+  /** Which rule brought it on: a due timed callback, the saved order, an automatic PM retry, and so on. */
+  source: 'callbackDue' | 'followUp' | 'savedOrder' | 'autoPm' | 'pmRetry' | 'newNumber' | 'fresh' | 'due' | 'extra';
+  /** 1 priority, 2 retry, 3 fresh (same as TodayRow.category). */
+  category: 1 | 2 | 3;
+  /** Call order from the rules (1 confirm, 2 callback, 2.5 follow-up, 3 no-show, 4 retry, 5 re-approach). */
+  callOrder: number;
+  /** Position in the order saved at the last re-sort, or null when it joined after it. */
+  savedAt: number | null;
+  /** A timed callback whose time has come: it goes to the very top. */
+  callbackDue: boolean;
+  /** Matches one of the agent's "companies first" words (My Today). */
+  focusCompany: boolean;
+  /** Fresh ranking score when fresh contacts are ranked by what booked before; null otherwise. */
+  freshScore: number | null;
+  /** Retries already dialed in this time block (the time-of-day nudge pushes them down). */
+  sameBlockDials: number;
+  /** Off-hours in the contact's own zone: kept at the bottom. */
+  quiet: 'early' | 'late' | null;
+  /** Dialed earlier today and not due, brought back because the list was re-sorted ("Extra pass"). */
+  extra: boolean;
 }
 
 const ZONE_OFFSET: Record<string, number> = { ET: 0, CT: -1, MT: -2, PT: -3 };
@@ -61,7 +88,8 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
 
   type W = { quiet?: 'early' | 'late'; c: Contact; idx: number; na: number | null; untagged: boolean; dcn: number; dco: number;
     newn: boolean; dpm: boolean; ccu: boolean; dph: boolean; ctg: 1 | 2 | 3; sbk: number; kyb: number;
-    rka: number; kxa: number; kxc: number; fky: number; psn: number; done: boolean; auto: boolean; score: number; fuDay: number | null; extra: boolean };
+    rka: number; kxa: number; kxc: number; fky: number; psn: number; done: boolean; auto: boolean; score: number; fuDay: number | null; extra: boolean;
+    cbDue: boolean; pmr: boolean; tcur: number; savedAt: number | null };
 
   const isPm = (c: Contact, untagged: boolean) =>
     untagged && c.dials >= 1 && c.dials <= cfg.pmRetryMaxDials && c.lastDialed != null && sameDay(c.lastDialed, now, tz)
@@ -134,7 +162,8 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     picked.push({ c, idx, na, untagged, dcn: c.dials, dco, newn, dpm, ccu, dph, ctg, sbk, kyb,
       rka: 0, kxa: 0, kxc: 0, fky: 0, psn: cbDue ? -1_000_000 + (c.callAt! - now) / 60_000 : order.get(c.id) ?? 100000, auto, fuDay: fu ? fuDay! : null,
       done: c.lastDialed != null && c.lastDialed > 0 && c.lastDialed >= snap && !auto && !cbDue,
-      score: ctg === 3 && ctx.freshScore ? ctx.freshScore(c) : 1, quiet, extra });
+      score: ctg === 3 && ctx.freshScore ? ctx.freshScore(c) : 1, quiet, extra,
+      cbDue, pmr, tcur, savedAt: order.get(c.id) ?? null });
   });
   // v2: automatic PM retries go next up: just before the first contact in the saved order not yet dialed
   const open = picked.filter(w => !w.done && !w.auto && w.psn < 100000).map(w => w.psn);
@@ -185,7 +214,11 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
       : w.ctg === 3 ? 'Fresh'
       : w.extra ? 'Extra pass'
       : whyLabel(w.c, now, cfg);
-    return { contact: w.c, why, was, done, nextAction: w.na, category: w.ctg, ...(w.quiet ? { quiet: w.quiet } : {}) };
+    const source: TodayReason['source'] = w.cbDue ? 'callbackDue' : w.fuDay != null ? 'followUp' : w.auto ? 'autoPm' : w.pmr ? 'pmRetry'
+      : w.extra ? 'extra' : w.newn ? 'newNumber' : w.ctg === 3 ? 'fresh' : w.savedAt != null ? 'savedOrder' : 'due';
+    const reason: TodayReason = { source, category: w.ctg, callOrder: w.dco, savedAt: w.savedAt, callbackDue: w.cbDue, focusCompany: isFocus(w),
+      freshScore: w.ctg === 3 && ctx.freshScore ? w.score : null, sameBlockDials: w.tcur, quiet: w.quiet ?? null, extra: w.extra };
+    return { contact: w.c, why, was, done, nextAction: w.na, category: w.ctg, ...(w.quiet ? { quiet: w.quiet } : {}), reason };
   });
 }
 
