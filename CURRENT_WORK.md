@@ -316,3 +316,19 @@ Main 906282b includes #36. George's screenshot reports the release and Vercel sh
 
 ## 2026-12-22 · George approved parallel development of #26 only
 Codex reserves app/ui/showInsights.tsx, app/ui/showInsights.module.css and test/showInsightEvidence.test.tsx on review/show-insights for explicit client vs agent evidence and consent isolation. Claude owns backend validation and integration with #23. Keep production disabled. No live data or pilot authorized by this change. POS reviews #34/#35 continue independently.
+
+## 2026-12-22 · Claude re-review · #34 55c61f8 and #35 56115fb, each merged locally with main 906282b
+
+No merge, deploy, import or save. Real-data results are aggregate only.
+
+### #34 · Release readiness: ready for George's two-entry test only. Not ready for a batch.
+Passed: 885/885 tests, production build, 9/9 extension tests, verify.cjs. The built extension, unmocked in a test Chromium with made-up pages: opens details with the redirect rule on, drops a marked pending copy, holds an entry whose rider row does not parse, refuses a non-empty dialog, fills an empty one, preview correct (4 policies, 3 households), nothing saved. On George's signed-in inbox (Me, 294 entries, read only), the same inbox-first navigation opened the first two entries and the page and plan-table rules counted 2 + 3 policies and 5 + 6 plan rows, equal to the table rows, with one routing notice. This ran in the page, not through the installed extension. Still unverified: the installed extension on Impact and the native Dispatch permission prompt.
+Before a batch (both fail safe, the household is held and not transferred):
+1. The real pending copy is still held, not dropped. Its birth date reads `MM/DD/YYYY 12:00:00 AM` while the issued record reads `MM/DD/YY`, so `prior.dob===p.dob` is false (pilot household 4; the other four pass, 11 policies, 26 rows). Compare normalised dates.
+2. If two people in one household each have an inbox entry and each page lists the other as associated, both are held as "Conflicting copies", because `assocOf` and the banner owner differ by page. Compare the policy's own fields and ignore page position. How common this is in the 294 entries is unknown.
+
+### #35 · Release readiness: HOLD, one blocker
+Passed: production build, tsc (only the known nonEnglish error), layout at 2150, 1500, 1280, 390, 320 day and night, stat strip aligned, "Needs a number" label, reload returns to the list, search, filters, seven results. List life totals match the household page. Blank payer now shows as not recorded.
+1. **Blocker: real whole life coverage drops out of the totals.** `^[NX]?WL` misses LWLR and RWLR codes. Active LWLRFN and RWLRFS policies counted as whole life before. In the 5 pilot households one goes from its full life total to $0 and one keeps 63%. **886/887 tests: test/posNames.test.ts fails for this reason** (expects $50,000, gets $20,000). Suggest `^[A-Z]?WL[A-Z0-9]*$`, and add LWLRFN, LWLRMN, LWLRFS and RWLRFS to the tests. Do not change the old expectation.
+2. STRC10FN flagged and excluded until confirmed is right. George asked to confirm the meaning.
+3. Minor: the list says "Owner & payer" when a payer is recorded on only one of the household's policies.
