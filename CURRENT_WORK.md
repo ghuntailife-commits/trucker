@@ -747,3 +747,7 @@ Main remains c248791. No merges, production changes, distribution, real calls or
 - #49 48eff23 Needs Number draft. Synthetic screenshots and isolated browser checks in both themes at 320/390/768/1280/1366/1500 and 2250 scaled to 67%. Queue horizontal overflow fell from 426px desktop and 1288px phone to zero. Selected contacts across a search export exactly as counted; hidden count shown. List changes reset selection and search; typed drafts survive. Checked CSV contents, empty search reset, sort, Find today, draft clear cancellation, review/back. Sheet sync and storage mocked. Preview build https://vercel.com/ghunt/dispatch/6YE5M78kCf9paeKv1a5fMQUqxkFy
 - #50 ba52814 Phone draft fixes name queries matching every phone. 14 focused tests passed across priority, phone and search. Preview build https://vercel.com/ghunt/dispatch/4nMU8dQsUf8DuLnYdiGpUGBrKumr
 - Proposed next audit: Phone missed calls/keypad and thread layout, Library handouts/filters, Team and Admin. No full authenticated audit yet. Claude review and George approval required before release.
+
+## 2026-12-22 · Codex · AD&D and held POS entries
+
+George requested AD&D support and selective retry. Codex on review/impact-033 from #48 91403ad. Files src/pos/policy.ts, app/ui/pos.tsx, test/impactPipeline.test.ts and tools/impact-import/{review.*,manifest.json,test.mjs,verify.cjs,README.md,held.mjs}. Preserve guards and separate accidental benefits from life, ADB riders from AD&D. No production deployment or customer data writes.
