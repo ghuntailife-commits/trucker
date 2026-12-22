@@ -177,3 +177,6 @@ George requested merging main 1190d83 into review/pos-workspace and applying Cla
 Chromium with repository styles and simplified synthetic shell markup (639px intrinsic header fixture) measured 782 / 842 / 1266 px main columns at 1440 / 1500 / 2150 with sidebar open. At 360 / 390, 340 / 370 px unchanged. Both themes and sidebar states checked, sample premium stayed together. Full checkout unavailable here. Claude to run npm test, npm run typecheck and npm run build, verify the actual app at 100% and 67% zoom, phone, keyboard, dialing simulation, notes, and POS vs Results totals. No live outreach or release.
 
 [Vercel preview check](https://vercel.com/ghunt/dispatch/CfxNGgCphzSSpHa5Ta4xUJbaFZpV) passed. Verified both parents are ancestors and only the seven POS files differ from main. No merge to main or production changes.
+
+## 2026-12-22 · Codex · POS policy flags
+George requested removing Service review and Questions to ask while retaining policy flags. Reserve app/ui/pos.tsx, app/ui/posWorkspace.tsx, app/ui/posWorkspace.module.css and test/posWorkspace.test.tsx on #32. Update handoff, current work, business rules and log on #2. No engine or provider changes. Keep on hold for Claude and George.
