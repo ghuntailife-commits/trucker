@@ -42,7 +42,7 @@ export function redact(s:string,names:string[]=[]){
     .replace(/\b(?:\d{1,2}[-/]){2}\d{2,4}\b/g,'[date]')
     .replace(/\b(?:my name is|this is|speaking with|ask for)\s+[a-z]+(?:\s+[a-z]+)?/gi,'[introduction]');
   for(const n of names.flatMap(x=>x.split(/\s+/)).map(x=>x.replace(/[^\p{L}'-]/gu,'')))
-    if(n.length>2&&!PLAIN.has(n.toLowerCase()))out=out.replace(new RegExp('(?<![\\p{L}])'+n.replace(/[-']/g,'\\$&')+'(?![\\p{L}])','giu'),'[name]');
+    if(n.length>2&&!PLAIN.has(n.toLowerCase()))out=out.replace(new RegExp('(?<![\\p{L}])'+n+'(?![\\p{L}])','giu'),'[name]');
   return out;
 }
 

@@ -474,3 +474,10 @@ it('marks a long quiet stretch in the middle instead of skipping the call',async
  h.events=[row({payload:p}),done({},{duration:600})];
  expect((await post()).json.reading).toMatchObject({gap:562});
 });
+it.each(['O\'Brien','Smith-Jones','D’Angelo','Núñez'])('masks a client named %s and still reviews the call',async last=>{
+ put('l:2026-12',[{...event,last}]);
+ h.events=[row({payload:words('This is '+last+' and I will be there.')}),done()];
+ expect((await post()).status).toBe(200);
+ expect(h.send).toHaveBeenCalledTimes(1);
+ expect(JSON.stringify(h.send.mock.calls[0])).not.toContain(last);
+});
