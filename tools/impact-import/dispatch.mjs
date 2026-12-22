@@ -21,13 +21,19 @@ const within=(ms,work)=>new Promise((resolve,reject)=>{
   work.then(resolve,reject).finally(()=>clearTimeout(timer));
 });
 
-/** A tab that could not be read counts as out of the way only when Chrome confirms it closed or left Dispatch.
- *  Anything else (an error page, a page Chrome won't let us read) could still hold an open box, so the fill stops. */
-async function gone(api,tab){
-  try{
-    const now=await api.tabs.get(tab.id);
-    return !now||!SITES.some(site=>(now.url||now.pendingUrl||'').startsWith(site+'/'));
-  }catch{return true}   // no such tab: closed
+/** A tab that could not be read counts as out of the way only when Chrome positively says so: it has no tab with that id
+ *  (closed), or it shows a readable address, and any address it is loading, that is off both Dispatch addresses (left).
+ *  Any other answer (another error, no tab object, an address Chrome won't show, a page still loading Dispatch) could still
+ *  hold an open box, so the fill stops. */
+export async function gone(api,tab){
+  let now;
+  try{now=await api.tabs.get(tab.id)}
+  catch(error){return /^No tab with id\b/i.test(String(error?.message??error))}
+  if(!now||typeof now.url!=='string'||!/^[a-z][a-z0-9+.-]*:/i.test(now.url))return false;
+  const onDispatch=url=>SITES.some(site=>url===site||url.startsWith(site+'/'));
+  if(onDispatch(now.url))return false;
+  if(now.pendingUrl!=null&&(typeof now.pendingUrl!=='string'||onDispatch(now.pendingUrl)||!/^[a-z][a-z0-9+.-]*:/i.test(now.pendingUrl)))return false;
+  return true;
 }
 /** Asks each Dispatch tab what its import box looks like. No policy text is sent. */
 export async function findBox(api,ms=4000){
