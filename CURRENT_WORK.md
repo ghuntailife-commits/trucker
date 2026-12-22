@@ -111,3 +111,6 @@ review/pos-workspace based on c4983e4. Reserving app/ui/pos.tsx, app/ui/posWorks
 
 ## 2026-12-22 · Codex · Calendar refinements
 Integrating main into review/calendar-polish (#29), refreshing #30 demo only. Scope app/ui/{appointments,calendarPolish,monthGrid,weekGrid}.tsx, calendarPolish.module.css, src/calendar/capacity.ts and test/capacity.test.ts. No engine or POS changes.
+
+## 2026-12-22 · Codex · Show Patterns validation
+Reconcile #23 with main, update #26 API route, src/coach/showAnalysis.ts, src/reports/showInsights.ts, app/ui/showInsights.tsx and styles, related tests and review/show-patterns-50 validation harness. Scope limited to Show Patterns. No live runs or releases.
