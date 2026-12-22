@@ -1014,7 +1014,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   return (
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
-      <Sidebar sb={sb} page={page} go={p => setPage(p)} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
+      <Sidebar sb={sb} page={page} go={p => setPage(p)} night={{ on: theme === 'dark', toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark') }} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
         ...(p === 'today' ? { badge: s.left } : p === 'phone' && phoneN ? { badge: phoneN, tone: 'red' as const } : p === 'needs' && sheetLookN ? { badge: sheetLookN, tone: 'red' as const } : p === 'appts' && showQ ? { badge: showQ, tone: 'amber' as const } : {}) }))} />
       <div className="mainc">
       {!LIVE && <div className="demo-banner">{REAL_SEED && agent === 'george' ? `Demo with your real contacts, copied from your sheet on ${md(REAL_SEED.builtAt, TZ)}. Changes stay in this browser and never touch your sheet.` : agent !== 'george' ? `Demo: ${me.name}\u2019s screen with made-up contacts on ${me.name}\u2019s states. Changes stay in this browser only.` : 'Demo with made-up contacts. Changes stay in this browser only.'}</div>}
@@ -1065,7 +1065,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             title={`Contact health · ${hc.fix} to fix · ${hc.check} to review`}>
             <i />{hc.fix || hc.check ? `${hc.fix + hc.check} to check` : 'All clear'}
           </button>
-          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} profile={prof.mine} items={[
+          <ProfileMenu t={t} me={me} theme={theme} setTheme={setTheme} themeHere={false} profile={prof.mine} items={[
             { group: 'My setup', key: 'profile', label: 'My profile', sub: 'Your photo and the name the team sees', onClick: () => setProfOpen(true) },
             { group: 'My setup', key: 'texts', label: 'My texts', sub: 'Reminders, confirmations and your own texts', onClick: () => setTextsOpen(true), hidden: !textOn && !isAdmin },
             { group: 'My setup', key: 'reminders', label: 'My reminders', sub: me.autoRemind ? 'Your automatic appointment reminder texts' : 'Set up automatic appointment reminder texts', onClick: () => setRemOpen(true), hidden: !me.twilioText && !isAdmin },

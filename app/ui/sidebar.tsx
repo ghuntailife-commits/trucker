@@ -45,10 +45,12 @@ export function useSidebar() {
 
 export interface NavItem { page: Page; label: string; badge?: number | string; tone?: 'red' | 'amber' }
 
-export function Sidebar({ items, page, go, sb, who, help }: {
+export function Sidebar({ items, page, go, sb, who, help, night }: {
   items: NavItem[]; page: Page; go: (p: Page) => void; sb: ReturnType<typeof useSidebar>; who: string;
   /** Help & ideas, at the bottom of the menu (George, 2026-12-20: moved out of the top bar) */
   help?: { open: () => void; unread: number };
+  /** Night mode switch, at the foot of the menu with the other display controls (George, 2026-12-21: moved out of the profile menu) */
+  night?: { on: boolean; toggle: () => void };
 }) {
   const pick = (p: Page) => { go(p); sb.setMobileOpen(false); };
   return <>
@@ -74,6 +76,11 @@ export function Sidebar({ items, page, go, sb, who, help }: {
       {help && <button className="shelp" onClick={() => { help.open(); sb.setMobileOpen(false); }} title={sb.wide ? undefined : 'Help & ideas'} aria-label="Help and ideas: ask how to do something, report a problem or send an idea">
         <span className="shq" aria-hidden>?</span><span className="slabel">Help &amp; ideas</span>
         {help.unread > 0 && <em className="sbadge red">{help.unread}</em>}</button>}
+      {night && <button className="stheme" role="switch" aria-checked={night.on} onClick={night.toggle}
+        title={sb.wide ? undefined : night.on ? 'Day mode' : 'Night mode'} aria-label={night.on ? 'Switch to day mode' : 'Switch to night mode'}>
+        <NavIco d={night.on ? 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'} />
+        <span className="slabel">Night mode</span><i className={`tog ${night.on ? 'on' : ''}`}><i /></i>
+      </button>}
       <button className="scollapse" onClick={sb.toggle} aria-label={sb.wide ? 'Fold the menu to icons' : 'Open the menu'} title={sb.wide ? 'Fold to icons' : 'Open the menu'}>
         <NavIco d={sb.wide ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /><span className="slabel">Fold to icons</span>
       </button>
