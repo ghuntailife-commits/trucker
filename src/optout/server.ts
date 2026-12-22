@@ -7,7 +7,7 @@ import { optOutsFrom, type Row } from './optOut';
 
 /** Starts with dispatch-library so the database keeps it from managers too (supabase/live-manager.sql). */
 export const OPTOUT_KEY = 'dispatch-library-dnc';
-const META = 'built', OWNER = 'george';
+const META = 'built', BUSY = 'building', OWNER = 'george';
 type Saved = { part: string; value: { at?: number; by?: string } };
 
 const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
@@ -51,7 +51,12 @@ export async function isOptedOut(db: SupabaseClient, phone: string): Promise<boo
 /** Which of these numbers are on Do Not Call. Says nothing about whose contact it is. */
 export async function blockedAmong(db: SupabaseClient, nums: string[], now = Date.now()): Promise<string[]> {
   let rows = await saved(db);
-  if (!rows.some(r => r.part === META)) { await rebuildOptOuts(db, await sources(db), now); rows = await saved(db); }   // first use
+  if (!rows.some(r => r.part === META)) {   // first use: one request reads every list, the others wait for it
+    if (rows.some(r => r.part === BUSY && (r.value?.at ?? 0) > now - 120_000)) throw new Error('Do Not Call is being prepared');
+    fail((await db.from('kv').upsert({ key: OPTOUT_KEY, part: BUSY, owner: OWNER, value: { at: now }, updated_at: new Date(now).toISOString() }, { onConflict: 'key,part' })).error);
+    await rebuildOptOuts(db, await sources(db), now);
+    rows = await saved(db);
+  }
   const on = new Set(rows.map(r => r.part));
   return [...new Set(nums.map(digits10))].filter(n => n.length === 10 && on.has(n));
 }
@@ -61,7 +66,7 @@ export const addOptOuts = (db: SupabaseClient, nums: string[], by: string, now =
 export async function rebuildOptOuts(db: SupabaseClient, rows: Row[], now = Date.now()) {
   const want = optOutsFrom(rows), have = await saved(db), known = new Set(have.map(r => r.part));
   await add(db, [...want].filter(([n]) => !known.has(n)), now);
-  const old = have.filter(r => r.part !== META && !want.has(r.part) && (r.value?.at ?? 0) < now - 3_600_000).map(r => r.part);
+  const old = have.filter(r => r.part !== META && !want.has(r.part) && r.part !== BUSY && (r.value?.at ?? 0) < now - 3_600_000).map(r => r.part);
   await drop(db, old);
   fail((await db.from('kv').upsert({ key: OPTOUT_KEY, part: META, owner: OWNER, value: { at: now }, updated_at: new Date(now).toISOString() }, { onConflict: 'key,part' })).error);
   return { numbers: want.size, dropped: old.length };
