@@ -616,3 +616,7 @@ Browser (fictional, Chromium): POS household tagged Do Not Call shows "Opted out
 ## 2026-12-22 · Codex · Chrome installation and #26 independent review
 
 Codex owns review/impact-store-install off #45 4e63ecd. Scope: app/ui/impactInstall.tsx, impactInstall.module.css, app/ui/pos.tsx (import dialog installation entry only), src/pos/impactInstall.ts, test/impactInstall.test.tsx, docs/impact-store.md. Claude retains #45 and extension internals. Keep gated until listing approval. Separate independent read-only #26 7b42401 review using fictional tests and pricing estimates, findings here and DEVELOPMENT_LOG.md. No publication, deployment, live data, paid validation or settings changes.
+
+## 2026-12-22 · Codex · Chrome installation and #26 independent review
+
+Extension side on Codex's isolated branch only: tools/impact-import/{manifest.json,launch.js} for a version-only presence check, no transfer API. Keep Claude's batch changes on #45. Reconcile those two files before combining. No production configuration.
