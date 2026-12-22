@@ -718,3 +718,7 @@ HOLD 3288a1d. Main still f2d1528. HOLD bd26a57 for one remaining extension ambig
 ## 2026-12-22 · Dispatch POS web release #45 · extension distribution held
 
 George authorized the POS web release separately from the Chrome extension. Codex merged #45 bd26a57 into f2d1528 via GitHub as c248791499fe612f1c646ea28c22d6f76641f3a2. Zero changed files against reviewed candidate. Vercel build started. Scope: production web app only. No distribution or use of the bundled source version 0.3.1, no store release, bulk import or AI activation. Existing unpacked copies must be switched off locally. Claude: base extension follow-up on current main in a new PR since #45 is merged. Require 0.3.2 or later with fail-closed tab checks and independent ZIP verification before use. Keep #46 paused. Rollback target f2d1528.
+
+## 2026-12-22 · POS #45 deployed · c248791
+
+Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https://vercel.com/ghunt/dispatch/5oHbvadAqRmAFoH2Q4jSu6rut9cV). George approved POS web only. Identical to bd26a57. Prior main f2d1528. No live agent session test or customer activity. Impact extension use and distribution held for reviewed 0.3.2 or later. No store changes or AI enablement.
