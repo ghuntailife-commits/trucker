@@ -68,12 +68,23 @@ export function details(expected){
   return {text:policyText,rows};
 }
 
-export function fillPreview(origin,text){
-  if(location.origin!==origin || !['https://dispatchdialer.com','https://www.dispatchdialer.com'].includes(origin))return false;
-  const fields=document.querySelectorAll('textarea.posta[aria-label="Policy text"]');
+// What the import box on a Dispatch page looks like, and with `text`, fills it. Without `text` nothing is sent to the page
+// and nothing on it changes. The same checks run both times, so the box is looked at again right before it is filled.
+// none · empty · text · locked · preview (policies already read) · several · filled · failed
+export function preview(text){
+  if(!['https://dispatchdialer.com','https://www.dispatchdialer.com'].includes(location.origin))return 'none';
+  const seen=el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
+  const boxes=[...document.querySelectorAll('[role="dialog"][aria-label="Import POS policies"]')].filter(seen);
+  if(!boxes.length)return 'none';
+  if(boxes.length>1)return 'several';
+  const fields=[...boxes[0].querySelectorAll('textarea[aria-label="Policy text"]')].filter(seen);
+  if(fields.length>1)return 'several';
   const field=fields[0];
-  if(fields.length!==1 || !field.getClientRects().length || field.disabled || field.readOnly || field.value || !document.body.innerText.includes('Import POS policies'))return false;
+  if(!field)return 'preview';
+  if(field.value)return 'text';
+  if(field.disabled||field.readOnly)return 'locked';
+  if(typeof text!=='string')return 'empty';
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,text);
   field.dispatchEvent(new Event('input',{bubbles:true}));
-  return field.value===text;
+  return field.value===text?'filled':'failed';
 }

@@ -23,7 +23,6 @@ label{display:block;margin:14px 0}input{accent-color:#237a48}footer{border-top:1
 <p id="status" role="status">Ready to check your inbox.</p>
 <p id="routing" role="status" hidden></p>
 <ul id="held" aria-label="Entries to check by hand"></ul>
-<div id="issues" role="alert"></div>
 <button id="sample">Test first 2 visible POS entries</button>
 <button class="primary" id="scan">Check inbox</button>
 <button class="primary" id="capture" hidden>Read POS details</button>
@@ -31,10 +30,10 @@ label{display:block;margin:14px 0}input{accent-color:#237a48}footer{border-top:1
 <button id="stop" disabled>Stop and clear</button>
 <div id="review" hidden><h2>Review in Dispatch</h2>
 <p id="testnote" hidden><strong>This is a test.</strong> Compare the Dispatch preview with Impact, then press Cancel in Dispatch. Do not press Save.</p>
-<p>Open POS → Import policies in one Dispatch tab. Leave the policy text empty. Check the account and review all household matches before saving.</p>
-<label>Dispatch site <select id="site"><option>www.dispatchdialer.com</option><option>dispatchdialer.com</option></select></label>
-<label><input type="checkbox" id="confirm"> Both tabs are for my own agent account.</label>
+<p>In Dispatch, open POS and press Import policies. Leave the box empty. Other Dispatch tabs can stay open. The assistant finds the right one.</p>
+<label><input type="checkbox" id="confirm"> Impact and Dispatch are both signed in to my own account.</label>
 <button class="primary" id="send" disabled>Fill Dispatch preview</button>
+<div id="issues" role="alert"></div>
 </div>
 <footer><small>Policy text stays in this tab until you choose to transfer it. Keep this tab in front while it reads. Closing it discards the batch. Dispatch handles review and saving separately.</small></footer>
 </section></main><script src="review.js" type="module"></script></html>

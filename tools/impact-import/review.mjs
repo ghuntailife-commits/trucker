@@ -1,4 +1,5 @@
-import {inbox,openDetail,details,fillPreview} from './page.mjs';
+import {inbox,openDetail,details} from './page.mjs';
+import {SITES,Refused,fill} from './dispatch.mjs';
 import {reconcile} from './batch.mjs';
 const $=id=>document.getElementById(id), source=Number(location.hash.slice(1));
 const status=t=>$('status').textContent=t;
@@ -168,6 +169,7 @@ function clear(message,keepCounts=false){
   batch=null;
   $('review').hidden=$('capture').hidden=$('resume').hidden=$('testnote').hidden=true;
   $('stop').disabled=$('send').disabled=true;
+  $('issues').textContent='';
   $('scan').disabled=$('sample').disabled=false;
   $('confirm').checked=false;
   $('progress').value=0;
@@ -225,34 +227,24 @@ addEventListener('beforeunload',event=>{
 });
 $('stop').onclick=()=>clear('Batch discarded. Return Impact to page one before restarting.');
 $('confirm').onchange=()=>{$('send').disabled=!$('confirm').checked};
-$('site').onchange=()=>{$('confirm').checked=false;$('send').disabled=true};
 $('send').onclick=async()=>{
-  const run=batch,origin='https://'+$('site').value;
+  const run=batch;
   if(!run?.result||!$('confirm').checked)return;
-  const permission={origins:[origin+'/*']};
-  $('send').disabled=$('site').disabled=$('confirm').disabled=true;
+  const permission={origins:SITES.map(site=>site+'/*')};
+  $('send').disabled=$('confirm').disabled=$('stop').disabled=true;
+  $('issues').textContent='';
   try{
-    if(!await chrome.permissions.request(permission))throw Error();
-    active(run);
-    const tabs=await chrome.tabs.query({url:origin+'/*'});
-    if(tabs.length!==1)throw Error();
-    $('stop').disabled=true;
-    const ok=await runIn(run,tabs[0].id,fillPreview,origin,run.result.text);
-    if(!ok)throw Error();
+    if(!await chrome.permissions.request(permission))throw new Refused('permission');
+    await fill(chrome,run.result.text);
     run.sent=true;
     const count=run.result.count;
     // Kept until Stop and clear, so a closed Dispatch dialog does not mean reading Impact again.
     status('Text transferred. Select Read policies in Dispatch and verify '+count+(count===1?' policy':' policies')+' and every household match'+(run.sample?', then press Cancel. This was a test.':' before saving. Press Stop and clear here when you are done.'));
-    $('stop').disabled=false;
-    await chrome.tabs.update(tabs[0].id,{active:true}).catch(()=>{});
-  }catch{
-    if(batch===run){
-      $('issues').textContent='Check Dispatch for existing text. Use one tab with an empty Import POS policies dialog and allow access to the correct site.';
-      $('stop').disabled=false;
-    }
+  }catch(error){
+    $('issues').textContent=error instanceof Refused?error.message:'Something went wrong and the transfer was not confirmed. Check the Dispatch box before trying again.';
   }finally{
     await chrome.permissions.remove(permission).catch(()=>{});
-    $('site').disabled=$('confirm').disabled=false;
+    $('stop').disabled=$('confirm').disabled=false;
     $('confirm').checked=false;
     $('send').disabled=true;
   }

@@ -32,18 +32,18 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
      if(scenario==='pending')body+='\nPolicy Pending data\n'+body.slice(body.indexOf('Insured'),body.indexOf('Comments:')).replace('Stage Active','StatusCode Submitted');
      return r.fulfill({contentType:'text/html',body:'<pre>'+body+'\nThis household has additional policies routing to a different office.</pre>'});
    }
-   if(pathname==='/dialog')return r.fulfill({contentType:'text/html',body:'Import POS policies<textarea class="posta" aria-label="Policy text">existing notes</textarea><button onclick="document.title=1">Save</button>'});
+   if(pathname==='/dialog')return r.fulfill({contentType:'text/html',body:'<div role="dialog" aria-label="Import POS policies"><textarea aria-label="Policy text">existing notes</textarea><button onclick="document.title=1">Save</button></div>'});
    if(['/review.html','/review.js'].includes(pathname))return r.fulfill({path:'dist'+pathname});
    return r.abort();
  });
  await inbox.goto(host+'/Lead/Inbox');await dispatch.goto('https://www.dispatchdialer.com/dialog');
  await p.exposeFunction('api',async(op,id,key,args)=>{
-   if(op==='execute'){let target=tabs.get(id);return [{result:await target.evaluate('('+key+')(...'+JSON.stringify(args)+')')}]}
+   if(op==='execute'){let target=tabs.get(id);return [{documentId:'d'+id,result:await target.evaluate('('+key+')(...'+JSON.stringify(args)+')')}]}
    if(op==='open'){assert.equal(id,host+'/Lead/Inbox');let t=await ctx.newPage();tabs.set(3,t);await t.goto(id);return {id:3}}
    if(op==='get'){await tabs.get(id).waitForLoadState();return {status:'complete',url:tabs.get(id).url()}}
    if(op==='close'){await tabs.get(id).close();tabs.delete(id)}
  });
- await p.addInitScript(()=>{window.chrome={...window.chrome,scripting:{executeScript:({target,func,args})=>window.api('execute',target.tabId,func.toString(),args)},tabs:{create:({url})=>window.api('open',url),get:id=>window.api('get',id),remove:id=>window.api('close',id),query:async()=>[{id:2}],update:async()=>{}},permissions:{request:async()=>true,remove:async()=>true}}});
+ await p.addInitScript(()=>{window.chrome={...window.chrome,scripting:{executeScript:({target,func,args})=>window.api('execute',target.tabId,func.toString(),args)},tabs:{create:({url})=>window.api('open',url),get:id=>window.api('get',id),remove:id=>window.api('close',id),query:async()=>[{id:2,windowId:1}],update:async()=>({windowId:1})},windows:{update:async()=>{}},permissions:{request:async()=>true,remove:async()=>true}}});
  p.on('pageerror',e=>console.log(e.message));
  await p.goto('https://example.invalid/review.html#1');p.setDefaultTimeout(12000);
  const click=id=>p.click('#'+id), status=()=>p.innerText('#status');
@@ -73,7 +73,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await p.waitForFunction(()=>!document.querySelector('#review').hidden||!document.querySelector('#scan').disabled);
  console.log(await status());assert.equal(await p.innerText('#unique'),'2');
  assert.ok(calls.every(url=>/[02]$/.test(url)));assert.equal(await p.innerText('#pos'),'2');
- await click('confirm');await click('send');await p.waitForSelector('#issues:not(:empty)');
+ await click('confirm');await click('send');await p.waitForSelector('#issues:not(:empty)');assert.match(await p.innerText('#issues'),/already has text/);
  assert.equal(await dispatch.inputValue('textarea'),'existing notes');await dispatch.fill('textarea','');
  await click('confirm');await click('send');await p.waitForFunction(()=>/Text transferred/.test(document.querySelector('#status').textContent));
  assert.match(await dispatch.inputValue('textarea'),/1234567[\s\S]+1234568/);await click('stop');assert.equal(await dispatch.title(),'');
