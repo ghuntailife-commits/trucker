@@ -36,3 +36,8 @@ export function withBooking<C extends Pick<Contact, 'callAt' | 'callLen'>>(c: C,
 }
 
 export const lengthLabel = (m: number) => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m / 60} hr`;
+
+/** Something already on the calendar, to check a booking against. */
+export type Busy = { start: number; end: number; label: string };
+/** What a booking at `at` running `len` ms would overlap (touching ends do not count). */
+export const clashesAt = (busy: Busy[], at: number, len: number) => busy.filter(b => b.start < at + len && b.end > at);

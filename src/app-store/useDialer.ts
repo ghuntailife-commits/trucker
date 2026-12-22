@@ -388,13 +388,9 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       // moving a booked appointment (calendar drag, Move): not a new booking and not a dial, just a new time
       // (George, 2026-12-01: every move said "booked an appointment" and counted as another booking)
       if (key === 'reschedule' && tagKind(c.tag) === 'scheduled' && form?.when != null) {
-        const md = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric' });
-        const mdt = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        // the length the agent set, and reminders turned off for it, stay with the appointment (calendar engine, 2026-12-21)
-        const moved = moveBooking(c, 'appt', { at: form.when }, t, CFG.tz);
-        const base = moved.refused ? { ...c, callAt: form.when, confirmedAt: null } : moved.contact;
-        return { contact: { ...base, notes: addNote(c.notes, `${md.format(t)}: Appointment moved to ${mdt.format(form.when)}`) },
-          events: [], message: `${c.first} ${c.last}: appointment moved.` };
+        // the length the agent set, and reminders turned off for it, stay with the appointment; a time already past is
+        // refused and nothing changes (calendar engine, 2026-12-21; Codex review: this path used to save it anyway)
+        return moveBooking(c, 'appt', { at: form.when }, t, CFG.tz);
       }
       const r = disposition(c, tag, t, CFG, { when: form?.when ?? null });
       const line = key === 'sold' && form?.sale ? saleNote(form.sale, t, CFG.tz)

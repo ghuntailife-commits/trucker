@@ -26,7 +26,7 @@ import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { useAiBrief } from '../../src/live/useAiBrief';
 import { occurrencesBetween, REPEAT_LABEL, type MyEvent, type Occurrence } from '../../src/calendar/myEvents';
 import { BLOCK_MS, nextOpenings, type WorkHours } from '../../src/calendar/grid';
-import { eventMins, holdMins, LENGTH_CHOICES, lengthLabel } from '../../src/calendar/duration';
+import { clashesAt, eventMins, holdMins, LENGTH_CHOICES, lengthLabel, type Busy } from '../../src/calendar/duration';
 import { alertLabel } from '../../src/calendar/colors';
 import { Dialog } from './shared';
 import { addNote } from '../../src/rules/engine';
@@ -105,7 +105,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   const agentHex = (id: string) => agentColor(look, others.map(a => a.id), id);
   const teamBlocks: TeamBlock[] = teamOn ? tcal.rows.filter(r => !hideAgents.includes(r.a)).map(r => {
     const who = others.find(a => a.id === r.a)?.name ?? r.a;
-    return { key: `t${r.a}:${r.id}`, at: r.at, name: `${who}: ${r.n}`, company: r.co, label: r.k === 'appt' ? `${who}'s appointment` : `${who}'s callback`, color: agentHex(r.a) };
+    return { key: `t${r.a}:${r.id}`, at: r.at, mins: r.m ?? (r.k === 'appt' ? 30 : 10), name: `${who}: ${r.n}`, company: r.co, label: r.k === 'appt' ? `${who}'s appointment` : `${who}'s callback`, color: agentHex(r.a) };
   }) : [];
   const [q, setQ] = useState('');
   const [showPop, setShowPop] = useState(false);
@@ -158,7 +158,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
     const k = tagKind(x.tag);
     return (it.kind === 'appt' && k === 'scheduled') || (it.kind === 'callback' && k === 'callback');
   };
-  const [proposal, propose] = useState<{ it: CalItem; at: number } | null>(null);
+  const [proposal, propose] = useState<{ it: CalItem; at: number; mins?: number } | null>(null);
   const previewMove = (it: CalItem, at: number | null) => {
     if (at === null) return d.say('That local time does not exist on this day. Choose another time.', 'warn');
     if (at === it.at || !canMove(it)) return;
@@ -174,9 +174,11 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
     d.rebook(x.id, it.kind === 'appt' ? 'appt' : 'callback', { at }, it.at);
   };
   /** Stretch (grid) or pick a length (detail panel, phones). */
-  const resizeTo = (it: CalItem, mins: number) => {
+  const resizeTo = (it: CalItem, mins: number, sure = false) => {
     const x = d.byId.get(it.contactId); if (!x || !canMove(it)) return;
     setSel(it.key);
+    // a longer booking that now runs into something else asks first, like a move does (Codex review of PR #22)
+    if (!sure && mins > (it.mins ?? 30) && clashesAt(busyFor(it.contactId), it.at, mins * 60_000).length) return propose({ it, at: it.at, mins });
     d.rebook(x.id, it.kind === 'appt' ? 'appt' : 'callback', { mins }, it.at);
   };
 
@@ -225,19 +227,24 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
   },[requested,onRequested,nextOpen]);
   const [showOpen, setShowOpen] = useState(false);
   const [editHours, setEditHours] = useState(false);
-  // Suggest only times in this visible day. Never book until the agent confirms.
-  const review = useMemo(() => {
-    if (!proposal) return null;
-    const {at,it} = proposal;
-    const busy: {start:number; end:number; label:string}[] = [];
+  /** Everything else on the agent's calendar, to check a moved or longer booking against. */
+  const busyFor = (skip: string): Busy[] => {
+    const busy: Busy[] = [];
     for (const x of d.contacts) {
-      if (x.id !== it.contactId && x.callAt != null && ['scheduled','callback'].includes(tagKind(x.tag)))
+      if (x.id !== skip && x.callAt != null && ['scheduled','callback'].includes(tagKind(x.tag)))
         busy.push({start:x.callAt,end:x.callAt+holdMins(x)*60_000,label:'Appointment or callback'});
     }
     for (const o of occ) busy.push({start:o.start,end:o.start+o.mins*60000,label:'Personal event'});
     for (const g of cal?.others ?? []) if (!g.allDay) busy.push({start:g.start,end:g.end,label:'Google Calendar'});
-    const len = (it.mins ?? 30)*60_000;   // the whole booking, not just its first half hour
-    const clashes = (t:number) => busy.filter(b=>b.start<t+len && b.end>t);
+    return busy;
+  };
+  // Suggest only times in this visible day. Never book until the agent confirms.
+  const review = useMemo(() => {
+    if (!proposal) return null;
+    const {at,it} = proposal;
+    const busy = busyFor(it.contactId);
+    const len = (proposal.mins ?? it.mins ?? 30)*60_000;   // the whole booking (at its new length), not just its first half hour
+    const clashes = (t:number) => clashesAt(busy, t, len);
     const conflicts = clashes(at);
     const available:number[] = [];
     const {start:open,end:close,days:workdays} = mine.hours;
@@ -248,7 +255,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
       return workdays.includes(p.wd) && minute>=open && minute+len/60000<=close;
     };
     const outside = !inHours(at);
-    if (conflicts.length || outside) {
+    if ((conflicts.length || outside) && proposal.mins == null) {
       for (let t=day; t+len<=dayEnd; t+=BLOCK_MS) {
         if (t>=start && t+len<=end && t>d.now && t!==it.at && inHours(t) && !clashes(t).length) available.push(t);
       }
@@ -486,14 +493,16 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         }} onClose={() => setCreating(null)}
         onBook={(id, kind, at, email) => { d.book(id, kind, at, email); setSel((kind === 'appt' ? 'a' : 'c') + id); }}
         onSave={saveMine} />}
-      {proposal && <Dialog title={proposal.it.kind === 'appt' ? 'Move appointment?' : 'Move callback?'} onClose={() => propose(null)}>
+      {proposal && <Dialog title={proposal.mins != null ? 'Change length?' : proposal.it.kind === 'appt' ? 'Move appointment?' : 'Move callback?'} onClose={() => propose(null)}>
         <p><b>{d.byId.get(proposal.it.contactId)?.first} {d.byId.get(proposal.it.contactId)?.last}</b></p>
-        <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
-          <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>
+        {proposal.mins != null
+          ? <dl className="dl move-summary"><dt>From</dt><dd>{lengthLabel(proposal.it.mins ?? 30)}</dd><dt>To</dt><dd>{lengthLabel(proposal.mins)}</dd></dl>
+          : <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
+          <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>}
         <div className={styles.notice} aria-live="polite">
-          <strong>{timeOnly(proposal.at)} – {timeOnly(proposal.at+(proposal.it.mins ?? 30)*60_000)} {TZ_ABBR}</strong>
+          <strong>{timeOnly(proposal.at)} – {timeOnly(proposal.at+(proposal.mins ?? proposal.it.mins ?? 30)*60_000)} {TZ_ABBR}</strong>
           {(() => { const x = d.byId.get(proposal.it.contactId); const k = proposal.it.kind === 'appt' ? 'appt' : 'callback';
-            return x && eventMins(x, k) !== holdMins(x) ? <p>Holds {holdMins(x)} minutes here · {eventMins(x, k)}-minute Google Calendar {k === 'appt' ? 'appointment' : 'callback'}</p> : null; })()}
+            return x && proposal.mins == null && eventMins(x, k) !== holdMins(x) ? <p>Holds {holdMins(x)} minutes here · {eventMins(x, k)}-minute Google Calendar {k === 'appt' ? 'appointment' : 'callback'}</p> : null; })()}
           {review?.local && <p>Contact’s local time · {review.local}</p>}
           {review?.outside && <p>Outside your working hours</p>}
           {review?.conflicts.map((b,i)=><p className="clash" key={i}>{b.label} overlaps · {timeOnly(b.start)} – {timeOnly(b.end)}</p>)}
@@ -507,7 +516,8 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
         <div className="move-actions">
           <button className="btn" autoFocus onClick={() => propose(null)}>Cancel</button>
           <button className="btn primary" disabled={!canMove(proposal.it) || proposal.at < d.now}
-            onClick={() => { propose(null); moveTo(proposal.it, proposal.at); }}>{overlap ? 'Move anyway' : 'Confirm move'}</button>
+            onClick={() => { propose(null); if (proposal.mins != null) resizeTo(proposal.it, proposal.mins, true); else moveTo(proposal.it, proposal.at); }}>
+            {proposal.mins != null ? (overlap ? 'Change anyway' : 'Change length') : overlap ? 'Move anyway' : 'Confirm move'}</button>
         </div>
       </Dialog>}
       {editHours && <HoursDialog hours={mine.hours} onClose={() => setEditHours(false)} onSave={h => { mine.setHours(h); d.say('Working hours saved.'); }} />}
