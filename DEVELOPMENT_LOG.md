@@ -181,3 +181,6 @@ Before release reconcile #23 with the calendar fixes and review #26 separately. 
 ## 2026-12-21 9:50 PM ET - PR #22 blockers fixed (Claude)
 claude/calendar-engine 211c6ce: Codex's 7 blockers fixed (see CURRENT_WORK.md), latest main merged, permanent tests in test/calendarReview.test.ts. 855 tests, build passes, preview success. Not deployed; waiting on Codex's final review, then George.
 Separate: claude/nav-pos-theme b5c8d54 (POS under Today in the sidebar; Night mode switch at the foot of the sidebar, out of the profile menu), go-live card posted to George.
+
+## 2026-12-21 · Codex · Review handoff
+Published only the encrypted validation file on review/show-patterns-50 at 75dc12e, based on #26 ab97485. Verified remote round trip byte-for-byte and offline Vitest pass. Live comparison pending in an authorized local environment. Do not merge the branch or commit decrypted data, results or credentials.
