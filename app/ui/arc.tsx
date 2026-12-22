@@ -452,7 +452,7 @@ function Report({ asks }: { asks: ArcAsk[] }) {
   </details>;
 }
 
-type FolderRow = { id: string; name: string; from: string; count: number; syncedAt?: number; error?: string; pending?: number };
+type FolderRow = { id: string; name: string; from: string; count: number; syncedAt?: number; error?: string; pending?: number; failed?: { name: string; why: string; tries: number }[] };
 /** Admin: Drive folders Spotter reads and keeps up to date every morning (new transcripts and notes come in by themselves). */
 function Folders() {
   const [open, setOpen] = useState(false);
@@ -473,13 +473,14 @@ function Folders() {
   return <div className="arcasks">
     <button className="cchatpick" onClick={() => setOpen(o => !o)}>{open ? '−' : '+'} Linked Drive folders{rows.length ? ` (${rows.length})` : ''}</button>
     {open && <div className="arcask">
-      <p className="muted small">Google Docs and text files in the folder (and its subfolders) go into {BOT}. It checks for new and changed files every morning.</p>
+      <p className="muted small">Google Docs, PDFs, Word, PowerPoint, Excel and text files in the folder (and its subfolders) go into {BOT}. It checks for new and changed files every morning.</p>
       <input className="input" placeholder="Google Drive folder link" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} />
       <input className="input" placeholder="Credit, e.g. Simon Arias" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} />
       <span className="bar"><button className="btn primary" disabled={!f.link.trim()} onClick={() => void add()}>Link folder</button><span className="muted small">{msg}</span></span>
       {rows.map(r => <div key={r.id} className="arcvid small">
         <b>{r.name}</b>{r.from ? ` · ${r.from}` : ''}
         <div className={r.error ? 'c-red' : 'muted'}>{r.error ? r.error : !r.syncedAt ? 'Reading…' : `${r.count} files${r.pending ? `, ${r.pending} still to read` : ''} · checked ${when(r.syncedAt)}`}</div>
+        {!!r.failed?.length && <div className="c-red">{r.failed.length} couldn’t be read{r.failed.some(x => x.tries < 3) ? ' (trying again next run)' : ' (Check now tries again)'}: {r.failed.map(x => `${x.name} (${x.why})`).join('; ')}</div>}
         <span className="bar"><button className="linkish" onClick={() => void call('POST', '/api/arc/folders', { sync: r.id }).then(load)}>Check now</button>
           <button className="linkish" onClick={() => { if (window.confirm(`Unlink "${r.name}" and remove its files from ${BOT}? Nothing in Drive changes.`)) void call('POST', '/api/arc/folders', { remove: r.id }).then(load); }}>Unlink</button></span>
       </div>)}
