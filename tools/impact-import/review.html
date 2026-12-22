@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dispatch · Impact import</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4f7;color:#172036;font:16px/1.55 system-ui}
+main{max-width:850px;margin:7vh auto;padding:20px}header{font:600 24px Georgia}header span{font:600 13px system-ui;color:#64718a;margin-left:10px}
+section{margin:22px 0;padding:clamp(18px,4vw,38px);background:white;border:1px solid #dbe1e9;border-radius:18px}
+h1{font:600 32px Georgia;margin:0}h2{font-size:18px}p,small{color:#526078}small{display:block;line-height:1.6}
+dl{display:flex;flex-wrap:wrap;gap:14px;background:linear-gradient(115deg,#e3f3e9,#f6f8fb);border-radius:12px;padding:18px}
+#held{padding-left:22px;color:#526078}#held:empty{display:none}dl div{flex:1 1 120px}dt{font-size:13px;font-weight:600}dd{font:600 30px Georgia;margin:6px 0;color:#176641}
+button,select{font:600 14px system-ui;border-radius:9px;border:1px solid #ced6e3;color:#22417a;background:white;padding:11px 15px;margin:4px 4px 4px 0;cursor:pointer}
+button.primary{color:white;background:#23447b;border-color:#23447b}button:disabled{opacity:.45;cursor:default}
+progress{width:100%;accent-color:#237a48}#status{color:#172036;font-weight:600}#issues{color:#973122}
+label{display:block;margin:14px 0}input{accent-color:#237a48}footer{border-top:1px solid #dde3ed;margin-top:20px;padding-top:12px}
+@media(prefers-color-scheme:dark){body{background:#10192a;color:#eef3fa}section{background:#1b283e;border-color:#30425d}p,small,header span,#held{color:#b9c6dc}dl{background:#173932}dd{color:#a4edc0}#issues{color:#ffacac}#status{color:white}button,select{background:#22334d;color:white;border-color:#455674}}
+</style>
+<main>
+<header>Dispatch <span>POS &nbsp; / &nbsp; Impact Mobile</span></header>
+<section><h1>Import assigned policies</h1>
+<p>Start on page one of your Impact inbox with Me and All selected. Keep that tab open and unchanged. Only POS rows will be read.</p>
+<dl><div><dt>Inbox entries</dt><dd id="total">—</dd></div><div><dt>POS entries</dt><dd id="pos">—</dd></div><div><dt>Pages read</dt><dd id="read">0</dd></div><div><dt>Unique policies</dt><dd id="unique">0</dd></div></dl>
+<progress id="progress" value="0" max="1"></progress>
+<p id="status" role="status">Ready to check your inbox.</p>
+<p id="routing" role="status" hidden></p>
+<ul id="held" aria-label="Entries to check by hand"></ul>
+<div id="issues" role="alert"></div>
+<button id="sample">Test first 2 visible POS entries</button>
+<button class="primary" id="scan">Check inbox</button>
+<button class="primary" id="capture" hidden>Read POS details</button>
+<button class="primary" id="resume" hidden>Resume</button>
+<button id="stop" disabled>Stop and clear</button>
+<div id="review" hidden><h2>Review in Dispatch</h2>
+<p id="testnote" hidden><strong>This is a test.</strong> Compare the Dispatch preview with Impact, then press Cancel in Dispatch. Do not press Save.</p>
+<p>Open POS → Import policies in one Dispatch tab. Leave the policy text empty. Check the account and review all household matches before saving.</p>
+<label>Dispatch site <select id="site"><option>www.dispatchdialer.com</option><option>dispatchdialer.com</option></select></label>
+<label><input type="checkbox" id="confirm"> Both tabs are for my own agent account.</label>
+<button class="primary" id="send" disabled>Fill Dispatch preview</button>
+</div>
+<footer><small>Policy text stays in this tab until you choose to transfer it. Keep this tab in front while it reads. Closing it discards the batch. Dispatch handles review and saving separately.</small></footer>
+</section></main><script src="review.js" type="module"></script></html>
