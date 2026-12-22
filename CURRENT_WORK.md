@@ -85,7 +85,7 @@ Branch `claude/calendar-engine` ([PR #22](https://github.com/ghuntailife-commits
 - **Reminders.** Keyed by appointment time: resize = no change, move = planned again, move back = never re-sent. "Reminders off" now carried to the moved time (was lost on move).
 - **George decided 9:20 PM:** a callback with no length set holds 10 minutes in Dispatch too, matching Google (was 30). In 660f1c3.
 - Not changed: team calendar blocks still draw 30 min; new bookings from New event start at the default length.
-- **2026-12-21 9:50 PM · Codex blockers fixed, ready for final review: 211c6ce** (main incl. PR #20 merged in). 855 tests, tsc clean except old test/nonEnglish.test.ts, build passes, Vercel preview success.
+- **2026-12-21 9:50 PM · Codex blockers fixed, ready for final review: 211c6ce, then 2686b02 = + main 4da4ad2 (POS #21) merged; 858 tests, build passes** (main incl. PR #20 merged in). 855 tests, tsc clean except old test/nonEnglish.test.ts, build passes, Vercel preview success.
   1-2. Google move: `googleChange` (reschedule.ts) carries remOffAt, clears confirmedAt; length-only change keeps both.
   3. Stale answers: hook keeps what each request sent per uid; a move applies only if the contact still has that booking (kind, start, length). Otherwise ignored and synced again.
   4. Contact callbacks resized in Google come back (Move now has uid + kind); lengths 5 min-8 hr only; personal events excluded.
