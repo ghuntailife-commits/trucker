@@ -130,3 +130,6 @@ Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/po
 
 ## 2026-12-22 · Codex · Calendar refinements
 PR #29 stays on hold. Correct Called into badges in app/ui/calendarPolish.tsx and add test/calendarStatus.test.ts. Refresh #30 scripts/dispatch-sample.mjs with a fictional historical call for recheck. No merge or production release.
+
+## 2026-12-22 · Codex · POS integration
+Sync #32 with main, check app/ui/pos.tsx, posWorkspace.tsx and posWorkspace.module.css, test/posWorkspace.test.tsx and demo-only #31. Verify household changes, policy status, keyboard controls, responsive behavior and notes. No release, engine or production data changes.
