@@ -368,3 +368,6 @@ No merge, deploy, import or save. George supplied AIL's plan abbreviation list (
    It gets 120 of 136 term and 246 of 254 whole life codes, mixes none of them up, and catches none of the 73 child, spouse and adjustable rider codes. Everything else stays flagged. Possible additions after checking the PDF: TG10UW, TRUW10, YRUW10, YRGR10, YRSR10, WAART (term) and F8/F18 (funeral whole life). Keep the existing ADB, WP, GIO, TERM ILL and CTR handling; those rider codes are not on this list.
 2. STRC10FN itself is not on the list. TRC10FN is, as "10 Yr Ren/Conv", which fits George's confirmation. WLR4FS, WLEX4FN, WLEX4MN and WLP9MN are also not listed exactly, but their whole life families are.
 3. test/posWorkspace.test.tsx:107 adds a new type error (cast to Contact). Use `as unknown as Contact`.
+
+## 2026-12-22 · Codex — Today redesign in progress
+`review/today-workspace` from f3740d8. Today markup in app/page.tsx and scoped styles. No engine or POS edits. Sample screenshot review only, no production release.
