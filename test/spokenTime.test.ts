@@ -14,7 +14,7 @@ it.each([
  ['Contact: 7 o’clock Wednesday',['wednesday'],[h(7)]],
  ['Agent: Let me check. Seven.',[],[h(7)]],
  ['Agent: 6 p.m. tomorrow',['tomorrow'],[h(6)]],
-])('reads %s',(line,days,times)=>expect(saidTimes(line)).toEqual({days,times}));
+])('reads %s',(line,days,times)=>expect(saidTimes(line)).toMatchObject({days,times}));
 it.each(['Contact: I have six kids.','Agent: It takes about ten minutes.','Contact: I drove for 12 years.','Contact: Okay, sounds good.',
  'Agent: around 5 percent','Contact: One of us will be there.','Contact: After two years I quit.','Contact: Route 6 is closed.','Agent: Four, wow.','Contact: Two of them.','Agent: at 100 dollars'])('finds no clock time in %s',line=>expect(saidTimes(line).times).toEqual([]));
 it('matches a slot said back, and refuses another hour or another day',()=>{

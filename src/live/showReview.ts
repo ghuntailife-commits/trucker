@@ -1,6 +1,6 @@
 // The screen's side of the AI conversation review. It sends where a call is, never what was said.
 import {db} from './supabase';
-import {REVIEW_CONSENT,skipLabels,type Case,type Reading,type SkipReason} from '../reports/showInsights';
+import {REVIEW_CONSENT,revisionOf,skipLabels,type Case,type Reading,type SkipReason} from '../reports/showInsights';
 
 async function token(){
   const {data}=await db().auth.getSession();
@@ -23,6 +23,6 @@ export async function reviewOne(agent:string,row:Case,signal:AbortSignal):Promis
     res.status===403?'This agent’s calls are unavailable.':res.status===429?'Daily AI review limit reached. Continue tomorrow.':'Review interrupted. Retry the remaining calls.');
   const value=await res.json();
   if(value.skipped)return Object.hasOwn(skipLabels,value.reason)?value.reason:'invalid';
-  if(!value.reading||value.reading.turns!==row.lines.length)throw Error('A transcript changed. Reload this report.');
+  if(!value.reading||value.rev!==revisionOf(row.lines))throw Error('A transcript changed. Reload this report.');
   return value.reading;
 }

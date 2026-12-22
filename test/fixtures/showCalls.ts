@@ -53,7 +53,7 @@ C: Tuesday at six, right?
 A: Wednesday.`,
 {},[
  {key:'repeat',turns:[2,3],why:'a different day',stop:'code'},{key:'confirm',turns:[1,2],why:'the agent changed the day',stop:'code'},
- {key:'agree',turns:[2,3],why:'the client did not accept Wednesday',stop:'model'}],['offer']),
+ {key:'agree',turns:[2,3],why:'the client did not accept Wednesday',stop:'code'}],['offer']),
 call('different-hour',`
 A: So that's tonight at seven.
 C: Tonight at six is what I wrote down.
@@ -72,7 +72,7 @@ C: Wednesday works, she's home then.
 A: Wednesday at noon. If something comes up, text me before then.
 C: Will do.`,
 {offer:[1,3],conflict:[2],flexible:[3],solved:[3,4],agree:[3,4],confirm:[4,5],backup:[5]},[
- {key:'solved',turns:[2,3],why:'the client had not accepted yet',stop:'code'},{key:'agree',turns:[1,2],why:'the client turned Monday down',stop:'model'},
+ {key:'solved',turns:[2,3],why:'the client had not accepted yet',stop:'code'},{key:'agree',turns:[1,2],why:'the client turned Monday down',stop:'code'},
  {key:'fallback',turns:[5,6],why:'no second time was set',stop:'model'}],['recap']),
 call('conflict-left-open',`
 A: Does Monday at six work?
@@ -80,8 +80,8 @@ C: I'm on call that night.
 A: Okay, well, I'll put you down anyway.
 C: I guess. Unless I get called in.`,
 {offer:[1],conflict:[2],hesitant:[4]},[
- {key:'solved',turns:[3,4],why:'nothing was worked out',stop:'model'},{key:'promise',turns:[4],why:'unsure, not a promise',stop:'model'},
- {key:'agree',turns:[1,2],why:'the client raised a problem instead',stop:'model'}]),
+ {key:'solved',turns:[3,4],why:'nothing was worked out',stop:'model'},{key:'promise',turns:[4],why:'unsure, not a promise',stop:'code'},
+ {key:'agree',turns:[1,2],why:'the client raised a problem instead',stop:'code'}]),
 call('availability',`
 A: Tomorrow at six. Anything going on that evening, practice or a shift?
 C: No, I'm off all day tomorrow.
@@ -110,7 +110,7 @@ C: Yes, it opened and I see your name.
 A: Tap that at six tomorrow. Will you reply yes to my reminder text?
 C: Yes, I'll reply.`,
 {duration:[1],link:[1,2],recap:[3],text:[3,4]},[
- {key:'promise',turns:[4],why:'promised a reply, not to attend',stop:'model'},{key:'duration',turns:[3],why:'no length given',stop:'code'}],['offer','agree']),
+ {key:'promise',turns:[4],why:'promised a reply, not to attend',stop:'code'},{key:'duration',turns:[3],why:'no length given',stop:'code'}],['offer','agree']),
 call('link-only-mentioned',`
 A: You'll get a link by text.
 C: Okay.
@@ -165,14 +165,14 @@ A: Wednesday or Thursday. We can go early or late, whatever fits around your shi
 C: Thursday, late.`,
 {offer:[3],choice:[3,4],flexible:[3]},[
  {key:'urgency',turns:[1],why:'openings are not a reason',stop:'model'},{key:'repeat',turns:[3,4],why:'a choice with no clock time',stop:'code'},
- {key:'agree',turns:[3,4],why:'picked from two options',stop:'model'}]),
+ {key:'agree',turns:[3,4],why:'picked from two options',stop:'code'}]),
 call('backup-time',`
 A: Tuesday at six. If your shift runs over, can we fall back to Wednesday at six?
 C: Wednesday at six is fine as a backup.
 A: Just text me if you need it.
 C: I'll do that.`,
 {offer:[1],fallback:[1,2],backup:[3]},[
- {key:'repeat',turns:[1,2],why:'said back the second time, not the appointment',stop:'model'},{key:'promise',turns:[4],why:'promised a text, not to attend',stop:'model'},
+ {key:'repeat',turns:[1,2],why:'said back the second time, not the appointment',stop:'model'},{key:'promise',turns:[4],why:'promised a text, not to attend',stop:'code'},
  {key:'fallback',turns:[3,4],why:'no second time in those turns',stop:'code'}],['agree','text','flexible']),
 call('agent-speaks-for-client',`
 A: So you'll be there tomorrow at six and you'll write that down for me.

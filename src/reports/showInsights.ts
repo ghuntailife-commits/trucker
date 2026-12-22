@@ -44,10 +44,20 @@ export const skipLabels={
   scope:'Truckers booking could not be verified',unavailable:'Call unavailable', short:'Too few turns', long:'Transcript too long', speakers:'Missing speaker',
   no_tool:'No tool call', multiple:'Multiple tool calls', truncated:'Response cut short',
   unusable:'Marked unusable', invalid:'Invalid response', citation:'No valid citations',
-  incomplete:'Transcript incomplete', timeout:'Timed out twice', provider:'AI service unavailable', busy:'Already being reviewed', attempts:'Try again tomorrow'
+  incomplete:'Transcript incomplete', coverage:'Too few words for the call length to judge', unmatched:'Could not match one call to this booking',
+  moved:'Contact or number no longer on this agent’s Truckers list', changed:'Transcript changed since it was reviewed', timeout:'Timed out', provider:'AI service unavailable', busy:'Already being reviewed', attempts:'Try again tomorrow'
 };
 export type SkipReason=keyof typeof skipLabels;
-export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number;/** times the speaker changed */exchanges?:number};
+export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number;/** times the speaker changed */exchanges?:number;/** no call length to check the transcript against */unmeasured?:true};
+/** A fingerprint of the exact lines. Turn numbers saved for one set of lines are only good for the same set. */
+export function revisionOf(lines:string[]){
+  let a=0xdeadbeef,b=0x41c6ce57;
+  const s=lines.join('\n');
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);
+  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);
+  return lines.length+'-'+(b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0');
+}
 export type Case={id:string;lines:string[];sample:Sample;delay?:number;contact?:string};
 export type Reviewed=Case & Reading;
 

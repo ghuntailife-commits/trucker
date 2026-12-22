@@ -52,6 +52,13 @@ it('counts skips, unknowns, unsure labels and wrong turns apart from right and w
   expect(r).toMatchObject({calls:5,scored:4,excluded:{timeout:1},usd:.01,ms:11000,slowest:9000});
   expect(table(r)).not.toMatch(/\ba\b.*Agent:/);
 });
+it('measures the length rule against calls people marked complete or not',()=>{
+  const ok:Run={answer:{reading:{clientShare:0,turns:1,longestAgentRun:0,findings:[]}}},skip=(reason:'incomplete'|'coverage'|'speakers'):Run=>({answer:{skipped:true,reason}});
+  const g:Labeled[]=[true,true,false,false,undefined].map((complete,i)=>({id:String(i),yes:{},complete}));
+  const r=evaluate(g,new Map([['0',ok],['1',skip('coverage')],['2',skip('incomplete')],['3',ok],['4',ok]]),'labeled calls');
+  expect(r.coverage).toEqual({completeKept:1,completeSkipped:1,partialKept:1,partialSkipped:1});
+  expect(table(r)).toContain('wrongly skipped 1');
+});
 it('calls a behavior ready only on enough hand-labeled calls that clear every bar',()=>{
   const make=(tp:number,fn:number,fp:number,tn:number,source:'made-up'|'labeled calls'='labeled calls')=>{
     const kinds=[...Array(tp).fill([1,1]),...Array(fn).fill([1,0]),...Array(fp).fill([0,1]),...Array(tn).fill([0,0])] as number[][];

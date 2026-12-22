@@ -3,13 +3,13 @@
 import { cues,type Cue,type Reading,type SkipReason } from '../reports/showInsights';
 
 /** Every behavior is either in yes (with the turns that show it), in unsure (people couldn't decide), or absent. */
-export type Labeled={id:string;yes:Partial<Record<Cue,number[]>>;unsure?:Cue[]};
+export type Labeled={id:string;yes:Partial<Record<Cue,number[]>>;unsure?:Cue[];/** does the transcript hold the whole call? checks the length rule in showCall */complete?:boolean};
 export type Answer={reading:Reading}|{skipped:true;reason:SkipReason};
 export type Run={answer:Answer;ms?:number;usd?:number};
 export type Rate={value:number|null;lo:number;hi:number};
 export type Score={key:Cue;tp:number;fp:number;tn:number;fn:number;unknown:number;unsure:number;/** right behavior, wrong turns */miscited:number;
   precision:Rate;recall:Rate;f1:number|null;status:'ready'|'more_examples'|'needs_work'};
-export type Report={source:'made-up'|'labeled calls';calls:number;scored:number;excluded:Record<string,number>;scores:Score[];usd:number|null;ms:number|null;slowest:number|null};
+export type Report={source:'made-up'|'labeled calls';calls:number;scored:number;excluded:Record<string,number>;/** calls a person marked complete or not, against what the length rule did */coverage:{completeKept:number;completeSkipped:number;partialKept:number;partialSkipped:number};scores:Score[];usd:number|null;ms:number|null;slowest:number|null};
 
 /** What a behavior must reach before it may be used for coaching. George's read-back targets (2026-12-22), applied to all.
  *  Fixed before any run. Don't lower them to make a run pass. */
@@ -45,8 +45,15 @@ export function evaluate(gold:Labeled[],runs:Map<string,Run>,source:Report['sour
     const good=(precision.value??0)>=GATE.precision&&(recall.value??0)>=GATE.recall&&s.unknown<=GATE.unknown*(judged+s.unknown)&&s.miscited<=GATE.miscited*s.tp;
     return {key,...s,precision,recall,f1,status:!enough?'more_examples':good?'ready':'needs_work'};
   });
+  const coverage={completeKept:0,completeSkipped:0,partialKept:0,partialSkipped:0};
+  for(const g of gold){
+    const a=runs.get(g.id)?.answer;
+    if(!a||g.complete==null)continue;
+    const skipped='skipped' in a&&(a.reason==='incomplete'||a.reason==='coverage');
+    coverage[g.complete?skipped?'completeSkipped':'completeKept':skipped?'partialSkipped':'partialKept']++;
+  }
   const all=[...runs.values()],ms=all.flatMap(r=>r.ms==null?[]:[r.ms]),usd=all.flatMap(r=>r.usd==null?[]:[r.usd]);
-  return {source,calls:gold.length,scored:scored.length,excluded,scores,
+  return {source,calls:gold.length,scored:scored.length,excluded,coverage,scores,
     usd:usd.length?usd.reduce((a,b)=>a+b,0):null,ms:ms.length?ms.reduce((a,b)=>a+b,0):null,slowest:ms.length?Math.max(...ms):null};
 }
 const p=(r:Rate)=>r.value==null?'none':`${Math.round(r.value*100)}% (${Math.round(r.lo*100)}-${Math.round(r.hi*100)})`;
@@ -54,7 +61,8 @@ const p=(r:Rate)=>r.value==null?'none':`${Math.round(r.value*100)}% (${Math.roun
 export function table(r:Report){
   const skipped=Object.entries(r.excluded).map(([k,n])=>`${k} ${n}`).join(', ')||'none';
   return [`Source: ${r.source}. Calls ${r.calls}, scored ${r.scored}, excluded: ${skipped}.`,
-    `Cost: ${r.usd==null?'not measured':'$'+r.usd.toFixed(2)}. Time: ${r.ms==null?'not measured':Math.round(r.ms/1000)+' s, slowest '+Math.round(r.slowest!/1000)+' s'}.`,'',
+    `Cost: ${r.usd==null?'not measured':'$'+r.usd.toFixed(2)}. Time: ${r.ms==null?'not measured':Math.round(r.ms/1000)+' s, slowest '+Math.round(r.slowest!/1000)+' s'}.`,
+    `Length check: complete calls kept ${r.coverage.completeKept}, wrongly skipped ${r.coverage.completeSkipped}; partial calls skipped ${r.coverage.partialSkipped}, wrongly kept ${r.coverage.partialKept}.`,'',
     '| Behavior | TP | FP | TN | FN | Precision (95%) | Recall (95%) | F1 | Unknown | Unsure | Wrong turns | Status |','|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...r.scores.map(s=>`| ${cues.find(c=>c[0]===s.key)![2]} | ${s.tp} | ${s.fp} | ${s.tn} | ${s.fn} | ${p(s.precision)} | ${p(s.recall)} | ${s.f1==null?'none':s.f1.toFixed(2)} | ${s.unknown} | ${s.unsure} | ${s.miscited} | ${s.status} |`)].join('\n');
 }

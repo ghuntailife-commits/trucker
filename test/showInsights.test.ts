@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {coachingItems} from '../src/reports/showCoaching';
 import {comparison,similarCalls,answeredAsk,candidates,contrast,selectCases,stages,wordStats,type Reviewed} from '../src/reports/showInsights';
-import {linesOf,looksIncomplete,prompt,readObservation,speakerProblem} from '../src/coach/showAnalysis';
+import {linesOf,prompt,readObservation,speakerProblem} from '../src/coach/showAnalysis';
 
 const lines=['Agent: Are you free?', 'Contact: After work.', 'Agent: Can I count on you?', 'Contact: I will be there.'];
 const sample={shown:true,transcript:true,note:false,cues:{},source:{id:'x',lines}};
@@ -79,12 +79,6 @@ it('knows who spoke, or refuses to say',()=>{
  expect(check(body([{userId:'agent',identifier:'agent',content:'Hello?'},{identifier:'contact',content:'Hi.'}],{carrier:'telnyx'}))).toBe('unclear');
  // An agent line that carries our number instead of a user id still counts as the agent.
  expect(linesOf({type:'call.transcript.completed',data:{object:{direction:'outgoing',from:'+12025550100',to:'+12025550114',dialogue:[{identifier:'+12025550100',content:'Hi'}]}}})).toEqual(['Agent: Hi']);
-});
-it('spots a transcript far too thin for the length of the call',()=>{
- expect(looksIncomplete(lines,300)).toBe(true);
- expect(looksIncomplete(lines,60)).toBe(false);
- expect(looksIncomplete(lines)).toBe(false);
- expect(looksIncomplete(['Agent: '+'word '.repeat(600)],300)).toBe(false);
 });
 it('limits like-for-like comparisons to overlapping duration and notice groups',()=>{
  const withCue={...row,delay:60,sample:{...sample,duration:120}};

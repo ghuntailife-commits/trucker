@@ -18,24 +18,38 @@ const minute=60000;
 export function truckerList(name:string){
   return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
 }
+/** Every number saved anywhere on a contact: main, backup, spouse, and for a POS household everyone on it, the numbers
+ *  on its policies and its referrals. Numbers marked wrong still count, because they still tie a call to that household. */
+export function numbersOf(c:Contact){
+  const all=[c.phone,c.backup,c.spouse?.phone,
+    ...(c.pos?.people??[]).flatMap(p=>(p.numbers??[]).map(n=>n.num)),
+    ...(c.pos?.policies??[]).flatMap(p=>[p.home,p.mobile]),
+    ...(c.pos?.service?.referrals??[]).map(r=>r.phone)];
+  return [...new Set(all.map(x=>digits10(x??'')).filter(x=>x.length===10))];
+}
+const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
 /** Who holds each number, across every list. A number is safe only when one Truckers contact holds it.
- *  The browser report and the AI review route both use this, so they can't drift apart. */
-export function numberScope(log:LogEvent[],contacts:Contact[]){
-  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(),excludedContacts=new Set<string>();
-  function mark(phone:string,id:string,allowed:boolean){
-    const n=digits10(phone??'');
+ *  The browser report and the AI review route both use this, so they can't drift apart. The server also passes in the
+ *  team's other POS and Hardcards contacts, which an agent's own screen can't see. */
+export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[]=[]){
+  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(),excludedContacts=new Set<string>(),now=new Map<string,Set<string>>();
+  function mark(n:string,id:string,allowed:boolean){
     if(n.length!==10)return;
     if(!allowed)excludedNumbers.add(n);
     if(!owners.has(n))owners.set(n,new Set());
     owners.get(n)!.add(id);
   }
   for(const c of contacts){
-    const allowed=truckerList(c.list)&&!c.pos;
+    const allowed=truckerContact(c),numbers=numbersOf(c);
     if(!allowed)excludedContacts.add(c.id);
-    mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
+    else now.set(c.id,new Set(numbers));
+    for(const n of numbers)mark(n,c.id,allowed);
   }
-  for(const e of log)mark(e.phone,e.contactId,truckerList(e.list));
-  return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1};
+  for(const c of elsewhere)if(!truckerContact(c))for(const n of numbersOf(c))excludedNumbers.add(n);
+  for(const e of log)mark(digits10(e.phone??''),e.contactId,truckerList(e.list));
+  return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1,
+    /** This agent still has the contact, on a Truckers list, with this number. */
+    holds:(id:string,phone:string)=>!!now.get(id)?.has(phone)};
 }
 export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
   // Check ownership across all lists before narrowing the report. A shared

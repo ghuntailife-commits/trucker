@@ -4,45 +4,57 @@ import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {GET,POST} from '../app/api/coach/show-patterns/route';
 import {forgetScopes,reviewOn} from '../src/coach/showReviewStore';
 import {REVIEW_CONSENT} from '../src/reports/showInsights';
-const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:''}));
+const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null)=>boolean)}));
 vi.mock('../src/ai/spend',()=>({aiClient:(f:string,a:string)=>{h.log.push('client '+f+' '+a);return {messages:{create:h.send}}}}));
 vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(table:string)=>{
   h.log.push('read '+table);
-  const where:((r:Record<string,unknown>)=>boolean)[]=[];
-  let cols='',patch:Record<string,unknown>|null=null,head=false;
-  const rows=()=>(table==='kv'?h.kv:h.events).filter(r=>where.every(f=>f(r)));
-  const pick=(r:Record<string,unknown>)=>{const m=cols.match(/^booking:value->(\d+)$/);return m?{booking:(r.value as unknown[])[Number(m[1])]}:r};
+  type R=Record<string,unknown>;
+  const where:((r:R)=>boolean)[]=[];
+  let cols='',patch:R|null=null,count=false,from=0,to=Infinity;
+  const col=(r:R,k:string)=>k==='value->>token'?(r.value as R)?.token:r[k];
+  const pick=(r:R)=>{const m=cols.match(/^booking:value->(\d+)$/);return structuredClone(m?{booking:(r.value as unknown[])[Number(m[1])]}:r)};
   const run=()=>{
-    if(h.fail===table)return {data:null,error:{message:'down'}};
-    const got=rows();
-    if(patch)for(const r of got)Object.assign(r,patch);
-    return head?{count:got.length,error:null}:{data:got.map(pick),error:null};
+    if(h.fail===table||h.failWhen?.(table,cols,patch))return {data:null,error:{message:'down'}};
+    const got=(table==='kv'?h.kv:h.events).filter(r=>where.every(f=>f(r)));
+    if(patch)for(const r of got)Object.assign(r,structuredClone(patch));
+    return {data:got.slice(from,Math.min(to+1,from+h.pageMax)).map(pick),error:null,...(count?{count:got.length}:{})};
   };
+  // Every query answers a moment later, so two requests really do overlap.
+  const soon=async<T,>(f:()=>T)=>{await new Promise(r=>setTimeout(r,0));return f()};
   const q={
-    select:(c:string,o?:{head?:boolean})=>{cols=c;head=!!o?.head;return q},
-    eq:(k:string,v:unknown)=>{where.push(r=>r[k]===v);return q},gte:(k:string,v:string)=>{where.push(r=>String(r[k])>=v);return q},
-    update:(p:Record<string,unknown>)=>{patch=p;return q},
-    insert:async(r:Record<string,unknown>)=>{
-      if(h.kv.some(x=>x.key===r.key&&x.part===r.part))return {error:{message:'duplicate'}};
-      h.kv.push({...r});return {error:null}},
-    maybeSingle:async()=>{const r=run();return {...r,data:(r as {data:unknown[]|null}).data?.[0]??null}},
-    then:(f:(v:unknown)=>unknown)=>Promise.resolve(run()).then(f)
+    select:(c:string,o?:{count?:string})=>{cols=c;count=!!o?.count;return q},order:()=>q,limit:()=>q,range:(a:number,b:number)=>{from=a;to=b;return q},
+    eq:(k:string,v:unknown)=>{where.push(r=>col(r,k)===v);return q},in:(k:string,v:unknown[])=>{where.push(r=>v.includes(r[k]));return q},
+    like:(k:string,v:string)=>{where.push(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},
+    gte:(k:string,v:string)=>{where.push(r=>String(r[k])>=v);return q},lte:(k:string,v:string)=>{where.push(r=>String(r[k])<=v);return q},
+    update:(p:R)=>{patch=p;return q},
+    insert:(r:R)=>soon(()=>{
+      if(h.failWhen?.(table,'insert',r))return {error:{message:'down'}};
+      if(h.kv.some(x=>x.key===r.key&&x.part===r.part))return {error:{code:'23505',message:'duplicate'}};
+      h.kv.push(structuredClone(r));return {error:null}}),
+    maybeSingle:()=>soon(()=>{const r=run();return {...r,data:r.data?.[0]??null}}),
+    then:(f:(v:unknown)=>unknown,g?:(e:unknown)=>unknown)=>soon(run).then(f,g)
   };
   return q;
 }})}));
 const payload={data:{object:{dialogue:[{userId:'a',content:'Calling about your benefits. Can we meet?'},{content:'Yes'},{userId:'a',content:'Can I count on you?'},{content:'I will be there.'}]}}};
 const booked=Date.parse('2026-12-01T00:04Z'),phone='2025550114';
 const event={kind:'Tag',tag:'SCHEDULED',list:'Texas',phone,at:booked,contactId:'c1',first:'Test',last:'Person'};
-const row=(o={})=>({id:'evt',type:'call.transcript.completed',agent_id:'a',payload,phone,at:new Date(booked).toISOString(),call_id:null,...o});
-const saved=()=>h.kv.filter(r=>String(r.key).startsWith('dispatch-show-ai-'));
-const contacts=(...cs:object[])=>h.kv.push({key:'dispatch-agent-a',part:'c:Texas',value:[{id:'c1',phone,list:'Texas'},...cs]});
+const row=(o={})=>({id:'evt',type:'call.transcript.completed',agent_id:'a',payload,phone,at:new Date(booked).toISOString(),call_id:'x',...o});
+const done=(o={},object={})=>({id:'done-x',type:'call.completed',agent_id:'a',call_id:'x',phone,at:new Date(booked).toISOString(),payload:{data:{object:{duration:45,...object}}},...o});
+const saved=()=>h.kv.filter(r=>r.key==='dispatch-show-ai-a');
+let stamp=0;
+const put=(part:string,value:unknown,key='dispatch-agent-a')=>{h.kv=h.kv.filter(r=>r.key!==key||r.part!==part);h.kv.push({key,part,value,updated_at:'t'+ ++stamp})};
+const contacts=(...cs:object[])=>put('c:Texas',[{id:'c1',phone,list:'Texas'},...cs]);
+const budget=()=>(h.kv.find(r=>r.key==='dispatch-show-ai-budget')?.value as {sent:number[]}|undefined)?.sent.length??0;
+/** Forget every claim and budget, keep the agent's lists. */
+const wipe=()=>{h.kv=h.kv.filter(r=>!String(r.key).startsWith('dispatch-show-ai-'));h.send.mockReset()};
 const post=async(body={},init={})=>{const r=await POST(new Request('https://example.test/api/coach/show-patterns',{method:'POST',body:JSON.stringify({agent:'a',id:'evt',booked,index:0,consent:REVIEW_CONSENT,outcome:'NO_SHOW_LABEL',transcript:'INJECTED_CONTENT',...body}),...init}));return {status:r.status,json:await r.json()}};
 const tool=(input:unknown)=>({content:[{type:'tool_use',name:'record_observations',input}]});
 const good=tool({usable:true,findings:[{key:'promise',turns:[4]}]});
 const timeout=()=>new APIConnectionTimeoutError(),server=(s:number)=>APIError.generate(s,{},'x',new Headers());
 beforeEach(()=>{
- vi.resetAllMocks();forgetScopes();h.log.length=0;h.fail='';
- h.events=[row()];h.kv=[{key:'dispatch-agent-a',part:'l:2026-12',value:[event]}];contacts();
+ vi.resetAllMocks();forgetScopes();h.log.length=0;h.fail='';h.failWhen=undefined;h.pageMax=1000;
+ h.events=[row(),done()];h.kv=[];put('l:2026-12',[event]);contacts();put('rest',{order:['Texas']});
  for(const [k,v] of [['SHOW_PATTERNS_AI','enabled'],['ANTHROPIC_API_KEY','placeholder'],['SHOW_PATTERNS_AGENTS','a'],['SHOW_PATTERNS_DAILY_MAX','']])vi.stubEnv(k,v);
  h.actor.mockResolvedValue({agentId:'a',role:'agent'});
  h.send.mockResolvedValue(good);
@@ -88,50 +100,126 @@ it('sends only server-loaded, masked dialogue and returns turn numbers, never wo
  expect(h.log).toContain('client Coaching a');
 });
 it.each(['POS','Hardcards','Other'])('refuses saved %s bookings',async list=>{
- h.kv[0].value=[{...event,list}];
+ put('l:2026-12',[{...event,list}]);
  expect((await post()).json).toEqual({skipped:true,reason:'scope'});
  expect(h.send).not.toHaveBeenCalled();
 });
 it.each([{phone:'2025550100'},{at:booked+1},{tag:'SOLD'}])('refuses mismatched booking rows %o',async patch=>{
- h.kv[0].value=[{...event,...patch}];
+ put('l:2026-12',[{...event,...patch}]);
  expect((await post()).json.reason).toBe('scope');
  expect(h.send).not.toHaveBeenCalled();
 });
 it.each([['a POS policyholder',{id:'p',phone,list:'POS'}],['a Hardcards contact',{id:'p',phone,list:'Hardcards'}],['another Truckers contact',{id:'p',phone,list:'Ohio'}],['a backup number',{id:'p',phone:'',backup:phone,list:'Ohio'}]])('refuses a number shared with %s, from saved records',async(_n,c)=>{
- contacts(c);h.kv.splice(1,1);
+ contacts(c);
  expect((await post()).json).toEqual({skipped:true,reason:'scope'});
  expect(h.send).not.toHaveBeenCalled();
 });
-it('checks a late transcript against the call it came from',async()=>{
- h.events=[row({call_id:'x',at:new Date(booked+900000).toISOString()})];
- expect((await post()).json.reason).toBe('scope');
- const call={type:'call.completed',agent_id:'a',call_id:'x',phone,at:new Date(booked).toISOString(),payload:{data:{object:{duration:30}}}};
- h.events.push({...call,phone:'2025550100'});
- expect((await post()).json.reason).toBe('scope');
- h.events[1]=call;
+const iso=(ms:number)=>new Date(booked+ms).toISOString(),MIN=60000;
+it('counts every number in a POS household, whoever it belongs to',async()=>{
+ const pos=(o:object)=>({id:'p',phone:'2025550188',list:'POS',pos:{policies:[],...o}});
+ for(const c of [pos({people:[{id:'1',name:'A',roles:[],numbers:[{id:'n',num:phone,label:'Mobile'}]}]}),pos({people:[{id:'1',name:'A',roles:[],numbers:[{id:'n',num:phone,label:'Home',last:{at:1,result:'wrong'}}]}]}),
+   pos({policies:[{home:'',mobile:phone}]}),pos({service:{referrals:[{name:'B',phone}]}}),{id:'p',phone:'2025550188',list:'Ohio',spouse:{first:'S',last:'P',phone}}]){
+   contacts(c);
+   expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ }
+ contacts();
+ // The same household on a teammate's POS list, which this agent's own screen can't see.
+ put('c:POS',[pos({people:[{id:'1',name:'A',roles:[],numbers:[{id:'n',num:phone,label:'Mobile'}]}]})],'dispatch-agent-b');
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('uses who has the contact now, not who had it a minute ago',async()=>{
  expect((await post()).json.reading).toBeTruthy();
+ wipe();
+ put('c:Texas',[{id:'c2',phone:'2025550177',list:'Texas'}]);          // moved to someone else
+ expect((await post()).json).toEqual({skipped:true,reason:'moved'});
+ contacts();
+ put('c:Texas',[{id:'c1',phone:'2025550177',list:'Texas'}]);          // same contact, number replaced
+ expect((await post()).json).toEqual({skipped:true,reason:'moved'});
+ contacts({id:'p',phone,list:'POS'});                                  // now also a policyholder
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('sends nothing when the saved lists come back short, torn or unreadable',async()=>{
+ const blocked=async()=>{forgetScopes();const r=await post();expect(r.status).toBe(502);expect(h.send).not.toHaveBeenCalled()};
+ put('rest',{order:['Texas','POS']});await blocked();                  // a list the account says it has is missing
+ put('rest',{order:['Texas']});
+ put('c:Texas',{not:'a list'});await blocked();
+ contacts();
+ h.failWhen=(t,c)=>t==='kv'&&/value/.test(c)&&!/booking/.test(c);await blocked();
+ h.failWhen=(t,c)=>t==='kv'&&c==='key,part,updated_at';await blocked();
+ h.failWhen=undefined;h.kv=h.kv.filter(r=>r.part!=='rest');await blocked();
+ put('rest',{order:['Texas']});
+ h.pageMax=1;                                                          // the database hands back fewer rows than asked for
+ put('c:Ohio',[{id:'p',phone,list:'Ohio'}]);
+ h.failWhen=undefined;forgetScopes();
+ expect((await post()).json?.reading).toBeUndefined();expect(h.send).not.toHaveBeenCalled();
+});
+it('reads long part lists to the end',async()=>{
+ for(let i=0;i<30;i++)put('c:List'+i,[]);
+ put('c:Ztail',[{id:'p',phone,list:'POS'}]);h.pageMax=7;
+ expect((await post()).json?.reading).toBeUndefined();
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('goes by when the call happened, never by when its transcript arrived',async()=>{
+ const reason=async()=>(await post()).json.reason;
+ h.events=[row(),done({at:iso(-24*60*MIN)})];expect(await reason()).toBe('unmatched');           // yesterday's call, transcript just in
+ h.events=[row(),done({at:iso(0)},{completedAt:iso(-24*60*MIN)})];expect(await reason()).toBe('unmatched');  // the report itself was late
+ h.events=[row({call_id:'z'}),done()];expect(await reason()).toBe('unmatched');                   // another call fits the booking
+ h.events=[row(),done(),done({id:'done-y',call_id:'y',at:iso(2*MIN)})];expect(await reason()).toBe('unmatched'); // two calls do
+ h.events=[row(),done({phone:'2025550100'})];expect(await reason()).toBe('unmatched');
+ h.events=[row({at:iso(20*MIN)})];expect(await reason()).toBe('unmatched');                       // late, and no call to check
+ h.events=[row({call_id:null})];expect(await reason()).toBe('unmatched');                         // nothing says which call
+ h.events=[row(),done({},{duration:0})];expect(await reason()).toBe('unmatched');                 // nobody answered
+ expect(h.send).not.toHaveBeenCalled();
+ h.events=[row({at:iso(600*MIN)}),done(),done({id:'na',call_id:'na',at:iso(-MIN)},{duration:0})];  // hours late, right call, one unanswered try before it
+ expect((await post()).json.reading).toBeTruthy();
+ wipe();h.send.mockResolvedValue(good);
+ h.events=[row({call_id:null}),done()];expect((await post()).json.reading).toBeTruthy();           // one call fits, so it is that one
 });
 it('skips thin transcripts and unclear speakers without paying',async()=>{
- h.events=[row({call_id:'x'}),{type:'call.completed',agent_id:'a',call_id:'x',phone,at:new Date(booked).toISOString(),payload:{data:{object:{duration:400}}}}];
+ h.events=[row(),done({},{duration:600})];
+ expect((await post()).json.reason).toBe('coverage');
+ h.events=[row({payload:{data:{object:{...payload.data.object,status:'in-progress'}}}}),done()];
  expect((await post()).json.reason).toBe('incomplete');
- h.events=[row({payload:{data:{object:{dialogue:[...payload.data.object.dialogue,{identifier:'+12025550199',content:'Hi'}]}}}})];
+ h.events=[row({payload:{data:{object:{dialogue:[...payload.data.object.dialogue,{identifier:'+12025550199',content:'Hi'}]}}}}),done()];
  expect((await post()).json.reason).toBe('speakers');
  expect(h.send).not.toHaveBeenCalled();
 });
-it('retries once when no answer comes back, then gives the reason and moves on',async()=>{
+it('pays once for one call, however many transcript events it has',async()=>{
+ h.events=[row(),row({id:'evt2'}),row({id:'evt3',call_id:null}),done()];
+ const [a,b]=await Promise.all([post(),post({id:'evt2'})]);             // both at the same moment
+ expect([a,b].filter(r=>r.json.reading)).toHaveLength(1);
+ expect([a,b].find(r=>!r.json.reading)!.json).toEqual({skipped:true,reason:'busy'});
+ for(const id of ['evt','evt2','evt3'])expect((await post({id})).json).toMatchObject({saved:true,reading:{turns:4}});
+ expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);expect(saved()).toHaveLength(1);
+});
+it('will not reuse turn numbers for different words, even with the same number of turns',async()=>{
+ await post();
+ const other=structuredClone(payload);other.data.object.dialogue[3].content='I cannot be there.';
+ h.events=[row({payload:other}),done()];
+ expect((await post()).json).toEqual({skipped:true,reason:'changed'});
+ expect(h.send).toHaveBeenCalledTimes(1);
+});
+it('retries once when no answer comes back, counts both, then gives the reason and moves on',async()=>{
  h.send.mockRejectedValueOnce(timeout());
  expect((await post()).json.reading).toBeTruthy();
- expect(h.send).toHaveBeenCalledTimes(2);
- h.kv.splice(2);h.send.mockReset();h.send.mockRejectedValue(timeout());
+ expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
+ for(const [error,reason] of [[timeout(),'timeout'],[server(529),'provider']] as const){
+   wipe();h.send.mockRejectedValue(error);
+   expect((await post()).json).toEqual({skipped:true,reason});
+   expect((await post()).json).toEqual({skipped:true,reason:'attempts'});   // two requests a day for a call, answered or not
+   expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
+ }
+});
+it('does not send the retry if the number became ineligible while it waited',async()=>{
+ h.send.mockImplementationOnce(async()=>{contacts({id:'p',phone,list:'POS'});throw timeout()});
  expect((await post()).json).toEqual({skipped:true,reason:'timeout'});
- expect(h.send).toHaveBeenCalledTimes(2);
- h.kv.splice(2);h.send.mockReset();h.send.mockRejectedValue(server(529));
- expect((await post()).json).toEqual({skipped:true,reason:'provider'});
- expect(h.send).toHaveBeenCalledTimes(2);
+ expect(h.send).toHaveBeenCalledTimes(1);
 });
 it('never retries a refused request, a stopped review or an answer it cannot use',async()=>{
  for(const e of [server(400),server(401),new APIUserAbortError(),Error('private content')]){
-   h.kv.splice(2);h.send.mockReset();h.send.mockRejectedValue(e);
+   wipe();h.send.mockRejectedValue(e);
    const r=await post();
    expect(r.status).toBe(502);expect(JSON.stringify(r.json)).not.toContain('private content');
    expect(h.send).toHaveBeenCalledTimes(1);
@@ -139,40 +227,60 @@ it('never retries a refused request, a stopped review or an answer it cannot use
  }
  const used={type:'tool_use',name:'record_observations',input:{usable:false}};
  for(const [answer,reason] of [[{content:[]},'no_tool'],[{content:[used,used]},'multiple'],[{content:[used]},'unusable'],[{content:[],stop_reason:'max_tokens'},'truncated'],[tool({usable:true}),'invalid']] as const){
-   h.kv.splice(2);h.send.mockReset();h.send.mockResolvedValue(answer);
-   expect((await post()).json).toEqual({skipped:true,reason});
+   wipe();h.send.mockResolvedValue(answer);
+   expect((await post()).json).toMatchObject({skipped:true,reason});
    expect(h.send).toHaveBeenCalledTimes(1);
  }
 });
-it('pays for a call once: a repeat returns the saved answer, and two tabs cannot both send it',async()=>{
- const first=await post(),again=await post();
- expect(again.json).toEqual({...first.json,saved:true});
- expect(h.send).toHaveBeenCalledTimes(1);
- h.kv.splice(2);h.send.mockReset();
+it('takes over a claim whose owner is gone, and ignores that owner if it comes back',async()=>{
  let release=(_:unknown)=>{};
- h.send.mockReturnValue(new Promise(r=>{release=r}));
- const one=post();await vi.waitFor(()=>expect(h.send).toHaveBeenCalledTimes(1));
+ h.send.mockReturnValueOnce(new Promise(r=>{release=r}));
+ const slow=post();await vi.waitFor(()=>expect(h.send).toHaveBeenCalledTimes(1));
  expect((await post()).json).toEqual({skipped:true,reason:'busy'});
- release(good);
- expect((await one).json.reading).toBeTruthy();
- expect(h.send).toHaveBeenCalledTimes(1);
+ (saved()[0].value as {at:number}).at-=200000;                          // three minutes later
+ h.send.mockResolvedValueOnce(tool({usable:true,findings:[]}));
+ expect((await post()).json.reading.findings).toEqual([]);
+ const kept=structuredClone(saved()[0].value);
+ release(good);await slow;
+ expect(saved()[0].value).toEqual(kept);
+ expect((await post()).json.reading.findings).toEqual([]);
+ expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
 });
-it('stops after two failed runs in a day, and asks again when the model or instructions change',async()=>{
- h.send.mockRejectedValue(timeout());
- await post();await post();
- expect((await post()).json).toEqual({skipped:true,reason:'attempts'});
- expect(h.send).toHaveBeenCalledTimes(4);
- vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');h.send.mockReset();h.send.mockResolvedValue(good);
+it('shows a paid answer even when it could not be saved, and still caps the call at two requests',async()=>{
+ h.failWhen=(t,_c,p)=>t==='kv'&&(p as {value?:{state?:string}}|null)?.value?.state==='done';
  expect((await post()).json.reading).toBeTruthy();
+ expect((await post()).json.reason).toBe('busy');
+ (saved()[0].value as {at:number}).at-=200000;
+ expect((await post()).json.reading).toBeTruthy();
+ (saved()[0].value as {at:number}).at-=200000;
+ expect((await post()).json.reason).toBe('attempts');
+ expect(h.send).toHaveBeenCalledTimes(2);
 });
-it('holds each agent to a daily limit, and sends nothing when the records cannot be read',async()=>{
- vi.stubEnv('SHOW_PATTERNS_DAILY_MAX','1');
+it('asks again when the model or instructions change, inside the same per-call limit',async()=>{
  await post();
- h.events.push(row({id:'evt2'}));
- expect((await post({id:'evt2'})).status).toBe(429);
+ vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
+ expect((await post()).json.saved).toBeUndefined();
+ vi.stubEnv('SHOW_PATTERNS_MODEL','third-model');
+ expect((await post()).json.reason).toBe('attempts');
+ vi.stubEnv('SHOW_PATTERNS_MODEL','');
  expect((await post()).json.saved).toBe(true);
- expect(h.send).toHaveBeenCalledTimes(1);
- forgetScopes();h.fail='kv';
- expect((await post({id:'evt2'})).status).toBe(502);
- expect(h.send).toHaveBeenCalledTimes(1);
+ expect(h.send).toHaveBeenCalledTimes(2);
+});
+it('holds the daily limit exactly when many calls arrive at once, counting requests rather than calls',async()=>{
+ vi.stubEnv('SHOW_PATTERNS_DAILY_MAX','3');
+ const n=8,log=Array.from({length:n},(_,i)=>({...event,contactId:'k'+i,phone:'20255502'+String(i).padStart(2,'0')}));
+ put('l:2026-12',log);put('c:Texas',log.map(e=>({id:e.contactId,phone:e.phone,list:'Texas'})));
+ h.events=log.flatMap((e,i)=>[row({id:'t'+i,call_id:'q'+i,phone:e.phone}),done({id:'d'+i,call_id:'q'+i,phone:e.phone})]);
+ h.send.mockRejectedValueOnce(timeout());
+ const all=await Promise.all(log.map((_,i)=>post({id:'t'+i,index:i})));
+ expect(h.send).toHaveBeenCalledTimes(3);expect(budget()).toBe(3);
+ expect(all.filter(r=>r.json.reading).length).toBeLessThanOrEqual(3);
+ expect(all.filter(r=>r.status===429).length).toBeGreaterThan(3);
+});
+it('sends nothing when a claim or the budget cannot be written',async()=>{
+ h.failWhen=(t,c)=>t==='kv'&&c==='insert';
+ expect((await post()).status).toBe(502);
+ h.failWhen=(t,c,p)=>t==='kv'&&c==='insert'&&(p as {key?:string}).key==='dispatch-show-ai-budget';
+ expect((await post()).status).toBe(502);
+ expect(h.send).not.toHaveBeenCalled();
 });

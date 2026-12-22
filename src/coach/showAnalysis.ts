@@ -1,7 +1,8 @@
 import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } from '../reports/showInsights';
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
-import { saidTimes,sameSlot,type Said } from './spokenTime';
+import { daysConflict,saidTimes,sameClock,sameSlot,type Said } from './spokenTime';
+import { accepts,commits,notesDown,refuses,unsure } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -32,13 +33,6 @@ export function speakerProblem(payload:unknown,lines:string[],clientNumber:strin
   if((payload as {carrier?:string})?.carrier==='telnyx'&&a===c)return 'unclear';
   return null;
 }
-/** People speak well over 100 words a minute. Far fewer means part of the call is missing, so "not detected" can't be trusted. */
-export function looksIncomplete(lines:string[],seconds?:number){
-  if(!seconds||seconds<90)return false;
-  const words=lines.reduce((n,l)=>n+l.split(/\s+/).length-1,0);
-  return words/(seconds/60)<40;
-}
-
 // Names that are also everyday words would blank out ordinary speech ("Will you be there?").
 const PLAIN=new Set(['will','mark','may','april','june','hope','grace','bill','rich','frank','art','faith','august','grant','chase','drew','pat','sue','rob','gene','joy','dawn','miles','price','day','long','young','good','best','work','free']);
 export function redact(s:string,names:string[]=[]){
@@ -92,36 +86,77 @@ export const skip=(reason:SkipReason)=>({skipped:true as const,reason});
 
 const BARE=/^(?:(?:yes|yeah|yep|yup|ok|okay|sure|alright|all right|right|correct|good|great|perfect|fine|cool|thanks|thank you|bye|bye bye|goodbye|got it|sounds good|sounds great|that works|mm-?hmm|uh-?huh|no problem|you too|sir|ma'am)[\s,.!]*)+$/i;
 type Cited={n:number;agent:boolean;text:string;said:Said};
-const timed=(t:Cited)=>t.said.times.length>0;
+const cite=(lines:string[],n:number):Cited=>({n,agent:lines[n-1].startsWith('Agent:'),text:lines[n-1].replace(/^\w+:\s*/,'').trim(),said:saidTimes(lines[n-1])});
+const timed=(t:Cited)=>t.said.clock.some(c=>!c.loose);
+const dated=(t:Cited)=>timed(t)||t.said.days.length>0;
 const bare=(t:Cited)=>BARE.test(t.text);
 /** The first turn matching a, with a later cited turn matching b. */
 const then=(ts:Cited[],a:(t:Cited)=>boolean,b:(t:Cited)=>boolean)=>ts.some(x=>a(x)&&ts.some(y=>y.n>x.n&&b(y)));
 const A=(t:Cited)=>t.agent,C=(t:Cited)=>!t.agent;
 const clientSays=(ts:Cited[])=>ts.some(t=>C(t)&&!bare(t));
 const answered=(ts:Cited[])=>then(ts,A,C);
+/** The agent asks or explains, and the client's last cited word on it is not a no. */
+const goesAlong=(ts:Cited[])=>{const last=ts.filter(C).pop();return answered(ts)&&!!last&&!refuses(last.text)};
 const builtOn=(ts:Cited[])=>then(ts,t=>C(t)&&!bare(t),A);
-/** What the cited words must show, beyond the right speakers. These only refuse evidence. They never add a finding. */
-const evidence:Partial<Record<Cue,(ts:Cited[])=>boolean>>={
-  offer:ts=>ts.some(t=>A(t)&&(timed(t)||t.said.days.length>0)),
-  choice:ts=>then(ts,t=>A(t)&&(timed(t)||t.said.days.length>0),C),
-  agree:ts=>then(ts,t=>A(t)&&(timed(t)||t.said.days.length>0),C),
-  confirm:ts=>{
-    const last=ts[ts.length-1],before=ts.slice(0,-1);
-    if(!A(last)||!timed(last)||!before.some(C))return false;
-    const slot=before.filter(timed).pop();
-    return !slot||sameSlot(last.said,slot.said);
+const lastOf=<T,>(xs:T[],f:(x:T)=>boolean)=>{for(let i=xs.length-1;i>=0;i--)if(f(xs[i]))return xs[i]};
+
+const PART=/\b(?:morning|afternoon|evening|night|earl(?:y|ier)|late(?:r)?)\b/g,ORDER=/\b(?:first|second|latter|former|other) (?:one|time|day|slot)\b|\blatter\b|\bformer\b/;
+const slots=(t:Cited)=>t.said.clock.filter(c=>!c.loose);
+const partsOf=(t:Cited)=>[...new Set(t.text.toLowerCase().match(PART)??[])].map(p=>p.replace(/lier$/,'ly').replace(/^later$/,'late'));
+/** "Six or seven?", "Wednesday or Thursday?": two or more to pick from. */
+const options=(t:Cited)=>/\b(?:or|either|between)\b/i.test(t.text)?Math.max(slots(t).length,t.said.days.length,partsOf(t).length):Math.min(1,slots(t).length+t.said.days.length);
+/** Names a day or hour that isn't the one on offer. */
+const elsewhere=(t:Cited,offer:Cited)=>daysConflict(t.said.days,offer.said.days)||(timed(t)&&timed(offer)&&!slots(t).some(x=>slots(offer).some(y=>sameClock(x,y))));
+/** The slot on the table before turn n: the last earlier turn that names a clock time, with the day filled in from before it. */
+function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|undefined{
+  const before=all.filter(t=>t.n<n&&who(t)),last=lastOf(before,timed);
+  if(!last)return;
+  return last.said.days.length?last.said:{...last.said,days:lastOf(before.filter(t=>t.n<last.n),t=>t.said.days.length>0)?.said.days??[]};
+}
+// "Tuesday at six." on its own is a yes. "My daughter has practice Monday" names the day and is not.
+const JUST_THE_SLOT=/^(?:(?:so|then|let's say|make it|at|on|in|the|this|next|o'clock|[ap]\.?m\.?|morning|afternoon|evening|night|tonight|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|half|quarter|past|to|oh|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|it is|\d{1,2}(?::\d\d)?)[\s,.!-]*)+$/i;
+/** What the cited words must show, beyond the right speakers. ts is what was cited, all is the whole call.
+ *  These only refuse evidence, which makes that behavior unknown for the call. They never add a finding. */
+const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
+  offer:ts=>ts.some(t=>A(t)&&dated(t)),
+  choice:ts=>{
+    const pick=lastOf(ts,C);
+    if(!pick||refuses(pick.text))return false;
+    const offers=ts.filter(t=>A(t)&&t.n<pick.n&&(dated(t)||options(t)>1));
+    if(!offers.length||(offers.length===1&&options(offers[0])<2))return false;
+    if(offers.every(o=>elsewhere(pick,o)))return false;
+    const hours=slots(pick).length,days=pick.said.days.length,parts=partsOf(pick).length;
+    if(hours>1||days>1||parts>1)return false;   // named both, so no pick
+    return hours+days+parts>0||ORDER.test(pick.text.toLowerCase());
   },
-  repeat:ts=>{
+  agree:(ts,all)=>{
+    const yes=lastOf(ts,C),offer=yes&&lastOf(ts,t=>A(t)&&t.n<yes.n&&dated(t));
+    if(!yes||!offer||elsewhere(yes,offer))return false;
+    if(options(offer)>1)return false;   // a yes to "six or seven?" settles neither
+    const between=all.filter(t=>t.n>offer.n&&t.n<yes.n);
+    if(between.some(t=>C(t)?refuses(t.text):dated(t)))return false;   // turned down, or the offer changed, in between
+    return accepts(yes.text)||(dated(yes)&&JUST_THE_SLOT.test(yes.text.replace(/’/g,"'")));
+  },
+  confirm:(ts,all)=>{
+    const last=ts[ts.length-1],before=ts.slice(0,-1),yes=lastOf(before,C);
+    if(!A(last)||!timed(last)||!yes||refuses(yes.text))return false;
+    const slot=onTable(all,last.n);
+    return !slot||sameSlot(last.said,slot);
+  },
+  repeat:(ts,all)=>{
     const last=ts[ts.length-1],before=ts.slice(0,-1);
-    if(!C(last)||!timed(last)||!last.said.days.length||!before.some(A))return false;
-    const slot=before.filter(t=>A(t)&&timed(t)).pop();
-    return !!slot&&sameSlot(last.said,slot.said);
+    if(!C(last)||!timed(last)||!last.said.days.length||refuses(last.text)||!before.some(A))return false;
+    const slot=lastOf(before,t=>A(t)&&timed(t)),latest=onTable(all,last.n,A);
+    return !!slot&&sameSlot(last.said,slot.said)&&!!latest&&sameSlot(last.said,latest);
   },
   recap:ts=>ts.some(t=>A(t)&&timed(t)),
-  fallback:ts=>ts.some(t=>timed(t)||t.said.days.length>0),
+  fallback:ts=>ts.some(dated)&&!ts.some(t=>C(t)&&refuses(t.text)),
   duration:ts=>ts.some(t=>A(t)&&/\b(?:minutes?|mins?|hours?)\b/i.test(t.text)),
-  promise:clientSays,hold:clientSays,hesitant:clientSays,conflict:clientSays,question:clientSays,reason:clientSays,
-  availability:answered,solved:answered,link:answered,text:answered,
+  promise:ts=>commits(lastOf(ts,C)?.text??''),
+  hold:ts=>ts.some(t=>C(t)&&notesDown(t.text)),
+  hesitant:ts=>ts.some(t=>C(t)&&!bare(t)&&(unsure(t.text)||(!refuses(t.text)&&!commits(t.text)))),
+  conflict:clientSays,question:clientSays,reason:clientSays,
+  availability:answered,solved:goesAlong,link:goesAlong,text:goesAlong,
   reflect:builtOn,followup:builtOn,tailored:builtOn
 };
 
@@ -129,7 +164,7 @@ export function validateObservation(input:unknown,lines:string[]):Result{
   if(!input||typeof input!=='object'||!('usable' in input))return skip('invalid');
   if(input.usable===false)return skip('unusable');
   if(input.usable!==true||!('findings' in input)||!Array.isArray(input.findings))return skip('invalid');
-  const findings:Finding[]=[];
+  const findings:Finding[]=[],all=lines.map((_,i)=>cite(lines,i+1));
   const unknown=new Set<Cue>();
   const unclear='unclear' in input&&Array.isArray(input.unclear)?input.unclear:[];
   for(const f of input.findings){
@@ -141,9 +176,9 @@ export function validateObservation(input:unknown,lines:string[]):Result{
     const turns:number[]=f.turns;
     if(turns.some(t=>!Number.isInteger(t)||t<1||t>lines.length)||new Set(turns).size!==turns.length)continue;
     const sorted=[...turns].sort((a,b)=>a-b);
-    const cited=sorted.map(n=>({n,agent:lines[n-1].startsWith('Agent:'),text:lines[n-1].replace(/^\w+:\s*/,'').trim(),said:saidTimes(lines[n-1])}));
+    const cited=sorted.map(n=>all[n-1]);
     if([...def[4]].some(who=>!cited.some(t=>t.agent===(who==='A'))))continue;
-    if(evidence[key]&&!evidence[key]!(cited))continue;
+    if(evidence[key]&&!evidence[key]!(cited,all))continue;
     unknown.delete(key);
     findings.push({key,turns:sorted});
   }

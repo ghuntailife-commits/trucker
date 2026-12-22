@@ -1,6 +1,6 @@
 // Server side of the AI conversation review: who may use it, that a booking is a Truckers one on a number nobody else
 // holds, and that no call is paid for twice. Never imported by the screens.
-import { createHash } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact,LogEvent } from '../rules/types';
 import { numberScope } from '../reports/showPatterns';
@@ -22,60 +22,152 @@ export function dailyMax(){
 export const reviewVersion=(model:string)=>createHash('sha256').update(JSON.stringify([model,system,observationTool])).digest('hex').slice(0,12);
 
 type Scope=ReturnType<typeof numberScope>;
-const scopes=new Map<string,{at:number;scope:Scope}>();
-export const forgetScopes=()=>scopes.clear();
-/** The same shared-number rule the report uses, from the saved records rather than from the browser. */
-export async function savedScope(db:SupabaseClient,agent:string,now=Date.now()):Promise<Scope|null>{
-  const hit=scopes.get(agent);
-  if(hit&&now-hit.at<120_000)return hit.scope;
-  const {data,error}=await db.from('kv').select('part,value').eq('key','dispatch-agent-'+agent);
-  if(error||!data?.length)return null;
-  const contacts:Contact[]=[],log:LogEvent[]=[];
-  for(const r of data as {part:string;value:unknown}[]){
-    if(!Array.isArray(r.value))continue;
-    if(r.part.startsWith('c:'))for(const c of r.value)contacts.push(c as Contact);
-    else if(r.part.startsWith('l:'))for(const e of r.value)log.push(e as LogEvent);
+type Part={key:string;part:string;updated_at:string};
+const parts=new Map<string,{stamp:string;value:unknown[]}>();   // saved lists, kept only while their stamp still matches
+const scopes=new Map<string,{sig:string;scope:Scope}>();
+export const forgetScopes=()=>{parts.clear();scopes.clear()};
+const PAGE=1000;
+/** Every row the query matches, or null if any page failed or the count doesn't add up. A short read must never look like
+ *  "nobody else has this number". */
+async function every<T>(page:(from:number,to:number)=>PromiseLike<{data:unknown;error:unknown;count?:number|null}>):Promise<T[]|null>{
+  const out:T[]=[];
+  for(;;){
+    const {data,error,count}=await page(out.length,out.length+PAGE-1);
+    if(error||!Array.isArray(data)||count==null)return null;
+    out.push(...data as T[]);
+    if(out.length>=count)return out.length===count?out:null;
+    if(!data.length)return null;
   }
-  if(!contacts.length&&!log.length)return null;
-  const scope=numberScope(log,contacts);
+}
+/** The shared-number rule the report uses, from what is saved right now. The list of parts and their stamps is read every
+ *  time, and only parts that changed are read again. Also covers the rest of the team's POS and Hardcards contacts.
+ *  Null means something was missing or unreadable, so nothing may be sent. */
+export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|null>{
+  const own='dispatch-agent-'+agent;
+  const list=(team?:string)=>every<Part>((from,to)=>{
+    const q=db.from('kv').select('key,part,updated_at',{count:'exact'});
+    return (team?q.like('key','dispatch-agent-%').like('part',team):q.eq('key',own)).order('key').order('part').range(from,to);
+  });
+  const [mine,pos,hard]=await Promise.all([list(),list('c:POS%'),list('c:Hardcards%')]);
+  if(!mine?.length||!pos||!hard)return null;
+  const wanted=mine.filter(p=>/^(?:c:|l:|rest$)/.test(p.part));
+  const others=[...pos,...hard].filter(p=>p.key!==own);
+  if(!wanted.some(p=>p.part==='rest'))return null;
+  const sig=JSON.stringify([...wanted,...others].map(p=>[p.key,p.part,p.updated_at]));
+  const hit=scopes.get(agent);
+  if(hit?.sig===sig)return hit.scope;
+  const id=(p:{key:string;part:string})=>p.key+'\n'+p.part;
+  const stale=[...wanted,...others].filter(p=>parts.get(id(p))?.stamp!==p.updated_at);
+  const got=new Map<string,{stamp:string;value:unknown[]}>();
+  const byKey=new Map<string,Part[]>();
+  for(const p of stale)byKey.set(p.key,[...(byKey.get(p.key)??[]),p]);
+  for(const [key,ps] of byKey)for(let i=0;i<ps.length;i+=20){
+    const {data,error}=await db.from('kv').select('key,part,updated_at,value').eq('key',key).in('part',ps.slice(i,i+20).map(p=>p.part));
+    if(error||!data)return null;
+    for(const r of data as (Part&{value:unknown})[]){
+      const value=r.part==='rest'?(r.value as {order?:unknown[]}|null)?.order??[]:r.value;
+      if(!Array.isArray(value))return null;
+      got.set(id(r),{stamp:r.updated_at,value});
+    }
+  }
+  // Someone saved between the two reads, or a part went missing: don't guess.
+  if(stale.some(p=>got.get(id(p))?.stamp!==p.updated_at))return null;
+  if(parts.size>400)parts.clear();
+  const read=(p:Part)=>(got.get(id(p))??parts.get(id(p)))?.value;
+  const values=[...wanted,...others].map(p=>({p,v:read(p)}));
+  if(values.some(x=>!x.v))return forgetScopes(),null;
+  for(const [k,v] of got)parts.set(k,v);
+  const contacts:Contact[]=[],log:LogEvent[]=[],elsewhere:Contact[]=[],lists=new Set<string>();
+  let order:unknown[]=[];
+  for(const {p,v} of values){
+    if(p.key!==own)elsewhere.push(...v as Contact[]);
+    else if(p.part==='rest')order=v!;
+    else if(p.part.startsWith('l:'))log.push(...v as LogEvent[]);
+    else{contacts.push(...v as Contact[]);lists.add(p.part.slice(2).split('~~')[0])}
+  }
+  // Every list the account says it has must be here.
+  if(order.some(l=>!lists.has(String(l))))return null;
+  const scope=numberScope(log,contacts,elsewhere);
   if(scopes.size>4)scopes.clear();
-  scopes.set(agent,{at:now,scope});
+  scopes.set(agent,{sig,scope});
   return scope;
 }
 
 export type Outcome={reading:Reading}|{skipped:true;reason:SkipReason};
-type Row={state:'running'|'done'|'failed';tries:number;at:number;outcome?:Outcome};
-const KEY='dispatch-show-ai-',DAY=86_400_000,STALE=180_000;
-const stamp=(now:number)=>new Date(now).toISOString();
-export type Claim={saved:Outcome}|{blocked:'busy'|'attempts'|'limit'|'error'}|{claimed:true;finish:(o:Outcome|null)=>Promise<void>};
-/** Takes one call for review, or says why not. A finished call comes back from here for free. Saved rows hold turn
- *  numbers and behavior names only, never what was said, and belong to the admin so agents can't edit them. */
-export async function claim(db:SupabaseClient,agent:string,id:string,version:string,now=Date.now()):Promise<Claim>{
-  const key=KEY+agent,part=id+':'+version;
-  const got=await db.from('kv').select('value,updated_at').eq('key',key).eq('part',part).maybeSingle();
-  if(got.error)return {blocked:'error'};
-  const old=got.data?.value as Row|undefined,fresh=old&&now-old.at<DAY;
-  if(old?.state==='done'&&old.outcome&&('reading' in old.outcome||fresh))return {saved:old.outcome};
-  if(old?.state==='running'&&now-old.at<STALE)return {blocked:'busy'};
-  if(old&&fresh&&old.tries>=2)return {blocked:'attempts'};
-  const used=await db.from('kv').select('part',{count:'exact',head:true}).eq('key',key).gte('updated_at',stamp(now-DAY));
-  if(used.error||used.count==null)return {blocked:'error'};
-  if(used.count>=dailyMax())return {blocked:'limit'};
-  const row:Row={state:'running',tries:fresh?old.tries+1:1,at:now};
-  // Two tabs can arrive together. Only one insert, or one update from the version just read, can win.
-  if(!got.data){
-    const {error}=await db.from('kv').insert({key,part,owner:'george',value:row,updated_at:stamp(now)});
-    if(error)return {blocked:'busy'};
-  }else{
-    const {data,error}=await db.from('kv').update({value:row,updated_at:stamp(now)}).eq('key',key).eq('part',part).eq('updated_at',got.data.updated_at).select('part');
-    if(error||!data?.length)return {blocked:'busy'};
+type Saved={/** revisionOf the lines the turn numbers point into */rev:string;at:number;outcome:Outcome};
+type Row={state:'running'|'done'|'failed';/** who holds it: every write must name the token it read */token:string;at:number;
+  /** when each request left, answered or not */sent:number[];/** by review version, newest three */results:Record<string,Saved>};
+type Budget={token:string;sent:number[]};
+const KEY='dispatch-show-ai-',BUDGET='dispatch-show-ai-budget',DAY=86_400_000;
+/** Longer than the route may run, so a claim is only taken over once its owner can no longer be alive. */
+const STALE=180_000;
+/** Requests for one call in 24 hours, whatever happened to them. A timeout may have been billed, so it counts. */
+export const PER_CALL=2;
+const recent=(xs:number[]|undefined,now:number)=>(xs??[]).filter(t=>now-t<DAY);
+export const callKey=(callId:string)=>createHash('sha256').update(callId).digest('hex').slice(0,32);
+/** Writes only if the row still carries the token we read (or still doesn't exist). The database decides who wins. */
+async function swap(db:SupabaseClient,key:string,part:string,old:string|null,value:Row|Budget,now:number):Promise<'ok'|'lost'|'error'>{
+  const updated_at=new Date(now).toISOString();
+  if(old==null){
+    const {error}=await db.from('kv').insert({key,part,owner:'george',value,updated_at});
+    return !error?'ok':(error as {code?:string}).code==='23505'?'lost':'error';
   }
-  return {claimed:true,finish:async outcome=>{
-    const value:Row=outcome?{...row,state:'done',outcome}:{...row,state:'failed'};
-    for(let i=0;i<2;i++){
-      const {error}=await db.from('kv').update({value}).eq('key',key).eq('part',part);
-      if(!error)return;
-    }
-    console.error('show review: could not save the result');
-  }};
+  const {data,error}=await db.from('kv').update({value,updated_at}).eq('key',key).eq('part',part).eq('value->>token',old).select('part');
+  return error?'error':data?.length?'ok':'lost';
+}
+/** Takes one request out of the agent's rolling 24 hours before it is sent. Never given back, even if no answer comes. */
+export async function reserve(db:SupabaseClient,agent:string,now=Date.now()):Promise<'ok'|'limit'|'error'>{
+  for(let i=0;i<8;i++){
+    const got=await db.from('kv').select('value').eq('key',BUDGET).eq('part',agent).maybeSingle();
+    if(got.error)return 'error';
+    const old=got.data?.value as Budget|undefined,sent=recent(old?.sent,now);
+    if(sent.length>=dailyMax())return 'limit';
+    const done=await swap(db,BUDGET,agent,old?.token??null,{token:randomUUID(),sent:[...sent,now]},now);
+    if(done==='ok')return 'ok';
+    if(done==='error')return 'error';
+    await new Promise(r=>setTimeout(r,10+Math.random()*40*(i+1)));
+  }
+  return 'error';
+}
+export type Held={claimed:true;
+  /** Call before every request. Anything but ok means don't send. */attempt:(now?:number)=>Promise<'ok'|'attempts'|'limit'|'lost'|'error'>;
+  /** Saves the answer, or marks the try as failed. False when someone else holds the call now or the save failed. */finish:(o:Outcome|null)=>Promise<boolean>};
+export type Claim={saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'error'}|Held;
+/** Takes one phone call for review, or says why not. The claim is on the call itself, so two transcript events, a repeated
+ *  webhook or a second tab all meet here. A finished call comes back for free. Rows hold turn numbers and behavior names,
+ *  never what was said, and belong to the admin so agents can't edit them. */
+export async function claim(db:SupabaseClient,agent:string,callId:string,version:string,rev:string,now=Date.now()):Promise<Claim>{
+  const key=KEY+agent,part=callKey(callId);
+  const got=await db.from('kv').select('value').eq('key',key).eq('part',part).maybeSingle();
+  if(got.error)return {blocked:'error'};
+  const old=got.data?.value as Row|undefined,saved=old?.results?.[version];
+  if(saved&&('reading' in saved.outcome||now-saved.at<DAY)){
+    // Same call, different words: the saved turn numbers point somewhere else now, and it was already paid for once.
+    return saved.rev===rev?{saved:saved.outcome}:{blocked:'changed'};
+  }
+  if(old?.state==='running'&&now-old.at<STALE)return {blocked:'busy'};
+  if(recent(old?.sent,now).length>=PER_CALL)return {blocked:'attempts'};
+  const token=randomUUID();
+  let row:Row={state:'running',token,at:now,sent:recent(old?.sent,now),results:old?.results??{}};
+  const took=await swap(db,key,part,old?.token??null,row,now);
+  if(took!=='ok')return {blocked:took==='lost'?'busy':'error'};
+  return {claimed:true,
+    attempt:async(at=Date.now())=>{
+      if(recent(row.sent,at).length>=PER_CALL)return 'attempts';
+      const room=await reserve(db,agent,at);
+      if(room!=='ok')return room;
+      const next:Row={...row,sent:[...row.sent,at]},wrote=await swap(db,key,part,token,next,at);
+      if(wrote==='ok')row=next;
+      return wrote;
+    },
+    finish:async outcome=>{
+      const at=Date.now(),results=outcome?Object.fromEntries([...Object.entries(row.results).filter(([v])=>v!==version).slice(-2),[version,{rev,at,outcome}]]):row.results;
+      for(let i=0;i<3;i++){
+        const wrote=await swap(db,key,part,token,{...row,state:outcome?'done':'failed',results},at);
+        if(wrote!=='error')return wrote==='ok';
+        await new Promise(r=>setTimeout(r,150*(i+1)));
+      }
+      console.error('show review: could not save the result');
+      return false;
+    }};
 }
