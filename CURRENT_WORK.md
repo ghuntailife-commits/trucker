@@ -225,3 +225,6 @@ Codex scope on #2 only, CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md 
 - FIX 2 (showPatterns.ts, `Math.abs(starts[0]-e.at)<=12*60*minute`): a result logged more than 12 hours after the appointment loses its start time. Probe: 11.9h keeps it, 12.1h, 19h and 43h lose it. A no-show marked the next day is dropped. The start comes from the dated booking note, not the result, so a longer limit after the start (such as 72h) looks safe. Keep the moved, single-entry and single-time checks. Likely part of why 22 of 38 no-shows had no start in the 50-call set; the split was not measured.
 - All-or-nothing hiding: safe but too broad. 99 of 100 no-shows timed still hides everything, and moved appointments never have a start, so the section will rarely show. Suggest showing it when at least 80% of shows AND 80% of no-shows are usable and the two are within 10 points, with the counts always visible.
 - Not checked: live call data. The demo uses invented appointments.
+
+## LIVE: PR #32 (2026-12-22 ~12:10 PM ET)
+George approved. #32 (c776f77) squashed onto ac38157. Production commit is 88bc15c9b687e54831944d7b74114355af0e849a; its files match the tested combination exactly (883/883). Vercel deployment completed. No migration. Rollback: ac38157. #31 is demo only and #23 / #26 are not deployed. Branches should merge main 88bc15c before their next review.
