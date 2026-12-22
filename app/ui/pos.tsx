@@ -15,7 +15,7 @@ import { notesNewestFirst } from '../../src/rules/notes';
 import { md, mdTime } from '../../src/rules/time';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText } from './shared';
 
@@ -319,7 +319,7 @@ const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2
 /** The policy laid out like Impact's page: banner, insured block, billing grid, plan table, comments and alerts.
  *  An associated household policy has no banner, like on Impact. */
 export function PolicyCard({ p, assoc }: { p: PosPolicy; assoc?: boolean }) {
-  const ph = (num: string, which: 'home' | 'mobile') => { const f = p.fix.find(x => x.which === which); return f ? <span className="posdnctext">{f.text}</span> : num; };
+  const ph = (num: string, which: 'home' | 'mobile') => { const f = fixOf(p).find(x => x.which === which); return f ? <span className="posdnctext">{f.text}</span> : num; };
   const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
   return <div className={`poscard ${assoc ? 'assoc' : ''}`}>
     {!assoc && <div className="posban"><b>{p.name} &nbsp;{p.age} &nbsp;{p.gender}</b><span><small>Owner(s):</small><br />{p.owners || p.owner}</span></div>}
@@ -406,7 +406,7 @@ function PosImport({ d, onClose }: { d: D; onClose: () => void }) {
             return <tr key={i} className={l.action === 'skip' ? 'muted' : ''}>
               <td><b>{l.name}</b>{p?.age && <small className="muted"> · {p.age}</small>}</td>
               <td>{l.policyNumber}{p && <small className="muted"> · {policyLine(p)}</small>}</td>
-              <td>{p ? [p.home && `Home ${phone(p.home)}`, p.mobile && `Mobile ${phone(p.mobile)}`, ...p.fix.map(f => `${f.which === 'home' ? 'Home' : 'Mobile'}: ${f.text}`)].filter(Boolean).join(' · ') : ''}</td>
+              <td>{p ? [p.home && `Home ${phone(p.home)}`, p.mobile && `Mobile ${phone(p.mobile)}`, ...fixOf(p).map(f => `${f.which === 'home' ? 'Home' : 'Mobile'}: ${f.text}`)].filter(Boolean).join(' · ') : ''}</td>
               <td>{l.result}</td>
             </tr>;
           })}</tbody>

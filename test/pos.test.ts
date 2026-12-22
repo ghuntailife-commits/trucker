@@ -348,3 +348,13 @@ describe('Impact Mobile page details (12/22 pilot)', () => {
     ]);
   });
 });
+
+describe('POS households saved by the first version', () => {
+  it('policies with dnc instead of fix still open (12/22 crash)', () => {
+    const [p] = parsePolicies(MOBILE_2, 1);
+    const old = { ...p, dnc: ['mobile'] } as Record<string, unknown>;
+    delete old.fix;
+    const c = { id: 'x', pos: { policies: [old] } } as unknown as Contact;
+    expect(peopleOf(c)[0].numbers.map(n => n.num || n.formText)).toEqual(['8135550101', 'DO NOT CALL']);
+  });
+});
