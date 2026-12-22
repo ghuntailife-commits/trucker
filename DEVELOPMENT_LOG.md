@@ -354,3 +354,6 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 
 ## 2026-12-22 · Claude · Group C POS candidate 914e5a9
 #38 d23b34f + #35 d63ef4c + #41 c6eba00 + #42 347caec + #34 9cb1697 on f3740d8, plus regenerated ailIndex (hold 20) and declined-vs-lapsed footer fix. 970 tests, 13 extension tests, build pass. CONDITIONAL: waiting on #38 same-household opt-out fix and the #34 two-entry test. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · #38 fdda01c and #34 9cb1697
+#38: Do Not Call is one rule for every call and every agent, checked on the server without exposing contacts. #34: the two-entry test reaches the Dispatch preview, and an interrupted batch can resume. 970 tests with #35. Not merged or deployed. The correction of a mistaken opt-out is a written proposal only (docs/opt-out-corrections.md on #38).

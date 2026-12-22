@@ -23,7 +23,8 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
 | [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
 | [#36 Spotter](https://github.com/ghuntailife-commits/trucker/pull/36) | Merged 906282b. READING ICM linked, 6 of 12 sources verified at last check. | Recheck remaining IDs after sync. Claude to review failed-read handling. |
-| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 56b8adf. Pending dates and reciprocal pages revised. | Claude review, then controlled pilot. |
+| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | 9cb1697, conditional pass. Two-entry test fills the preview; Resume added. | George's two-entry test, Codex review. |
+| [#38 Import safeguards](https://github.com/ghuntailife-commits/trucker/pull/38) | fdda01c, conditional pass. Opt-out fixed on every call path and across agents. | Codex review, then George. Ships before #35. |
 | [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | d63ef4c. Index must be regenerated for #41 c6eba00 (hold 20); declined-vs-lapsed footer fix on candidate 914e5a9. | Codex: take both into #35. Group C waits on #38 opt-out fix. |
 | [#41 AIL dictionary](https://github.com/ghuntailife-commits/trucker/pull/41) | Claude c6eba00: RWLSMN held, WLSPL OCR split fixed, optional agentDescription. 920 tests, build. In POS candidate claude/pos-release-candidate 914e5a9 (970 tests). | Codex: #42 should take c6eba00 not its copy of 0e3b4f7. SOURCE_EXACT_APPROVED stays false. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
