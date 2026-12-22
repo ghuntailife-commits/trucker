@@ -1,0 +1,65 @@
+# Dispatch · Start here
+
+Updated December 22, 2026, Eastern time. George Hunt owns Dispatch at dispatchdialer.com. This is a working record of decisions and evidence, not a transcript or deployment authorization. GitHub repository [ghuntailife-commits/trucker](https://github.com/ghuntailife-commits/trucker). The guides live on **docs/dispatch-shared-context** in [PR #2](https://github.com/ghuntailife-commits/trucker/pull/2). Read them there until integrated. Use **main** for shipped code and Vercel plus the live version for production state.
+
+## Restart in a new thread
+
+> Resume Dispatch as Codex, my UI and usability lead. Use GitHub ghuntailife-commits/trucker. Fetch DISPATCH_HANDOFF.md on docs/dispatch-shared-context and follow its reading list. Check current main, PR heads, reviews and deployment evidence. Reconcile newer decisions before acting. Tell me what shipped, what is blocked and what to do next. Start with the unresolved POS review if still open. Preserve Claude's work. No deployment or production changes without my explicit approval.
+
+1. Read [current work](CURRENT_WORK.md) from the bottom up, [engineering map](PROJECT_CONTEXT.md), [rules](BUSINESS_RULES.md), [design](DESIGN_SYSTEM.md), [agent guide](AGENTS.md) and recent [log](DEVELOPMENT_LOG.md). Claude has a matching [guide](CLAUDE.md). Earlier instructions to ship, close or hold a PR may have been superseded. Check the actual PR, including base, comments and final diff.
+2. For a local checkout verify remote, branch and uncommitted edits first. Fetch origin and read the guide via `git show origin/docs/dispatch-shared-context:DISPATCH_HANDOFF.md`. Do not switch branches over someone else's work. With the GitHub connector, use fetch_file with that explicit ref. If inaccessible, report which check failed.
+3. George makes product and release decisions. Codex leads UI, UX, interaction and accessibility. Claude Code leads data, dialing rules, integrations and engine. Each reviews the other's changes. Record owner and intended files in CURRENT_WORK before edits. Keep one feature per review branch. Never push straight to main. Coordinate shared files, especially Results and POS. Do not overwrite local work or rewrite shared history.
+4. Use synthetic fixtures and mocked providers. Never commit customer details, raw calls, credentials or environment values. Run npm test, npm run typecheck and npm run build for app changes. Identify any skipped checks or existing errors separately. Post exact preview links and revisions. A demo, a preview build, a merged PR and a live deployment are different evidence.
+5. End every session by updating this snapshot when state changes, appending evidence to DEVELOPMENT_LOG and leaving the next owner a short CURRENT_WORK entry. Record approvals in BUSINESS_RULES and mark open choices **Proposed**. Share the exact PR and SHA, checks, limitations and next action with George. No automatic exchange of chat history between assistants.
+
+## Release board
+
+Snapshot checked against GitHub. Refresh before editing. [All reviews](https://github.com/ghuntailife-commits/trucker/pulls).
+
+| Area | Last evidence | Next action |
+| --- | --- | --- |
+| [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
+| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at 77f79a1. Reviewed before #33 shipped. | Resolve desktop sizing, get George's decision on optional content, reconcile with current main, refresh preview and obtain Claude's recheck. |
+| [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
+| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 3e85ea1. Claude cleared non-AI review. | Check missing timing and reconcile Results changes from #33 before release. No approval implied. |
+| [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | **HOLD** 0359508 stacked on #23. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
+| [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
+| #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |
+
+## POS review first
+
+Servicing starts with the main policy. An agent needs to understand an individual's existing coverage, update records and explore additional coverage. Other household members may have separate service opportunities. Keep the selected person, policy, owner, payer and dial target unambiguous. Retain original policy evidence and the main policy's priority. Keep phone-only language out of the product.
+
+**Desktop blocker reported by Claude.** The main column collapsed to about 245 px at both 100% and 67% zoom. Premiums split inside the unit. Claude tested a one-line CSS correction reaching 842 px and 1266 px on his setup. Those are observations, not target CSS widths. The exact tested declaration was not supplied in George's message. Check Claude's latest diff before duplicating work. Reproduce inside the actual app shell, inspect the available width on .posdetail, .root and .posmain, then verify column sizing and unbroken dollar amounts. Earlier isolated checks missed this issue. Verify both themes, sidebar expanded and folded, mobile, real browser zoom and keyboard navigation. Record browser widths and measured results.
+
+**Proposed, awaiting George.** George dropped the service call on December 21. Retain factual policy flags next to their policies under Policy details, remove the separate Service review section and omit Questions to ask from the AI brief. Check generated and cached output. Do not treat this recommendation as an approved deletion.
+
+**Acceptance checks.** [Daylight sample](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/) · [Night sample](https://dispatch-git-review-pos-workspace-demo-ghunt.vercel.app/night.html) on #31. Verify preview revision before relying on it.
+
+- Fictional Daniel has $75,000 whole life and $100,000 term from 2021 and 2025. Show $175,000 active life, $117.75/month and $25,000 accidental separately. Morgan has $150,000 and $39.25/month. Household life totals $325,000 and $157/month. Never double-count associated policies. Casey's previous decline is distinct from a lapse. Keep declined amounts out of active totals.
+- Confirm person filters, jumps to the source policy, billing mode, paid-to date, due day and loan value when available. Preserve notes, dispositions, number selection, hidden drawer keyboard guards, Dial All cancellation on household change and appointment time reset. No real messages, calls or record edits for QA.
+- Claude reported totals, primary ordering, decline history, terminology, dialing, notes, dispositions, night and phone layouts passed. Prior Codex evidence was 31 focused tests and simulated UI. Repeat after the width fix. Inspect app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, src/pos/policy.ts and brief.ts plus the POS tests. No migration expected.
+- #33 shipped Results independently. The POS page's all-source ALP today display is part of #32. Verify both together after integration. Keep other POS activity counts scoped to POS.
+
+## Operating and design decisions
+
+- Preserve George's Executive + Blend direction, bespoke detail, serif hierarchy, aligned amounts, restrained gradients and readable night surfaces. Light tables stay light. Preserve the existing density and avoid a large navy slab in daylight. Use quick hover, press, selection and focus feedback, reduced motion and no delay to dialing. Verify touch, keyboard, long names, loading, empty, error and failed-save states. Keep POS under Today and Night mode at the sidebar bottom. Use “contacts” on screen.
+- Home prioritizes monthly production, this week's ALP, tomorrow's appointments, prior period at equal elapsed time and goal progress. Retain range switching. Agency months can start early. January 2027 starts December 21, 2026. Use src/rules/prodMonth.ts for production, actual local dates for appointments.
+- Every eligible sale earns equal credit across sources. $240 Truckers + $380 Hardcards + $500 POS = $1,120. Preserve weekly Standard scope, monthly Trial treatment, exclusions and production dates. Results starts on All. Deliberate filters must not silently restrict full-period details. Check app/ui/results.tsx, src/team/board.ts and test/allSourcesAlp.test.ts.
+- Contacts #6 combined #3 and #5, followed by #7 polish. Preserve work views, overview, drawer, saved filters, columns, density, review flags, Hung up in All active and Working, and lost deals addable to Today. Use the rules guide for Hardcards first, Undo, 75-day aging, 8-dial number rest, 14-dial returns, unchanged sweep and write-before-removal. Only George accesses Library. Leave src/rules, src/library and sweep changes to Claude.
+- #14 combined Today, calendar, Results comparisons, focus, navigation, lookup and inventory improvements. Preserve active number context and correct row identity during auto-advance. Review #16 and #22 together for later interface and scheduling work. Calendar #29 restored past Called into history. Check drag, alternative controls, conflicts, nearby openings, resize, Undo, confirmation and reminder timing. Claude did not trigger a real Google round trip or reminder. Month status accessibility and differing hidden-weekend counts remain review items.
+- #4 is independent of Library DNC check. Before considering release, reconcile mistaken-entry clearance with independent SMS opt-outs, partial batch failures, unavailable registry behavior for texts and native links, and sole-owner access. Read BUSINESS_RULES for opt-out keywords and voice timeout. Require explicit approval outside calling hours, migration first, verify backfill and permissions before code. Stop on mismatch.
+
+## Show Patterns
+
+Goal is to learn which observable booking behaviors correlate with attendance. Inspect call length, scheduling agreement, conflict resolution, benefit explanations, rapport, notes and pre-appointment confirmation/reminder texts. Keep appointment duration separate from call duration. No causal claims or automatic scoring of people. Truckers only. Keep POS, Hardcards, unverifiable lists and ambiguous shared-number evidence out. Never broaden eligibility because ALP spans all lists.
+
+| Benchmark | First pass | Claude rerun reported December 22 |
+| --- | --- | --- |
+| Frozen 50 | 46 analyzed, four unexplained skips, 10 shows (21.7%) | 49 analyzed, one timeout. 48 of 50 verified Truckers. Reconcile eligibility before comparing rates. |
+| Meeting duration / attendance ask | 44/44 and 2/2 | 47/47 and 3/3 |
+| Time read-back | Four of five found, 13 false positives | Zero detected, six labeled positives missed. No evidence of usable recall. |
+
+**Proposed fixes for review.** Clarify who speaks. The first benchmark described an agent repeating the accepted day and time. #26 separates client read-back and agent recap. Align labels and denominators before comparing. Add positive and negative examples covering proposed times, different days and exact agreements. Check speaker mapping, delayed transcripts and shared numbers on the server. Preserve automatic tool selection with one observation response, isolate invalid findings and mark unknowns. Retry timeout once then record a reason and continue. Missing starts affected 22 of 38 no-shows in Claude's review. Recover reliable timestamps or suppress affected timing and text comparisons. Investigate zero detections for hold, link and reason. Treat small groups cautiously. Proposed minimum ten per side and early-signal wording until 30 shows. Duration has little variation.
+
+#26 needs a server-side agent allowlist beyond the global switch. Only Austin and Gracie for any future pilot after George's test, subject to explicit authorization. Proposed 20–30 labeled calls each. Keep any rerun local to the authorized environment. Never paste raw records or API keys into a handoff. See CURRENT_WORK for the detailed review and DEVELOPMENT_LOG for earlier tests.
