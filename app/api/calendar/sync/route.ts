@@ -3,7 +3,7 @@
 // that were moved in Google Calendar so Dispatch can move them too. At most 40 writes per call; the browser calls again.
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
-import { accessToken, adoptOriginals, deleteEvent, strayCopies, hashOf, listOthers, listOurs, planSync, putEvent, type Row, type WantedEvent } from '../../../../src/calendar/google';
+import { calMsg, accessToken, adoptOriginals, deleteEvent, recoverRows, strayCopies, hashOf, listOthers, listOurs, planSync, putEvent, type Row, type WantedEvent } from '../../../../src/calendar/google';
 
 export const maxDuration = 60;
 const MAX = 20;
@@ -36,12 +36,16 @@ export async function POST(req: Request) {
     const google = await listOurs(token, agent, now);
     // take over events the old sheet already made for the same contact and time, and drop Dispatch's own copies
     const before = await listOthers(token, now - 86_400_000, now + 180 * 86_400_000).catch(() => []);
-    const { rows, copies: adopted } = adoptOriginals(events, rows0, before);
+    // rows lost to a failed database write come back from Google's own copy (no second event)
+    const { rows, copies: adopted } = adoptOriginals(events, recoverRows(events, rows0, google), before);
     const stray = strayCopies(rows0, google, now);
     const plan = planSync(events, rows, google, now);
 
     let writes = 0;
-    for (const m of plan.moved) await db.from('calendar_events').update({ start_at: m.start }).eq('agent_id', agent).eq('uid', m.row.uid);
+    for (const m of plan.moved) {
+      const { error: e1 } = await db.from('calendar_events').update({ start_at: m.start }).eq('agent_id', agent).eq('uid', m.row.uid);
+      if (e1) return NextResponse.json({ error: calMsg(e1.message) }, { status: 500 });
+    }
     const byUid = new Map(rows.map(r => [r.uid, r]));
     const done = new Set<string>();
     const links: Record<string, string> = {};   // Google Meet links for the agent's own events (George, 2026-12-01)
@@ -50,7 +54,10 @@ export async function POST(req: Request) {
       const r = byUid.get(w.uid);
       const { id, meet } = await putEvent(token, agent, w, r?.google_id);
       if (meet) links[w.uid] = meet;
-      await db.from('calendar_events').upsert({ agent_id: agent, uid: w.uid, google_id: id, contact_id: w.contactId, start_at: w.start, hash: hashOf(w) });
+      const { error: e2 } = await db.from('calendar_events').upsert({ agent_id: agent, uid: w.uid, google_id: id, contact_id: w.contactId, start_at: w.start, hash: hashOf(w) });
+      // not saved: stop here and say so. Google's copy carries its uid, so the next sync finds it (recoverRows) and
+      // updates it instead of adding another (calendar engine, Codex review 2026-12-21)
+      if (e2) return NextResponse.json({ error: calMsg(e2.message), written: writes + 1 }, { status: 500 });
       done.add(w.uid); writes++;
     }
     // a copy goes only once its contact's row points at the original

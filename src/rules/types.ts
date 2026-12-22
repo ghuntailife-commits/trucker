@@ -32,6 +32,9 @@ export interface Contact {
   lastDialed: number | null;  // ms
   status: NumberStatus;
   callAt: number | null;      // callback / appointment time, or the end of a rest
+  /** Length the agent set for the booking at `at` (calendar engine, 2026-12-21). Only counts while `at === callAt`, so a
+   *  new booking made anywhere else starts at the default length again. Missing = default (appointment 30, callback 10). */
+  callLen?: { at: number; mins: number } | null;
   linkedin: string;
   zone: Zone;
   newNumberMark: number | null; // dial count when the current main number arrived; x.5 = no new-number priority

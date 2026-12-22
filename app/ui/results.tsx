@@ -1,6 +1,9 @@
 // Results: the old Results, Sales, No Sales, Best Times and Daily Summary tabs as one page with subtabs.
 // Every number is computed from the Activity Log and the sale / no-sale records (src/reports/results.ts).
 'use client';
+import { realPresentations } from '../../src/reports/presented';
+import { tagKind } from '../../src/rules/tags';
+import type { ReachFilter } from './experienceMetrics';
 import { useSort } from './sort';
 import { Fragment, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -10,7 +13,8 @@ import { PeriodNav } from './homeExec';
 import { PeriodReview } from './periodReview';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
-import { TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
+import { matchingContacts } from './experienceMetrics';
+import { Dialog, TZ_NAME, TZ_ABBR, TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { notesNewestFirst } from '../../src/rules/notes';
 import type { Contact } from '../../src/rules/types';
@@ -82,6 +86,7 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
     };
   }, [d.byId, d.log, d.sales, d.noSales]);
 
+  const [activity,inspect]=useState<Inspection|null>(null);
   useTips();
   // Truckers / Hardcards / POS apart (George, 2026-12-21: POS is its own kind of presentation). The Sales ledger keeps
   // every sale (it edits sales by their place in the list), with the list shown on each row.
@@ -126,16 +131,19 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
         {tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}
       </nav>
       <TeamView.Provider value={!!team}>
+      <Inspect.Provider value={inspect}>
+      {activity && <Activity detail={activity} d={d} r={activity.range??range} close={()=>inspect(null)}/>}
       <div className="rgrid">
         {tab === 'team' && team?.overview}
         {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={pickR} />}
+        {team && tab==='overview' && <AgentComparison d={dd} r={range} pick={pickR}/>}
         {tab === 'overview' && <Overview d={dd} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={dd} r={range} who={who} pick={pickR} />}
         {tab === 'dialing' && <Dialing d={dd} r={range} />}
-        {tab === 'history' && (team ? team.daily : <History d={d} />)}
+        {tab === 'history' && (team ? team.daily : <History d={d} pick={pickR} />)}
       </div>
-      </TeamView.Provider>
+      </Inspect.Provider></TeamView.Provider>
       {drill && <Drill d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} onMail={onMail} />}
     </div>
   );
@@ -282,15 +290,62 @@ export function useTips() {
 }
 
 // ---------- Overview ----------
+const dayRange=(from:number)=>({from,to:addDays(from,1,TZ),label:wdMd.format(from)});
+const action=(onClick:()=>void)=>({role:'button',tabIndex:0,onClick,onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick();}}});
+type Inspection=ReachFilter & {title:string; range?:R.Range; metric?:string; outcome?:string};
+const Inspect=createContext<(request:Inspection)=>void>(()=>{});
+function Activity({d,r,detail,close}:{d:D;r:R.Range;detail:Inspection;close:()=>void}){
+  const [limit,setLimit]=useState(50);
+  const agentName=useContext(AgentOf), team=useContext(TeamView);
+  const records=useMemo(()=>{
+    const books=detail.metric==='Scheduled'?R.realBookings(d.log):null;
+    const shown=detail.metric==='Presented'?realPresentations(d.log):null;
+    return d.log.filter(e=>{
+      if(e.at<r.from||e.at>=r.to) return false;
+      if(books) return books.has(e);
+      if(shown) return shown.has(e);
+      if(detail.metric==='Imported') return e.kind==='Import';
+      if(e.kind!=='Tag') return false;
+      if(detail.metric==='Connects') return e.reach;
+      const kind=tagKind(e.tag);
+      if(detail.metric==='No-shows') return kind==='noshow';
+      return detail.outcome==='other' ? kind==='other'||kind==='given' :
+        detail.outcome==='hungup' ? kind==='notInterested' : kind===detail.outcome;
+    }).reverse();
+  },[d.log,detail,r]);
+  const matches=useMemo(()=>matchingContacts(d.log,r,detail,TZ),[detail,d.log,r]);
+  // No answer is dials minus tagged results, so it lists the dials themselves (like Dials), not tagged records
+  const events=detail.outcome || (detail.metric && detail.metric!=='Dials' && detail.metric!=='No answer');
+  const count=events?records.length:matches.length;
+  return <Dialog title={detail.title} onClose={close}>
+    <p className="hint">{r.label} · {events ? count+' records' : count+' contacts · '+matches.reduce((n,x)=>n+x.dials,0)+' dials · '+matches.reduce((n,x)=>n+x.reached,0)+' reached'}</p>
+    {detail.metric==='No answer' && <p>No answer is estimated from total dials minus tagged outcomes. These are all dials in the period.</p>}
+    {!count ? <p>No matching activity in this period.</p> :
+    <div className="tscroll activitySheet"><table className="qt"><thead><tr><th>Contact</th>{team && <th>Agent</th>}{events?<th>Time · {TZ_ABBR}{detail.metric==='Imported'?' · Count':''}</th>:<><th>Dials</th><th>Reached</th></>}</tr></thead>
+    <tbody>{events ? records.slice(0,limit).map((e,i)=><tr key={i}><td>{team?'Record '+(i+1):[e.first,e.last].join(' ').trim()||'Unknown contact'}</td>{team&&<td>{agentName(e.contactId)}</td>}<td>{f({month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(e.at)}{detail.metric==='Imported'?' · '+e.count:''}</td></tr>)
+      : matches.slice(0,limit).map((x,index)=><tr key={x.id}><td>{team?'Contact '+(index+1):x.name}</td>{team && <td>{agentName(x.id)}</td>}<td>{x.dials}</td><td>{x.reached}</td></tr>)}</tbody></table></div>}
+    {count>limit && <button className="btn" onClick={()=>setLimit(limit+50)}>Show more</button>}
+    <button className="btn" autoFocus onClick={close}>Close</button>
+  </Dialog>;
+}
+function useMetric(r:R.Range,pick:Pick){
+  const inspect=useContext(Inspect);
+  return (metric:string, range=r)=> {
+    if(metric==='Sold'||metric==='Sale ALP') pick(metric,x=>pAt(x)>=range.from&&pAt(x)<range.to&&(metric!=='Sold'||!x.spouse),null,range.label);
+    else inspect({metric,title:metric,range});
+  };
+}
 function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
   const fu = R.funnel(d.log, d.sales, r);
   const alp = d.sales.filter(s => pAt(s) >= r.from && pAt(s) < r.to).reduce((a, s) => a + s.alp, 0);
+  const metric=useMetric(r,pick), inspect=useContext(Inspect);
   const tips = useMemo(() => R.insights(d.log, d.sales, d.now, TZ, d.goal), [d.log, d.sales, d.now, d.goal]);
   const days = R.daily(d.log, d.sales, r.label === 'All time' ? { ...r, from: Math.max(r.from, addDays(d.now, -59, TZ)) } : r, TZ);
   const big = days.reduce((m, x) => (x.dials > m.dials ? x : m), days[0]);
   const weeks = R.presentedByWeek(d.log, d.sales, r, TZ).map(w => ({ ...w, f: R.funnel(d.log, d.sales, { from: w.from, to: w.to, label: '' }) }));
   const l7 = R.lastSeven(d.log, d.sales, d.now, TZ);
   const out = R.dialOutcomes(d.log, r);
+  out.rows=out.rows.map(x=>x.key==="hungup"?{...x,label:"Hung up / Not interested"}:x);
   const answered = fu.presented + fu.noShows;
   const steps: [string, number, string][] = [['Dials', fu.dials, 'dials'], ['Connects', fu.connects, 'connects'], ['Scheduled', fu.scheduled, 'sched'], ['Presented', fu.presented, 'pres'], ['Sold', fu.sold, 'sold']];
   const drops = steps.slice(1).map((s, i) => ({ name: `${steps[i][0]} → ${s[0]}`, kept: R.pct(s[1], steps[i][1]) }));
@@ -298,17 +353,17 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
     .sort((a, b) => a.kept - b.kept)[0] : undefined;
   return <>
     <div className="span2 kgrid">
-      <Kpi label="Dial → connect" value={pctTxt(fu.connects, fu.dials)} sub={`${fu.connects.toLocaleString()} connects of ${fu.dials.toLocaleString()} dials`} tone="c-connects" />
-      <Kpi label="Dial → scheduled" value={fu.dials ? (100 * fu.scheduled / fu.dials).toFixed(1) + '%' : '—'} sub={`${fu.scheduled} appointments set`} tone="c-sched" />
-      <Kpi label="Scheduled → presented" value={pctTxt(fu.presented, fu.scheduled)} sub={`${fu.presented} presented`} tone="c-pres" />
-      <Kpi label="Closing rate" value={pctTxt(fu.sold, fu.presented)} sub={`${fu.sold} sales from ${fu.presented} presentations`} tone="c-sold" />
-      <Kpi label="No-shows" value={fu.noShows} sub="booked, did not show" />
-      <Kpi label="No-show rate" value={pctTxt(fu.noShows, answered)} sub="of appointments answered" tone={R.pct(fu.noShows, answered) > .4 ? 'c-noshow' : ''} />
-      <Kpi label="Dials per sale" value={fu.sold ? Math.round(fu.dials / fu.sold) : '—'} sub={fu.dials ? `${fmt$(alp / fu.dials)} ALP per dial` : ''} />
-      <Kpi label="ALP per sale" value={fu.sold ? fmt$(alp / fu.sold) : '—'} sub={`${fmt$(alp)} total`} tone="c-sold" />
+      <Kpi onPick={()=>metric("Connects")} label="Dial → connect" value={pctTxt(fu.connects, fu.dials)} sub={`${fu.connects.toLocaleString()} connects of ${fu.dials.toLocaleString()} dials`} tone="c-connects" />
+      <Kpi onPick={()=>metric("Scheduled")} label="Dial → scheduled" value={fu.dials ? (100 * fu.scheduled / fu.dials).toFixed(1) + '%' : '—'} sub={`${fu.scheduled} appointments set`} tone="c-sched" />
+      <Kpi onPick={()=>metric("Presented")} label="Scheduled → presented" value={pctTxt(fu.presented, fu.scheduled)} sub={`${fu.presented} presented`} tone="c-pres" />
+      <Kpi onPick={()=>metric("Sold")} label="Closing rate" value={pctTxt(fu.sold, fu.presented)} sub={`${fu.sold} sales from ${fu.presented} presentations`} tone="c-sold" />
+      <Kpi onPick={()=>metric("No-shows")} label="No-shows" value={fu.noShows} sub="booked, did not show" />
+      <Kpi onPick={()=>metric("No-shows")} label="No-show rate" value={pctTxt(fu.noShows, answered)} sub="of appointments answered" tone={R.pct(fu.noShows, answered) > .4 ? 'c-noshow' : ''} />
+      <Kpi onPick={()=>metric("Dials")} label="Dials per sale" value={fu.sold ? Math.round(fu.dials / fu.sold) : '—'} sub={fu.dials ? `${fmt$(alp / fu.dials)} ALP per dial` : ''} />
+      <Kpi onPick={()=>metric("Sale ALP")} label="ALP per sale" value={fu.sold ? fmt$(alp / fu.sold) : '—'} sub={`${fmt$(alp)} total`} tone="c-sold" />
     </div>
     <Panel title="Funnel" meta={`${r.label} · dial to sale`} foot={!fu.dials ? "Your funnel will take shape as you dial." : worst && <>Biggest drop · <b>{worst.name}</b> · only {Math.round(worst.kept * 100)}% make it through</>}>
-      <Rows head={['Stage', 'Count', '', 'Kept']} rows={steps.map(([l, n, h], i) => ({ label: l, n: n.toLocaleString(), frac: R.pct(n, fu.dials) ** .35, hue: h as never,
+      <Rows onPick={i=>metric(steps[i][0])} head={['Stage', 'Count', '', 'Kept']} rows={steps.map(([l, n, h], i) => ({ label: l, n: n.toLocaleString(), frac: R.pct(n, fu.dials) ** .35, hue: h as never,
         right: i ? pctTxt(n, steps[i - 1][1]) : '', tip: `${l}: ${n.toLocaleString()}` }))} />
     </Panel>
     <Panel title="What the numbers say" meta="All-time calling patterns · current production goal" className="insights">
@@ -318,7 +373,7 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
 
     <Panel span={2} title="Daily production" meta={<Legend items={[['dials', 'Dials'], ['connects', 'Connects']]} />}
       foot={big && big.dials > 0 && <>Biggest dial day · <b>{mdShort.format(big.day)}</b> · {big.dials} dials</>}>
-      <Columns height={170} labelEvery={Math.ceil(days.length / 8)} onPick={i => pick(wdMd.format(days[i].day), s => dayOf(s.at) === days[i].day, n => dayOf(n.at) === days[i].day, 'Sales and no-sales that day')} cols={days.map(x => ({
+      <Columns height={170} labelEvery={Math.ceil(days.length / 8)} onPick={i=>inspect({title:"Daily production",range:dayRange(days[i].day)})} cols={days.map(x => ({
         label: String(parts(x.day, TZ).d), tip: `${wdMd.format(x.day)}: ${x.dials} dials, ${x.connects} connects (${pctTxt(x.connects, x.dials)})`,
         on: startOfDay(d.now, TZ) === x.day,
         bars: [{ v: x.dials, hue: 'dials' }, { v: x.connects, hue: 'connects' }] }))} />
@@ -329,7 +384,7 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
         {weeks.map(w => {
           const c = R.pct(w.f.connects, w.f.dials), k = R.pct(w.sold, w.presented);
           return (
-            <div className="tr" key={w.from}>
+            <div className="tr" key={w.from} {...action(()=>inspect({title:"Weekly reach",range:{from:w.from,to:w.to,label:wkLabel(w.from,w.to)}}))}>
               <span>{wkLabel(w.from, w.to)}</span>
               <span className="pair"><i className="connects" style={{ width: c * 100 + '%' }} data-tip={`Connect rate ${pctTxt(w.f.connects, w.f.dials)}`} /><i className="sold" style={{ width: k * 100 + '%' }} data-tip={`Close rate ${pctTxt(w.sold, w.presented)} (${w.sold} of ${w.presented})`} /></span>
               <span className="rates"><b className="c-connects">{pctTxt(w.f.connects, w.f.dials)}</b><b className="c-sold">{pctTxt(w.sold, w.presented)}</b></span>
@@ -344,27 +399,28 @@ function Overview({ d, r, pick }: { d: D; r: R.Range; pick: Pick }) {
       <div className="vs">
         <div className="vr hd"><span /><span>Last 7</span><span>Before</span><span>Change</span></div>
         {([['Dials', 'dials'], ['Connects', 'connects'], ['Scheduled', 'scheduled'], ['Presented', 'presented'], ['Sold', 'sold'], ['Sale ALP', 'alp']] as const).map(([l, k]) => (
-          <div className="vr" key={k}><span>{l}</span><b>{k === 'alp' ? fmt$(l7.now[k]) : l7.now[k].toLocaleString()}</b><span className="muted">{k === 'alp' ? fmt$(l7.before[k]) : l7.before[k].toLocaleString()}</span><Delta now={l7.now[k]} before={l7.before[k]} /></div>
+          <div className="vr" key={k}><span>{l}</span><b {...action(()=>metric(l,{from:l7.from,to:l7.to+1,label:"Last 7 days"}))}>{k === 'alp' ? fmt$(l7.now[k]) : l7.now[k].toLocaleString()}</b><span className="muted" {...action(()=>metric(l,{from:addDays(l7.from,-7,TZ),to:l7.from,label:"Previous 7 days"}))}>{k === 'alp' ? fmt$(l7.before[k]) : l7.before[k].toLocaleString()}</span><Delta now={l7.now[k]} before={l7.before[k]} /></div>
         ))}
       </div>
     </Panel>
 
     <Panel span={2} title="Where the dials went" meta={`${out.dials.toLocaleString()} dials · ${r.label}`}
-      foot={<>{pctTxt(fu.connects, fu.dials)} of dials reach a person. Of those {fu.connects} people, {out.rows[0].count} booked, {out.rows[2].count} asked for a callback and {out.rows[4].count} hung up.</>}>
-      <Split parts={out.rows.map(x => ({ label: x.label, count: x.count, cls: 'o-' + x.key }))} />
-      <div className="olist">{out.rows.map(x => <span key={x.key}><i className={`sw o-${x.key}`} />{x.label}<b>{x.count.toLocaleString()}</b><em>{pctTxt(x.count, out.dials)}</em></span>)}</div>
+      foot={<>{pctTxt(fu.connects, fu.dials)} of dials reach a person. Of those {fu.connects} people, {out.rows[0].count} booked, {out.rows[2].count} asked for a callback and {out.rows[4].count} hung up or were not interested.</>}>
+      <Split onPick={label=>{const outcome=out.rows.find(x=>x.label===label)?.key;inspect(outcome==="noanswer"?{title:label,metric:"No answer"}:{title:label,outcome});}} parts={out.rows.map(x => ({ label: x.label, count: x.count, cls: 'o-' + x.key }))} />
+      <div className="olist">{out.rows.map(x => <span key={x.key} {...action(()=>inspect(x.key==="noanswer"?{title:x.label,metric:"No answer"}:{title:x.label,outcome:x.key}))}><i className={`sw o-${x.key}`} />{x.label}<b>{x.count.toLocaleString()}</b><em>{pctTxt(x.count, out.dials)}</em></span>)}</div>
     </Panel>
     <ReachByDialPanel d={d} r={r} span={2} />
   </>;
 }
 
 function ReachByDialPanel({ d, r, span = 1 }: { d: D; r: R.Range; span?: number }) {
+  const inspect=useContext(Inspect);
   const b = reachByDial(d.log.filter(e => e.at >= r.from && e.at < r.to));
   const best = b.filter(x => x.dials >= MIN).reduce<typeof b[0] | null>((m, x) => (!m || rate(x) > rate(m) ? x : m), null);
   return (
     <Panel span={span} title="Reach by dial number" meta="Dials 1 to 10 on their own"
       foot={best && <>Hottest · <b>dial {best.label}</b> · {pctTxt(best.reached, best.dials)} reached. Grey bars have fewer than {MIN} dials.</>}>
-      <Columns height={140} max={1} showValues={false} cols={b.map(x => ({ label: x.label, sub: x.dials ? pctTxt(x.reached, x.dials) : '', dim: x.dials < MIN,
+      <Columns onPick={i=>inspect({title:"Dial "+b[i].label,attempt:i+1,cap:11})} height={140} max={1} showValues={false} cols={b.map(x => ({ label: x.label, sub: x.dials ? pctTxt(x.reached, x.dials) : '', dim: x.dials < MIN,
         tip: `Dial ${x.label}: ${x.reached} reached of ${x.dials} (${pctTxt(x.reached, x.dials)})`,
         bars: [{ v: rate(x), hue: x.dials < MIN ? 'muted' : 'connects' }] }))} />
     </Panel>
@@ -408,14 +464,14 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
   return <>
     {adding && <OutsideSaleForm now={d.now} onClose={() => setAdding(false)} onSave={d.addOutsideSale} />}
     {!liveMonth ? <div className="span4 kgrid">
-      <Kpi label="ALP" value={fmt$(standard + trial)} sub={all.label} />
-      <Kpi label="Standard" value={fmt$(standard)} sub={all.label} />
-      <Kpi label="Trial" value={fmt$(trial)} sub={all.label} />
-      <Kpi label="Sales" value={list0.filter(x => !x.spouse).length} sub={all.label} />
+      <Kpi onPick={()=>pick("Sale ALP",x=>pAt(x)>=all.from && pAt(x)<all.to,null,all.label)} label="ALP" value={fmt$(standard + trial)} sub={all.label} />
+      <Kpi onPick={()=>pick("Standard",x=>pAt(x)>=all.from && pAt(x)<all.to && x.alpType==="Standard",null,all.label)} label="Standard" value={fmt$(standard)} sub={all.label} />
+      <Kpi onPick={()=>pick("Trial",x=>pAt(x)>=all.from && pAt(x)<all.to && x.alpType==="Trial",null,all.label)} label="Trial" value={fmt$(trial)} sub={all.label} />
+      <Kpi onPick={()=>pick("Sales",x=>pAt(x)>=all.from && pAt(x)<all.to && !x.spouse,null,all.label)} label="Sales" value={list0.filter(x => !x.spouse).length} sub={all.label} />
     </div> : <><Panel span={2} className="goalp" title={`${s.month.label} ALP`} meta={teamView ? <span className="muted">Team goal {fmt$(s.goal)}</span> : editGoal == null
       ? <button className="linkish goal" onClick={() => setEditGoal(String(s.goal))}>Monthly goal {fmt$(s.goal)} ✎</button>
       : <span className="goaled"><input autoFocus inputMode="decimal" value={editGoal} onChange={e => setEditGoal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGoal(); if (e.key === 'Escape') setEditGoal(null); }} /><button className="btn sm" onClick={saveGoal}>Save</button></span>}>
-      <div className="bigrow"><b className="c-sold herob">{fmt$(s.alp)}</b><b className="c-dials">{Math.round(goalPct * 100)}%</b></div>
+      <div className="bigrow"><b className="c-sold herob" {...action(()=>pick(s.month.label,inMonth))}>{fmt$(s.alp)}</b><b className="c-dials">{Math.round(goalPct * 100)}%</b></div>
       <div className="meter split"><i className="sold" style={{ width: Math.min(R.pct(s.standard.alp, s.goal), 1) * 100 + '%' }} /><i className="trial" style={{ width: Math.min(R.pct(s.trial.alp, s.goal), Math.max(0, 1 - R.pct(s.standard.alp, s.goal))) * 100 + '%' }} /><span className="pacemark" style={{ left: `${100 * s.dayNo / s.daysIn}%` }} title="Even pace for today" /></div>
       <div className="mrow"><span>
         <button className="linkish c-sold" disabled={!s.standard.count} onClick={() => pick(`Standard sales · ${s.month.label}`, x => inMonth(x) && x.alpType === 'Standard')}><b>{fmt$(s.standard.alp)}</b> Standard</button> ·{' '}
@@ -423,15 +479,15 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
         <span>{s.toGo > 0 ? <>{fmt$(s.toGo)} to go · {fmt$(s.perDayNeeded)}/day needed · </> : 'Goal reached · '}on pace for <b>{fmt$(s.pace)}</b></span></div>
     </Panel>
     <div className="span2 kgrid k2">
-      <Kpi label={`Sales · ${s.month.label} (live)`} value={s.count} sub={`${s.today.count} today · ${s.allTime} all time`} />
-      <Kpi label="Avg ALP per sale" value={s.count ? fmt$(s.avg) : '—'} sub={`Biggest ${fmt$(s.biggest)}`} />
-      <Kpi label="Close rate" value={pctTxt(s.count, s.presented)} sub={`${s.count} sold of ${s.presented} presented`} tone="c-dials" />
-      <Kpi label="Monthly premium" value={fmt$(s.monthly)} sub={`${fmt$(s.today.alp)} ALP written today`} tone="c-sold" />
+      <Kpi onPick={()=>pick("Sales",x=>pAt(x)>=s.month.from && pAt(x)<s.month.to && !x.spouse,null,s.month.label)} label={`Sales · ${s.month.label} (live)`} value={s.count} sub={`${s.today.count} today · ${s.allTime} all time`} />
+      <Kpi onPick={()=>pick("Average ALP",x=>pAt(x)>=s.month.from && pAt(x)<s.month.to,null,s.month.label+" · Total ALP divided by "+s.count+" primary sales")} label="Avg ALP per sale" value={s.count ? fmt$(s.avg) : '—'} sub={`Biggest ${fmt$(s.biggest)}`} />
+      <Kpi onPick={()=>pick("Closed sales",x=>pAt(x)>=s.month.from && pAt(x)<s.month.to && !x.spouse,null,s.month.label)} label="Close rate" value={pctTxt(s.count, s.presented)} sub={`${s.count} sold of ${s.presented} presented`} tone="c-dials" />
+      <Kpi onPick={()=>pick("Monthly premium",x=>pAt(x)>=s.month.from && pAt(x)<s.month.to,null,s.month.label)} label="Monthly premium" value={fmt$(s.monthly)} sub={`${fmt$(s.today.alp)} ALP written today`} tone="c-sold" />
     </div></>}
 
     <div className="span4 ledgerwrap">
       <Panel title={liveMonth ? 'Latest sales' : `Sales · ${all.label}`} meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
-        {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button>}</span>}
+        {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company contact, referral or other source">+ Add a sale</button>}</span>}
         foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
           <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
         <div className="tscroll">
@@ -456,7 +512,7 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
     {liveMonth && <><Panel span={2} title="Cumulative ALP" meta={<span className="goalkey">- - - Goal {fmt$(s.goal)}</span>}
       foot={<span className={s.aheadOfPace >= 0 ? 'up' : 'down'}>{s.aheadOfPace >= 0 ? '▲' : '▼'} {fmt$(Math.abs(s.aheadOfPace))} {s.aheadOfPace >= 0 ? 'ahead of' : 'behind'} goal pace</span>}>
       <div className="goalwrap">
-        <Columns height={170} labelEvery={7} max={Math.max(s.goal, s.alp)} onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, `${fmt$(cum[i].total ?? 0)} written by the end of the day`)} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
+        <Columns height={170} labelEvery={7} max={Math.max(s.goal, s.alp)} onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => pAt(x)>=s.month.from && pAt(x)<Math.min(s.month.to,addDays(dayAt(cum[i].day),1,TZ)), null, `${fmt$(cum[i].total ?? 0)} written by the end of the day`)} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
           tip: x.total == null ? `${mdShort.format(dayAt(x.day))}: still to come · goal pace ${fmt$(x.goalPace)}` : `${mdShort.format(dayAt(x.day))}: ${fmt$(x.total)} so far · goal pace ${fmt$(x.goalPace)}`,
           bars: [{ v: x.total ?? 0, hue: 'dials' }] }))} />
         <svg className="paceline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2={100 - 100 * s.goal / Math.max(s.goal, s.alp)} /></svg>
@@ -464,7 +520,7 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
     </Panel>
     <Panel span={2} title="ALP by day" meta={<Legend items={[['sold', 'Standard'], ['trial', 'Trial']]} />}
       foot={bestDay && bestDay.std + bestDay.trial > 0 && <>Best day · <b>{mdShort.format(dayAt(bestDay.day))}</b> · {fmt$(bestDay.std + bestDay.trial)}</>}>
-      <Columns height={170} labelEvery={7} stacked onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(x.at) === dayAt(cum[i].day), null, 'Sales that day')} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
+      <Columns height={170} labelEvery={7} stacked onPick={i => pick(mdShort.format(dayAt(cum[i].day)), x => dayOf(pAt(x)) === dayAt(cum[i].day), null, 'Sales that day')} cols={cum.map(x => ({ label: String(x.date), on: x.day === s.dayNo,
         tip: `${mdShort.format(dayAt(x.day))}: ${fmt$(x.std + x.trial)}` + (x.trial ? ` (trial ${fmt$(x.trial)})` : ''),
         bars: [{ v: x.std, hue: 'sold' }, { v: x.trial, hue: 'trial' }] }))} />
     </Panel></>}
@@ -499,6 +555,7 @@ function salesCsv(list: R.SaleView[]) {
 function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string) => R.Who; pick: Pick }) {
   const fu = R.funnel(d.log, d.sales, r);
   const weeks = R.presentedByWeek(d.log, d.sales, r, TZ);
+  const metric=useMetric(r,pick);
   const ob = R.objections(d.noSales, r);
   const top = ob.rows.reduce((m, x) => (x.count > m.count ? x : m), ob.rows[0]);
   const recent = d.noSales.filter(n => n.at >= r.from && n.at < r.to).sort((a, b) => b.at - a.at).slice(0, 12);
@@ -524,7 +581,7 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
     <Panel span={2} title="Production funnel" meta={`${r.label} · conversion from the step before`}
       foot={<>1 sale per {fu.sold ? Math.round(fu.dials / fu.sold) : '—'} dials · {fu.presented ? fmt$(alp / fu.presented) : '—'} ALP per presentation · {fu.dials ? fmt$(alp / fu.dials) : '—'} per dial</>}>
       <div className="pfun">{steps.map(([l, n, h], i) => (
-        <div className="pf" key={l}><span className={i === 4 ? 'c-sold' : ''}>{l}</span><b>{n.toLocaleString()}</b>
+        <div className="pf" key={l} {...action(()=>metric(l))}><span className={i === 4 ? 'c-sold' : ''}>{l}</span><b>{n.toLocaleString()}</b>
           <span className="track"><i className={h} style={{ width: (i ? R.pct(n, steps[i - 1][1]) : 1) * 100 + '%' }} /></span><em className={`c-${h}`}>{i ? pctTxt(n, steps[i - 1][1]) : ''}</em></div>
       ))}</div>
     </Panel>
@@ -534,7 +591,7 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
         {weeks.map(w => {
           const mx = Math.max(1, ...weeks.map(x => x.presented));
           return (
-            <div className="tr pick" key={w.from} role="button" tabIndex={0} onClick={() => pick(`Week of ${wkLabel(w.from, w.to)}`, x => x.at >= w.from && x.at < w.to, x => x.at >= w.from && x.at < w.to, 'Presentations that week')}><span>{wkLabel(w.from, w.to)}</span>
+            <div className="tr pick" key={w.from} {...action(() => pick(`Week of ${wkLabel(w.from, w.to)}`, x => pAt(x) >= w.from && pAt(x) < w.to, x => x.at >= w.from && x.at < w.to, 'Presentations that week'))}><span>{wkLabel(w.from, w.to)}</span>
               <span className="pair"><i className="sched" style={{ width: 100 * w.presented / mx + '%' }} data-tip={`${w.presented} presented`} /><i className="sold" style={{ width: 100 * w.sold / mx + '%' }} data-tip={`${w.sold} sold`} /></span>
               <span className="rates"><b className="c-sched">{w.presented}</b><b className="c-sold">{w.sold}</b></span><span className="n big">{pctTxt(w.sold, w.presented)}</span></div>
           );
@@ -546,7 +603,7 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
     </Panel>
     <Panel span={2} title="Presentations this week" meta={`${mdShort.format(wkStart)} – ${mdShort.format(addDays(wkStart, 6, TZ))}`}
       foot={<>{wk.sold + wk.no} presented · {wk.sold} sold · {pctTxt(wk.sold, wk.sold + wk.no)} close · {fmt$(wkAlp)} ALP</>}>
-      <Columns height={150} stacked showValues max={Math.max(3, ...week.map(x => x.sold + x.no))} onPick={i => pick(wdMd.format(week[i].a), x => dayOf(x.at) === week[i].a, x => dayOf(x.at) === week[i].a, 'Presentations that day')} cols={week.map(x => ({ label: f({ weekday: 'short' }).format(x.a), on: startOfDay(d.now, TZ) === x.a,
+      <Columns height={150} stacked showValues max={Math.max(3, ...week.map(x => x.sold + x.no))} onPick={i => pick(wdMd.format(week[i].a), x => dayOf(pAt(x)) === week[i].a, x => dayOf(x.at) === week[i].a, 'Presentations that day')} cols={week.map(x => ({ label: f({ weekday: 'short' }).format(x.a), on: startOfDay(d.now, TZ) === x.a,
         sub: x.future ? '–' : `${x.sold} of ${x.sold + x.no}`, tip: `${wdMd.format(x.a)}: ${x.sold} sold, ${x.no} no sale`,
         bars: [{ v: x.sold, hue: 'sold' }, { v: x.no, hue: 'noshow' }] }))} />
       <Legend items={[['sold', 'Sale'], ['noshow', 'No sale']]} />
@@ -571,6 +628,7 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
 
 // ---------- When & where to dial ----------
 function Dialing({ d, r }: { d: D; r: R.Range }) {
+  const inspect=useContext(Inspect);
   const fu = R.funnel(d.log, d.sales, r);
   const hrs = R.reachByHour(d.log, r, TZ), wds = R.reachByWeekday(d.log, r, TZ), lists = R.reachByList(d.log, r).filter(x => x.dials > 0);
   const dn = R.reachByDialNo(d.log, r), [fr, rt] = R.freshVsRetry(d.log, r), grid = R.heatmap(d.log, r, TZ);
@@ -582,41 +640,43 @@ function Dialing({ d, r }: { d: D; r: R.Range }) {
   const maxHr = Math.max(...hrs.map(rate), .01), maxWd = Math.max(...wds.map(rate), .01), maxL = Math.max(...lists.map(rate), .01), maxDn = Math.max(...dn.map(rate), .01);
   return <>
     <Panel title="Reach rate" meta={`${r.label} · reached ÷ dials`}>
-      <b className="herob c-connects">{pctTxt(fu.connects, fu.dials)}</b>
+      <b className="herob c-connects" {...action(()=>inspect({title:"Reach rate"}))}>{pctTxt(fu.connects, fu.dials)}</b>
       <p className="muted">{fu.connects.toLocaleString()} reached of {fu.dials.toLocaleString()} dials</p>
       <div className="kv"><span>Bad numbers</span><b>{bad}</b><span>First dials</span><b>{fr.dials.toLocaleString()}</b><span>Retry dials</span><b>{rt.dials.toLocaleString()}</b></div>
     </Panel>
     <Panel title="Fresh vs retry" meta="Reach rate">
-      {[fr, rt].map((x, i) => <div className="fvr" key={x.key}><div><span>{x.label}</span><b className="c-connects">{pctTxt(x.reached, x.dials)}</b></div>
+      {[fr, rt].map((x, i) => <div className="fvr" key={x.key} {...action(()=>inspect({title:x.label,attempt:i+1,cap:2}))}><div><span>{x.label}</span><b className="c-connects">{pctTxt(x.reached, x.dials)}</b></div>
         <div className="track"><i className={i ? 'connects' : 'dials'} style={{ width: rate(x) / Math.max(rate(fr), rate(rt), .01) * 100 + '%' }} data-tip={`${x.reached} of ${x.dials}`} /></div></div>)}
       <p className="muted small">{rate(rt) > rate(fr) * 1.2 ? `Retries are reaching noticeably more people (${pctTxt(rt.reached, rt.dials)} vs ${pctTxt(fr.reached, fr.dials)}). Work retries before fresh.` : 'Fresh and retry reach about the same share.'}</p>
     </Panel>
     <Panel title="By dial number" meta="Reach rate" foot={bd && <>Hottest · <b>{bd.label}</b></>}>
-      <Rows rows={dn.map(x => ({ label: x.label, frac: rate(x) / maxDn, right: pctTxt(x.reached, x.dials), dim: x.dials < MIN, hue: 'connects', tip: `${x.reached} of ${x.dials}` }))} />
+      <Rows onPick={i=>inspect({title:dn[i].label,attempt:i+1,cap:5})} rows={dn.map(x => ({ label: x.label, frac: rate(x) / maxDn, right: pctTxt(x.reached, x.dials), dim: x.dials < MIN, hue: 'connects', tip: `${x.reached} of ${x.dials}` }))} />
     </Panel>
     <Panel title="By weekday" meta="Reach rate" foot={bw && <>Hottest · <b>{bw.label}</b></>}>
-      <Rows rows={wds.map(x => ({ label: x.label, frac: rate(x) / maxWd, right: x.dials ? pctTxt(x.reached, x.dials) : '', dim: x.dials < MIN, hue: 'connects', tip: `${x.reached} of ${x.dials} dials` }))} />
+      <Rows onPick={i=>inspect({title:wds[i].label,weekday:wds[i].key})} rows={wds.map(x => ({ label: x.label, frac: rate(x) / maxWd, right: x.dials ? pctTxt(x.reached, x.dials) : '', dim: x.dials < MIN, hue: 'connects', tip: `${x.reached} of ${x.dials} dials` }))} />
     </Panel>
 
     <Panel span={2} title="By hour of day" meta="Eastern" foot={bh && <>Best hour with {MIN}+ dials · <b>{bh.label}</b> · {pctTxt(bh.reached, bh.dials)} reached</>}>
-      <Rows head={['Hour', 'Dials', 'Reach rate', 'Rate']} rows={hrs.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxHr, right: x.dials ? pctTxt(x.reached, x.dials) : '',
+      <Rows onPick={i=>inspect({title:hrs[i].label+' ET',hour:hrs[i].key})} head={['Hour', 'Dials', 'Reach rate', 'Rate']} rows={hrs.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxHr, right: x.dials ? pctTxt(x.reached, x.dials) : '',
         dim: x.dials < MIN, hue: bh && x.key === bh.key ? 'sold' : 'dials', tip: `${x.label}: ${x.reached} reached of ${x.dials}` }))} />
     </Panel>
     <Panel span={2} title="By list" meta={r.label} foot={`Trust a row once it has about ${MIN} dials. Grey bars have fewer.`}>
-      <Rows head={['List', 'Dials', 'Reach rate', 'Rate']} rows={lists.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxL, right: x.dials ? pctTxt(x.reached, x.dials) : '',
+      <Rows onPick={i=>{inspect({list:lists[i].key,title:lists[i].label});}} head={['List', 'Dials', 'Reach rate', 'Rate']} rows={lists.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxL, right: x.dials ? pctTxt(x.reached, x.dials) : '',
         dim: x.dials < MIN, hue: 'dials', tip: `${x.label}: ${x.reached} reached of ${x.dials}` }))} />
     </Panel>
 
-    <Panel span={4} title="When to dial" meta="Reach rate · Eastern" foot={<>{bc && <>Best slot · <b>{bc.label}</b> · {pctTxt(bc.reached, bc.dials)} of {bc.dials} dials reached. </>}Each tile is the share of dials that reached someone. Dots are slots with fewer than 10 dials.</>}>
+    <Panel span={4} title="When to dial" meta={'Reach rate · '+TZ_NAME} foot={<>{bc && <>Best slot · <b>{bc.label}</b> · {pctTxt(bc.reached, bc.dials)} of {bc.dials} dials reached. </>}Each tile is the share of dials that reached someone. Dots are slots with fewer than 10 dials.</>}>
       <div className="heat">
         <span />{R.WEEKDAYS.map(w => <span className="hh" key={w}>{w}</span>)}
         {grid.map((row, i) => [
           <span className="hl" key={'h' + i}>{R.hourLabel(7 + i)}</span>,
           ...row.map(c => {
             const v = c.dials >= 10 ? rate(c) / maxRate : 0;
-            return <span key={c.key} className={`cell ${c.dials === 0 ? 'none' : c.dials < 10 ? 'few' : v > .55 ? 'hot' : ''}`} style={c.dials >= 10 ? { ['--a' as string]: (0.12 + 0.88 * v).toFixed(2) } : undefined}
+            return <button key={c.key} disabled={!c.dials&&!c.reached}
+              aria-label={c.label+' · '+c.dials+' dials · '+c.reached+' reached'}
+              onClick={()=>{inspect({slot:c.key,title:c.label});}} className={`cell ${c.dials === 0 ? 'none' : c.dials < 10 ? 'few' : v > .55 ? 'hot' : ''}`} style={c.dials >= 10 ? { ['--a' as string]: (0.12 + 0.88 * v).toFixed(2) } : undefined}
               data-tip={c.dials ? `${c.label}: ${c.reached} of ${c.dials} reached (${pctTxt(c.reached, c.dials)})` : `${c.label}: no dials`}>
-              {c.dials >= 10 ? pctTxt(c.reached, c.dials) : c.dials ? '·' : ''}</span>;
+              {c.dials >= 10 ? pctTxt(c.reached, c.dials) : c.dials ? '·' : ''}</button>;
           }),
         ])}
       </div>
@@ -626,15 +686,23 @@ function Dialing({ d, r }: { d: D; r: R.Range }) {
 }
 
 // ---------- Daily history ----------
-function History({ d }: { d: D }) {
+function History({ d,pick }: { d: D;pick:Pick }) {
+  const inspect=useContext(Inspect);
   const [n, setN] = useState(14);
   const r: R.Range = { from: addDays(startOfDay(d.now, TZ), -(n - 1), TZ), to: addDays(startOfDay(d.now, TZ), 1, TZ), label: '' };
+  const metric=useMetric(r,pick);
+  function show(day:number,label:string){
+    const range=dayRange(day);
+    const keys:Record<string,string>={'Callbacks':'callback','Hung up / Not interested':'hungup','Bad #':'bad',DNC:'dnc'};
+    if(keys[label]) inspect({title:label,range,outcome:keys[label]});
+    else metric(({'Connect %':'Connects','Close %':'Sold',Monthly:'Sale ALP'} as Record<string,string>)[label]??label,range);
+  }
   const rows0 = R.daily(d.log, d.sales, r, TZ).reverse();
   const cols: [string, (x: R.DayRow) => string | number, string?][] = [
     ['Dials', x => x.dials], ['Connects', x => x.connects], ['Connect %', x => (x.dials ? pctTxt(x.connects, x.dials) : '–'), 'c-connects'],
     ['Scheduled', x => x.scheduled], ['Presented', x => x.presented], ['Sold', x => x.sold], ['Close %', x => (x.presented ? pctTxt(x.sold, x.presented) : '–'), 'c-sold'],
     ['Sale ALP', x => (x.alp ? fmt$(x.alp) : '–'), 'c-sold'], ['Monthly', x => (x.monthly ? fmt$(x.monthly) : '–')], ['Callbacks', x => x.callbacks], ['No-shows', x => x.noShows],
-    ['Hung up', x => x.hungUp], ['Bad #', x => x.bad], ['DNC', x => x.dnc], ['Imported', x => x.imported],
+    ['Hung up / Not interested', x => x.hungUp], ['Bad #', x => x.bad], ['DNC', x => x.dnc], ['Imported', x => x.imported],
   ];
   // sort by the real number behind each column (percent and dollar columns show text)
   const raw: Record<string, (x: R.DayRow) => number | null> = { 'Connect %': x => x.dials ? x.connects / x.dials : null, 'Close %': x => x.presented ? x.sold / x.presented : null,
@@ -648,9 +716,37 @@ function History({ d }: { d: D }) {
       <div className="tscroll"><table className="rt dayhist">
         <thead><tr>{th('day', 'Day', '', -1)}{cols.map(c => th(c[0], c[0], 'r'))}</tr></thead>
         <tbody>{rows.map(x => (
-          <tr key={x.day} className={x.dials || x.sold || x.presented || x.imported ? '' : 'quiet'}><td>{wdMd.format(x.day)}</td>{cols.map(c => { const v = c[1](x); return <td key={c[0]} className={`r num ${v && v !== '–' ? c[2] ?? '' : 'muted'}`}>{v === 0 ? '–' : v}</td>; })}</tr>
+          <tr key={x.day} className={x.dials || x.sold || x.presented || x.imported ? '' : 'quiet'}><td><button className="linkish" onClick={()=>inspect({title:"Daily activity",range:dayRange(x.day)})}>{wdMd.format(x.day)}</button></td>{cols.map(c => { const v = c[1](x); return <td key={c[0]} className={`r num ${v && v !== '–' ? c[2] ?? '' : 'muted'}`}>{v === 0 || v==='–' ? '–' : <button className="linkish" aria-label={wdMd.format(x.day)+' · '+c[0]+' · '+v} onClick={()=>show(x.day,c[0])}>{v}</button>}</td>; })}</tr>
         ))}</tbody>
       </table></div>
     </Panel>
   );
+}
+
+function AgentComparison({d,r,pick}:{d:D;r:R.Range;pick:Pick}){
+  const nameOf=useContext(AgentOf);
+  const agents=useMemo(()=>{
+    const map=new Map<string,{id:string;example:string;dials:number;reached:number;standard:number;trial:number}>();
+    function get(contactId:string){
+      const id=contactId.split(':')[0];
+      const a=map.get(id)??{id,example:contactId,dials:0,reached:0,standard:0,trial:0};
+      map.set(id,a);return a;
+    }
+    for(const e of d.log) if(e.at>=r.from && e.at<r.to){
+      if(e.kind==='Dial') get(e.contactId).dials+=e.count;
+      if(e.kind==='Tag' && e.reach) get(e.contactId).reached++;
+    }
+    for(const s of d.sales) if(pAt(s)>=r.from && pAt(s)<r.to){
+      const a=get(s.contactId);
+      if(s.alpType==='Trial') a.trial+=s.alp; else a.standard+=s.alp;
+    }
+    return [...map.values()].sort((a,b)=>b.trial+b.standard-a.trial-a.standard);
+  },[d.sales,d.log,r.from,r.to]);
+  if(!agents.length || agents.some(a=>!a.example.includes(":"))) return null;
+  return <Panel title="Agent comparison" span={2} meta="Selected agents with activity">
+    <div className="tscroll"><table className="qt"><thead><tr><th>Agent</th><th>Dials</th><th>Reach</th><th>Standard</th><th>Trial</th><th>Total ALP</th></tr></thead>
+      <tbody>{agents.map(a=><tr key={a.id}><td>{nameOf(a.example)}</td><td>{a.dials}</td><td>{pctTxt(a.reached,a.dials)}</td><td>{fmt$(a.standard)}</td><td>{fmt$(a.trial)}</td>
+        <td><button className="linkish" onClick={()=>pick(nameOf(a.example)+' · '+r.label,s=>s.contactId.startsWith(a.id+':') && pAt(s)>=r.from && pAt(s)<r.to)}>{fmt$(a.standard+a.trial)} ›</button></td>
+      </tr>)}</tbody></table></div>
+  </Panel>;
 }

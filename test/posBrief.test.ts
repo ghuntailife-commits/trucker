@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePosBrief, policyCodes, policyFacts } from '../src/pos/brief';
+import { posBriefKey, parsePosBrief, policyCodes, policyFacts } from '../src/pos/brief';
 
 const pol = (o: Record<string, unknown>) => ({ policyNumber: '1', name: 'TESTER, ANNA', first: 'ANNA', last: 'TESTER', age: '50', gender: 'Female', owners: '', dob: '01/02/76',
   address: '1 FAKE ST NOWHERE FL 00000', street: '1 FAKE ST', city: 'NOWHERE', state: 'FL', zip: '00000', home: '5550001111', mobile: '', email: 'ANNA@EXAMPLE.COM', fix: [],
@@ -25,4 +25,14 @@ describe('POS AI brief (made-up policy)', () => {
     expect(b.plan).toEqual(['Reach Anna', 'Ask for referrals']);
     expect(b.snapshot.length + b.opportunities.length + b.watch.length).toBe(3);
   });
+});
+
+it('keeps declines separate from lapses in the brief and refreshes stale status summaries',()=>{
+  const household=(status:string)=>({id:'demo',first:'Anna',pos:{policies:[
+    pol({fields:{Stage:'Lapsed',StatusCode:status,MonthlyBilling:'99.99'}}),
+    pol({policyNumber:'2',fields:{Stage:'Lapsed',StatusCode:'Lapsed'}}),
+  ]}} as never);
+  const declined=household('Declined');
+  expect(policyFacts(declined)).toContain('premium $0.00/mo; 0 active, 0 pending, 1 lapsed, 1 previously declined');
+  expect(posBriefKey(declined)).not.toEqual(posBriefKey(household('Lapsed')));
 });

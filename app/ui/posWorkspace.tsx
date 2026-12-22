@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {impactDate,yearsSince,policyStatus,samePerson,type PosPolicy} from '../../src/pos/policy';
+import {policyStatus,type PosPolicy} from '../../src/pos/policy';
 import s from './posWorkspace.module.css';
 
 export const sections=['Overview','Brief','Policies','Household','Notes','Referrals','Service'] as const;
@@ -30,24 +30,6 @@ export function Navigation({close}:{close:()=>void}){
   },[]);
   return <nav className={s.jump} aria-label="Household sections">{sections.map(x=>
     <button type="button" key={x} aria-current={x===active?'location':undefined} onClick={()=>{close();jump(x)}}>{x}</button>)}</nav>;
-}
-export function policiesFor(policies:PosPolicy[],name:string){
-  return !name?policies:policies.filter(p=>samePerson(p.name||p.last+', '+p.first,name));
-}
-// Impact can store a declined application under the broad Lapsed stage.
-// Use the same status as the policy detail and avoid aging the relationship from a decline.
-export function policyHistory(policies:PosPolicy[],now:number){
-  const declines:PosPolicy[]=[];
-  let lapsed=0,since:number|null=null;
-  for(const p of policies){
-    const status=policyStatus(p);
-    if(status==='Declined'){declines.push(p);continue}
-    if(status==='Withdrawn'||status==='Pending')continue;
-    if(status==='Lapsed')lapsed++;
-    const date=impactDate(p.fields.IssueDate,now);
-    if(date!=null&&(since==null||date<since))since=date;
-  }
-  return {declines,lapsed,since,oldestIssue:since,oldestYears:yearsSince(since,now)};
 }
 export function reviewItems(policies:PosPolicy[]){
   return policies.flatMap(p=>{
