@@ -29,7 +29,8 @@ const KINDS: [RegExp, string, (k: string, c: CondContact) => boolean][] = [
   [/\bbad numbers?\b/, 'Bad number', k => k === 'bad'],
   [/\bfresh\b|\bnever (?:called|dialed)\b|\buntouched\b/, 'Fresh', (k, c) => k === 'none' && !c.dials],
   [/\bhard ?cards?\b/, 'Hardcards', (_k, c) => c.list === 'Hardcards'],
-  [/\btruckers?\b/, 'Truckers', (_k, c) => c.list !== 'Hardcards'],
+  [/\bpos\b|\bpolicy ?holders?\b/, 'POS', (_k, c) => c.list === 'POS'],
+  [/\btruckers?\b/, 'Truckers', (_k, c) => c.list !== 'Hardcards' && c.list !== 'POS'],
 ];
 const FILLER = new Set(['contacts', 'contact', 'people', 'person', 'everyone', 'everybody', 'all', 'show', 'me', 'find', 'list', 'my', 'leads', 'lead',
   'with', 'who', 'are', 'is', 'that', 'the', 'of', 'and', 'in', 'their', 'them', 'years', 'year', 'yrs', 'old', 'age', 'aged', 'ages', 'time', 'zone',

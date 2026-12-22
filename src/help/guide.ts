@@ -25,7 +25,8 @@ export const GUIDE = `
 - Auto-dial moves to the next contact by itself. An incoming call shows an Answer button even during a call; "End call & answer" hangs up and answers.
 - If a number is refused by the carrier, Dispatch marks it No answer and keeps going.
 - Today settings let you set the dial range (for example only contacts with 0 to 5 dials).
-- The Truckers / Hardcards switch changes which deck Today builds from.
+- The Truckers / Hardcards / POS switch changes which deck Today builds from.
+- POS (sidebar, only for agents the admin gives POS access in Admin > People): existing policyholders from Impact. Click a row to open the policy laid out like Impact (insured, phones, billing, plans, comments). Call calls from the row; "Dial POS in Today" switches Today to the POS deck with auto-dial and the usual result keys. "Import policies" takes pasted policy text (one or many), shows a preview, then saves; Home is the main number and Mobile the backup, and a number marked DO NOT CALL on the policy is left off. Importing a policy number already there refreshes the policy and keeps calls and notes. POS contacts never go back to the contact library.
 - A contact rests automatically after 8 dials on a number and switches to the backup number next round.
 - Not interested and Do not call contacts leave your list for the contact library about 10 minutes after the call (so Undo still works). Hung up stays on your list and is tried again. Do not call contacts are checked by the admin before anyone gets them again. Hardcards never leave your list.
 

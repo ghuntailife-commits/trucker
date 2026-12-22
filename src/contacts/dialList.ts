@@ -83,6 +83,7 @@ export function groupMatches(g: Group, c: Contact, ctx: ListCtx): boolean {
   if (g.minDials != null && c.dials < g.minDials) return false;
   if (g.maxDials != null && c.dials > g.maxDials) return false;
   const k = tagKind(c.tag), lost = ctx.lost.has(c.id), hc = c.list === 'Hardcards';
+  if (c.list === 'POS') return false;   // POS policyholders are dialed from their own deck (George, 2026-12-21)
   if (g.deck === 'truckers' && hc) return false;
   if (g.deck === 'hardcards' && !hc) return false;
   if (g.ageMin != null || g.ageMax != null) {

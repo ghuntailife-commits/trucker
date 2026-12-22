@@ -20,6 +20,7 @@ import { QUALIFIERS, promoteBackup } from '../src/rules/engine';
 import { ContactsPage } from './ui/contacts';
 import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
 import { NeedsPage } from './ui/needs';
+import { PosPage, PosOnLine } from './ui/pos';
 import { useNumberSheet } from '../src/app-store/useNumberSheet';
 import { AppointmentsPage } from './ui/appointments';
 import { ResultsPage } from './ui/results';
@@ -136,7 +137,7 @@ import { openExternal, writeNow } from '../src/live/kvStore';
 /** Auto-dial when a voicemail machine answers: 'hangup' logs it as No answer and dials the next contact; 'stay' keeps the agent on to leave a message. */
 const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -296,7 +297,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const myCal = useMyEvents(agent);
   const occDay = Math.floor(Date.now() / 3_600_000);
   const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
-  const pages = pagesFor(t.role).filter(p => p !== 'coach' || t.role === 'admin' || me.quo || me.twilio);
+  // POS policyholders (George, 2026-12-21): a page only for agents given POS access (and the admin, who imports them)
+  const pages = pagesFor(t.role).filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos));
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
@@ -525,6 +527,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const stale = useUpdateCheck(() => !!callRef.current || autoRef.current, () => infoRef.current);   // a newer Dispatch is live: reload between calls, never while auto-dial is on (George, 2026-12-01: a reload in the 3-second gap turned auto-dial off)
   const [auto, setAuto] = useState(false);
   const hcCount = useMemo(() => d.contacts.filter(c => c.list === 'Hardcards' && (c.phone || c.backup)).length, [d.contacts]);
+  const posCount = useMemo(() => d.contacts.filter(c => c.list === 'POS' && (c.phone || c.backup)).length, [d.contacts]);
   autoRef.current = auto;
   const [countdown, setCountdown] = useState<number | null>(null);
   const [filter, setFilter0] = useState<Filter>('All');
@@ -1093,6 +1096,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
+      {page === 'pos' && <PosPage d={d} onCall={callFromPage} canImport={isAdmin || !!me.pos}
+        onDialDeck={() => { if (d.deck !== 'pos') d.setDeck('pos'); setPicked(null); setPage('today'); }} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
@@ -1147,8 +1152,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   else { autoRef.current = true; setAuto(true); if (current && !call) startCall(current); }
                 }}><span className="led" />{auto && countdown != null && countdown > 0 &&
                   <span key={countdown} aria-hidden="true" className="dispatch-count" />}{auto ? (countdown != null ? `Next in ${countdown}…` : 'Auto-dial on') : 'Auto-dial'}</button>
-                {(hcCount > 0 || d.deck === 'hardcards') && <div className="seg mini deck" role="group" aria-label="Which list Today dials">
-                  {([['truckers', 'Truckers'], ['hardcards', `Hardcards ${hcCount.toLocaleString('en-US')}`]] as const).map(([k, l]) =>
+                {(hcCount > 0 || posCount > 0 || d.deck !== 'truckers') && <div className="seg mini deck" role="group" aria-label="Which list Today dials">
+                  {([['truckers', 'Truckers'], ...(hcCount > 0 || d.deck === 'hardcards' ? [['hardcards', `Hardcards ${hcCount.toLocaleString('en-US')}`]] : []),
+                    ...(posCount > 0 || d.deck === 'pos' ? [['pos', `POS ${posCount.toLocaleString('en-US')}`]] : [])] as ['truckers' | 'hardcards' | 'pos', string][]).map(([k, l]) =>
                     <button key={k} className={d.deck === k ? 'on' : ''} aria-pressed={d.deck === k} onClick={() => {
                       if (d.deck === k) return;
                       if (auto) { autoRef.current = false; setAuto(false); setCountdown(null); }
@@ -1301,6 +1307,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               </div>
               <SpouseLine c={current} />
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
+              {current.pos && <PosOnLine key={current.id} c={current} />}
 
               {(shown || lastCall || known.length > 0) && (
                 <details className={queueStyle.brief} open>
