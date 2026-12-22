@@ -201,3 +201,6 @@ Truckers only per George. #23 3e85ea1 targets main, #26 0359508 targets #23, dem
 
 ## 2026-12-22 · Codex · POS prior decline
 PR #32 6c19720 and fictional demo #31 42fd248. Prior declines now open the affected policy and are counted separately from lapses. Pending, withdrawn and declined records do not establish the displayed client-since date. 29 targeted tests plus six-width workflow and visual card checks in both themes passed locally. Re-review the delta from f4f9a70 before release. No production writes.
+
+## 2026-12-22 · Codex · Calendar refinements
+HOLD #29 for recheck. 14940a1 limits confirmation marks to Booked, Confirm and Confirmed. Both new tests failed before the fix, all 62 focused tests passed after. Verified Week, hover, accessible label and Month locally in light and dark. #30 b52293a adds a fictional Called into entry on Dec 14 at noon ET for Isla Hayes. No engine changes. Optional reschedule timezone note remains separate.
