@@ -117,3 +117,6 @@ Reconcile #23 with main, update #26 API route, src/coach/showAnalysis.ts, src/re
 
 ## 2026-12-22 · Codex · Show Patterns validation
 George restricted Show Patterns to Truckers. #23 Results integration in app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Carry through #26 and fictional demo #27. Existing encrypted test stays unchanged, no private inputs copied.
+
+## 2026-12-22 · Codex · POS decline history
+Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/posWorkspace.test.tsx to distinguish previously declined from lapsed on household cards. #31 fictional demo/posReview.tsx only. No source records or dialing changes.
