@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {reviewItems,PolicyFlags,sections} from '../app/ui/posWorkspace';
-import {insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
+import {proposedCoverage,planToVerify,coverageKind,ownerPayerOf,unclassifiedPlans,insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
   return {name,fields:{Stage:stage},beneficiary:'Parker Lane',requirements:'',alerts:[],plans:[],owner:'',payer:'',owners:''} as unknown as PosPolicy;
@@ -69,4 +69,67 @@ it('ends navigation at Referrals and shows only extra flags beside a policy stat
   expect(html.match(/Verify/g)).toHaveLength(1);
   expect(html).toContain('Check record');
   expect(html).not.toContain('Lapsed');
+});
+
+it('uses the main banner only when the policy owner is absent and never infers a payer',()=>{
+ const p:PosPolicy={...record('LANE, AVERY'),owners:'LANE, MORGAN'};
+ const c={pos:{policies:[p]}} as Contact;
+ expect(insuredBriefs(c,1)[0]).toMatchObject({owners:['Morgan Lane'],payers:[]});
+ expect(ownerPayerOf(c,'Morgan Lane','recorded')).toEqual({owner:1,payer:0});
+ p.owner='LANE CASEY';
+ expect(insuredBriefs(c,1)[0].owners).toEqual(['Casey Lane']);
+ p.owner='';p.assocOf='123';
+ expect(insuredBriefs(c,1)[0].owners).toEqual(['Avery Lane']);
+});
+it('keeps unconfirmed codes and accidental base benefits out of life totals',()=>{
+ const policies=['WLEX4FN','TERM20','ADB','STRC10FN','UNVERIFIED','WP'].map(plan=>({
+   ...record('LANE, AVERY'),plans:[{plan,coverage:10000,age:'',cease:'',annPrem:0}]
+ }));
+ const [brief]=insuredBriefs({pos:{policies}} as Contact,1);
+ expect(brief).toMatchObject({wl:10000,term:20000,acc:10000});
+ expect(lifeTotal(brief)).toBe(30000);
+ expect(unclassifiedPlans(policies)).toEqual(['UNVERIFIED']);
+
+ expect(coverageKind('NWLPFS')).toBe('wl');
+});
+
+it('recognizes documented L and R whole life variants without classifying unknown prefixes',()=>{
+  for(const plan of ['LWLRFN','LWLRMN','LWLRFS','RWLRFS'])expect(coverageKind(plan)).toBe('wl');
+  expect(coverageKind('ZWLRFS')).toBeNull();
+
+});
+
+it('counts STRC10FN as 10-year renewable and convertible term only while in force',()=>{
+ const policies:PosPolicy[]=['Active','Pending','Lapsed','Withdrawn','Declined'].map((stage,i)=>({
+   ...record('LANE, AVERY',stage),policyNumber:String(i),fields:{Stage:stage,StatusCode:stage},
+   plans:[{plan:'STRC10FN',coverage:50000,age:'',cease:'',annPrem:0}]
+ }));
+ const [brief]=insuredBriefs({pos:{policies}} as Contact,1);
+ expect(coverageKind(' strc10fn ')).toBe('term');
+ expect(coverageKind('STRC99ZZ')).toBeNull();
+ expect(brief).toMatchObject({term:50000,wl:0,acc:0});
+ expect(lifeTotal(brief)).toBe(50000);
+ expect(unclassifiedPlans(policies)).toEqual([]);
+});
+
+import ail from '../src/pos/ailIndex.json';
+it('uses exact AIL proposals without enabling the unreviewed classification switch',()=>{
+  expect(ail.approved).toEqual([]);
+  for(const code of ['TRC10FN','NTRC10MN','LTLRMN','TC20FN','TSR10MN','RTC65MN']){
+    expect(proposedCoverage(code)).toBe('term');
+    expect(coverageKind(code)).toBeNull();
+  }
+  for(const code of ['SRWLMS','SRWLFNWA','SRGWLMN','SRGWLFS']){
+    expect(proposedCoverage(code)).toBe('wl');
+    expect(coverageKind(code)).toBeNull();
+    expect(planToVerify(code)).toContain('whole life, pending approval');
+  }
+  for(const code of ['SRWLZZ','SRGWLZZ','TRC10ZZ'])expect(proposedCoverage(code)).toBeNull();
+  expect(ail.term).toHaveLength(290);
+  expect(ail.senior).toHaveLength(14);
+});
+it('holds Select Life and ambiguous WLS entries independently of older whole life',()=>{
+  for(const code of ['WLSMS','RWLSMN',...ail.hold])expect(coverageKind(code)).toBeNull();
+  expect(coverageKind('WLS18M')).toBe('wl');
+  expect(coverageKind('STRC10FN')).toBe('term');
 });
