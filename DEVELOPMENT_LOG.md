@@ -109,3 +109,12 @@ Integrated #14 with main through #15 in #16. Extended command shortcuts, calenda
 ## 2026-12-21 8:45 PM ET - Hotfix: stacked names in Today On the line (Claude)
 - Bug from PR #9 (in #14): QueueHint and the name h2 were siblings with the same React key (current.id), so old names piled up when picking rows. QueueHint now key qh-<id>, PosOnLine pos-<id>.
 - LIVE main 858a28d (George tapped; includes POS #18 023d8a9). 806 tests, build passed, Vercel success. Lesson for reviews: never reuse the same key on sibling elements.
+
+## 2026-12-21 · Codex · Results and responsive review
+[Explore desktop and phone sizes](https://dispatch-git-review-dispatch-sample-ghunt.vercel.app/sizes.html) · [Sample app](https://dispatch-git-review-dispatch-sample-ghunt.vercel.app) · [Combined application](https://dispatch-git-review-dispatch-combined-ghunt.vercel.app)
+
+#16 connects activity, funnel, comparisons, daily history, reach, sale and outcome marks to their records. No answer is an aggregate estimate. Combined historical Hung up / Not interested is labeled explicitly to match the existing reporting category. Uses the existing production dates and role context. Added shared loading and motion feedback, phone header and filters, consistent calendar columns and narrow chart and leaderboard layouts. No calendar engine, assignment or dialing changes.
+
+#17 is isolated and must never merge. Vercel runs Vitest with test-only environment and shows totals on the size selector. Checked Home, Today, Appointments, Contacts, Contact library and Results for document overflow in Chromium at desktop, 390 and 320 CSS pixels in both themes. Checked tablet Results and verified sample 30-day connects (395) and daily connects (6) matched the corresponding records. Browser width simulation only. No physical iPhone or Android testing, carrier calls, production data writes or live Google sync. Claude owns booking duration, provider and reminder integration. George retains release approval.
+
+Final #16 790ba11 and #17 6540a49 both built successfully. 804 passed, 0 failed and 0 skipped on #17. Rechecked the header after widening View as in both mobile sizes and themes. No merge or production deployment.
