@@ -70,7 +70,7 @@ const labelOf = (m: string) => m.replace(/\s*:\s*$/, '').trim();
 
 /** The banner line: "REID, WENDY  50  Female". */
 const HEAD_RE = /^\s*([A-Z][A-Za-z'.\- ]*,\s*[A-Za-z][A-Za-z'.\- ]*?)\s+(\d{1,3})\s+(Male|Female|M|F)(?:\s{2,}Owner\(s\)\s*:.*)?\s*$/im;
-const PLAN_ROW = /^\s*([A-Z0-9]{1,10})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
+const PLAN_ROW = /^\s*([A-Z0-9]{1,10}(?: [A-Z][A-Z0-9]{1,9})?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const clean = (s: string) => s.replace(/[ \t]+/g, ' ').trim();
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'\-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase());
@@ -176,12 +176,12 @@ export function parsePolicy(text: string, now: number): PosPolicy | null {
   // name: banner "LAST, FIRST" first, else the Insured block "LAST FIRST"
   let last = '', first = '', name = '';
   if (head) { name = clean(head[1]); [last, first] = name.split(',').map(clean); }
-  else if (insuredName) { name = insuredName; const w = insuredName.split(/\s+/); last = w[0] ?? ''; first = w.slice(1).join(' '); }
+  else if (insuredName) { const w = insuredName.split(/\s+/); last = w[0] ?? ''; first = w.slice(1).join(' '); name = first ? `${last}, ${first}` : last; }
   if (!policyNumber && !name) return null;
 
   const phoneOf = (v: string | undefined) => { const d = digits10(v ?? ''); return d.length === 10 ? d : ''; };
   const fix: PosPolicy['fix'] = [];
-  for (const [which, v] of [['home', vals.Home], ['mobile', vals.Mobile]] as const) if (v && /[A-Za-z]/.test(v) && !phoneOf(v)) fix.push({ which, text: v });
+  for (const [which, v] of [['home', vals.Home], ['mobile', vals.Mobile]] as const) if (v && /[A-Za-z]/.test(v) && !phoneOf(v) && !/^\s*(not available|n\/?a|none|unknown)\s*$/i.test(v)) fix.push({ which, text: v });
   const addr = splitAddress(address);
   const gender = head?.[3] ? (head[3][0].toUpperCase() === 'F' ? 'Female' : 'Male') : vals.Gender === 'F' ? 'Female' : vals.Gender === 'M' ? 'Male' : vals.Gender ?? '';
   return {
@@ -203,6 +203,8 @@ export function parsePolicies(text: string, now: number): PosPolicy[] {
   for (const ch of splitChunks(text)) {
     const p = parsePolicy(ch.text, now);
     if (!p) continue;
+    // Impact can list a policy twice (the issued record, then "Policy Pending data"): the first one is the live record
+    if (p.policyNumber && out.some(o => o.policyNumber === p.policyNumber)) continue;
     if (ch.assoc && main) p.assocOf = main; else main = p.policyNumber;
     out.push(p);
   }
@@ -260,7 +262,7 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
     return p;
   };
   // insured first (they carry the numbers), then everyone else named on the policy
-  for (const pol of [...policies].reverse()) {
+  for (const pol of policies) {
     const ins = add(pol.name || `${pol.first} ${pol.last}`, 'Insured');
     if (ins) {
       for (const which of ['home', 'mobile'] as const) {
@@ -272,9 +274,13 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
       }
     }
     for (const [raw, role] of [[pol.owner, 'Owner'], [pol.payer, 'Payer'], [pol.spouseName, 'Spouse'], [pol.beneficiary, 'Beneficiary']] as const)
-      for (const nm of splitNames(raw))
+      for (const nm0 of splitNames(raw)) {
+        // Impact writes owner and payer "LAST FIRST" like the insured block; beneficiaries come "FIRST LAST"
+        const w = nm0.split(/\s+/);
+        const nm = (role === 'Owner' || role === 'Payer') && !nm0.includes(',') && w.length > 1 ? `${w[0]}, ${w.slice(1).join(' ')}` : nm0;
         if (personKey(nm) !== personKey(pol.name)) add(nm, role);
         else if (ins && !ins.roles.includes(role)) ins.roles.push(role);
+      }
   }
   // people with numbers first, the insured before the rest
   return out.sort((a, b) => +!a.numbers.length - +!b.numbers.length || +!a.roles.includes('Insured') - +!b.roles.includes('Insured'));
