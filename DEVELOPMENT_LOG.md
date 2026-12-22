@@ -184,3 +184,6 @@ Separate: claude/nav-pos-theme b5c8d54 (POS under Today in the sidebar; Night mo
 
 ## 2026-12-21 · Codex · Review handoff
 Published only the encrypted validation file on review/show-patterns-50 at 75dc12e, based on #26 ab97485. Verified remote round trip byte-for-byte and offline Vitest pass. Live comparison pending in an authorized local environment. Do not merge the branch or commit decrypted data, results or credentials.
+
+## 2026-12-21 · Codex · Calendar UI review
+[Daylight](https://dispatch-git-review-calendar-polish-demo-ghunt.vercel.app/) · [Night](https://dispatch-git-review-calendar-polish-demo-ghunt.vercel.app/night.html). Fictional records and isolated demo actions only. #29 d3345ef targets #22. #30 1fe1b59 is the demo build only, never merge. Both Vercel checks passed. Five focused capacity and movement tests passed. Chromium checks on desktop and 390px in both modes covered view changes, length changes and Undo, with conflict previews on desktop. No production deploy or live sync test. Remaining work is Claude review, integration with latest main after #22 and George's approval.
