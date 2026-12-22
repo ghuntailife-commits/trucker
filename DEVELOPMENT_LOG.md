@@ -331,3 +331,6 @@ c1ab049: one claim per phone call, requests counted before sending, every househ
 
 ## 2026-12-22 · Claude · #38 fixes after Codex review
 7b14749: wrong-number marker, opt-outs on every household number, unclear matches go to the agent, name and ZIP alone never join, Save checks destinations. 939 tests, build pass; 945 with #34 and #35. Nothing merged, deployed or imported.
+
+## 2026-12-22 · Claude · #41 0e3b4f7 and reviews of #35 5c0a44d, #42 af647ef
+#41: fixed baseline comparison test, OCR matches separated from exact, no product type from comments, Select Life held. 916/916, build. #35 + #41 + #42 on main: 925/925 and build after rebuilding #35's index (term 290). #35/#38 conflict in pos.tsx and policy.ts. No merge, deploy or production change.
