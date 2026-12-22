@@ -34,6 +34,7 @@ import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { QueueProgress, QueueHint } from './ui/queueProgress';
+import desk from './ui/todayDesk.module.css';
 import queueStyle from './ui/queueProgress.module.css';
 import { AllSearch } from './ui/allSearch';
 import { ArcPage } from './ui/arc';
@@ -550,6 +551,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   infoRef.current = { viewing: agent, page };
   const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
   const sb = useSidebar();
+  const [fullQueue, setFullQueue] = useState(false);
   const [chartBy, setChartBy] = useState<'hour' | 'dial'>('hour');
   const [, tick] = useState(0);
   const whenRef = useRef<HTMLInputElement>(null);
@@ -979,6 +981,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   ];
 
   const homeAppts = apptLines.filter(a => a.at != null && sameDay(a.at, d.now, TZ)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const nextMeeting = homeAppts.find(a => a.open && !a.ci && a.at != null && a.at >= d.now);
+  const queuePreview = line.find(r => r.contact.id !== current?.id);
   // nothing left to run today: show the next day that has appointments, so the card always says what's coming
   const apptsLeftToday = homeAppts.filter(a => a.open && (a.at ?? 0) >= d.now - 30 * 60_000).length;
   const upcoming = d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && c.callAt > d.now && !sameDay(c.callAt, d.now, TZ)).sort((a, b) => a.callAt! - b.callAt!);
@@ -1149,10 +1153,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         </aside>
       </>}
       {page === 'today' && <>
-      <section className="hero">
+      <section className={`hero ${desk.hero}`}>
         <div className="title">
           <div className="eyebrow">{dateLine} · {states.size > 1 ? 'All states' : [...states][0] ?? 'All states'} · Pass {d.pass}</div>
-          <h1>{filter === 'Priority' ? 'Priority calls' : 'Today’s Call Queue'}</h1>
+          <h1>{filter === 'Priority' ? 'Priority calls' : 'Call queue'}</h1>
           {filter === 'Priority' && <div className="priority-context" role="status">
             {counts.Priority ? `${counts.Priority} due · callbacks, follow-ups and no-shows` : 'Priority queue complete'}
             <button className="linkish" onClick={() => changeQueue('All')}>View all {counts.All} →</button>
@@ -1164,13 +1168,29 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             ['Left to dial', s.left, ''], ['Dials', s.dials, 'blue'], ['Connects', s.connects, 'blue'], ['Booked', s.scheduled, 'amber'],
             ['Called into', calledInto, ''], ['Presented', s.presented, ''], ['Sold', s.sold, 'green'], ['ALP today', money(alp), 'green'],
           ] as [string, string | number, string][]).map(([l, v, tone]) => (
-            <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}</b></div>
+            <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}{(() => {
+              const target = l === 'Dials' ? me.dialGoal : l === 'Booked' ? me.bookGoal : l === 'Presented' ? me.presGoal : null;
+              return target && target > 0 ? <small title="Daily goal"> / {target}</small> : null;
+            })()}</b></div>
           ))}
         </div>
       </section>
 
-      <main className="work">
+      <main className={`work ${desk.work}`}>
         <div className="leftcol">
+          <div className={desk.lookahead}>
+            <div>
+              <span>Next in queue</span>
+              {queuePreview ? <><strong>{queuePreview.contact.first} {queuePreview.contact.last}</strong>
+                <small>{queuePreview.why}{'quiet' in queuePreview && queuePreview.quiet ? ' · Outside hours' : ''}</small></> : <strong>No other contacts</strong>}
+            </div>
+            <button type="button" onClick={() => document.getElementById('today-meetings')?.focus()}>
+              <span>Next appointment</span>
+              {nextMeeting?.at ? <><strong>{timeOnly(nextMeeting.at)} · {nextMeeting.name}</strong>
+                <small>{nextMeeting.pill}</small></> : <strong>View today’s schedule</strong>}
+              <i aria-hidden="true">↓</i>
+            </button>
+          </div>
           <section className="panel queue">
             <div className="toolbar">
               <div className="tabs" role="tablist">
@@ -1203,13 +1223,18 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
               </div>
             </div>
-            <QueueProgress rows={rows} label={FILTERS.find(([key])=>key===filter)?.[1] ?? filter}
+            <div className={desk.details}>
+                <button className={`btn ${desk.toggle}`} aria-pressed={fullQueue} onClick={() => setFullQueue(v => !v)}>Full table</button>
+              {!fullQueue && sortState && ['loc','company','last','next'].includes(sortState.key) &&
+                <small>Sorted by {({loc:'location', company:'company', last:'last dial', next:'next action'} as Record<string,string>)[sortState.key]} {sortState.dir === 1 ? '↑' : '↓'}</small>}
+              <QueueProgress rows={rows} label={FILTERS.find(([key])=>key===filter)?.[1] ?? filter}
               priority={counts.Priority} onPriority={()=>changeQueue('Priority')}/>
-            <div className={`tscroll ${queueStyle.queue}`} ref={tableRef}>
-              <table className="qt">
+            </div>
+            <div className={`tscroll ${queueStyle.queue} ${fullQueue ? '' : desk.focus}`} ref={tableRef}>
+              <table key={fullQueue ? 'full' : 'compact'} className={fullQueue ? 'qt' : 'qt compactToday'}>
                 <thead><tr>
-                  {qth('n', '#', 'num', 1)}{qth('why', 'Why')}{qth('name', 'Contact')}{qth('phone', 'Phone')}{qth('loc', 'Location · Zone')}{qth('company', 'Company — Role')}
-                  {qth('dials', 'Dials', 'num')}{qth('last', 'Last', 'num')}{qth('next', 'Next', 'num')}{qth('note', 'Notes (newest)')}<th aria-label="Actions" />
+                  {qth('n', '#', 'num', 1)}{qth('why', 'Why')}{qth('name', 'Contact')}{qth('phone', 'Phone')}{fullQueue && <>{qth('loc', 'Location · Zone')}{qth('company', 'Company — Role')}</>}
+                  {qth('dials', 'Dials', 'num')}{fullQueue && <>{qth('last', 'Last', 'num')}{qth('next', 'Next', 'num')}</>}{qth('note', 'Notes (newest)')}<th aria-label="Actions" />
                 </tr></thead>
                 <tbody>
                   {rows.map(r => {
@@ -1223,19 +1248,23 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                           onContextMenu={e => { e.preventDefault(); setRowMenu({ id: c.id, x: e.clientX, y: e.clientY }); }}>
                         <td className="num muted">{r.n}</td>
                         <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>{r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
-                        <td className="strong">{c.first} {c.last}</td>
-                        <td className="tnum">{c.phone || c.backup || '—'}</td>
+                        <td className="strong">{c.first} {c.last}{!fullQueue && <small title={c.company}>{c.company}</small>}</td>
+                        <td className="tnum">{c.phone || c.backup || '—'}{!fullQueue && <small>{[c.city, c.state, c.zone].filter(Boolean).join(' · ')}</small>}</td>
+                        {fullQueue && <>
                         <td>{c.city}, {c.state} · {c.zone}</td>
                         <td>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
+                        </>}
                         <td className="num">{c.dials}</td>
+                        {fullQueue && <>
                         <td className="num muted">{c.lastDialed ? md(c.lastDialed, TZ) : '—'}</td>
                         <td className="num muted">{c.callAt ? md(c.callAt, TZ) : r.nextAction ? md(r.nextAction, TZ) : '—'}</td>
-                        <td className="note muted">{stamp && stamp[1] + ' '}<span onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}><NoteText text={lastNote.slice(stamp?.[0].length ?? 0)} /></span></td>
+                        </>}
+                        <td className="note muted" title={lastNote}>{fullQueue && stamp && stamp[1] + ' '}<span onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}><NoteText text={lastNote.slice(stamp?.[0].length ?? 0)} /></span></td>
                         <td className="rowact"><button aria-label={`More for ${c.first} ${c.last}`} onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setRowMenu({ id: c.id, x: r.left - 160, y: r.bottom }); }}>⋯</button></td>
                       </tr>
                     );
                   })}
-                  {!rows.length && <tr><td colSpan={11} className="emptyrow">{filter === 'Priority' ? 'No priority calls left. Choose All to continue.' : 'Nothing in this group right now.'}</td></tr>}
+                  {!rows.length && <tr><td colSpan={fullQueue ? 11 : 7} className="emptyrow">{filter === 'Priority' ? 'No priority calls left. Choose All to continue.' : 'Nothing in this group right now.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -1248,7 +1277,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           </section>
 
           <div className="lower">
-            <section className="panel appts">
+            <section className="panel appts" id="today-meetings" tabIndex={-1}>
               <div className="ph"><h2>Appointments &amp; called into</h2><span>{apptLines.length} today</span></div>
               {apptLines.map((a, i) => (
                 <div className="aline" key={a.id + i}>
@@ -1321,7 +1350,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
               </div>
             ) : (<>
               <div className="lhead">
-                <div className="eyebrow">On the line{position >= 0 ? ` · ${position + 1} of ${line.length}` : ''}</div>
+                <div className="eyebrow">{call?.id === current.id ? 'On the line' : 'Selected contact'}{position >= 0 ? ` · ${position + 1} of ${line.length}` : ''}</div>
                 {why && <span className={`pill ${chipClass(why) || 'Retry'}`}>{baseWhy(why)}</span>}
               </div>
               <h2 key={current.id} className="serif name dispatch-contact">{current.first} {current.last}</h2>
@@ -1333,39 +1362,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   ? (current.callAt<=d.now?'Callback due · ':'Callback · ')+mdTime(current.callAt,TZ):''}/>
               {currentRow?.quiet && <p className="quietnote">{currentRow.quiet === 'late' ? 'After 9 PM' : 'Before 8 AM'} for them right now. Best to call when their hours open.</p>}
               {d.scorer.ready && currentRow?.category === 3 && d.scorer.reason(current) && <div className="match">Good match · {d.scorer.reason(current)}</div>}
-              <div className="quals" role="group" aria-label="Quick qualifiers">
-                {QUALIFIERS.map(q => {
-                  const on = current.quals?.includes(q) ?? false;
-                  return <button key={q} className={on ? 'on' : ''} aria-pressed={on} onClick={() => d.qual(current.id, q)}>{q}</button>;
-                })}
-              </div>
               <SpouseLine c={current} />
               <HardcardPhotos agent={agent} c={current} onText={textOn && (current.phone || current.backup) ? () => quoFor(current) : undefined} say={d.say} />
               {current.pos && <PosOnLine key={`pos-${current.id}`} c={current} />}
 
-              {(shown || lastCall || known.length > 0) && (
-                <details className={queueStyle.brief} open>
-                  <summary>Call brief and history</summary>
-                <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
-                  <div className="bhead"><span className="eyebrow">Call brief</span>
-                    <small>{ai.b ? 'written by Claude' : ai.busy ? 'Claude is writing…' : brief ? 'from notes and history' : ''}</small></div>
-                  {shown && <>
-                    <p><b>Who.</b> {shown.who}</p>
-                    <p><b>Where it stands.</b> {shown.stands}</p>
-                    <p className="open"><b>Open with.</b> {shown.openWith}</p>
-                    {shown.watch.length > 0 && <ul>{shown.watch.map(w => <li key={w}>{w}</li>)}</ul>}
-                  </>}
-                  {lastCall && <p className="blast"><b>Last call · {lastCall.day}.</b> {lastCall.text}</p>}
-                  {known.length > 0 && <div className="bknown">
-                    <div className="bkhead"><span className="eyebrow">What we know</span>
-                      {/* facts about someone else (a presentation matched to the wrong contact): take a day's facts off at once (George, 2026-12-03) */}
-                      {[...new Set(known.flatMap(g => g.items.map(f => md(f.at, TZ))))].map(day => <button key={day} className="bkday" title={`Not about ${current.first}? Remove everything learned on ${day}`}
-                        onClick={() => { for (const g of known) for (const f of g.items) if (md(f.at, TZ) === day) d.dropFact(current.id, g.topic, f.fact); d.say(`Removed what was learned on ${day} from ${current.first} ${current.last}.`); }}>From {day} ✕</button>)}</div>
-                    <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map((f, i) => <span key={i} className="bkfact">{i > 0 ? ' · ' : ''}{f.fact}<button className="bkx" aria-label={`Remove: ${f.fact}`} title="Not right or not about them: remove" onClick={() => d.dropFact(current.id, g.topic, f.fact)}>✕</button></span>)}{g.topic === 'That day' ? <small> ({md(g.items[0].at, TZ)})</small> : null}</dd></Fragment>)}</dl>
-                  </div>}
-                </div>
-                </details>
-              )}
+              {history[0] && <div className={desk.recent}><span>Latest note</span><NoteText text={history[0]} /></div>}
               {call?.id === current.id ? (
                 <button className="callbtn live" title="Hung up? Click to end the call here, then pick how it went" onClick={() => endCall(current.id)}>
                   <span className="cb-ico"><LiveWave level={tw.live && !tw.live.cell ? tw.level : null} /></span>
@@ -1381,7 +1382,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     <span className="cb-num">{dialNum || '—'}</span></span>
                 </button>
               )}
-              <div className="numline">
+              {(otherNum || (textOn && dialNum)) && <div className="numline">
                 {otherNum ? <span className="othernum">
                   {/* George 2026-11-27: call the other number right after, without picking a result first */}
                   <button className="btn sm callalt" onClick={() => { const alt = !backupMode; endCall(current.id); setBackupMode(alt); startCall(current, alt); }}
@@ -1392,9 +1393,10 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     title="Swap the numbers: the backup becomes the main number">make {backupMode ? 'this' : 'backup'} main</button>
                 </span> : <span />}
                 <span>{textOn && dialNum && <button className="linkish quobtn" onClick={() => quoFor(current)}>{textBtn}</button>}
-                  {current.dials} dials · last {current.lastDialed ? md(current.lastDialed, TZ) : 'never'}</span>
-              </div>
+                </span>
+              </div>}
 
+              <div className={desk.result}>Call result</div>
               {isFollowUp ? <div className="keys three">
                 <button className="k prime" onClick={() => setModal({ kind: 'sold', id: current.id })}>Sale<small>1</small></button>
                 <button className="k" onClick={() => setModal({ kind: 'presented', id: current.id })}>Still no sale<small>2</small></button>
@@ -1449,6 +1451,35 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                 </div>
               </div>
 
+              <div className="quals" role="group" aria-label="Quick qualifiers">
+                {QUALIFIERS.map(q => {
+                  const on = current.quals?.includes(q) ?? false;
+                  return <button key={q} className={on ? 'on' : ''} aria-pressed={on} onClick={() => d.qual(current.id, q)}>{q}</button>;
+                })}
+              </div>
+              {(shown || lastCall || known.length > 0) && (
+                <details className={queueStyle.brief} open>
+                  <summary>Call brief and history</summary>
+                <div className={`brief b-${brief?.kind ?? 'known'}`} aria-label="Call brief">
+                  <div className="bhead"><span className="eyebrow">Call brief</span>
+                    <small>{ai.b ? 'written by Claude' : ai.busy ? 'Claude is writing…' : brief ? 'from notes and history' : ''}</small></div>
+                  {shown && <>
+                    <p><b>Who.</b> {shown.who}</p>
+                    <p><b>Where it stands.</b> {shown.stands}</p>
+                    <p className="open"><b>Open with.</b> {shown.openWith}</p>
+                    {shown.watch.length > 0 && <ul>{shown.watch.map(w => <li key={w}>{w}</li>)}</ul>}
+                  </>}
+                  {lastCall && <p className="blast"><b>Last call · {lastCall.day}.</b> {lastCall.text}</p>}
+                  {known.length > 0 && <div className="bknown">
+                    <div className="bkhead"><span className="eyebrow">What we know</span>
+                      {/* facts about someone else (a presentation matched to the wrong contact): take a day's facts off at once (George, 2026-12-03) */}
+                      {[...new Set(known.flatMap(g => g.items.map(f => md(f.at, TZ))))].map(day => <button key={day} className="bkday" title={`Not about ${current.first}? Remove everything learned on ${day}`}
+                        onClick={() => { for (const g of known) for (const f of g.items) if (md(f.at, TZ) === day) d.dropFact(current.id, g.topic, f.fact); d.say(`Removed what was learned on ${day} from ${current.first} ${current.last}.`); }}>From {day} ✕</button>)}</div>
+                    <dl>{known.map(g => <Fragment key={g.topic}><dt>{g.topic}</dt><dd>{g.items.map((f, i) => <span key={i} className="bkfact">{i > 0 ? ' · ' : ''}{f.fact}<button className="bkx" aria-label={`Remove: ${f.fact}`} title="Not right or not about them: remove" onClick={() => d.dropFact(current.id, g.topic, f.fact)}>✕</button></span>)}{g.topic === 'That day' ? <small> ({md(g.items[0].at, TZ)})</small> : null}</dd></Fragment>)}</dl>
+                  </div>}
+                </div>
+                </details>
+              )}
               <div className="hist">
                 <div className="eyebrow">History</div>
                 {history.length ? history.slice(0, 6).map((l, i) => {
