@@ -118,3 +118,8 @@ Integrated #14 with main through #15 in #16. Extended command shortcuts, calenda
 #17 is isolated and must never merge. Vercel runs Vitest with test-only environment and shows totals on the size selector. Checked Home, Today, Appointments, Contacts, Contact library and Results for document overflow in Chromium at desktop, 390 and 320 CSS pixels in both themes. Checked tablet Results and verified sample 30-day connects (395) and daily connects (6) matched the corresponding records. Browser width simulation only. No physical iPhone or Android testing, carrier calls, production data writes or live Google sync. Claude owns booking duration, provider and reminder integration. George retains release approval.
 
 Final #16 790ba11 and #17 6540a49 both built successfully. 804 passed, 0 failed and 0 skipped on #17. Rechecked the header after widening View as in both mobile sizes and themes. No merge or production deployment.
+
+## 2026-12-21 9:30 PM ET - PR #16 review + calendar engine (Claude)
+- Branch claude/calendar-engine, PR #22, head f7ce913. Merged main 8923fd7 into Codex #16 790ba11 (globals.css: kept main's newer POS styles + Codex's block).
+- c4cd6c0 Results drill-down fixes. f7ce913 calendar engine (stored lengths, resize, Google length sync, safe moves, Length picker).
+- 839 tests pass (28 new), tsc clean, build passes. Demo checked: grid stretch, Length picker, toast Undo, phone layout. No migrations. Not deployed.
