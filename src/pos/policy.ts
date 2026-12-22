@@ -799,6 +799,8 @@ export const ownerDisplay = (raw: string) => { const n = raw.trim(); if (!n) ret
 
 export interface InsuredBrief {
   name: string; age: string; dob: string; owners: string[]; payers: string[]; active: number; lapsed: number; pending: number;
+  /** Declined applications, kept out of lapsed: a decline was never in force. */
+  declined?: number;
   wl: number; term: number; acc: number; monthly: number; since: number | null;
   gender: string; benes: string[]; spouse: string;
 }
@@ -808,12 +810,12 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
   for (const p of c.pos?.policies ?? []) {
     const nm = p.name || `${p.last}, ${p.first}`;
     let b = out.find(x => samePerson(x.key, nm));
-    if (!b) { b = { key: nm, name: displayName(nm), age: p.age, dob: p.dob, owners: [], payers: [], active: 0, lapsed: 0, pending: 0, wl: 0, term: 0, acc: 0, monthly: 0, since: null, gender: p.gender, benes: [], spouse: '' }; out.push(b); }
+    if (!b) { b = { key: nm, name: displayName(nm), age: p.age, dob: p.dob, owners: [], payers: [], active: 0, lapsed: 0, declined: 0, pending: 0, wl: 0, term: 0, acc: 0, monthly: 0, since: null, gender: p.gender, benes: [], spouse: '' }; out.push(b); }
     for (const x of splitNames(p.beneficiary)) if (!b.benes.some(z => samePerson(z, x))) b.benes.push(x);
     if (p.spouseName && !b.spouse) b.spouse = p.spouseName;
     const t = impactDate(p.fields.IssueDate, now);
     if (t != null && !isWithdrawn(p) && (b.since == null || t < b.since)) b.since = t;
-    if (isLapsed(p)) { b.lapsed++; continue; }
+    if (isLapsed(p)) { if (policyStatus(p) === 'Declined') b.declined = (b.declined ?? 0) + 1; else b.lapsed++; continue; }
     if (isWithdrawn(p)) continue;
     if (isPending(p)) { b.pending++; continue; }
     b.active++;

@@ -133,3 +133,11 @@ it('holds Select Life and ambiguous WLS entries independently of older whole lif
   expect(coverageKind('WLS18M')).toBe('wl');
   expect(coverageKind('STRC10FN')).toBe('term');
 });
+
+it('counts a declined application apart from lapsed policies on the insured summary', async () => {
+  const { insuredBriefs } = await import('../src/pos/policy');
+  const pol = (n: string, stage: string, status: string) => ({ policyNumber: n, name: 'DOE, ANN', first: '', last: '', age: '50', gender: 'Female', dob: '', owners: '', owner: '', payer: '', beneficiary: '', address: '', street: '', city: '', state: 'TX', zip: '', home: '', mobile: '', email: '', fix: [], spouseName: '', spouseDob: '', spouseGender: '', language: '', fields: { Stage: stage, StatusCode: status, IssueDate: '01/02/20', MonthlyBilling: '10.00' }, plans: [{ plan: 'LWLRMN', coverage: 5000, annPrem: 120, cease: '', age: '' }], comments: '', requirements: '', alerts: [], importedAt: 0 });
+  const c = { id: 'x', first: 'Ann', last: 'Doe', list: 'POS', pos: { policies: [pol('1', 'Active', 'Premium Paying'), pol('2', 'Lapsed', 'Lapsed'), pol('3', 'Lapsed', 'Declined')] } } as never;
+  const [b] = insuredBriefs(c, Date.UTC(2026, 11, 22));
+  expect(b).toMatchObject({ active: 1, lapsed: 1, declined: 1, wl: 5000 });
+});

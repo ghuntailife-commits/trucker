@@ -346,7 +346,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
               <div><span>Accidental</span><b>{b.acc ? money(b.acc) : '—'}</b></div>
             </div>}
-            <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
+            <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.declined ? ` · ${b.declined} declined` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
             {b.inForce.length>0&&<details className={w.billing}>
               <summary>Review billing · {b.inForce.length} in force</summary>
               <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
