@@ -375,3 +375,6 @@ Rebuilt on main after Today #44. No conflicts. 1018 tests, build pass. Do Not Ca
 ## 2026-12-22 · Codex · Chrome installation and #26 independent review
 
 Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150 focused tests, scoped TS and five local layout runs with simulated Chrome replies passed. Native local worker check timed out in headless Chromium. Real listing, full extension installation and permissions still unverified. No publication. #26 7b42401 independent HOLD: 306 passed, one private validation skipped, six new synthetic diagnostic probes. See CURRENT_WORK.md for alias double-send, old POS number, evidence and coverage findings. No paid calls, production changes or private validation. Prior 50-call run logged at $0.55, revised cost unknown.
+
+## 2026-12-22 · Claude · #38 ca27752 and #34 0822529
+#38: outbound calls need a clear Do Not Call answer on every path (George's rule); failure or an unfinished list blocks and offers Try again. Known effect: while the database is down nobody can call out of Dispatch. #34: extension 0.3.0 finds the one open Import policies box across tabs, windows and both addresses. With #45 60fd9e1: 1043 tests, build pass, 18 extension tests. Fictional data, no calls, no saves, nothing deployed.

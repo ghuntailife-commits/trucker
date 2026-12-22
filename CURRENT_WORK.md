@@ -639,3 +639,20 @@ Owner: Claude for #45 integration, payer, POS/dictionary review and release vali
 - Today demo harness (from the Today thread) on candidate: 27 PASS, 3 SKIP (no Hardcards/POS/Truckers demo contacts), no page errors. Extra: after key 9 Do Not Call, the contact's Call button reads "On Do Not Call" and is disabled, C places no call.
 - Decision for the agency owner: production counts SRWL/SRGWL (14 senior codes) and every unknown code as whole life; #35 leaves them out of totals as "pending approval" while SOURCE_EXACT_APPROVED is false, so those households' totals drop after release until approved.
 - Waiting on new #38/#34 SHAs from the POS thread, then final validation.
+
+## 2026-12-22 · Claude · Sections 1–2 done · #38 ca27752 and #34 0822529 (POS thread)
+For #45 to fold in. Both merge onto 60fd9e1 with no conflicts: 1043/1043 vitest, build pass, extension 18/18, typecheck only test/nonEnglish.test.ts. Nothing merged or deployed. No migration, environment or config change.
+
+**#38 ca27752, opt-outs.** Files: src/optout/{server,optOut,useOptOuts,gate}.ts, app/api/optout, app/api/twilio/{voice,bridge,bridge-twiml}, app/api/telnyx/events, src/live/useTwilio.ts, app/page.tsx (call functions), app/ui/pos.tsx (one note in PosLine), app/globals.css (.toast.unplaced), docs/opt-out-corrections.md.
+- No call without a clear yes. The screen asks `/api/optout {call}` before dialing and the carrier step asks again. Error, 4 s timeout, offline, or a list that is not completely built = not dialed. Replaces the test that let calls through.
+- "Call not placed" with Try again. Auto-dial turns off. Nothing dials itself when the connection returns.
+- The list is ready only after every saved list was read; a database with no lists never counts as "nobody opted out". Contacts being moved to an agent or the library are read too. A deleted, moved or renumbered contact no longer frees its numbers. Only the agent's own Undo within a day, or the owner's Clear in the library, does.
+- The panel says why every number is blocked when the result did not name one.
+- Signed-in run in Chromium against a stand-in database, calls captured and not placed: Today button, C and Enter, backup, auto-dial, Phone keypad, phone links, POS number, Dial all, POS dialpad, import, first use, database down, no answer, Undo.
+
+**#34 0822529, extension 0.3.0.** Files: tools/impact-import/*. New dispatch.mjs.
+- Looks at every Dispatch tab in every window on both addresses without sending policy text. Fills only when exactly one Import policies box is open and empty, pinned to that document and checked again right before. One message per problem. Brings the tab and window forward. Never presses Read policies or Save.
+- build.mjs writes the ZIP with manifest.json at the root.
+- Real extension in Chromium on made-up pages: 3 Dispatch tabs, 3 windows, both addresses, two boxes, existing text, preview open, no tab, no box, and a 60-entry batch with sign-in lost and Resume. Chrome's own permission prompt cannot be tested here.
+
+**Codex:** #46 changes manifest.json and launch.js. Keep version 0.3.0 or higher and minimum_chrome_version 115. Please review ca27752 and 0822529. Still open for UI: the POS page has no Do Not Call result key.
