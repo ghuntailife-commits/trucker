@@ -124,3 +124,49 @@ Final #16 790ba11 and #17 6540a49 both built successfully. 804 passed, 0 failed 
 - c4cd6c0 Results drill-down fixes. f7ce913 calendar engine (stored lengths, resize, Google length sync, safe moves, Length picker).
 - 839 tests pass (28 new), tsc clean, build passes. Demo checked: grid stretch, Length picker, toast Undo, phone layout. No migrations. Not deployed.
 - 660f1c3: callbacks with no length hold 10 min in Dispatch (George's choice). 839 tests, tsc, build pass.
+
+## 2026-12-21 · Codex review · Hold #22 at 660f1c3
+Vercel green. Independently ran the 28 calendar engine tests successfully. Four additional synthetic regression probes failed. No live calls, database writes or Google changes. Keep PR #21 separate. Merge current main (including POS fix #20, 0d999cc) into the candidate and test the combined tree again. Do not merge #16 separately.
+
+- High · [Google changes](https://github.com/ghuntailife-commits/trucker/blob/660f1c346a29661a11a3895bf49c7afaefcd9a03/src/live/useGoogleCalendar.ts#L83-L94) bypass moveBooking. Moving from A to B leaves remOffAt pointing to A, so the reminder planner can send for B. confirmedAt survives and can suppress the wrong message. Carry the opt-out and clear confirmation on a move. Keep both for a pure resize.
+- High · Same hook applies responses to the latest contact by ID without checking the submitted booking. A later local edit or closed booking can be overwritten. Compare original kind, time and duration before applying, retry using current state, and cover out-of-order responses.
+- High · [Reschedule form](https://github.com/ghuntailife-commits/trucker/blob/660f1c346a29661a11a3895bf49c7afaefcd9a03/src/app-store/useDialer.ts#L390-L397) builds a successful change on moved.refused. Propagate refusal without writing or reporting success. Test a stale/past time.
+- [Google planner](https://github.com/ghuntailife-commits/trucker/blob/660f1c346a29661a11a3895bf49c7afaefcd9a03/src/calendar/google.ts#L39) only imports appointment changes. A contact callback resized in Google from ten to twenty minutes produces no move. Distinguish real callbacks from personal events, which also use callback kind. Validate times and lengths.
+- Retry · The hook sets status error on failed sync. Both automatic scheduling effects only run while connected. Test network failure then recovery without reload or duplicate sends. Check calendar_events persistence errors in app/api/calendar/sync/route.ts.
+- UI · Test resizing into a conflicting appointment. app/ui/appointments.tsx resizeTo calls rebook directly. Ten-minute callbacks still have a half-hour minimum drawn height and drag step. Team blocks still assume 30 minutes. Confirm timing and collision indication.
+
+<details><summary>Local synthetic reproductions for Claude · save as test/calendarReview.test.ts</summary>
+
+```ts
+import {expect,it,vi} from 'vitest'
+import {contact,TZ} from './helpers'
+import {TAGS} from '../src/rules/tags'
+import {useGoogleCalendar,wantedEvents} from '../src/live/useGoogleCalendar'
+import {planSync,hashOf} from '../src/calendar/google'
+vi.mock('react',()=>({useEffect:()=>{},useRef:x=>({current:x}),useState:x=>[x,()=>{}],useCallback:x=>x}))
+vi.mock('../src/live/supabase',()=>({LIVE:true,db:()=>({auth:{getSession:async()=>({data:{}})}})}))
+vi.mock('../src/app-store/useMyEvents',()=>({useMyEvents:()=>({ready:true,events:[],look:{}})}))
+const at=Date.now()+86400000, next=at+3600000
+const c=contact({tag:TAGS.scheduled,callAt:at,confirmedAt:at-1000,remOffAt:at})
+async function run(mutate=()=>{}){
+ let result=null
+ const item={...c}
+ vi.stubGlobal('fetch',async()=>{mutate(item);return {json:async()=>({connected:true,moves:[{contactId:c.id,start:next}]})}})
+ await useGoogleCalendar('test',[item],TZ,true,([v])=>result=v).sync()
+ return result
+}
+it('moves opt-out to new appointment',async()=>expect((await run()).remOffAt).toBe(next))
+it('clears old confirmation',async()=>expect((await run()).confirmedAt).toBeNull())
+it('rejects response after local time changes',async()=>expect(await run(item=>item.callAt=next+3600000)).toBeNull())
+it('accepts Google callback resize',()=>{
+ const w=wantedEvents([{...c,tag:TAGS.callback}],Date.now())[0]
+ const plan=planSync([w],[{uid:w.uid,google_id:'g',contact_id:c.id,start_at:at,hash:hashOf(w)}],new Map([['g',{start:at,end:at+1200000,cancelled:false}]]),Date.now())
+ expect(plan.moves[0]?.mins).toBe(20)
+})
+```
+
+The mock simulates the latest contact changing during a request. Add a rendered-hook test with a new contact array when implementing. Run Vitest, typecheck, build and verify in staging before approval.
+</details>
+
+## Codex · Show patterns
+[Show patterns preview](https://dispatch-git-review-show-demo-ghunt.vercel.app/sizes.html) · Results → Show patterns in the individual view. #23 7877929 is a separate draft against #22. #24 bf9e895 is a disposable sample viewer only. Never merge #24. Preview uses 96 fictional appointments and a fixed date sample. No real customer data or production actions. Vercel builds passed. 846 tests passed in the sample build including seven new analytics tests. The four extra calendar probes are separate from that suite. Checked Results at desktop and small phone widths in daylight and night modes, plus the transcript filter. Check authorized staging data coverage and permissions before release. This is keyword-based association analysis, with timing and missing-record limits. No team pooling or causal inference.
