@@ -6,7 +6,8 @@ import type { DialerKey } from '../../src/rules/engine';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind } from '../../src/rules/tags';
-import { addDays, parts, startOfDay, DAY_MS } from '../../src/rules/time';
+import styles from './calendarReview.module.css';
+import { contactTz, addDays, parts, startOfDay, DAY_MS } from '../../src/rules/time';
 import { notesNewestFirst } from '../../src/rules/notes';
 import { LIVE, connectGoogleCalendar } from '../../src/live/supabase';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
@@ -213,15 +214,40 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
   const nextOpen = () => openings(1)[0] ?? startOfDay(d.now, TZ) + DAY_MS + mine.hours.start * 60_000;
   const [showOpen, setShowOpen] = useState(false);
   const [editHours, setEditHours] = useState(false);
-  const overlap = proposal && (() => {
-    const { at, it } = proposal;
-    const overlaps = (start: number, end: number) => start < at + BLOCK_MS && end > at;
-    if (d.contacts.some(c => c.id !== it.contactId && c.callAt != null &&
-        ['scheduled', 'callback'].includes(tagKind(c.tag)) && overlaps(c.callAt, c.callAt + BLOCK_MS))) return 'Another appointment or callback';
-    if (occ.some(o => overlaps(o.start, o.start + o.mins * 60_000))) return 'A personal event';
-    if (cal?.others?.some(g => !g.allDay && overlaps(g.start, g.end))) return 'A Google Calendar event';
-    return null;
-  })();
+  // Suggest only times in this visible day. Never book until the agent confirms.
+  const review = useMemo(() => {
+    if (!proposal) return null;
+    const {at,it} = proposal;
+    const busy: {start:number; end:number; label:string}[] = [];
+    for (const x of d.contacts) {
+      if (x.id !== it.contactId && x.callAt != null && ['scheduled','callback'].includes(tagKind(x.tag)))
+        busy.push({start:x.callAt,end:x.callAt+BLOCK_MS,label:'Appointment or callback'});
+    }
+    for (const o of occ) busy.push({start:o.start,end:o.start+o.mins*60000,label:'Personal event'});
+    for (const g of cal?.others ?? []) if (!g.allDay) busy.push({start:g.start,end:g.end,label:'Google Calendar'});
+    const clashes = (t:number) => busy.filter(b=>b.start<t+BLOCK_MS && b.end>t);
+    const conflicts = clashes(at);
+    const available:number[] = [];
+    const {start:open,end:close,days:workdays} = mine.hours;
+    const day = startOfDay(at,TZ);
+    const dayEnd = addDays(day,1,TZ);
+    const inHours = (t:number) => {
+      const p = parts(t,TZ), minute = p.h*60+p.mi;
+      return workdays.includes(p.wd) && minute>=open && minute+BLOCK_MS/60000<=close;
+    };
+    const outside = !inHours(at);
+    if (conflicts.length || outside) {
+      for (let t=day; t+BLOCK_MS<=dayEnd; t+=BLOCK_MS) {
+        if (t>=start && t+BLOCK_MS<=end && t>d.now && t!==it.at && inHours(t) && !clashes(t).length) available.push(t);
+      }
+      available.sort((a,b)=>Math.abs(a-at)-Math.abs(b-at)||a-b);
+    }
+    const person = d.byId.get(it.contactId);
+    const zone = person?.zone && ZONE_NAME[person.zone] ? contactTz(person) : null;
+    const local = zone && zone!==TZ ? new Intl.DateTimeFormat('en-US',{timeZone:zone,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(at) : null;
+    return {conflicts, outside, local, alternatives:available.slice(0,3)};
+  },[proposal,d.contacts,d.byId,d.now,occ,cal?.others,mine.hours,start,end]);
+  const overlap = !!review?.conflicts.length;
   const pickedMine = sel?.startsWith('m') ? occ.find(e => 'm' + e.id === sel) : undefined;
   const seriesOf = (o: Occurrence) => mine.events.find(e => e.id === o.seriesId);
   const moveMine = (id: string, at: number) => {
@@ -452,7 +478,17 @@ export function AppointmentsPage({ rem, agent, agentName = '', d, cal, onDial, o
         <p><b>{d.byId.get(proposal.it.contactId)?.first} {d.byId.get(proposal.it.contactId)?.last}</b></p>
         <dl className="dl move-summary"><dt>From</dt><dd>{whenFull.format(proposal.it.at)} {TZ_ABBR}</dd>
           <dt>To</dt><dd>{whenFull.format(proposal.at)} {TZ_ABBR}</dd></dl>
-        {overlap && <p className="clash" role="alert">{overlap} overlaps this time.</p>}
+        <div className={styles.notice} aria-live="polite">
+          <strong>{timeOnly(proposal.at)} – {timeOnly(proposal.at+BLOCK_MS)} {TZ_ABBR}</strong>
+          {review?.local && <p>Contact’s local time · {review.local}</p>}
+          {review?.outside && <p>Outside your working hours</p>}
+          {review?.conflicts.map((b,i)=><p className="clash" key={i}>{b.label} overlaps · {timeOnly(b.start)} – {timeOnly(b.end)}</p>)}
+          {!!review?.alternatives.length && <>
+            <p>Nearby openings on the same day</p>
+            <div className={styles.choices}>{review.alternatives.map(t=>
+              <button key={t} className="btn sm" onClick={()=>propose({...proposal,at:t})}>{timeOnly(t)}</button>)}</div>
+          </>}
+        </div>
         {(!canMove(proposal.it) || proposal.at < d.now) && <p role="alert">This booking or time has changed. Cancel and select it again.</p>}
         <div className="move-actions">
           <button className="btn" autoFocus onClick={() => propose(null)}>Cancel</button>
