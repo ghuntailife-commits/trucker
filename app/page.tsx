@@ -21,6 +21,7 @@ import { ContactsPage } from './ui/contacts';
 import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
 import { NeedsPage } from './ui/needs';
 import { PosPage, PosOnLine } from './ui/pos';
+import { startNumber } from '../src/pos/policy';
 import { useNumberSheet } from '../src/app-store/useNumberSheet';
 import { AppointmentsPage } from './ui/appointments';
 import { ResultsPage } from './ui/results';
@@ -1096,7 +1097,19 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
-      {page === 'pos' && <PosPage d={d} onCall={callFromPage} canImport={isAdmin || !!me.pos}
+      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} inCall={!!call}
+        onCallNumber={(c, numId) => {   // click a number: it becomes the one the result is about; the call card takes the result (George, 2026-12-21)
+          const c2 = startNumber(c, numId);
+          if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
+          startCall(c2);
+        }}
+        onAction={(c, a) => {
+          if (a === 'text') { if (textContact) textContact(c.id); else d.say('Texting is not on for you yet.', 'warn'); return; }
+          if (a === 'sold' || a === 'presented') { setModal({ kind: a, id: c.id }); return; }
+          if (a === 'noshow') { d.outcome(c.id, 'noshow'); return; }
+          if (a === 'notint') { d.press(c.id, 'notint', { when: '', email: '', note: '', backupMode: false }); if (call?.id === c.id) endCall(c.id); return; }
+          setPicked(c.id); setPage('today'); setTimeout(() => setPending(a), 0);   // Callback / Book need a time: Today has the box for it
+        }}
         onDialDeck={() => { if (d.deck !== 'pos') d.setDeck('pos'); setPicked(null); setPage('today'); }} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
