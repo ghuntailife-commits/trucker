@@ -264,7 +264,10 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
 
         <section className="panel">
           <div className="phead"><h3>Policies</h3><small className="muted">Every policy in the household. Click a phone number in a policy to call it.</small></div>
-          <div className="pcards">{ordered.map(p => <PolicySummary key={p.policyNumber} p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />)}</div>
+          <div className="pcards">{ordered.map((p, i) => <Fragment key={p.policyNumber}>
+            {i === 1 && <div className="pcassoc">Associated Household Policies</div>}
+            <PolicySummary p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />
+          </Fragment>)}</div>
         </section>
 
         <section className="panel">
@@ -293,41 +296,26 @@ function callNum(c: Contact, raw: string, api: PosCallApi) {
   if (added) api.onCallNumber(c2, added.n.id);
 }
 
-/** A policy as a Dispatch card: plan, coverage, premium, status, dates, people. The full Impact page opens on request. */
+/** A policy in Impact's own layout (George, 12/21 9:27 PM: keep the policy layout, add a Dispatch touch): a slim Dispatch bar
+ *  on top (plan, number, status, coverage, premium; click to fold), then the policy exactly as Impact lays it out. */
 function PolicySummary({ p, isMain, onDial }: { p: PosPolicy; isMain: boolean; onDial?: (num: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const b = basePlan(p), rs = riders(p), st = policyStatus(p);
+  const [open, setOpen] = useState(true);
+  const b = basePlan(p), st = policyStatus(p);
   const issued = impactDate(p.fields.IssueDate);
-  const tone = st === 'Lapsed' || st === 'Declined' ? 'bad' : st === 'Pending' ? 'warn' : 'good';
-  const num = (v: string, which: 'home' | 'mobile', label: string) => {
-    const fx = fixOf(p).find(x => x.which === which);
-    if (fx) return <span>{label} <span className="posdnctext">{fx.text}</span></span>;
-    if (!v) return null;
-    return <span>{label} {onDial ? <button className="posdial" onClick={() => onDial(v)} title={`Call ${phone(v)}`}>{phone(v)}</button> : phone(v)}</span>;
-  };
-  return <div className={`pcard ${tone}`}>
-    <div className="pctop">
-      <div><b>{b?.plan ?? 'Policy'}</b> <span className="muted">#{p.policyNumber}</span>{isMain ? <span className="pcmain">Main</span> : null}</div>
-      <span className={`pcst ${tone}`}>{st}</span>
-    </div>
-    <div className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''} <span className="muted">insured</span></div>
-    <div className="pcnums">
-      <div><span>Coverage</span><b>{b ? money(b.coverage) : '—'}</b></div>
-      <div><span>Premium</span><b>{monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</b></div>
-      <div><span>Issued</span><b>{p.fields.IssueDate || '—'}</b>{issued ? <small>{yearsSince(issued, Date.now())} yrs</small> : null}</div>
-      <div><span>Paid to</span><b>{p.fields.Paidto || '—'}</b></div>
-    </div>
-    <div className="pcmeta">
-      {rs.length > 0 && <span>Riders: {rs.map((r: { plan: string; coverage: number }) => `${r.plan}${r.coverage ? ` ${money(r.coverage)}` : ''}`).join(', ')}</span>}
-      {p.beneficiary && <span>Beneficiary: {p.beneficiary}</span>}
-      {(p.owner || p.payer) && <span>{p.owner ? `Owner: ${p.owner}` : ''}{p.owner && p.payer ? ' · ' : ''}{p.payer ? `Payer: ${p.payer}` : ''}</span>}
-      {p.fields.FormCode && <span>{p.fields.FormCode}{p.fields.DueDay ? `, due day ${p.fields.DueDay}` : ''}</span>}
-      {money2s(p.fields.LoanValue) > 0 && <span>Loan value {pct(money2s(p.fields.LoanValue))}</span>}
-      {p.fields.AgentName && !/not available/i.test(p.fields.AgentName) && <span>Written by {titleCase(p.fields.AgentName)}</span>}
-    </div>
-    <div className="pcphones">{num(p.home, 'home', 'Home')}{num(p.mobile, 'mobile', 'Mobile')}</div>
-    {(p.comments || p.alerts.length > 0) && <div className="pccmt">{p.comments}{p.alerts.map((a, i) => <div key={i} className="posalert">{a}</div>)}</div>}
-    <button className="linkish pcmore" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide everything from Impact' : 'Everything from Impact'}</button>
+  const tone = st === 'Lapsed' || st === 'Declined' ? 'bad' : st === 'Pending' || st === 'Withdrawn' ? 'warn' : 'good';
+  const yrs = issued ? yearsSince(issued, Date.now()) : null;
+  return <div className={`pcard ${tone} ${open ? 'open' : ''}`}>
+    <button className="pcbar" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+      <span className="pcbarl"><b>{b?.plan ?? 'Policy'}</b> <span className="muted">#{p.policyNumber}</span>{isMain ? <span className="pcmain">Main</span> : null}
+        <span className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''}</span></span>
+      <span className="pcbarr">
+        <span><small>Coverage</small> {b ? money(b.coverage) : '—'}</span>
+        <span><small>Premium</small> {monthlyOf(p) ? `${pct(monthlyOf(p))}/mo` : '—'}</span>
+        {yrs != null && <span><small>Issued</small> {p.fields.IssueDate}{` · ${yrs} yrs`}</span>}
+        <span className={`pcst ${tone}`}>{st}</span>
+        <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
+      </span>
+    </button>
     {open && <PolicyCard p={p} assoc={!isMain} onDial={onDial} />}
   </div>;
 }

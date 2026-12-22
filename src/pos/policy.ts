@@ -268,15 +268,55 @@ export function splitNames(raw: string): string[] {
   const lastWord = parts[parts.length - 1].includes(',') ? parts[parts.length - 1].split(',')[0].trim() : parts[parts.length - 1].split(' ').slice(-1)[0];
   return parts.map((x, i) => (i < parts.length - 1 && !/[\s,]/.test(x) ? `${x} ${lastWord}` : x));
 }
+const NICK: Record<string, string> = {
+  BILL: 'WILLIAM', BILLY: 'WILLIAM', WILL: 'WILLIAM', LIAM: 'WILLIAM', BOB: 'ROBERT', BOBBY: 'ROBERT', ROB: 'ROBERT', ROBBIE: 'ROBERT',
+  DICK: 'RICHARD', RICK: 'RICHARD', RICH: 'RICHARD', RICKY: 'RICHARD', JIM: 'JAMES', JIMMY: 'JAMES', JAMIE: 'JAMES', MIKE: 'MICHAEL',
+  TOM: 'THOMAS', TOMMY: 'THOMAS', JOE: 'JOSEPH', JOEY: 'JOSEPH', TONY: 'ANTHONY', DAVE: 'DAVID', STEVE: 'STEVEN', STEPHEN: 'STEVEN',
+  CHRIS: 'CHRISTOPHER', DAN: 'DANIEL', DANNY: 'DANIEL', MATT: 'MATTHEW', PAT: 'PATRICK', TED: 'EDWARD', ED: 'EDWARD', EDDIE: 'EDWARD',
+  LIZ: 'ELIZABETH', BETH: 'ELIZABETH', BETTY: 'ELIZABETH', KATHY: 'KATHERINE', KATE: 'KATHERINE', KATIE: 'KATHERINE', CATHERINE: 'KATHERINE',
+  SUE: 'SUSAN', SUSIE: 'SUSAN', PEGGY: 'MARGARET', MAGGIE: 'MARGARET', MEG: 'MARGARET', PEG: 'MARGARET', JENNY: 'JENNIFER', JEN: 'JENNIFER',
+  BARB: 'BARBARA', DEB: 'DEBORAH', DEBBIE: 'DEBORAH', DEBRA: 'DEBORAH', PATTY: 'PATRICIA', TRISH: 'PATRICIA', CINDY: 'CYNTHIA', SANDY: 'SANDRA',
+  CHUCK: 'CHARLES', CHARLIE: 'CHARLES', HANK: 'HENRY', LARRY: 'LAWRENCE', JERRY: 'GERALD', GREG: 'GREGORY', JEFF: 'JEFFREY', KEN: 'KENNETH',
+  RON: 'RONALD', DON: 'DONALD', ALEX: 'ALEXANDER', ANDY: 'ANDREW', DREW: 'ANDREW', NICK: 'NICHOLAS', NICKY: 'NICHOLAS', SAM: 'SAMUEL', BEN: 'BENJAMIN',
+};
+const SUFFIX = /^(JR|SR|II|III|IV)$/;
+/** Last name, first name and suffix, from "LAST, FIRST M" or "FIRST M LAST". */
+function nameParts(name: string): { last: string; first: string; sfx: string } {
+  const up = name.toUpperCase().replace(/[^A-Z ,'-]/g, ' ');
+  let w: string[], last: string;
+  if (up.includes(',')) { const [l, f] = up.split(','); last = l.trim(); w = f.trim().split(/\s+/).filter(Boolean); }
+  else { w = up.trim().split(/\s+/).filter(Boolean); last = w.length > 1 ? w.pop()! : ''; }
+  const sfx = w.filter(x => SUFFIX.test(x)).join(' ') || (SUFFIX.test(last) ? last : '');
+  return { last: SUFFIX.test(last) ? (w.pop() ?? '') : last, first: w.find(x => !SUFFIX.test(x)) ?? '', sfx };
+}
+const firstKey = (f: string) => NICK[f] ?? f;
+/** NICK and NICHOLAS VAVROCK on two policies are one person: same last name and the same first name or its short form.
+ *  Jr and Sr stay apart. */
+export function samePerson(a: string, b: string): boolean {
+  if (personKey(a) === personKey(b)) return true;
+  const x = nameParts(a), y = nameParts(b);
+  if (!x.last || !y.last || x.last !== y.last || !x.first || !y.first || x.sfx !== y.sfx) return false;
+  if (firstKey(x.first) === firstKey(y.first)) return true;
+  const [s, l] = x.first.length <= y.first.length ? [x.first, y.first] : [y.first, x.first];
+  return s.length >= 3 && l.startsWith(s);
+}
 let pidSeq = 0;
 const pid = (pre: string) => `${pre}${Date.now().toString(36)}${(pidSeq++).toString(36)}`;
 
 /** Everyone on these policies, merged into the people already on the household (their numbers and call results stay). */
 export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] = []): PosPerson[] {
   const out = existing.map(p => ({ ...p, roles: [...p.roles], numbers: [...p.numbers] }));
-  const find = (name: string) => out.find(p => personKey(p.name) === personKey(name));
-  const add = (name: string, role: string) => {
-    if (!personKey(name)) return null;
+  const find = (name: string) => out.find(p => personKey(p.name) === personKey(name)) ?? out.find(p => samePerson(p.name, name));
+  let lastName = '';
+  const add = (name0: string, role: string) => {
+    if (!personKey(name0)) return null;
+    // a beneficiary written with a first name only ("JAMIE") is someone in the house with that first name, else carries the insured's last name
+    let name = name0;
+    if (!/[\s,]/.test(name0.trim())) {
+      const f = firstKey(name0.trim().toUpperCase());
+      const hit = out.find(p => firstKey(nameParts(p.name).first) === f);
+      if (hit) name = hit.name; else if (lastName) name = `${name0.trim()} ${lastName}`;
+    }
     let p = find(name);
     if (!p) { p = { id: pid('pp'), name: displayName(name), roles: [], numbers: [] }; out.push(p); }
     if (!p.roles.includes(role)) p.roles.push(role);
@@ -285,6 +325,7 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
   // insured first (they carry the numbers), then everyone else named on the policy
   for (const pol of policies) {
     const ins = add(pol.name || `${pol.first} ${pol.last}`, 'Insured');
+    lastName = nameParts(pol.name || `${pol.first} ${pol.last}`).last;
     if (ins) {
       for (const which of ['home', 'mobile'] as const) {
         const num = which === 'home' ? pol.home : pol.mobile, label = which === 'home' ? 'Home' : 'Mobile';
@@ -299,7 +340,7 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
         // Impact writes owner and payer "LAST FIRST" like the insured block; beneficiaries come "FIRST LAST"
         const w = nm0.split(/\s+/);
         const nm = (role === 'Owner' || role === 'Payer') && !nm0.includes(',') && w.length > 1 ? `${w[0]}, ${w.slice(1).join(' ')}` : nm0;
-        if (personKey(nm) !== personKey(pol.name)) add(nm, role);
+        if (!samePerson(nm, pol.name)) add(nm, role);
         else if (ins && !ins.roles.includes(role)) ins.roles.push(role);
       }
   }
@@ -508,9 +549,11 @@ export function impactDate(s: string | undefined, now = Date.now()): number | nu
 }
 const YEAR = 365.25 * 86400000;
 export const yearsSince = (t: number | null, now: number) => (t == null ? null : Math.max(0, Math.floor((now - t) / YEAR)));
-export const isLapsed = (p: PosPolicy) => /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
+/** Withdrawn / not taken: the policy never went in force (Impact still files it under Stage "Lapsed"). */
+export const isWithdrawn = (p: PosPolicy) => /withdrawn|not taken|incomplete/i.test(p.fields.StatusCode ?? '');
+export const isLapsed = (p: PosPolicy) => !isWithdrawn(p) && /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
 export const isPending = (p: PosPolicy) => /pending|submitted/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
-export const policyStatus = (p: PosPolicy) => (isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
+export const policyStatus = (p: PosPolicy) => (isWithdrawn(p) ? 'Withdrawn' : isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
 const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
 
@@ -522,7 +565,7 @@ export interface HouseFacts {
 export function houseFacts(c: Contact, now: number): HouseFacts {
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
-  const live = pols.filter(p => !isLapsed(p) && !isPending(p));
+  const live = pols.filter(p => !isLapsed(p) && !isPending(p) && !isWithdrawn(p));
   const issues = pols.map(p => impactDate(p.fields.IssueDate, now)).filter((t): t is number => t != null);
   const oldest = issues.length ? Math.min(...issues) : null;
   const notes = notesNewestFirst(c.notes).filter(l => !/POS policy .* from Impact/.test(l));
