@@ -74,7 +74,8 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     const starts=apptTimesInNotes(original,b.at,tz).filter(at=>at>b.at&&at<=e.at+60*minute);
     // An old slot after a move is unsafe for text attribution. Do not infer the slot from result time.
     const moved=lines.some(l=>/appointment moved|moved in google calendar/i.test(l));
-    const start=!moved&&starts.length===1&&Math.abs(starts[0]-e.at)<=12*60*minute?starts[0]:undefined;
+    // The one-hour early-entry bound is enforced above. Allow three days for late reporting.
+    const start=!moved&&starts.length===1&&e.at-starts[0]<=3*DAY_MS?starts[0]:undefined;
     rows.push({logIndex:indices.get(b),contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
       note:starts.length===1?original.split(' - ').slice(1).join(' - '):''});
   }
@@ -128,19 +129,39 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
       for(const [key,re] of topics){sample.cues[key]=re.test(text); if(sample.cues[key])sample.topics++}
       for(const [key,re] of signals)sample.cues[key]=re.test(text);
     }
-    if(b.start&&b.phone){
+    if(b.start&&b.start>b.booked&&b.phone){
       const msgs=events.filter(e=>e.at>=b.booked&&e.at<cutoff);
       const sent=msgs.filter(e=>e.type==='out'&&(e.automatic||reminder.test(e.text??'')));
       const first=Math.min(...sent.map(e=>e.at));
       const replies=msgs.filter(e=>e.type==='in'&&e.at>first);
       sample.messages={'Appointment text':sent.length>0,
         'Logged reminder':sent.some(e=>e.automatic),
-        'Text in final two hours':b.start-b.booked>=120*minute&&sent.some(e=>cutoff-e.at<=120*minute),
         ...(sent.length?{'Reply after text':replies.length>0,'Confirmation reply':replies.some(e=>affirmative.test(e.text?.trim()??''))}:{})};
-      if(b.start-b.booked<120*minute)delete sample.messages['Text in final two hours'];
+      // Early outcomes truncate observation. Never move the two-hour window back to the result.
+      if(b.start-b.booked>=120*minute && b.resolved>=b.start){
+        const start=b.start;
+        sample.messages['Text in final two hours']=sent.some(e=>e.at>=start-120*minute);
+      }
     }
     return sample;
   });
+}
+
+export function textCoverage(rows:Sample[]){
+  let shows=0, missed=0, totalShows=0;
+  for(const row of rows){
+    if(row.shown)totalShows++;
+    if(row.messages!=null){
+      if(row.shown)shows++;
+      else missed++;
+    }
+  }
+  const totalMissed=rows.length-totalShows;
+  // Compare counts before rounding so exactly 80% and exactly 10 points both qualify.
+  const eligible=totalShows>0 && totalMissed>0 &&
+    shows*5>=totalShows*4 && missed*5>=totalMissed*4 &&
+    Math.abs(shows*totalMissed-missed*totalShows)*10<=totalShows*totalMissed;
+  return {shows,totalShows,missed,totalMissed,eligible};
 }
 
 export const tally=(rows:Sample[])=>{
@@ -156,6 +177,8 @@ export function comparisons(rows:Sample[]){
   for(const [key] of signals)add('Booking conversation',key,r=>r.cues[key]);
   for(const [key] of topics)add('Benefits covered',key,r=>r.cues[key]);
   add('Benefits covered','Two or more topics',r=>r.topics==null?undefined:r.topics>=2);
+  // Incomplete time or phone evidence can skew the headline toward one outcome.
+  if(!textCoverage(rows).eligible)return groups;
   for(const key of ['Appointment text','Logged reminder','Text in final two hours','Reply after text','Confirmation reply'])add('Text activity',key,r=>r.messages?.[key]);
   return groups;
 }

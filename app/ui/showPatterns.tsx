@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {Contact,LogEvent} from '../../src/rules/types';
 import type {Range} from '../../src/reports/results';
-import {analyze,bookings,comparisons,tally,type Sample,type Evidence,type Booking} from '../../src/reports/showPatterns';
+import {analyze,bookings,comparisons,textCoverage,tally,type Sample,type Evidence,type Booking} from '../../src/reports/showPatterns';
 import {LIVE} from '../../src/live/supabase';
 import {showEvidence} from '../../src/live/showEvidence';
 import { ShowInsights, exampleDialogue } from './showInsights';
@@ -52,7 +52,7 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
   if(!loaded||loaded.cohort!==cohort)return <div className="span4 dispatch-loading" role="status">Matching booking calls and texts…</div>;
   if(!loaded.samples)return <section className={'span4 '+s.card} role="alert">{loaded.error==='range'?'Choose a shorter period to include every event.':'Could not load call and message history.'} <button className="btn" onClick={()=>{setLoaded(undefined);again(retry+1)}}>Retry</button></section>;
   const rows=loaded.samples[strict?1:0], total=tally(rows);
-  const groups=comparisons(rows);
+  const groups=comparisons(rows), windows=textCoverage(rows);
   const count=(fn:(r:Sample)=>boolean)=>rows.filter(fn).length;
   const coverage=count(x=>x.topics!=null);
   const best=groups.filter(g=>g.yes.shows+g.no.shows>=30&&g.eligible&&g.diff!=null&&Math.abs(g.diff)>=1).sort((a,b)=>Math.abs(b.diff!)-Math.abs(a.diff!))[0];
@@ -79,7 +79,12 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
     <div className={s.card}><h3>Compare the signals</h3>
     <p>{coverage} appointments have usable conversation evidence. Each fraction shows attendees divided by resolved bookings. Rates need 10 bookings. Gaps need 20 per side.</p>
     {['Booking conversation','Benefits covered','Text activity'].map(group=><section key={group}>
-      <div className={s.row}><b>{group}</b><span>Detected</span><span>Unseen</span><span>Gap</span></div>
+      {group==='Text activity'&&!windows.eligible?<h3>Text activity</h3>:
+        <div className={s.row}><b>{group}</b><span>Detected</span><span>Unseen</span><span>Gap</span></div>}
+      {group==='Text activity'&&<p>
+        {windows.eligible?'Text comparisons use':'Text comparisons are hidden. Usable records cover'} {windows.shows} of {windows.totalShows} shows and {windows.missed} of {windows.totalMissed} no-shows.
+        {!windows.eligible&&' Both groups need at least 80% coverage, with no more than 10 percentage points between them.'}
+      </p>}
       {groups.filter(x=>x.group===group).map(x=><div className={s.row} key={x.label}><span>{x.label}{!x.eligible&&<small>Limited data</small>}{x.eligible&&x.yes.shows+x.no.shows<30&&<small>Early signal</small>}</span>
         <Rate rows={x.yes}/><Rate rows={x.no}/><b>{!x.eligible||x.diff==null?'—':(x.diff>0?'+':'')+x.diff.toFixed(1)+' pp'}</b></div>)}
     </section>)}</div>
@@ -87,7 +92,7 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
       <p>Each booking can contribute one presented, sold or no-show outcome within 45 days. Rebookings replace unresolved bookings. Immediate presentations without a scheduled booking and pending appointments are excluded.</p>
       <p>One call on a uniquely matched number within 10 minutes before or 5 minutes after booking qualifies. Transcript and AI notes match by call ID when available. Booking notes come from the dated scheduling entry. Transcript only changes the conversation evidence, leaving call length and texts unchanged.</p>
       <p>English phrase matches identify possible commitments, rapport questions and benefit topics. Topic count approximates breadth. It cannot measure trust, explanation quality or whether a client understood. Missing evidence is excluded, and paraphrases or negations can be misread.</p>
-      <p>Texts require a usable scheduled time. Moved or uncertain slots are omitted. Logged reminders use Dispatch’s send ledger for that exact contact and slot. Sent or delivered appointment-related messages count before the appointment or result, whichever comes first. Final two hours requires two hours of notice. Replies and short confirmations such as “Yes” are compared only among texted bookings. A delivery record cannot prove a message was read.</p>
+      <p>Text comparisons require a unique phone match and one documented appointment time. We exclude moved or uncertain slots and outcomes recorded more than an hour early or 72 hours late. Logged reminders use Dispatch’s send ledger for that exact contact and slot. Sent or delivered appointment-related messages count before the appointment or result, whichever comes first. The final two hours require at least two hours of notice and a result recorded at or after the scheduled start. Replies and short confirmations such as “Yes” are compared only among texted bookings. A delivery record cannot prove a message was read.</p>
       <p>Unseen means no matching signal in available records. Limited data means fewer than 20 appointments on either side. Gaps are percentage points, rounded independently. Repeated contacts and chance can affect the largest gap.</p>
     </details>
   </div>;

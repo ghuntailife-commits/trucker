@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {analyze,bookings,comparisons,type Booking,type Evidence} from '../src/reports/showPatterns';
+import {analyze,bookings,comparisons,textCoverage,type Booking,type Evidence} from '../src/reports/showPatterns';
 import {TAGS} from '../src/rules/tags';
 import {contact,TZ,et} from './helpers';
 const booked=et(16,9), start=et(18,14), resolved=et(18,15);
@@ -71,4 +71,55 @@ it('protects cross-list phone collisions and distinguishes time mentions',()=>{
  expect(rows[0].phone).toBe('');
  expect(analyze(rows,[call,tx])[0].transcript).toBe(false);
  expect(analyze([b],[call,tx])[0].cues['Time mentioned']).toBe(true);
+});
+
+it('keeps calls but withholds text comparisons when no-shows lack reliable start times',()=>{
+ const rows=analyze([b,{...b,shown:false,start:undefined}],[call,sms]);
+ expect(textCoverage(rows)).toEqual({shows:1,totalShows:1,missed:0,totalMissed:1,eligible:false});
+ expect(comparisons(rows).some(x=>x.group==='Text activity')).toBe(false);
+ expect(rows[1].duration).toBe(180);
+ expect(comparisons(analyze([b,{...b,shown:false}],[sms])).some(x=>x.group==='Text activity')).toBe(true);
+ expect(textCoverage(analyze([{...b,phone:''}],[])).eligible).toBe(false);
+});
+it('anchors the final two hours to the appointment and excludes incomplete windows',()=>{
+ const key='Text in final two hours', boundary=start-120*60000;
+ const flag=(row:Booking,at:number)=>analyze([row],[{...sms,at}])[0].messages?.[key];
+ expect(flag(b,boundary)).toBe(true);
+ expect(flag(b,boundary-1)).toBe(false);
+ expect(flag(b,start)).toBe(false);
+ expect(flag({...b,resolved:start-60000},boundary-1)).toBeUndefined();
+ expect(flag({...b,booked:boundary+1},start-60000)).toBeUndefined();
+});
+
+it('keeps one documented slot through 72 hours of reporting delay without moving the text cutoff',()=>{
+ const hour=3600000;
+ const match=(delay:number,entry=c)=>bookings([first,tag(start+delay,TAGS.noshow)],[entry],
+   {from:booked,to:start+4*24*hour,label:'Week'},TZ).rows[0];
+ for(const hours of [12.1,19,43,72]){
+   const row=match(hours*hour);
+   expect(row).toMatchObject({start,shown:false});
+   expect(analyze([row],[{...sms,at:start+1}])[0].messages?.['Appointment text']).toBe(false);
+ }
+ expect(match(72*hour+1).start).toBeUndefined();
+ expect(match(-hour).start).toBe(start);
+ expect(match(-hour-1).start).toBeUndefined();
+ for(const notes of ['',c.notes+' | Appointment moved to 3 PM',c.notes+' | '+c.notes,c.notes+' appt 11/18 3:00 PM'])
+   expect(match(43*hour,{...c,notes}).start).toBeUndefined();
+});
+
+it('requires at least 80% text coverage per outcome and at most ten points between groups',()=>{
+ const samples=(shown:boolean,n:number,usable:number)=>analyze(Array.from({length:n},(_,i)=>({
+   ...b,shown,start:i<usable?start:undefined,
+ })),[sms]);
+ const set=(yes:number,no:number)=>[...samples(true,100,yes),...samples(false,100,no)];
+ for(const [yes,no,allowed] of [[80,90,true],[90,80,true],[100,99,true],[79,80,false],[80,79,false],[91,80,false],[80,91,false]] as const){
+   const rows=set(yes,no), text=comparisons(rows).find(x=>x.label==='Appointment text');
+   expect(textCoverage(rows).eligible).toBe(allowed);
+   expect(!!text).toBe(allowed);
+   if(allowed)expect(text?.yes.n).toBe(yes+no);
+ }
+ expect(textCoverage([...samples(true,10,9),...samples(false,5,4)]).eligible).toBe(true);
+ expect(textCoverage(samples(true,10,10)).eligible).toBe(false);
+ expect(textCoverage(samples(false,10,10)).eligible).toBe(false);
+ expect(textCoverage([]).eligible).toBe(false);
 });
