@@ -4,7 +4,7 @@
 //   Someone calls a team number: Dispatch rings the agent who last talked with them, else plays voicemail.
 //   Then hang-ups, recordings and the voicemail check are stored in quo_events, like Twilio's.
 // Set as the webhook URL of both "Dispatch browser phones" and "Dispatch numbers" by Settings > Set up Telnyx.
-import { isOptedOut } from '../../../../src/optout/server';
+import { checkCall, prepareLater } from '../../../../src/optout/server';
 import { NextResponse, after } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { transcriptText } from '../../../../src/quo/events';
@@ -95,13 +95,13 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
-    const [optedOut, used, lastFrom] = await Promise.all([within(4000, isOptedOut(db, to), null), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to), null)]);
-    if (optedOut) {   // Do Not Call for anyone on the team (George, 2026-12-22)
+    const [may, used, lastFrom] = await Promise.all([checkCall(db, to), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to), null)]);
+    if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed (George, 2026-12-22)
+      if (may === 'unknown') after(() => prepareLater(db));
       await callAction(id, 'hangup', {}).catch(() => null);
-      await noteEvent({ type: 'not dialed: Do Not Call', k: 'oa' });
+      await noteEvent({ type: may === 'blocked' ? 'not dialed: Do Not Call' : 'not dialed: Do Not Call could not be checked', k: 'oa' });
       return;
     }
-    if (optedOut == null) console.error('optout: not checked for a call', id);
     const { from } = pickFrom(setup.numbers, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
     if (!from) { await callAction(id, 'hangup', {}); throw new Error('no Telnyx numbers: press Set up Telnyx again'); }
     const ref = st?.r && /^[\w-]{6,64}$/.test(st.r) ? st.r : undefined;

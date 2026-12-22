@@ -4108,3 +4108,5 @@ p.err { color: var(--red); font-size: 13px; }
 .posdetail .hhp { font-size: 14.5px; } .posdetail .hhnum { font-size: 14.5px; } .posdetail .hhname .ppname { font-size: 16px; }
 .posdetail .posgrid2 { grid-template-columns: minmax(0, 1fr) 380px; }
 .posdetail { max-width: 1700px; }
+/* a call that was not placed because Do Not Call could not be checked: readable in day and night */
+.toast.unplaced {width:max-content;background:var(--amber-bg);color:var(--text);border:1px solid var(--amber)}

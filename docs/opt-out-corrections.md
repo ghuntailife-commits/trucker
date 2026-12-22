@@ -19,17 +19,39 @@ The result is saved on the contact. It does not say which number was meant, so e
 blocked, and the screen says so. It survives a hand-changed status, a replaced number, a repeat import and a move to
 another agent (`Contact.optOut`). A number copied into another household keeps its own block (`PosRecord.stop`).
 
-`kv` key `dispatch-library-dnc` holds one row per blocked number (number, who marked it, when). Agents cannot read it.
-`POST /api/optout` takes numbers and answers only with the blocked ones. The nightly backup job rebuilds the rows from
-the saved lists. No migration.
+`kv` key `dispatch-library-dnc` holds one row per blocked number (number, who marked it, when) and a `built` row that says
+the list is complete. Agents cannot read it. No migration.
+
+## Before every call
+
+Nothing is dialed without a clear yes (George, 2026-12-22). The screen asks `POST /api/optout { call }` first, then the
+carrier step asks again: Twilio in the browser, the cell bridge (before the agent's cell rings and again before the contact
+is dialed) and Telnyx. Answers are `ok`, `blocked` or `unknown`.
+
+| Case | Answer |
+| --- | --- |
+| number is on the list | blocked |
+| list complete, number not on it | ok |
+| list never built, half built, or being built | unknown, and the server starts building it |
+| database error, or no answer in 4 seconds; screen offline or no answer in 7 | unknown |
+
+On `unknown` the agent sees "Call not placed" with **Try again**, auto-dial turns off, and nothing is dialed later without a
+press. Calls coming in are not checked. An import reads and saves nothing until its check answers.
+
+## Keeping the list right
+
+- First use and the nightly backup read agents' lists, contacts being moved to an agent or back to the library, and the
+  library. If a saved list was missed while reading, numbers are added but the list is not called complete.
+- A number is taken off only by Undo (the agent's own mark, within a day, once no list holds it) or George's Clear in the
+  library. A contact that was deleted, moved or renumbered frees nothing.
 
 ## Limits
 
 | Limit | Class |
 | --- | --- |
-| If the database does not answer within 4 seconds the carrier step lets the call through. The screen's own check still applies. An import is the opposite: it reads nothing until the check answers. | George to accept, or choose to stop calls |
+| While the database is down nobody can call out of Dispatch. That is the rule George chose. | accepted |
 | The POS household page has no Do Not Call result (keys 1-9 end at Hung up). Agents have to open Today or Contacts to record one. | required follow-up, Codex (UI) |
-| A mark an agent made seconds ago reaches other agents after about a minute. | optional |
+| A mark reaches other agents after about 10 seconds, the time to Undo a slip. | optional |
 | A mistaken opt-out on a POS household or Hardcard has no reviewer screen. | required follow-up, this document |
 | Calls placed outside Dispatch (Quo's own app, a cell phone) cannot be stopped. | cannot be fixed here |
 | STOP texts and carrier flags are not read by the voice check. | by design; PR #4 has the shared registry |

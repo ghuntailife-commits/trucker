@@ -1,4 +1,5 @@
 'use client';
+import { optedOut, optOutNote } from '../../src/optout/optOut';
 import review from './posReview.module.css';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
 // inbox of households, and each household on its own detail page (‹ Inbox, "3 / 294", up/down to the previous or
@@ -495,6 +496,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
       <span className="endcall">End</span></button>}
     {lastNote&&<button className={w.last} onClick={()=>{close();jump('Notes')}}><b>Latest note →</b><span>{lastNote}</span></button>}
     {deciders.length > 0 && <div className="pldeciders"><b>Owner &amp; payer</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
+    {optedOut(c) && <p className="quietnote" role="note">{optOutNote(c)}</p>}
     <div className="plnums">
       {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
