@@ -114,3 +114,6 @@ Integrating main into review/calendar-polish (#29), refreshing #30 demo only. Sc
 
 ## 2026-12-22 · Codex · Show Patterns validation
 Reconcile #23 with main, update #26 API route, src/coach/showAnalysis.ts, src/reports/showInsights.ts, app/ui/showInsights.tsx and styles, related tests and review/show-patterns-50 validation harness. Scope limited to Show Patterns. No live runs or releases.
+
+## 2026-12-22 · Codex · Show Patterns validation
+George restricted Show Patterns to Truckers. #23 Results integration in app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Carry through #26 and fictional demo #27. Existing encrypted test stays unchanged, no private inputs copied.
