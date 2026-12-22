@@ -3731,3 +3731,24 @@ p.err { color: var(--red); font-size: 13px; }
 .posline .posbody { grid-template-columns: max-content max-content; }
 .posline .posplans { grid-column: 1 / -1; }
 @media (max-width: 900px) { .poshead, .posins, .posbody, .posban { grid-template-columns: 1fr; } .posmaps { grid-auto-flow: column; justify-content: start; } }
+/* POS (George, 2026-12-21 evening): numbers in the policy text call, DO NOT CALL slots take the right number, dialpad, family */
+.posdial { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.posdial:hover { color: var(--blue); }
+.ppfix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; background: var(--red-bg); }
+.ppfix form { display: inline-flex; gap: 6px; }
+.ppfix input { width: 190px; }
+.ppnum + .ppnum { border-top: 1px dashed var(--line); padding-top: 4px; }
+.ppnew.fam input:first-child { width: 170px; } .ppnew.fam input[inputmode] { width: 150px; }
+.posnavr { display: flex; gap: 8px; align-items: center; }
+.posact.on { background: var(--blue-bg, #e8f0fb); }
+.pospad { max-width: 320px; margin: 0 auto; padding: 14px; display: grid; gap: 10px; }
+.pospad .kpdisp { display: flex; gap: 6px; align-items: center; }
+.pospad .kpdisp input { flex: 1; font-size: 20px; text-align: center; }
+.pospad .kpgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pospad .kpkey { padding: 10px 0; font-size: 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.pospad .kpbar { display: flex; gap: 8px; justify-content: center; }
+.pospad .kpcall { background: var(--green, #1f8a4c); color: #fff; min-width: 120px; }
+.posincontact { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.posincontact .lhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.ppnew.fam select, .ppnew.fam input, .ppfix input { width: auto !important; }
+.ppnew.fam input:first-of-type { min-width: 160px; } .ppfix input { min-width: 200px; }

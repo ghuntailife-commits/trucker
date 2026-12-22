@@ -6,16 +6,16 @@
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { tagKind, tagShort } from '../../src/rules/tags';
-import { fmtPhone } from '../../src/contacts/phones';
+import { fmtPhone, digits10 } from '../../src/contacts/phones';
 import { notesNewestFirst } from '../../src/rules/notes';
 import { md, mdTime } from '../../src/rules/time';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText } from './shared';
 
@@ -55,8 +55,9 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCall }: {
+export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCall, openFirst, onOpened }: {
   d: D; onCallNumber: (c: Contact, numId: string) => void; onAction: (c: Contact, a: PosAction) => void; onDialDeck: () => void; canImport: boolean; inCall: boolean;
+  /** open this household (from Contacts) */ openFirst?: string | null; onOpened?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('all');
   const [sort, setSort] = useState<Sort>('work');
@@ -84,14 +85,24 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
   // the list a household was opened from stays in its order while the agent works through it (a result would re-sort it)
   const [order, setOrder] = useState<string[]>([]);
   const openHouse = (id: string) => { setOrder(rows.map(c => c.id)); setOpenId(id); };
+  // George 2026-12-21: households are scrolled through one page at a time like Impact Mobile; the list is an option
+  const [view, setView0] = useState<'page' | 'list'>('page');
+  useEffect(() => { try { if (localStorage.getItem('dispatch-pos-view') === 'list') setView0('list'); } catch { /* no storage */ } }, []);
+  const setView = (v: 'page' | 'list') => { setView0(v); try { localStorage.setItem('dispatch-pos-view', v); } catch { /* no storage */ } };
+  useEffect(() => { if (openFirst && d.byId.get(openFirst)) { openHouse(openFirst); onOpened?.(); } }, [openFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const calledToday = all.filter(c => c.lastDialed != null && c.lastDialed >= new Date(d.now).setHours(0, 0, 0, 0)).length;
   const cover = all.reduce((s, c) => s + totalCoverage(c.pos), 0);
   const cur = openId ? d.byId.get(openId) : undefined;
 
   if (cur) {
     const i = order.indexOf(cur.id);
-    return <Household c={cur} d={d} pos={i} total={order.length} inCall={inCall} onCallNumber={onCallNumber} onAction={onAction}
-      onBack={() => setOpenId(null)} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }} />;
+    return <>
+      <Household c={cur} d={d} pos={i} total={order.length} inCall={inCall} onCallNumber={onCallNumber} onAction={onAction}
+        onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
+        extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
+      {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
+    </>;
   }
   return (
     <>
@@ -118,7 +129,7 @@ export function PosPage({ d, onCallNumber, onAction, onDialDeck, canImport, inCa
             <span className="tbtns">
               {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
               <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Today switches to your POS households, with auto-dial and the usual result keys">Power dial in Today</button>
-              <button className="btn primary" disabled={!rows.length} onClick={() => openHouse(rows[0].id)}>Start at the top</button>
+              <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view, one at a time</button>
             </span>
           </div>
           {!all.length ? <div className="empty posempty">
@@ -166,13 +177,27 @@ const IC = {
   refused: 'M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM18 9l-6 6M12 9l6 6',
   pin: 'M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   nav: 'M3 11l18-8-8 18-2-8z',
+  pad: 'M6 4h.01M12 4h.01M18 4h.01M6 10h.01M12 10h.01M18 10h.01M6 16h.01M12 16h.01M18 16h.01M12 21h.01',
   up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', back: 'M15 18l-6-6 6-6',
 };
 
 /** One household on its own page, like Impact Mobile's lead detail. */
-function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, onGo }: {
-  c: Contact; d: D; pos: number; total: number; inCall: boolean; onCallNumber: (c: Contact, numId: string) => void; onAction: (c: Contact, a: PosAction) => void; onBack: () => void; onGo: (step: number) => void;
+function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, onGo, extra }: {
+  c: Contact; d: D; pos: number; total: number; inCall: boolean; onCallNumber: (c: Contact, numId: string) => void; onAction: (c: Contact, a: PosAction) => void; onBack: () => void; onGo: (step: number) => void; extra?: ReactNode;
 }) {
+  const [pad, setPad] = useState(false);
+  /** Call any number: one already on the household keeps its history; a new one is added to the insured first (George, 2026-12-21). */
+  const callNum = (raw: string) => {
+    const num = digits10(raw);
+    if (num.length !== 10) return;
+    const have = allNumbers(c).find(x => x.n.num === num);
+    if (have) { onCallNumber(c, have.n.id); return; }
+    const who = peopleOf(c).find(p => p.roles.includes('Insured')) ?? peopleOf(c)[0];
+    if (!who) return;
+    const c2 = addNumber(c, who.id, num, 'Other');
+    const added = allNumbers(c2).find(x => x.n.num === num);
+    if (added) onCallNumber(c2, added.n.id);
+  };
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
   const others = pols.filter(p => p !== main);
@@ -199,9 +224,10 @@ function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, o
   const act = (a: PosAction) => onAction(c, a);
   return <div className="posdetail">
     <div className="posnav">
-      <button className="btn" onClick={onBack}><Ic d={IC.back} /> Inbox</button>
+      <button className="btn" onClick={onBack} title="See every household in a list"><Ic d={IC.back} /> List view</button>
       <b>{pos >= 0 ? `${pos + 1} / ${total}` : ''}</b>
-      <span>
+      <span className="posnavr">
+        {extra}
         <button className="btn sq" disabled={pos <= 0} onClick={() => onGo(-1)} title="Previous household (↑)" aria-label="Previous household"><Ic d={IC.up} /></button>
         <button className="btn sq" disabled={pos < 0 || pos >= total - 1} onClick={() => onGo(1)} title="Next household (↓)" aria-label="Next household"><Ic d={IC.down} /></button>
       </span>
@@ -239,16 +265,19 @@ function Household({ c, d, pos, total, inCall, onCallNumber, onAction, onBack, o
       <button className="posact good" onClick={() => act('sold')}><Ic d={IC.star} /><b>Sold</b></button>
       <button className="posact" disabled={k !== 'scheduled'} onClick={() => act('noshow')} title={k === 'scheduled' ? '' : 'Only for a booked appointment'}><Ic d={IC.noshow} /><b>No show</b></button>
       <button className="posact" onClick={() => act('notint')}><Ic d={IC.refused} /><b>Refused</b></button>
+      <button className={`posact ${pad ? 'on' : ''}`} aria-expanded={pad} onClick={() => setPad(v => !v)}><Ic d={IC.pad} /><b>Dialpad</b></button>
     </section>
+    {pad && <PosDialpad inCall={inCall} onCall={n => { callNum(n); }} onClose={() => setPad(false)} />}
 
     <PosNotes c={c} d={d} />
 
     <section className="panel posdetails">
       <h3>Policy Details</h3>
-      {main && <PolicyCard p={main} />}
+      <p className="hint">Click any phone number in a policy to call it.</p>
+      {main && <PolicyCard p={main} onDial={inCall ? undefined : callNum} />}
       {others.length > 0 && <>
         <div className="posassoc">Associated Household Policies</div>
-        {others.map(p => <PolicyCard key={p.policyNumber} p={p} assoc />)}
+        {others.map(p => <PolicyCard key={p.policyNumber} p={p} assoc onDial={inCall ? undefined : callNum} />)}
       </>}
       <table className="rt posfacts"><tbody>
         <tr><th>Type</th><td>POS</td></tr>
@@ -265,7 +294,6 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
   const people = peopleOf(c);
   const [edit, setEdit] = useState<string | null>(null);      // number id being edited
   const [adding, setAdding] = useState<string | null>(null);  // person id getting a new number
-  const [newPerson, setNewPerson] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const save = (label: string, x: Contact, msg: string) => d.batch(label, { changed: [x] }, msg);
   const mark = (n: PosNumber, r: PosNumResult) => save('POS number', markNumber(c, n.id, r, Date.now()), `${phone(n.num)}: ${RES_LABEL[r]}.`);
@@ -277,24 +305,69 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
         {edit === n.id ? <NumEdit n={n} onCancel={() => setEdit(null)} onSave={(num, label) => { save('POS edit', setNumber(c, n.id, { num, label }), 'Number saved.'); setEdit(null); }}
           onRemove={() => { save('POS edit', removeNumber(c, n.id), 'Number removed.'); setEdit(null); }} /> : <>
           <span className="pplabel">{n.label}:</span>
-          {n.num ? <span className="ppno">{phone(n.num)}</span> : <span className="posdnctext" title="On the form instead of a number. Edit to put in the right one.">{n.formText || 'No number'}</span>}
+          {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
+          <span className="ppno">{phone(n.num)}</span>
           <span className="ppres">{n.last ? <span className={`ppst ${n.last.result}`}>{RES_LABEL[n.last.result]} · {md(n.last.at, TZ)}</span> : n.num ? <span className="ppst new">Not tried</span> : null}</span>
           {n.num && <select className="ppmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
             <option value="">Mark…</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>}
           <button className="linkish ppedit" onClick={() => setEdit(n.id)}>Edit</button>
+          </>}
         </>}
       </div>)}
       {adding === pp.id ? <NumEdit n={{ id: '', num: '', label: 'Mobile' }} onCancel={() => setAdding(null)} onSave={(num, label) => { save('POS edit', addNumber(c, pp.id, num, label), 'Number added.'); setAdding(null); }} />
         : <button className="linkish ppadd" onClick={() => setAdding(pp.id)}>+ Add a number</button>}
     </div>)}
-    {addOpen ? <form className="ppnew" onSubmit={e => { e.preventDefault(); if (newPerson.trim()) { save('POS edit', addPerson(c, newPerson), `${newPerson.trim()} added.`); setNewPerson(''); setAddOpen(false); } }}>
-      <input autoFocus value={newPerson} onChange={e => setNewPerson(e.target.value)} placeholder="Name" aria-label="Add a person" />
-      <button className="btn sm" disabled={!newPerson.trim()}>Add</button><button type="button" className="btn sm" onClick={() => setAddOpen(false)}>Cancel</button>
-    </form> : <button className="linkish ppadd" onClick={() => setAddOpen(true)}>+ Add a person</button>}
+    {addOpen ? <FamilyForm onCancel={() => setAddOpen(false)} onSave={(name, rel, num, label) => {
+      let x = addPerson(c, name, rel);
+      if (num) { const pp = peopleOf(x)[peopleOf(x).length - 1]; x = addNumber(x, pp.id, num, label); }
+      save('POS edit', x, `${name} added to the household.`); setAddOpen(false);
+    }} /> : <button className="linkish ppadd" onClick={() => setAddOpen(true)}>+ Add a family member</button>}
   </div>;
 }
 
 const LABELS = ['Home', 'Mobile', 'Work', 'Other'];
+const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Other family'];
+const okNum = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length === 10;
+
+/** A phone field that held words on the Impact form (like DO NOT CALL): shown as written, with a box for the right number. */
+function FixSlot({ n, onSave, onRemove }: { n: PosNumber; onSave: (num: string) => void; onRemove: () => void }) {
+  const [num, setNum] = useState('');
+  return <span className="ppfix">
+    <span className="posdnctext" title="Written on the Impact form instead of a number">{n.formText || 'No number'}</span>
+    <form onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
+      <input value={num} onChange={e => setNum(e.target.value)} placeholder={`Type the right ${n.label.toLowerCase()} number`} aria-label={`Right ${n.label} number`} inputMode="tel" />
+      <button className="btn sm primary" disabled={!okNum(num)}>Save</button>
+    </form>
+    <button className="linkish danger" onClick={onRemove} title="No number to put here">Remove</button>
+  </span>;
+}
+
+function FamilyForm({ onSave, onCancel }: { onSave: (name: string, rel: string, num: string, label: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(''), [rel, setRel] = useState('Spouse'), [num, setNum] = useState(''), [label, setLabel] = useState('Mobile');
+  const ok = name.trim() && (!num.trim() || okNum(num));
+  return <form className="ppnew fam" onSubmit={e => { e.preventDefault(); if (ok) onSave(name.trim(), rel, num.trim(), label); }}>
+    <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Family member's name" />
+    <select value={rel} onChange={e => setRel(e.target.value)} aria-label="Relationship">{RELS.map(r => <option key={r}>{r}</option>)}</select>
+    <select value={label} onChange={e => setLabel(e.target.value)} aria-label="Kind of number">{LABELS.map(l => <option key={l}>{l}</option>)}</select>
+    <input value={num} onChange={e => setNum(e.target.value)} placeholder="Phone (optional)" aria-label="Their phone" inputMode="tel" />
+    <button className="btn sm primary" disabled={!ok}>Add</button><button type="button" className="btn sm" onClick={onCancel}>Cancel</button>
+  </form>;
+}
+
+const PADKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+/** Dial a number by hand from the household (George, 2026-12-21). It is added to the household, so its result is kept. */
+function PosDialpad({ inCall, onCall, onClose }: { inCall: boolean; onCall: (num: string) => void; onClose: () => void }) {
+  const [num, setNum] = useState('');
+  const dd = num.replace(/\D/g, '');
+  return <section className="panel pospad" aria-label="Dialpad">
+    <div className="kpdisp"><input autoFocus value={num} onChange={e => setNum(e.target.value.replace(/[^\d*#() -]/g, ''))} placeholder="Enter a number" aria-label="Number to call" inputMode="tel"
+      onKeyDown={e => { if (e.key === 'Enter' && okNum(num) && !inCall) onCall(dd); if (e.key === 'Escape') onClose(); }} />
+      {num && <button className="linkish" onClick={() => setNum(n => n.slice(0, -1))} aria-label="Delete">⌫</button>}</div>
+    <div className="kpgrid">{PADKEYS.map(k => <button key={k} className="kpkey" onClick={() => setNum(n => (n + k).slice(0, 20))}><b>{k}</b></button>)}</div>
+    <div className="kpbar"><button className="btn kpcall" disabled={inCall || !okNum(num)} onClick={() => onCall(dd)}>Call</button><button className="btn" onClick={onClose}>Close</button></div>
+    <p className="hint">Calls with your local number match. The number is added to this household so its result is kept.</p>
+  </section>;
+}
 function NumEdit({ n, onSave, onCancel, onRemove }: { n: PosNumber; onSave: (num: string, label: string) => void; onCancel: () => void; onRemove?: () => void }) {
   const [num, setNum] = useState(n.num);
   const [label, setLabel] = useState(n.label);
@@ -318,8 +391,12 @@ function NameEdit({ name, onSave, big }: { name: string; onSave: (v: string) => 
 const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** The policy laid out like Impact's page: banner, insured block, billing grid, plan table, comments and alerts.
  *  An associated household policy has no banner, like on Impact. */
-export function PolicyCard({ p, assoc }: { p: PosPolicy; assoc?: boolean }) {
-  const ph = (num: string, which: 'home' | 'mobile') => { const f = fixOf(p).find(x => x.which === which); return f ? <span className="posdnctext">{f.text}</span> : num; };
+export function PolicyCard({ p, assoc, onDial }: { p: PosPolicy; assoc?: boolean; onDial?: (num: string) => void }) {
+  const ph = (num: string, which: 'home' | 'mobile') => {
+    const f = fixOf(p).find(x => x.which === which);
+    if (f) return <span className="posdnctext">{f.text}</span>;
+    return num && onDial ? <button className="posdial" onClick={() => onDial(num)} title={`Call ${phone(num)}`}>{num}</button> : num;
+  };
   const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
   return <div className={`poscard ${assoc ? 'assoc' : ''}`}>
     {!assoc && <div className="posban"><b>{p.name} &nbsp;{p.age} &nbsp;{p.gender}</b><span><small>Owner(s):</small><br />{p.owners || p.owner}</span></div>}

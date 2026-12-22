@@ -519,6 +519,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     return () => { clearInterval(flash); document.title = title; note?.close(); };
   }, [ringPhone]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keypad, setKeypad] = useState(false);
+  const [posOpen, setPosOpen] = useState<string | null>(null);   // a POS household to open (from Contacts)
   // the call bar opens into a card with the contact, a note box and result buttons, on any page (George, 2026-11-30)
   const [cardOpen, setCardOpen0] = useState(false);
   useEffect(() => { try { setCardOpen0(localStorage.getItem('dispatch-callcard') === '1'); } catch { /* no storage */ } }, []);
@@ -1092,12 +1093,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
         textVia={textVia} send={phoneSend} call={phoneCall} canCall={!!(LIVE && me.twilio && tw.ready) || !LIVE} inCall={!!tw.live} tone={tw.digits}
         openContact={id => { setPicked(id); setPage('today'); }} tab={phoneTab} setTab={setPhoneTab} onVia={textBoth ? pickTextVia : undefined} />}
-      {page === 'contacts' && <ContactsPage d={d} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
+      {page === 'contacts' && <ContactsPage d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
-      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} inCall={!!call}
+      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} inCall={!!call} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         onCallNumber={(c, numId) => {   // click a number: it becomes the one the result is about; the call card takes the result (George, 2026-12-21)
           const c2 = startNumber(c, numId);
           if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
