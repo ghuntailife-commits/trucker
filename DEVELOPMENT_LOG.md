@@ -90,3 +90,11 @@ Each link opens an independent Vercel preview. Claude reviews before George depl
 - [#13](https://github.com/ghuntailife-commits/trucker/pull/13) · [inventory preview](https://dispatch-git-review-inventory-experience-ghunt.vercel.app) · 1b401de · Draft · admin inventory review, shared phone flags and hidden selections. Reconcile with #4 before merge.
 
 Six Vitest grid and production-period checks passed. Temporary synthetic checks covered calendar conflicts and alternatives, queue progress, ALP cutoffs, reassigned sales, DST, shared numbers and DNC exclusions. Command keyboard test used simulated dialog methods in jsdom. Local three-way merge of #9 and #12 now applies cleanly and the merged page transpiles. Review combined app behavior, phone layouts, native keyboard focus, provider states, theme contrast and admin boundaries with synthetic accounts before release. No authenticated end-to-end review or full suite in this session.
+
+## 2026-12-21 · Codex · Integrated interface preview
+
+[Interactive sample](https://dispatch-git-review-dispatch-sample-ghunt.vercel.app) · [Combined app](https://dispatch-git-review-dispatch-combined-ghunt.vercel.app)
+
+Use the sample for edits. Look for “Sample data · Local only”. The combined app can use real services and Google sign-in can redirect to production. #17 is a demo only. Never merge it. #16 remains a draft for George. No release or review request.
+
+Integrated #14 with main through #15 in #16. Extended command shortcuts, calendar feedback and reminders, monthly ALP and team detail, and assignment history. Both Vercel builds passed. Targeted production-day and chart tests passed. Checked the sample callback form, January rollover on Dec 21 and daily ledger expansion. Pending full regression suite, phone and theme checks, provider verification and duration support for contact bookings. No engine or production changes.
