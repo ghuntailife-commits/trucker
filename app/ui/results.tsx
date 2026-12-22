@@ -59,9 +59,9 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
     origin.to === prodMonth(origin.from, TZ).next && origin.label !== 'Custom' ? origin.from : null;
   const [rk, setRk] = useState<RangeKind | 'home'>(homeReport?.range && historicalMonth == null ? 'home' : 'month');
   const [drill, setDrill] = useState<DrillT | null>(null);
-  const pickR: Pick = (title, sp, np, sub) => setDrill({ title, sub,
-    sales: sp ? d.sales.flatMap((x, i) => (sp(x) && (dd === d || dd.sales.includes(x)) ? [i] : [])).reverse() : [],
-    noSales: np ? d.noSales.flatMap((x, i) => (np(x) && (dd === d || dd.noSales.includes(x)) ? [i] : [])).reverse() : [] });
+  const drillFor = (scope: D): Pick => (title, sp, np, sub) => setDrill({ title, sub,
+    sales: sp ? d.sales.flatMap((x, i) => (sp(x) && (scope === d || scope.sales.includes(x)) ? [i] : [])).reverse() : [],
+    noSales: np ? d.noSales.flatMap((x, i) => (np(x) && (scope === d || scope.noSales.includes(x)) ? [i] : [])).reverse() : [] });
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(key, t); } catch { /* */ } };
   const first = d.log[0]?.at ?? d.now;
   const [selectedMonth, selectMonth] = useState<number | null>(historicalMonth);
@@ -91,11 +91,12 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
   useTips();
   // Truckers / Hardcards / POS apart (George, 2026-12-21: POS is its own kind of presentation). The Sales ledger keeps
   // every sale (it edits sales by their place in the list), with the list shown on each row.
-  const [kind, setKind0] = useState<'all' | 'truckers' | 'hardcards' | 'pos'>(() => { try { return (localStorage.getItem('dispatch-results-kind') as 'pos') || 'all'; } catch { return 'all'; } });
-  const setKind = (k: typeof kind) => { setKind0(k); try { localStorage.setItem('dispatch-results-kind', k); } catch { /* */ } };
+  // Filters only apply during this visit. A saved list must never silently
+  // restrict production when an agent returns to Results or opens Sales.
+  const [kind, setKind] = useState<'all' | 'truckers' | 'hardcards' | 'pos'>('all');
   const hasPos = useMemo(() => d.contacts.some(c => c.list === 'POS') || d.sales.some(x => x.who?.list === 'POS'), [d.contacts, d.sales]);
   const dd: D = useMemo(() => {
-    if (kind === 'all') return d;
+    if (!hasPos || kind === 'all' || tab === 'sales' || tab === 'history' || tab === 'team') return d;
     const kOf = (list: string | undefined) => (list === 'POS' ? 'pos' : list === 'Hardcards' ? 'hardcards' : 'truckers');
     const listOf = new Map<string, string>();
     for (const e of d.log) listOf.set(e.contactId, e.list);
@@ -103,7 +104,8 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
     for (const c of d.contacts) listOf.set(c.id, c.list);
     const keep = (id: string) => kOf(listOf.get(id)) === kind;
     return { ...d, contacts: d.contacts.filter(c => keep(c.id)), log: d.log.filter(e => keep(e.contactId)), sales: d.sales.filter(x => keep(x.contactId)), noSales: d.noSales.filter(x => keep(x.contactId)) };
-  }, [d, kind]);
+  }, [d, kind, hasPos, tab]);
+  const pickR = drillFor(dd);
   return (
     <div className="respage">
       <section className="hero">
@@ -134,9 +136,10 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
       <TeamView.Provider value={!!team}>
       <Inspect.Provider value={inspect}>
       {activity && <Activity detail={activity} d={d} r={activity.range??range} close={()=>inspect(null)}/>}
+      {dd !== d && <div className="hint">Filtered by contact list. The production month total and sales ledger include all lists. <button className="linkish" onClick={()=>setKind('all')}>Show all contacts</button></div>}
       <div className="rgrid">
         {tab === 'team' && team?.overview}
-        {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={pickR} />}
+        {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={drillFor(d)} />}
         {team && tab==='overview' && <AgentComparison d={dd} r={range} pick={pickR}/>}
         {tab === 'overview' && <Overview d={dd} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}

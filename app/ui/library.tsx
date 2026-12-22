@@ -490,12 +490,12 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
 }
 
 /** The licensed-states picker every agent opens from the profile menu. */
-export function LicensesDialog({ states, onSave, onClose }: { states: string[]; onSave: (s: string[]) => void; onClose: () => void }) {
+export function LicensesDialog({ states, onSave, onClose, who }: { states: string[]; onSave: (s: string[]) => void; onClose: () => void; who?: string }) {
   const ALL = useMemo(() => Object.keys(STATE_NAMES).sort((a, b) => STATE_NAMES[a].localeCompare(STATE_NAMES[b])), []);
   const [on, setOn] = useState(() => new Set(states.map(s => parseState(s)?.abbr).filter(Boolean) as string[]));
   return (
-    <Dialog title="My licensed states" onClose={onClose} wide>
-      <p>Tick every state you hold a license in. The admin can only send you contacts in these states.</p>
+    <Dialog title={who ? `${who}'s licensed states` : 'My licensed states'} onClose={onClose} wide>
+      <p>{who ? `Tick every state ${who} holds a license in. Library contacts can only go to ${who} in these states.` : 'Tick every state you hold a license in. The admin can only send you contacts in these states.'}</p>
       <div className="stgrid">
         {ALL.map(ab => <label key={ab} className={on.has(ab) ? 'on' : ''}><input type="checkbox" checked={on.has(ab)}
           onChange={e => setOn(x => { const s = new Set(x); if (e.target.checked) s.add(ab); else s.delete(ab); return s; })} />{STATE_NAMES[ab]}</label>)}

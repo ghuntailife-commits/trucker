@@ -12,6 +12,7 @@ import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
 import { TelnyxSetup } from './telnyxSetup';
 import { AddAgentDialog } from './addAgent';
+import { LicensesDialog } from './library';
 import { Signups } from './signups';
 import { ClaudeConnector } from './claudeConnector';
 import { quoNumbers } from '../../src/team/agents';
@@ -43,6 +44,7 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
   });
   const [review, setReview] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [statesFor, setStatesFor] = useState<string | null>(null); // agent id whose licensed states are open (George, 2026-12-22)
   const [tab0, setTab] = useState<'team' | 'phone' | 'rules'>('team');
   const tab = only ?? tab0;   // George 2026-11-28: tidier Settings
   const [goalText, setGoalText] = useState<Record<string, string>>(() => Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)])));
@@ -102,7 +104,8 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
                       <option value="lead">Team lead: sees their agents</option><option value="agent">Agent: own contacts</option></select>}</td>
                     <td>{a.role === 'admin' ? <span className="muted">—</span> : <select value={a.leadId ?? ''} onChange={e => setA(a.id, { leadId: e.target.value || null })} aria-label={`Who ${a.name} is under`}>
                       <option value="">Nobody</option>{agents.filter(x => x.id !== a.id && (x.role === 'admin' || x.role === 'lead')).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</td>
-                    <td className="states" title={a.states.join(', ')}>{a.states.map(st => parseState(st)?.abbr ?? st).join(', ') || <span className="muted">Not set</span>}</td>
+                    <td className="states" title={a.states.join(', ')}><button className="linkish stedit" onClick={() => setStatesFor(a.id)} aria-label={`Edit ${a.name}'s licensed states`}>
+                      {a.states.map(st => parseState(st)?.abbr ?? st).join(', ') || <span className="muted">Not set</span>} <span className="muted">✎</span></button></td>
                     <td><input className="money" inputMode="decimal" value={goalText[a.id] ?? ''} aria-label={`${a.name} monthly goal`}
                       onChange={e => { setGoalText(g => ({ ...g, [a.id]: e.target.value })); const n = num(e.target.value); setA(a.id, { goal: n > 0 ? Math.round(n) : 0 }); }} /></td>
                     <td><Toggle on={a.coaching} label={`Monday note for ${a.name}`} onChange={v => setA(a.id, { coaching: v })} /></td>
@@ -242,6 +245,8 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
         </>}
       </div>
 
+      {statesFor && (() => { const a = agents.find(x => x.id === statesFor); return a ? <LicensesDialog who={a.name} states={a.states}
+        onSave={v => setA(a.id, { states: v })} onClose={() => setStatesFor(null)} /> : null; })()}
       {adding && <AddAgentDialog agents={agents} onClose={() => setAdding(false)} onAdded={a => {
         t.addAgent(a); setAgents(xs => [...xs, a]); setGoalText(g => ({ ...g, [a.id]: String(a.goal) }));
       }} />}

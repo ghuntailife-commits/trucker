@@ -117,19 +117,29 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
       for(const [key,re] of topics){sample.cues[key]=re.test(text); if(sample.cues[key])sample.topics++}
       for(const [key,re] of signals)sample.cues[key]=re.test(text);
     }
-    if(b.start&&b.phone){
+    if(b.start&&b.start>b.booked&&b.phone){
       const msgs=events.filter(e=>e.at>=b.booked&&e.at<cutoff);
       const sent=msgs.filter(e=>e.type==='out'&&(e.automatic||reminder.test(e.text??'')));
       const first=Math.min(...sent.map(e=>e.at));
       const replies=msgs.filter(e=>e.type==='in'&&e.at>first);
       sample.messages={'Appointment text':sent.length>0,
         'Logged reminder':sent.some(e=>e.automatic),
-        'Text in final two hours':b.start-b.booked>=120*minute&&sent.some(e=>cutoff-e.at<=120*minute),
         ...(sent.length?{'Reply after text':replies.length>0,'Confirmation reply':replies.some(e=>affirmative.test(e.text?.trim()??''))}:{})};
-      if(b.start-b.booked<120*minute)delete sample.messages['Text in final two hours'];
+      // Early outcomes truncate observation. Never move the two-hour window back to the result.
+      if(b.start-b.booked>=120*minute && b.resolved>=b.start){
+        const start=b.start;
+        sample.messages['Text in final two hours']=sent.some(e=>e.at>=start-120*minute);
+      }
     }
     return sample;
   });
+}
+
+export function textCoverage(rows:Sample[]){
+  const shows=rows.filter(r=>r.shown), missed=rows.filter(r=>!r.shown);
+  const measured=(group:Sample[])=>group.filter(r=>r.messages!=null).length;
+  return {shows:measured(shows),totalShows:shows.length,missed:measured(missed),totalMissed:missed.length,
+    complete:rows.length>0&&rows.every(r=>r.messages!=null)};
 }
 
 export const tally=(rows:Sample[])=>{
@@ -145,6 +155,8 @@ export function comparisons(rows:Sample[]){
   for(const [key] of signals)add('Booking conversation',key,r=>r.cues[key]);
   for(const [key] of topics)add('Benefits covered',key,r=>r.cues[key]);
   add('Benefits covered','Two or more topics',r=>r.topics==null?undefined:r.topics>=2);
+  // Incomplete time or phone evidence can skew the headline toward one outcome.
+  if(!textCoverage(rows).complete)return groups;
   for(const key of ['Appointment text','Logged reminder','Text in final two hours','Reply after text','Confirmation reply'])add('Text activity',key,r=>r.messages?.[key]);
   return groups;
 }

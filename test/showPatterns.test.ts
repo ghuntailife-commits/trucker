@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {analyze,bookings,comparisons,type Booking,type Evidence} from '../src/reports/showPatterns';
+import {analyze,bookings,comparisons,textCoverage,type Booking,type Evidence} from '../src/reports/showPatterns';
 import {TAGS} from '../src/rules/tags';
 import {contact,TZ,et} from './helpers';
 const booked=et(16,9), start=et(18,14), resolved=et(18,15);
@@ -71,4 +71,22 @@ it('protects cross-list phone collisions and distinguishes time mentions',()=>{
  expect(rows[0].phone).toBe('');
  expect(analyze(rows,[call,tx])[0].transcript).toBe(false);
  expect(analyze([b],[call,tx])[0].cues['Time mentioned']).toBe(true);
+});
+
+it('keeps calls but withholds text comparisons when no-shows lack reliable start times',()=>{
+ const rows=analyze([b,{...b,shown:false,start:undefined}],[call,sms]);
+ expect(textCoverage(rows)).toEqual({shows:1,totalShows:1,missed:0,totalMissed:1,complete:false});
+ expect(comparisons(rows).some(x=>x.group==='Text activity')).toBe(false);
+ expect(rows[1].duration).toBe(180);
+ expect(comparisons(analyze([b,{...b,shown:false}],[sms])).some(x=>x.group==='Text activity')).toBe(true);
+ expect(textCoverage(analyze([{...b,phone:''}],[])).complete).toBe(false);
+});
+it('anchors the final two hours to the appointment and excludes incomplete windows',()=>{
+ const key='Text in final two hours', boundary=start-120*60000;
+ const flag=(row:Booking,at:number)=>analyze([row],[{...sms,at}])[0].messages?.[key];
+ expect(flag(b,boundary)).toBe(true);
+ expect(flag(b,boundary-1)).toBe(false);
+ expect(flag(b,start)).toBe(false);
+ expect(flag({...b,resolved:start-60000},boundary-1)).toBeUndefined();
+ expect(flag({...b,booked:boundary+1},start-60000)).toBeUndefined();
 });
