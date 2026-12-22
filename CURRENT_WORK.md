@@ -234,3 +234,6 @@ George confirms agency approval for POS import automation. Reserve tools/impact-
 
 ## 2026-12-22 · Codex · Separate #23 follow-up
 Reserve review/show-patterns app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and related Show Patterns tests for late outcomes, text coverage safeguards, filter notice, and integrating main 88bc15c. Separate from Impact assistant. No deployment or #26 edits.
+
+## 2026-12-22 · Codex · POS list review
+George requested POS list improvements in addition to the Impact assistant. Separate review/pos-list from 88bc15c. Reserve app/ui/pos.tsx and app/ui/posList.module.css for the list summary, controls, responsive rows and activity visibility. Keep current ordering, dialing, household view and storage behavior.
