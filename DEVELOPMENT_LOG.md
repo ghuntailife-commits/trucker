@@ -98,3 +98,10 @@ Six Vitest grid and production-period checks passed. Temporary synthetic checks 
 Use the sample for edits. Look for “Sample data · Local only”. The combined app can use real services and Google sign-in can redirect to production. #17 is a demo only. Never merge it. #16 remains a draft for George. No release or review request.
 
 Integrated #14 with main through #15 in #16. Extended command shortcuts, calendar feedback and reminders, monthly ALP and team detail, and assignment history. Both Vercel builds passed. Targeted production-day and chart tests passed. Checked the sample callback form, January rollover on Dec 21 and daily ledger expansion. Pending full regression suite, phone and theme checks, provider verification and duration support for contact bookings. No engine or production changes.
+
+## 2026-12-21 8:35 PM ET - PR #14 UI integration LIVE (Claude)
+- George approved. main e163032 -> 6412dbc (Codex PRs #8 calendar, #9 Today, #10 analytics, #11 polish, #12 Ctrl+K command center, #13 inventory, plus Claude fix 0b3ed96 Enter-on-selected-Today-row, merged with POS PR #15).
+- Checks before push: 800 tests, tsc clean, next build passed. Vercel status: success, "Deployment has completed".
+- Smoke test: production bundles contain PR #14 strings (Projection starts after the first full day, Go to page, Rest ends within 7 days, No prior dials) plus DNC check / Hung up from PR #6.
+- PR #4 (DNC registry / suppression) still separate and not deployed.
+- wip/auto-results merged with main (7e483eb).
