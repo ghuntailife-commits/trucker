@@ -74,10 +74,18 @@ function when(at: number, now: number, tz: string) {
 }
 const dayLabel = (at: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' }).format(at);
 
+export function matchesConversation(name: string | undefined, phone: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q || name?.toLowerCase().includes(q)) return true;
+  if (!/^[+().\s\d-]+$/.test(q)) return false;
+  const digits = q.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  return digits.length > 0 && phone.includes(digits);
+}
+
 function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | null; open: string | null; setOpen: (p: string | null) => void }) {
   const [q, setQ] = useState('');
   const [newTo, setNewTo] = useState<string | null>(null);
-  const list = p.convos.filter(c => !q || (c.who?.name ?? '').toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q.replace(/\D/g, '')));
+  const list = p.convos.filter(c => matchesConversation(c.who?.name, c.phone, q));
   const cur = p.open ? p.convos.find(c => c.phone === p.open) ?? { phone: p.open, who: p.who(p.open), msgs: [], last: null, unread: 0 } : null;
   // opening a conversation marks it read
   useEffect(() => {
@@ -89,7 +97,7 @@ function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | n
   return <div className={`msgs ${cur ? 'has' : ''}`}>
     <aside className="mlist">
       <div className="mlhead">
-        <input placeholder="Search texts" value={q} onChange={e => setQ(e.target.value)} aria-label="Search texts" />
+        <input placeholder="Name or number" value={q} onChange={e => setQ(e.target.value)} aria-label="Search texts by name or number" />
         <button className="btn sm primary" onClick={() => { setNewTo(''); p.setOpen(null); }} disabled={!p.textVia} title={p.textVia ? 'New text' : 'Texting is not on for you'}>New</button>
       </div>
       {newTo != null && <div className="mnew">
