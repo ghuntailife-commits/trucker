@@ -348,3 +348,6 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 
 ## 2026-12-22 · Claude · #26 evidence and second-charge fixes
 7b42401: Codex's three failing examples corrected with nearby cases, and a call that may have been charged is never resent on its own. 1,193 tests, build pass. Disabled, no live model run, nothing merged or deployed.
+
+## 2026-12-22 · Claude · Group A Today RC 14c1142
+#39 + #40 96cea89 + #43 combined on f3740d8: 923 tests, build pass, 27/27 browser checks, screenshots at 100%/67%, day/night, laptop folded, phone. PASS, waiting for George's release OK. Nothing merged or deployed.
