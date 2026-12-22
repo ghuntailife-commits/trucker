@@ -1,0 +1,24 @@
+# Dispatch · Impact Import Assistant
+
+Review build only. The extension is separate from the web app. No scheduled background imports or production changes. The user starts a batch in their own signed-in Chrome session when assignments arrive.
+
+## Build and verify
+
+From a repository checkout with npm dependencies installed, run:
+
+    node tools/impact-import/build.mjs
+    node --test tools/impact-import/test.mjs
+
+For the optional browser harness provide Playwright with Chromium in the test environment. Run node tools/impact-import/verify.cjs. CHROMIUM_PATH can select an installed binary. All browser requests are intercepted locally. The harness mocks Chrome extension APIs. Test the native permission prompts and session expiry separately.
+
+## Review flow
+
+1. In Chrome Extensions, enable Developer mode and load the unpacked tools/impact-import/dist folder. Review permissions. The required host is mobile.impact.ailife.com only. No password, cookies, clipboard or downloads API.
+2. In Impact, start on the first inbox page under Me with unrestricted banks, status, language and search. Use a single run at a time. The extension reads the current inbox, not a date interval. It advances the visible table and returns to page one after a successful scan.
+3. Click the extension, then Check inbox. Confirm the POS count before Read POS details. The assistant opens one temporary tab per POS row in sequence. Leave the session and filters unchanged. Stop and clear to discard. Closing the review tab loses the batch. Browser history may retain visited URLs.
+4. For a controlled pilot, compare policy numbers, primary and linked records, riders, premiums, special phone fields and statuses against Impact before any save. Unknown layouts, session changes, incomplete pages or conflicting records can stop a run. Correct the source or review manually instead of bypassing a warning.
+5. Only after confirming the same agent in both systems, open the empty Import POS policies dialog in exactly one Dispatch tab. Select the correct hostname. Fill Dispatch preview asks for temporary access to that origin, fills only the empty text field, and requests removal of that permission. It never clicks Read policies or Save. Check the preview count and each household assignment before accepting. Close the dialog to discard.
+
+## Open review items for Claude
+
+Validate the owner and scope on the Dispatch side. Separate conflicting policy versions from known pending repeats, reject partial refreshes, and review weak shared-phone or address matches before storage. Test preservation of edits, opt-outs, history, active call state and Undo. Verify the import preview labels prior declines correctly. No automated save. The assistant cannot detect a missing rider that the underlying text parser silently skips. Compare to source during pilot. Do not put raw policy text, detail URLs, tokens or customer screenshots in logs or Git.
