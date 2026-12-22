@@ -4,7 +4,7 @@ Review build only. The extension is separate from the web app. No scheduled back
 
 ## Install
 
-1. Unzip `impact-import-assistant-<version>.zip` into a folder you will keep, such as Documents\Impact Import. manifest.json sits directly in that folder.
+1. Unzip `Dispatch-Impact-Assistant-<version>.zip` (Windows: right-click, Extract All) into a folder you will keep, such as Documents\Impact Import. manifest.json sits directly in that folder.
 2. In Chrome open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Press **Load unpacked** and pick the folder.
 4. Press the puzzle piece by the address bar and pin **Dispatch · Impact Import Assistant**.
