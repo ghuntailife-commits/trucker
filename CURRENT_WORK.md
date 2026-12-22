@@ -102,3 +102,6 @@ Separate review/show-insights based on #23. Reserving src/reports/{showPatterns,
 
 ## Codex · 2026-12-21 · Private validation handoff
 review/show-patterns-50 from #26 ab97485 adds only review/Dispatch50.test.ts.enc for local validation. Do not merge. Keep decrypted files, keys and results outside GitHub. No production changes.
+
+## Codex · 2026-12-21 · Calendar interface
+Review branch review/calendar-polish on #22. Reserving app/ui/{appointments,weekGrid,monthGrid,calendarPolish}.tsx, app/ui/calendarPolish.module.css, src/calendar/capacity.ts, test/capacity.test.ts. Separate preview-only review/calendar-polish-demo uses scripts/dispatch-sample.mjs and vercel.json. No changes to sync, reminders or dialing rules.
