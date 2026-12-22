@@ -21,7 +21,7 @@ import { ContactsPage } from './ui/contacts';
 import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
 import { NeedsPage } from './ui/needs';
 import { PosPage, PosOnLine } from './ui/pos';
-import { startNumber } from '../src/pos/policy';
+import { allNumbers, callable, dialBlock, startNumber } from '../src/pos/policy';
 import { useNumberSheet } from '../src/app-store/useNumberSheet';
 import { AppointmentsPage } from './ui/appointments';
 import { ResultsPage } from './ui/results';
@@ -252,6 +252,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const d = { ...d0, goal: me.goal, setGoal: (g: number) => { t.setAgent(agent, { goal: g }); d0.say(`Monthly goal set to $${g.toLocaleString('en-US')}.`); } };
   const ns = useNumberSheet(agent, d0.contacts ?? [], d0.now, TZ, d0.batch, d0.say, !!d0.ready);
   const lib = useLibrary(agent, { contacts: d0.contacts ?? [], batch: d0.batch }, TZ, !LIVE || t.person?.role === 'admin', t.team.agents.map(a => a.id));
+  const posDnc = useMemo(() => lib.lib.filter(c => c.dncCheck).flatMap(c => [c.phone, c.backup]).filter(Boolean), [lib.lib]);   // left off POS imports
   // resting contacts go back to the library's Resting tab: when Dispatch opens and every 10 minutes (George, 2026-12-04)
   const sweepRef = useRef(d0.restSweep); sweepRef.current = d0.restSweep;
   useEffect(() => {
@@ -1109,10 +1110,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
-      {page === 'pos' && <PosPage d={d} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
+      {page === 'pos' && <PosPage d={d} dnc={posDnc} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call,
           onCallNumber: (c, numId) => {   // click a number: it becomes the one the result is about (George, 2026-12-21)
+            const no = callable(c).some(x => x.n.id === numId) ? '' : dialBlock(c, allNumbers(c).find(x => x.n.id === numId)?.n.num ?? '') || 'needs a number';
+            if (no) { d.say(`That number ${no}. Not dialed.`, 'warn'); return; }
             const c2 = startNumber(c, numId);
             if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
             startCall(c2);

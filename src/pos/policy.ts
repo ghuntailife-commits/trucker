@@ -2,7 +2,7 @@
 // pages on Impact. The page is plain text, laid out in labelled blocks (insured, phones, billing grid, plan table).
 // This reads that text, pasted or scraped, into a policy record, and turns it into a Dispatch contact on the "POS"
 // list so the dialer can call them. Pure; tested in test/pos.test.ts.
-import type { Contact } from '../rules/types';
+import type { Contact, LogEvent } from '../rules/types';
 import { digits10 } from '../contacts/phones';
 import { parseState } from '../contacts/states';
 import { zoneFor } from '../contacts/zones';
@@ -50,15 +50,22 @@ export const fixOf = (p: PosPolicy): PosPolicy['fix'] =>
 export type PosNumResult = 'noanswer' | 'vm' | 'wrong' | 'reached';
 /** One phone number for one person in the household. num '' = needs a number (the form had words or nothing usable). */
 export interface PosNumber { id: string; num: string; label: string; /** the form's words when there was no number, e.g. DO NOT CALL */ formText?: string;
-  /** policy it came from; absent = added by the agent */ from?: string; tries?: number; last?: { at: number; result: PosNumResult } }
+  /** policy it came from; absent = added by the agent */ from?: string;
+  /** the policy's own phone field (Home or Mobile), kept when the agent changes the label */ field?: string;
+  tries?: number; last?: { at: number; result: PosNumResult };
+  /** numbers this line held before, with their call history: corrected by the agent, or marked wrong on Impact */
+  past?: { num: string; why: 'impact' | 'edited'; tries?: number; last?: { at: number; result: PosNumResult } }[] }
 /** Someone named on the household's policies (insured, owner, payer, spouse, beneficiary), with their own numbers. */
 /** aka = names Impact uses for someone the agent renamed, so the next import finds the same person. */
 export interface PosPerson { id: string; name: string; roles: string[]; numbers: PosNumber[]; aka?: string[] }
 /** A POS household: its policies, newest import first, and everyone on them with their numbers (George, 2026-12-21).
  *  Kept on the contact so the dialer has it on the call. current = the number being dialed right now. */
 export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string; service?: PosService;
-  /** numbers an import must not bring back: ones the agent corrected or removed, and Do Not Call numbers. A form slot is slotKey(). */
-  gone?: string[] }
+  /** numbers an import must not bring back: corrected, removed, or marked wrong on Impact. A form slot is slotKey(). */
+  gone?: string[];
+  /** numbers whose owner asked not to be called (a Do Not Call result). Kept to show, never dialed. Not Impact's
+   *  DO NOT CALL, which only means the number on the form was wrong (George, 2026-12-22). */
+  stop?: string[] }
 /** The POS service call (George, 2026-12-21): what was reviewed, when, and the referrals collected. */
 export interface PosService { done?: Record<string, number>; referrals?: PosReferral[] }
 export interface PosReferral { name: string; relation: string; phone: string; at: number; contactId?: string }
@@ -245,16 +252,6 @@ export function policyLine(p: PosPolicy): string {
 }
 export const totalCoverage = (r: PosRecord | undefined) => (r?.policies ?? []).reduce((s, p) => s + (p.plans.find(x => !/^(WP|ADB|ADD)$/i.test(x.plan))?.coverage ?? p.plans[0]?.coverage ?? 0), 0);
 
-export interface PosImportLine {
-  key: string; name: string; policyNumber: string;
-  /** what will happen: new contact, policy added to someone here, policy refreshed */
-  action: 'new' | 'add' | 'update' | 'skip';
-  result: string;
-  contact?: Contact;
-  /** this line's contact is already in the import above (another policy for the same household) */
-  joins?: string;
-}
-
 // ---- Households: people and their numbers ---------------------------------------------------------------------
 
 /** "REID, WENDY", "REID WENDY" and "Wendy Reid" are the same person: the name's words, sorted. */
@@ -304,8 +301,10 @@ export function samePerson(a: string, b: string): boolean {
   const [s, l] = x.first.length <= y.first.length ? [x.first, y.first] : [y.first, x.first];
   return s.length >= 3 && l.startsWith(s);
 }
-/** Marks one unusable form slot ("DO NOT CALL") as handled by the agent. */
+/** One phone field on one policy, e.g. "7000001|Mobile". In PosRecord.gone it means the agent dealt with that field. */
 const slotKey = (policyNumber: string | undefined, label: string) => `${policyNumber ?? ''}|${label}`;
+const slotOf = (n: PosNumber) => slotKey(n.from, n.field ?? n.label);
+const FIELDS = [['home', 'Home'], ['mobile', 'Mobile']] as const;
 let pidSeq = 0;
 const pid = (pre: string) => `${pre}${Date.now().toString(36)}${(pidSeq++).toString(36)}`;
 
@@ -334,12 +333,16 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
     const ins = add(pol.name || `${pol.first} ${pol.last}`, 'Insured');
     lastName = nameParts(pol.name || `${pol.first} ${pol.last}`).last;
     if (ins) {
-      for (const which of ['home', 'mobile'] as const) {
-        const num = which === 'home' ? pol.home : pol.mobile, label = which === 'home' ? 'Home' : 'Mobile';
-        const fx = fixOf(pol).find(f => f.which === which);
-        if (num) { if (!gone.includes(num) && !out.some(pp => pp.numbers.some(n => n.num === num))) ins.numbers.push({ id: pid('pn'), num, label, from: pol.policyNumber }); }
-        else if (fx && !gone.includes(slotKey(pol.policyNumber, label)) && !ins.numbers.some(n => n.label === label && (n.from === pol.policyNumber || !n.num)))
-          ins.numbers.push({ id: pid('pn'), num: '', label, formText: fx.text, from: pol.policyNumber });
+      for (const [which, label] of FIELDS) {
+        const num = pol[which], fx = fixOf(pol).find(f => f.which === which), key = slotKey(pol.policyNumber, label);
+        const slot = out.flatMap(pp => pp.numbers).find(n => n.from && slotOf(n) === key);
+        if (num) {
+          if (gone.includes(num) || out.some(pp => pp.numbers.some(n => n.num === num))) continue;
+          // the form has a real number again: it fills the line that was waiting for one
+          if (slot && !slot.num) for (const pp of out) pp.numbers = pp.numbers.map(n => (n.id === slot.id ? { ...n, num, formText: undefined } : n));
+          else ins.numbers.push({ id: pid('pn'), num, label, from: pol.policyNumber, field: label });
+        } else if (fx && !slot && !gone.includes(key) && !ins.numbers.some(n => n.label === label && !n.num))
+          ins.numbers.push({ id: pid('pn'), num: '', label, formText: fx.text, from: pol.policyNumber, field: label });
       }
     }
     for (const [raw, role] of [[pol.owner, 'Owner'], [pol.payer, 'Payer'], [pol.spouseName, 'Spouse'], [pol.beneficiary, 'Beneficiary']] as const)
@@ -357,9 +360,20 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
 
 export const peopleOf = (c: Contact): PosPerson[] => c.pos?.people ?? peopleFromPolicies(c.pos?.policies ?? []);
 export const allNumbers = (c: Contact) => peopleOf(c).flatMap(p => p.numbers.map(n => ({ person: p, n })));
-/** Numbers worth calling, best first: never tried, then the longest since its last try. Wrong numbers and blanks are out. */
+/** Someone at this number asked not to be called. */
+export const isStopped = (c: Contact, num: string) => !!num && !!c.pos?.stop?.includes(num);
+/** Why this number can't be dialed from the household, or ''. A number marked wrong on Impact, or corrected or removed by
+ *  the agent, stays blocked until the agent enters it on a person again. */
+export function dialBlock(c: Contact, num: string): string {
+  if (isStopped(c, num)) return 'asked not to be called';
+  const on = allNumbers(c).map(x => x.n);
+  if (on.some(n => n.num === num)) return on.some(n => n.num === num && n.last?.result !== 'wrong') ? '' : 'is a wrong number';
+  return c.pos?.gone?.includes(num) ? 'was taken off this household as wrong. Add it to a person first if it is right' : '';
+}
+/** Numbers worth calling, best first: never tried, then the longest since its last try. Wrong numbers, blanks and Do Not
+ *  Call numbers are out. */
 export function callable(c: Contact, except?: string) {
-  return allNumbers(c).filter(x => x.n.num && x.n.last?.result !== 'wrong' && x.n.id !== except)
+  return allNumbers(c).filter(x => x.n.num && x.n.last?.result !== 'wrong' && x.n.id !== except && !isStopped(c, x.n.num))
     .sort((a, b) => (a.n.last?.at ?? 0) - (b.n.last?.at ?? 0));
 }
 export const needsFixing = (c: Contact) => allNumbers(c).filter(x => !x.n.num).length;
@@ -383,12 +397,40 @@ export const startNumber = (c: Contact, numId: string): Contact =>
 
 /** What an import must leave alone after the agent changes or removes this number. */
 const goneWith = (c: Contact, n: PosNumber | undefined, back = '') =>
-  [...new Set([...(c.pos?.gone ?? []), ...(n ? [n.num || slotKey(n.from, n.label)] : [])])].filter(x => x !== back);
+  [...new Set([...(c.pos?.gone ?? []), ...(n ? [n.num || slotOf(n)] : [])])].filter(x => x !== back);
+const pastOf = (n: PosNumber, why: 'impact' | 'edited') => ({ num: n.num, why, ...(n.tries ? { tries: n.tries } : {}), ...(n.last ? { last: n.last } : {}) });
+/** Impact now says DO NOT CALL where this policy had a number: that number was wrong (George, 2026-12-22). It leaves the
+ *  dialing rotation and its line asks for a new number, keeping its call history. A number the agent already corrected is
+ *  left alone. `was` is the policy as it was before this import. */
+function retireWrong(c: Contact, was: PosPolicy, p: PosPolicy): Contact {
+  let people = peopleOf(c);
+  const gone = new Set(c.pos?.gone ?? []);
+  for (const [which, label] of FIELDS) {
+    const old = was[which], fx = fixOf(p).find(f => f.which === which), key = slotKey(p.policyNumber, label);
+    if (!old || !fx) continue;
+    const all = people.flatMap(x => x.numbers), hits = all.filter(n => n.num === old);
+    const other = which === 'home' ? p.mobile : p.home;
+    if (old === other) {   // still good in this policy's other field: only this field needs a number
+      people = people.map(x => ({ ...x, numbers: x.numbers.map(n => (n.num === old && slotOf(n) === key ? { ...n, field: which === 'home' ? 'Mobile' : 'Home' } : n)) }));
+      continue;
+    }
+    gone.add(old);
+    if (hits.length) {
+      const keep = hits.find(n => slotOf(n) === key) ?? hits[0], drop = new Set(hits.filter(n => n !== keep).map(n => n.id));
+      const from = keep.from ? {} : { from: p.policyNumber, field: label };
+      const line: PosNumber = { ...keep, ...from, num: '', formText: fx.text, tries: undefined, last: undefined, past: [...hits.flatMap(n => n.past ?? []), ...hits.map(n => pastOf(n, 'impact'))] };
+      people = people.map(x => ({ ...x, numbers: x.numbers.filter(n => !drop.has(n.id)).map(n => (n.id === keep.id ? line : n)) }));
+      if (slotOf(line) !== key) gone.add(key);   // one line to fix, even when two policies carried the number
+    } else if (all.some(n => n.past?.some(x => x.num === old))) gone.add(key);   // already corrected, or already waiting for a number
+  }
+  return withPeople(c, people, gone.size ? { gone: [...gone] } : {});
+}
 /** Edits from the household panel. */
 export function setNumber(c: Contact, numId: string, ch: { num?: string; label?: string }): Contact {
   const was = allNumbers(c).find(x => x.n.id === numId)?.n, now = ch.num != null ? digits10(ch.num) : '';
   const extra = was && (ch.num != null ? now !== was.num : !was.num && ch.label != null) ? { gone: goneWith(c, was, now) } : {};
-  const people = peopleOf(c).map(p => ({ ...p, numbers: p.numbers.map(n => (n.id === numId ? { ...n, ...(ch.label != null ? { label: ch.label } : {}),
+  const past = was?.num && ch.num != null && now !== was.num ? { past: [...(was.past ?? []), pastOf(was, 'edited')] } : {};
+  const people = peopleOf(c).map(p => ({ ...p, numbers: p.numbers.map(n => (n.id === numId ? { ...n, ...past, ...(n.from ? { field: n.field ?? n.label } : {}), ...(ch.label != null ? { label: ch.label } : {}),
     ...(ch.num != null ? { num: digits10(ch.num).length === 10 ? digits10(ch.num) : '', formText: digits10(ch.num).length === 10 ? undefined : n.formText, last: undefined, tries: 0 } : {}) } : n)) }));
   return syncPhones(withPeople(c, people, extra));
 }
@@ -425,23 +467,24 @@ export function posAfterPress(before: Contact, after: Contact, key: string, at: 
 
 // ---- Import -----------------------------------------------------------------------------------------------------
 
-/** Who already holds each policy number, phone, name and address among the agent's POS households. Two families can share
- *  a phone or an address, so those keep every household. */
+/** Who already holds each policy number, phone, name and address among the agent's POS households. Any of them can be on
+ *  more than one household, so every one is kept. A number known to be wrong says nothing about who lives there. */
 function posIndex(contacts: Contact[]) {
-  const byPolicy = new Map<string, string>(), byKey = new Map<string, Set<string>>();
+  const byKey = new Map<string, Set<string>>();
   const put = (k: string, id: string) => byKey.set(k, (byKey.get(k) ?? new Set()).add(id));
-  const addPolicy = (p: PosPolicy, id: string) => {
-    if (p.policyNumber) byPolicy.set(p.policyNumber, id);
-    for (const ph of [p.home, p.mobile]) if (ph) put(`ph:${ph}`, id);
+  const addPolicy = (p: PosPolicy, id: string, gone: string[] = []) => {
+    if (p.policyNumber) put(`po:${p.policyNumber}`, id);
+    for (const ph of [p.home, p.mobile]) if (ph && !gone.includes(ph)) put(`ph:${ph}`, id);
     if (addrKey(p)) put(`ad:${addrKey(p)}`, id);
     put(`nm:${personKey(p.name)}|${p.zip}`, id);
   };
   for (const c of contacts) {
     if (!isPos(c)) continue;
-    for (const p of c.pos?.policies ?? []) addPolicy(p, c.id);
-    for (const x of allNumbers(c)) if (x.n.num) put(`ph:${x.n.num}`, c.id);
+    const wrong = allNumbers(c).filter(x => x.n.last?.result === 'wrong').map(x => x.n.num);
+    for (const p of c.pos?.policies ?? []) addPolicy(p, c.id, [...(c.pos?.gone ?? []), ...wrong]);
+    for (const x of allNumbers(c)) if (x.n.num && !wrong.includes(x.n.num)) put(`ph:${x.n.num}`, c.id);
   }
-  return { byPolicy, byKey, addPolicy };
+  return { get: (k: string) => [...(byKey.get(k) ?? [])], addPolicy };
 }
 /** More than a shared phone or address: the same last name, or someone named on this policy is already in the household. */
 function sameFamily(c: Contact, p: PosPolicy) {
@@ -451,9 +494,17 @@ function sameFamily(c: Contact, p: PosPolicy) {
   return (!!last && (c.pos?.policies ?? []).some(q => nameParts(q.name).last === last))
     || named.some(n => /[\s,]/.test(n) && people.some(x => samePerson(x.name, n) || x.aka?.some(k => samePerson(k, n))));
 }
-/** Numbers on contacts who asked not to be called, on any of the agent's lists. */
-const optedOut = (contacts: Contact[]) => new Set(contacts.filter(c => tagKind(c.tag) === 'dnc')
-  .flatMap(c => [c.phone, c.backup, ...allNumbers(c).map(x => x.n.num)].map(x => digits10(x ?? ''))).filter(x => x.length === 10));
+const phonesOn = (c: Contact) => [c.phone, c.backup, ...allNumbers(c).map(x => x.n.num)].map(x => digits10(x ?? '')).filter(x => x.length === 10);
+/** Numbers on contacts who asked not to be called, on any of the agent's lists, leaving out the household being checked. */
+function dncOwners(contacts: Contact[], more: string[] = []) {
+  const asked = contacts.filter(c => tagKind(c.tag) === 'dnc').map(c => ({ id: c.id, nums: phonesOn(c) }));
+  return (self: string) => new Set([...asked.filter(x => x.id !== self).flatMap(x => x.nums), ...more.map(digits10)]);
+}
+/** Do Not Call results in the agent's history for contacts no longer on their lists (they went back to the library). */
+export function dncFromLog(log: LogEvent[], contacts: Contact[]): string[] {
+  const here = new Set(contacts.map(c => c.id));
+  return [...new Set(log.filter(e => e.kind === 'Tag' && tagKind(e.tag) === 'dnc' && !here.has(e.contactId)).map(e => digits10(e.phone)).filter(x => x.length === 10))];
+}
 /** Same street address and zip = same household. */
 const addrKey = (p: PosPolicy) => (p.street && p.zip ? `${p.street.toUpperCase().replace(/\s+/g, ' ')}|${p.zip}` : '');
 
@@ -466,7 +517,7 @@ function importNote(p: PosPolicy, now: number) {
 }
 
 /** A new POS household from a policy. Its people carry the numbers; main/backup are the first two to try. */
-export function contactFromPolicy(p: PosPolicy, id: string, seq: number, now: number, gone: string[] = []): Contact {
+export function contactFromPolicy(p: PosPolicy, id: string, seq: number, now: number, stopped: ReadonlySet<string> = new Set()): Contact {
   const st = parseState(p.state);
   const base: Contact = {
     id, list: POS_LIST, tag: '', dials: 0, first: p.first, last: p.last, phone: '', job: '', company: 'POS policyholder', city: titleCase(p.city), state: st?.abbr ?? p.state,
@@ -474,76 +525,145 @@ export function contactFromPolicy(p: PosPolicy, id: string, seq: number, now: nu
     newNumberMark: null, callbackTries: 0, noShowTries: 0, swapMemo: null, seq,
     ...(p.email ? { email: p.email } : {}),
     ...(p.spouseName ? (() => { const s = displayName(p.spouseName).split(' '); return { spouse: { first: s[0] ?? '', last: s.slice(1).join(' '), phone: '' } }; })() : {}),
-    pos: { policies: [p], people: peopleFromPolicies([p], [], gone) },
+    pos: { policies: [p], people: peopleFromPolicies([p]) },
   };
-  const c = syncPhones(base);
+  const c = syncPhones(withStops(base, stopped));
   return { ...c, zone: zoneFor({ city: p.city, state: st?.abbr ?? p.state, phone: c.phone, backup: c.backup }).zone || st?.zone || '' };
+}
+/** Marks every number in the household whose owner asked not to be called. Marks already there stay. */
+function withStops(c: Contact, stopped: ReadonlySet<string>): Contact {
+  const nums = [...phonesOn(c), ...(c.pos?.policies ?? []).flatMap(p => [p.home, p.mobile])];
+  const stop = [...new Set([...(c.pos?.stop ?? []), ...nums.filter(n => stopped.has(n))])];
+  return stop.length ? { ...c, pos: { ...c.pos!, stop } } : c;
+}
+/** A number typed on the contact itself (the Contacts screen) joins the household, so an import doesn't drop it. */
+function keepTyped(c: Contact): Contact {
+  const known = new Set([...allNumbers(c).map(x => x.n.num), ...(c.pos?.gone ?? []), ...(c.pos?.stop ?? [])]);
+  const typed = [...new Set([c.phone, c.backup].map(x => digits10(x ?? '')))].filter(x => x.length === 10 && !known.has(x));
+  const people = peopleOf(c), who = people.find(p => p.roles.includes('Insured')) ?? people[0];
+  if (!typed.length || !who) return c;
+  return withPeople(c, people.map(p => (p === who ? { ...p, numbers: [...p.numbers, ...typed.map(num => ({ id: pid('pn'), num, label: 'Other' }))] } : p)));
 }
 
 export interface PosImportLine {
   key: string; name: string; policyNumber: string;
-  /** what will happen: new household, policy added to a household here, policy refreshed */
-  action: 'new' | 'add' | 'update' | 'skip';
+  /** what will happen: new household, policy added to a household here, policy refreshed; review = the agent has to pick */
+  action: 'new' | 'add' | 'update' | 'review' | 'skip';
   result: string;
   contact?: Contact;
+  /** where the policy goes: the household's id, or "new:<its first policy>". Same dest = same household, on every re-plan. */
+  dest?: string;
+  /** the households it could belong to, when it takes a person to say which */
+  options?: { dest: string; label: string }[];
 }
+export const NEW_HOME = 'new', LEAVE_OUT = 'skip';
 
 /**
  * Plans an import without changing anything (George's rule: preview before saving). A policy number already here
  * refreshes that policy (calls, notes, number results and the agent's corrections stay). A policy joins a household when
- * Impact lists it there, or when it shares a phone or address and also a last name or a named person. A shared phone or
- * address alone never joins two families (George, 2026-12-22). Do Not Call numbers are left off. Everyone else becomes a
- * new POS household.
+ * Impact lists it there, or when it shares a phone or address and also a last name or a named person, and only one
+ * household fits. When several fit, it is held for review and nothing is guessed. A shared phone, a shared address, or the
+ * same name and ZIP alone never join (George, 2026-12-22). Numbers whose owner asked not to be called are kept but never
+ * dialed; Impact's DO NOT CALL only means that field needs a new number.
+ * picks: what the agent chose for a held policy (policy number → a dest from its options, NEW_HOME or LEAVE_OUT).
+ * dnc: more numbers on Do Not Call, from outside these contacts.
  */
-export function planPosImport(policies: PosPolicy[], existing: Contact[], opts: { now: number; nextId: (i: number) => string }): PosImportLine[] {
-  const idx = posIndex(existing), dnc = optedOut(existing);
+export function planPosImport(policies: PosPolicy[], existing: Contact[], opts: { now: number; nextId: (i: number) => string;
+  picks?: Record<string, string>; dnc?: string[] }): PosImportLine[] {
+  const idx = posIndex(existing), stops = dncOwners(existing, opts.dnc);
   const seq0 = existing.filter(isPos).reduce((m, c) => Math.max(m, c.seq), 0);
   const work = new Map(existing.filter(isPos).map(c => [c.id, c]));      // latest version of every household
-  const isNew = new Set<string>();
+  const isNew = new Map<string, string>();   // new household id → its dest
+  const held = new Set<string>();
   const out: (PosImportLine & { cid?: string })[] = [];
   let n = 0;
-  const join = (c: Contact, p: PosPolicy, replace: boolean) => {
-    const pols = replace ? (c.pos?.policies ?? []).map(x => (x.policyNumber === p.policyNumber ? p : x)) : [...(c.pos?.policies ?? []), p];
-    const next: Contact = { ...c, email: c.email || p.email || undefined, notes: replace ? c.notes : `${c.notes ? c.notes + ' | ' : ''}${importNote(p, opts.now)}`,
-      pos: { ...(c.pos ?? { policies: [] }), policies: pols, people: peopleFromPolicies([p], peopleOf(c), [...(c.pos?.gone ?? []), ...dnc]) } };
-    return syncPhones(next);
+  const destOf = (c: Contact) => isNew.get(c.id) ?? c.id;
+  // a phone counts only while the household still has it: this import may have just marked it wrong
+  const has = (c: Contact, ph: string) => allNumbers(c).some(x => x.n.num === ph) || (!c.pos?.gone?.includes(ph) && (c.pos?.policies ?? []).some(p => p.home === ph || p.mobile === ph));
+  const at = (k: string) => idx.get(k).map(id => work.get(id)!).filter(c => !k.startsWith('ph:') || has(c, k.slice(3)));
+  const uniq = (cs: Contact[]) => [...new Map(cs.map(c => [c.id, c])).values()];
+  const who = (c: Contact) => `${c.first} ${c.last}`.trim();
+  const labelOf = (c: Contact) => { const p = c.pos?.policies[0]; return [who(c), p?.street, `policy ${(c.pos?.policies ?? []).map(q => q.policyNumber).slice(0, 3).join(', ')}`].filter(Boolean).join(' · '); };
+  const join = (c0: Contact, p: PosPolicy) => {
+    const c = keepTyped(c0), was = c.pos?.policies.find(x => x.policyNumber === p.policyNumber), ready = was ? retireWrong(c, was, p) : c;
+    const policies = was ? c.pos!.policies.map(x => (x === was ? { ...p, assocOf: p.assocOf ?? was.assocOf } : x)) : [...(c.pos?.policies ?? []), p];
+    const next: Contact = { ...ready, email: c.email || p.email || undefined, notes: was ? c.notes : `${c.notes ? c.notes + ' | ' : ''}${importNote(p, opts.now)}`,
+      pos: { ...(ready.pos ?? { policies: [] }), policies, people: peopleFromPolicies([p], peopleOf(ready), ready.pos?.gone) } };
+    return syncPhones(withStops(next, stops(c.id)));
   };
-  for (const p of policies) {
+  /** Impact listed q with p: the same household when they also share an address, a phone or the insured. */
+  const linked = (p: PosPolicy, q: PosPolicy) => (!!addrKey(q) && addrKey(q) === addrKey(p)) || personKey(q.name) === personKey(p.name)
+    || [q.home, q.mobile].some(x => x && (x === p.home || x === p.mobile));
+
+  // policies already here are refreshed first, so the order of the paste doesn't change where a new one goes
+  const known = (p: PosPolicy) => !!p.policyNumber && idx.get(`po:${p.policyNumber}`).length > 0;
+  const order = [...policies.filter(known), ...policies.filter(p => !known(p))];
+  const spot = new Map(policies.map((p, i) => [p, i]));
+  for (const p of order) {
     const key = p.policyNumber || `${p.name}|${p.zip}`;
-    const name = `${p.first} ${p.last}`.trim() || p.name;
-    if (!p.policyNumber) { out.push({ key, name, policyNumber: '', action: 'skip', result: 'Skipped - no policy number found in the text' }); continue; }
-    if (out.some(x => x.policyNumber === p.policyNumber && x.action !== 'skip')) { out.push({ key, name, policyNumber: p.policyNumber, action: 'skip', result: 'Skipped - pasted twice' }); continue; }
-    const phones = [p.home, p.mobile].filter(Boolean);
-    const fx = fixWords(p) ? ` · ${fixWords(p)} needs a number` : '';
-    const off = phones.filter(x => dnc.has(x)).length ? ' · a number on Do Not Call is left off' : '';
-    const here = work.get(idx.byPolicy.get(p.policyNumber) ?? '');
-    if (here) {
-      const c = join(here, p, true); work.set(c.id, c);
-      idx.addPolicy(p, c.id);
-      out.push({ key, name, policyNumber: p.policyNumber, action: isNew.has(c.id) ? 'new' : 'update', cid: c.id, result: `Will refresh policy ${p.policyNumber} on the ${here.last} household (calls and notes stay)${off}` });
-      continue;
+    const name = `${p.first} ${p.last}`.trim() || p.name, line = { key, name, policyNumber: p.policyNumber };
+    if (!p.policyNumber) { out.push({ ...line, action: 'skip', result: 'Skipped - no policy number found in the text' }); continue; }
+    if (out.some(x => x.policyNumber === p.policyNumber)) { out.push({ ...line, action: 'skip', result: 'Skipped - pasted twice' }); continue; }
+    const phones = [p.home, p.mobile].filter(Boolean), pick = opts.picks?.[p.policyNumber];
+    const put = (c: Contact, action: 'new' | 'add' | 'update', text: string) => {
+      const saved = c.pos?.policies.find(x => x.policyNumber === p.policyNumber) ?? p;
+      const open = fixOf(saved).filter(f => { const l = f.which === 'home' ? 'Home' : 'Mobile'; return allNumbers(c).some(x => !x.n.num && (slotOf(x.n) === slotKey(p.policyNumber, l) || x.n.label === l)); }).map(f => (f.which === 'home' ? 'Home' : 'Mobile'));
+      const fx = open.length ? ` · ${open.join(' and ')} number is wrong and needs a new one` : '';
+      const off = phones.some(x => isStopped(c, x)) ? ' · a number on Do Not Call will not be dialed' : '';
+      work.set(c.id, c); idx.addPolicy(p, c.id, c.pos?.gone);
+      out.push({ ...line, action, cid: c.id, dest: destOf(c), result: `${text}${fx}${off}` });
+    };
+    const start = (extra = '') => {
+      const c = contactFromPolicy(p, opts.nextId(n), seq0 + ++n, opts.now, stops(''));
+      isNew.set(c.id, `new:${p.policyNumber}`);
+      put(c, 'new', `${c.phone ? 'Will add as a new POS household' : 'Will add, but no number to call yet'}${extra}`);
+    };
+    const add = (c: Contact) => put(join(c, p), isNew.has(c.id) ? 'new' : 'add', `Will add policy ${p.policyNumber} to the ${who(c)} household${isNew.has(c.id) ? ' (above)' : ''}`);
+    const refresh = (c: Contact) => put(join(c, p), isNew.has(c.id) ? 'new' : 'update', `Will refresh policy ${p.policyNumber} on the ${c.last} household (calls and notes stay)`);
+    /** More than one household fits: the agent picks. A pick counts only while it is still one of the choices. */
+    const choose = (cs: Contact[], why: string, go: (c: Contact) => void, canStart: boolean) => {
+      const options = [...cs.map(c => ({ dest: destOf(c), label: labelOf(c) })), ...(canStart ? [{ dest: NEW_HOME, label: 'A new household' }] : []), { dest: LEAVE_OUT, label: 'Leave this policy out' }];
+      const to = cs.find(c => destOf(c) === pick);
+      if (to) go(to);
+      else if (pick === NEW_HOME && canStart) start();
+      else {
+        held.add(p.policyNumber);
+        out.push({ ...line, action: pick === LEAVE_OUT ? 'skip' : 'review', result: pick === LEAVE_OUT ? 'Left out' : why });
+      }
+      out[out.length - 1].options = options;
+    };
+
+    const here = at(`po:${p.policyNumber}`);
+    if (here.length === 1) { refresh(here[0]); continue; }
+    if (here.length) { choose(here, `Needs review: policy ${p.policyNumber} is on ${here.length} households`, refresh, false); continue; }
+    // Impact's own household list first, read both ways: the policy this one was listed under, or one listed under it
+    const kin = uniq(policies.filter(q => q.policyNumber && (q.policyNumber === p.assocOf || q.assocOf === p.policyNumber)).flatMap(q => at(`po:${q.policyNumber}`)))
+      .filter(c => (c.pos?.policies ?? []).some(q => linked(p, q)));
+    if (kin.length === 1) { add(kin[0]); continue; }
+    if (kin.length) { choose(kin, `Needs review: Impact lists it with policies on ${kin.length} households`, add, true); continue; }
+    if (p.assocOf && held.has(p.assocOf)) {
+      choose([], `Needs review: listed with policy ${p.assocOf}, which needs review first`, add, true); continue;
     }
-    // an associated policy joins the policy it was listed under, when they share a phone, the address or the insured
-    const via = work.get(idx.byPolicy.get(p.assocOf ?? '') ?? '');
-    const viaOk = via && (via.pos?.policies ?? []).some(q => (addrKey(q) && addrKey(q) === addrKey(p)) || personKey(q.name) === personKey(p.name)
-      || [q.home, q.mobile].some(x => x && phones.includes(x)));
-    const near = (k: string) => [...(idx.byKey.get(k) ?? [])].map(id => work.get(id)!);
-    const shared = [...phones.flatMap(ph => near(`ph:${ph}`)), ...(addrKey(p) ? near(`ad:${addrKey(p)}`) : [])];
-    const found = (viaOk ? via : undefined) ?? shared.find(c => sameFamily(c, p)) ?? near(`nm:${personKey(p.name)}|${p.zip}`)[0];
-    if (found) {
-      const c = join(found, p, false); work.set(c.id, c); idx.addPolicy(p, c.id);
-      out.push({ key, name, policyNumber: p.policyNumber, action: isNew.has(c.id) ? 'new' : 'add', cid: c.id,
-        result: `Will add policy ${p.policyNumber} to the ${found.first} ${found.last} household${isNew.has(c.id) ? ' (above)' : ''}${fx}${off}` });
-      continue;
-    }
-    const c = contactFromPolicy(p, opts.nextId(n), seq0 + ++n, opts.now, [...dnc]);
-    work.set(c.id, c); isNew.add(c.id); idx.addPolicy(p, c.id);
-    const apart = shared[0] ? ` · shares a phone or address with ${shared[0].first} ${shared[0].last}, kept apart` : '';
-    out.push({ key, name, policyNumber: p.policyNumber, action: 'new', cid: c.id,
-      result: `${c.phone ? 'Will add as a new POS household' : 'Will add, but no number to call yet'}${apart}${fx}${off}` });
+    const shared = uniq([...phones.flatMap(ph => at(`ph:${ph}`)), ...(addrKey(p) ? at(`ad:${addrKey(p)}`) : [])]);
+    const fits = shared.filter(c => sameFamily(c, p));
+    // the insured is already in exactly one of them
+    const theirs = fits.filter(c => peopleOf(c).some(x => [x.name, ...(x.aka ?? [])].some(k => personKey(k) === personKey(p.name))));
+    const one = fits.length === 1 ? fits[0] : theirs.length === 1 ? theirs[0] : undefined;
+    if (one) { add(one); continue; }
+    if (fits.length) { choose(fits, `Needs review: ${fits.length} households match (${fits.map(who).join(', ')})`, add, true); continue; }
+    const alike = at(`nm:${personKey(p.name)}|${p.zip}`)[0];
+    start(shared[0] ? ` · shares a phone or address with ${who(shared[0])}, kept apart` : alike ? ` · same name and ZIP as ${who(alike)}, kept apart` : '');
   }
   // every line points at its household's final version
-  return out.map(({ cid, ...l }) => (cid ? { ...l, contact: work.get(cid) } : l));
+  const lines = out.map(({ cid, ...l }) => (cid ? { ...l, contact: work.get(cid) } : l));
+  return order.map((p, i) => ({ l: lines[i], at: spot.get(p)! })).sort((a, b) => a.at - b.at).map(x => x.l);
+}
+/** Policies whose household is different in the second plan: another household, another grouping, or a new need for
+ *  review. Wording is not compared. */
+export function movedPolicies(before: PosImportLine[], after: PosImportLine[]): Set<string> {
+  const sig = (ls: PosImportLine[]) => new Map(ls.filter(l => l.dest || l.options || l.action !== 'skip').map(l => [l.policyNumber, `${l.action}|${l.dest ?? ''}`]));
+  const a = sig(before), b = sig(after);
+  return new Set([...a.keys(), ...b.keys()].filter(k => a.get(k) !== b.get(k)));
 }
 
 /** The contacts an import plan adds and changes, ready for one Undo-able save. */
@@ -551,7 +671,7 @@ export function posImportChanges(plan: PosImportLine[]): { added: Contact[]; cha
   const added = new Map<string, Contact>(), changed = new Map<string, Contact>();
   for (const l of plan) {
     if (!l.contact) continue;
-    if (l.action === 'new') added.set(l.contact.id, l.contact);
+    if (l.dest?.startsWith('new:')) added.set(l.contact.id, l.contact);
     else if (!added.has(l.contact.id)) changed.set(l.contact.id, l.contact);
   }
   for (const id of added.keys()) changed.delete(id);
