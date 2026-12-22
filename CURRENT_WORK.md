@@ -726,3 +726,7 @@ Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https
 ## 2026-12-22 · Codex · Needs Number audit
 
 Codex starting from main c248791 on review/needs-number-ux. Intended files app/ui/needs.tsx and app/ui/needs.module.css. Make selection and export scope consistent, improve search and draft feedback, reduce sideways scrolling at phone and desktop widths. No change to scoring, persistence, dialing, imports or sheet rules. Fictional tests only. #26 deferred by George. No merge or deployment.
+
+## 2026-12-22 · Codex · Needs Number audit
+
+Separate small follow-up by Codex on review/phone-search from c248791. app/ui/phone.tsx and test/phoneSearch.test.ts only. Correct name filtering that currently matches every number for alphabetic searches. No changes to sending, calls, recording, ownership or storage.
