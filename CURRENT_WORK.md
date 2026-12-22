@@ -64,3 +64,6 @@ Integration branch `claude/ui-integration` = main 9fe78cf + #8, #9, #10, #11, #1
 
 ## Codex · 2026-12-21 · combined review follow-up
 Separate review branch from current main e163032 and #14 0b3ed96. Preserve POS, Claude’s Enter fix and existing APIs. UI scope app/page.tsx, app/globals.css, app/ui/{appointments,weekGrid,results,periodReview,queueProgress,commandCenter,contacts,library,shared}.tsx, their module styles, app/ui/experience.module.css and synthetic UI checks. No engine, permission or production changes. Log in DEVELOPMENT_LOG.md.
+
+## Codex · combined review file detail
+Also reserving app/ui/newEvent.tsx for preselecting the existing appointment or callback dialog from commands. Contact appointment duration changes require a shared calendar data contract with Claude. No changes to production settings.
