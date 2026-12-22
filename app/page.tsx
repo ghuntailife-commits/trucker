@@ -745,7 +745,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable;
       if (e.defaultPrevented || e.isComposing) return;
-      if (e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button,a,summary,[role="button"],[data-row]')) return;
+      if (e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button,a,summary,[role="button"]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); d.undo(); return; }
       if (typing || modal || quo || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
@@ -1179,7 +1179,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                     const label = r.done ? `Done · ${baseWhy(r.why)}` : r.why;
                     return (
                       <tr key={c.id} data-row={c.id} className={`${r.done ? 'done' : ''} ${isCur ? 'cur' : ''} ${sold ? 'sold' : ''} ${r.quiet ? 'quiet' : ''}`}
-                          onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.target===e.currentTarget && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); pickRow(c.id, r.done); } }}
+                          onClick={() => pickRow(c.id, r.done)} tabIndex={0} onKeyDown={e => { if (e.target===e.currentTarget && (e.key === ' ' || (e.key === 'Enter' && !isCur))) { e.preventDefault(); e.stopPropagation(); pickRow(c.id, r.done); } }}
                           onContextMenu={e => { e.preventDefault(); setRowMenu({ id: c.id, x: e.clientX, y: e.clientY }); }}>
                         <td className="num muted">{r.n}</td>
                         <td><span className={`pill ${sold ? 'Sold' : r.done ? 'Done' : chipClass(r.why) || 'Retry'}`}>{sold ? 'Sold' : label}</span>{r.quiet && !r.done && <small className="quiettag">{r.quiet === 'late' ? 'after 9 PM there' : 'before 8 AM there'}</small>}</td>
