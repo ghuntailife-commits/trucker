@@ -45,7 +45,7 @@ match never sets a product type or a coverage kind.
 
 ## Verification levels
 
-- **verified**: George confirmed (STRC10FN; LWLR and RWLR families in coverage.ts).
+- **verified**: confirmed by the agency owner: STRC10FN, and listed LWLR and RWLR codes the list also calls whole life (no conflicts).
 - **documented**: the code's own row was read cleanly and names the product.
 - **extracted**: on the list, but the type comes from the series heading (most rows only say "Fem NS" under a heading
   like "10 Yr Ren/Conv"), the comment column, or a stacked part of the scan.
