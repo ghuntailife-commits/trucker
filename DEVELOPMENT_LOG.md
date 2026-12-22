@@ -318,3 +318,6 @@ Main f3740d8. #35 5c0a44d (28 tests), #26 f65e3a0 (111 passed, 1 skipped), #40 6
 
 ## 2026-12-22 · Codex · AIL reference #42 af647ef and Impact phone clarification
 Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, tap for source, local code/form search, Spotter rail and drawer, import preview. Source-only, no calculation, AI or save changes. 16 focused tests, strict component typecheck, isolated Chromium fictional POS desktop 100%/67% and 390px, day and night, synthetic import preview exited without saving. Full Spotter and joint #35/#38 integration still due. No release authorization.
+
+## 2026-12-22 · Claude · Today #40 review + #43 line move
+#43 4879b86: exact move of the dialing line into src/today/line.ts, same order and objects as f3740d8 on 18,000 random cases. #40 6cd964d with #39 and #43: 921 tests, build pass, auto-dial follows Up next in the demo. No blockers, 3 nits. Nothing merged or deployed.
