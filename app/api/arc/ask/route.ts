@@ -19,6 +19,7 @@ import { ARC_KEY } from '../../../../src/arc/kb';
 import { bumpArc } from '../../../../src/arc/extrasServer';
 import { queryVec } from '../../../../src/arc/vectorServer';
 import { imageParts, photosFrom, readPhotos } from '../../../../src/arc/photo';
+import { dictionaryAnswer, dictionaryContext } from '../../../../src/ail/spotter';
 
 export const maxDuration = 120;
 
@@ -46,6 +47,13 @@ export async function POST(req: Request) {
       await db.from('kv').upsert({ key: ARC_KEY, part: `g:${id}`, owner: 'shared', value: { title: `George's correction: ${text.slice(0, 80)}`, text: `George says (this wins over the guides): ${text}`, at: Date.now(), by: me.agentId }, updated_at: new Date().toISOString() }, { onConflict: 'key,part' });
       await bumpArc(db);
       return NextResponse.json({ answer: `Got it. I'll use this from now on:\n- ${text}`, taught: id, sources: [], next: [] });
+    }
+    // "what does STRC10FN mean?": answered from the AIL dictionary (src/ail), with its source, no AI call (George, 2026-12-22)
+    const dict = !photos.length && !about ? dictionaryAnswer(q) : null;
+    if (dict) {
+      const out = { answer: dict.answer, sources: dict.sources, next: dict.next, dictionary: dict.codes };
+      if (wantStream) return new Response(`${JSON.stringify({ d: dict.answer })}\n${JSON.stringify({ done: true, ...out })}\n`, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
+      return NextResponse.json(out);
     }
     const history = (Array.isArray(rawH) ? rawH : []).slice(-4).map(h => ({ q: String(h.q ?? '').slice(0, 1500), a: String(h.a ?? '').slice(0, 4000) }));
     // faster (George, 2026-12-19: "any way to make spotter faster?"): the sources, the client's calls and the photo
@@ -102,9 +110,11 @@ export async function POST(req: Request) {
     }
 
     const cards = await cardsP;
+    // AIL plan codes named in the question: their dictionary meaning, so Claude explains them from the source
+    const dictLines = dictionaryContext(`${history.at(-1)?.q ?? ''} ${q}`);
     const messages: Anthropic.MessageParam[] = [
       ...history.flatMap(h => [{ role: 'user' as const, content: h.q }, { role: 'assistant' as const, content: h.a }]),
-      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}${core.length ? 'More passages, from a search of the other sources' : 'Passages from the sources'} (${docs.length} sources in all):\n\n${found.length ? passagesText(found, core.length + 1) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\n${photos.length ? `The agent posted ${photos.length === 1 ? 'a photo' : `${photos.length} photos`} (above). What it shows, read out: ${seen || '(could not be read)'}\nUse the photo for names and numbers; the rules still come only from the passages.\n\n` : ''}The agent asks: ${q}` },
+      { role: 'user' as const, content: `${client ? `${client}\n\n` : ''}${meds.lines ? `Medications named (from Dispatch's medication list; use the guides' rules for what each one treats):\n${meds.lines}\n\n` : ''}${build ? `Build given: ${buildText(build)}\n\n` : ''}${dictLines ? `AIL plan codes in the question (from Dispatch's AIL dictionary, built from AIL's plan abbreviation list; use these meanings, do not invent others):\n${dictLines}\n\n` : ''}${core.length ? 'More passages, from a search of the other sources' : 'Passages from the sources'} (${docs.length} sources in all):\n\n${found.length ? passagesText(found, core.length + 1) : '(none matched this question)'}${cards ? `\n\nThe team's coaching cards:\n${cards}` : ''}\n\n${photos.length ? `The agent posted ${photos.length === 1 ? 'a photo' : `${photos.length} photos`} (above). What it shows, read out: ${seen || '(could not be read)'}\nUse the photo for names and numbers; the rules still come only from the passages.\n\n` : ''}The agent asks: ${q}` },
     ];
     if (photos.length) { const last = messages[messages.length - 1]; last.content = [...imageParts(photos), { type: 'text', text: last.content as string }]; }
     const system = core.length

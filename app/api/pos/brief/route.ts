@@ -6,6 +6,7 @@ import { loadArc } from '../../../../src/arc/server';
 import { passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { aiClient } from '../../../../src/ai/spend';
 import { POS_BRIEF_SYSTEM, parsePosBrief } from '../../../../src/pos/brief';
+import { dictionaryLines, explainCode } from '../../../../src/ail/dictionary';
 
 export const maxDuration = 90;
 const shownTitle = (t: string) => t.replace(/^George's /i, 'Dispatch ').replace(/\bGeorge\b/g, 'Dispatch');
@@ -35,13 +36,19 @@ export async function POST(req: Request) {
       if (seen.has(ch) || chars + ch.text.length > 30_000) continue;
       seen.add(ch); picked.push(ch); chars += ch.text.length;
     }
+    // AIL dictionary (src/ail): codes it knows are explained from AIL's list, not by Claude (George, 2026-12-22)
+    const dict = dictionaryLines(codes);
     const ai = aiClient('Call brief', me.agentId);
     const r = await ai.messages.create({
       model: 'claude-sonnet-5-5', max_tokens: 1800, output_config: { effort: 'low' }, system: POS_BRIEF_SYSTEM,
-      messages: [{ role: 'user', content: `Passages:\n\n${passagesText(picked.map(c => ({ ...c, title: shownTitle(c.title) })))}\n\n---\nThe household's policies:\n${facts}\n\nCodes seen: ${codes.join(', ')}` }],
+      messages: [{ role: 'user', content: `Passages:\n\n${passagesText(picked.map(c => ({ ...c, title: shownTitle(c.title) })))}\n\n---\nThe household's policies:\n${facts}\n\nCodes seen: ${codes.join(', ')}${dict.length ? `\n\nAIL dictionary meanings (from AIL's plan abbreviation list; use these exactly for these codes, never another meaning; a line marked NOT an exact match is only a related code):\n${dict.join('\n')}` : ''}` }],
     });
     const text = r.content.filter(x => x.type === 'text').map(x => (x as { text: string }).text).join('\n');
     const brief = parsePosBrief(text);
+    // the dictionary's own meaning wins for any code it knows exactly; codes Claude skipped are added
+    const known = new Map(codes.map(c => [c.toUpperCase(), explainCode(c)] as const).filter(([, x]) => x && x.status !== 'family' && x.status !== 'needs_review'));
+    brief.codes = brief.codes.map(c => { const x = known.get(c.code.toUpperCase()); return x ? { code: c.code, meaning: `${x.meaning} (${x.cite})` } : c; });
+    for (const [c, x] of known) if (x && !brief.codes.some(b => b.code.toUpperCase() === c)) brief.codes.unshift({ code: c, meaning: `${x.meaning} (${x.cite})` });
     const cited = new Set([...text.matchAll(/\[(\d+)\]/g)].map(m => +m[1]));
     const sources = picked.map((c, i) => ({ n: i + 1, title: shownTitle(c.title) })).filter(s => cited.has(s.n));
     return NextResponse.json({ ok: true, brief: { ...brief, sources, at: Date.now() } });
