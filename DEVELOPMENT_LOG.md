@@ -299,3 +299,6 @@ George confirmed STRC10FN is 10-year renewable and convertible term. Count activ
 
 ## 2026-12-22 · Claude · #38 POS import safeguards
 Draft 5be1377. Repeat imports keep agent corrections; a shared phone or address alone no longer joins families; Do Not Call numbers left off; Save rechecks current contacts. 910 tests, build pass. Not merged or deployed.
+
+## 2026-12-22 · Claude · Today backend contracts (Priority 6)
+Draft PR #39 at 9905cff: `TodayRow.reason` + src/today/contracts.ts for Codex's Today redesign. Read-only; same rows and order as main (34,179-row randomized check). 910 tests, build pass. Proposals for the `line` memo move and on-screen caller ID wait on Codex / George. Nothing merged or deployed.
