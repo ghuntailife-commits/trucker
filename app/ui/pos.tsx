@@ -7,7 +7,7 @@
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
 import w from './posWorkspace.module.css';
-import { Navigation, ServiceReview, jump } from './posWorkspace';
+import { Navigation, PolicyFlags, jump } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -279,12 +279,12 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
         <section id="pos-Overview" tabIndex={-1} className="panel poshero">
           <div className="phtop">
             <div>
-              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed+f.declines.length>0 && <button className={w.alert} onClick={()=>jump('Service')}>{f.lapsed+f.declines.length} inactive · Review</button>}</div>
+              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed+f.declines.length>0 && <button className={w.alert} onClick={()=>focusPolicy('')}>{f.lapsed+f.declines.length} inactive · View policies</button>}</div>
               <h2 className="serif name">{c.first} {c.last}</h2>
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Household · base coverage</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Household base coverage</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
               <div><span>Household premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
@@ -301,7 +301,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
             </button>}
             {b.active>0&&<div className={w.totals}>
               <div><span>Total life coverage</span><strong>{lifeTotal(b)?money(lifeTotal(b)):'—'}</strong></div>
-              <div><span>Total premium / mo</span><strong>{b.monthly?pct(b.monthly):'—'}</strong></div>
+              <div><span>Monthly premium</span><strong>{b.monthly?pct(b.monthly):'—'}</strong></div>
             </div>}
             <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
             <div className={w.bene}><small>Beneficiary on file</small> {b.benes.join(' · ')||'Not listed'}</div>
@@ -348,7 +348,6 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
 
         <PosNotes c={c} d={d} />
         <ServicePanel key={c.id} c={c} d={d} />
-        <ServiceReview policies={ordered} fix={needsFixing(c)} open={p=>focusPolicy('',p)}/>
       </div>
       <PosLine c={c} d={d} api={api} lastNote={f.lastNote} close={()=>setDrawer(false)}/>
     </div>
@@ -371,11 +370,6 @@ function PosAiBrief({ c }: { c: Contact }) {
       {b.opportunities.length > 0 && <div className="aisec opp"><h4>Opportunities</h4><ul>{b.opportunities.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       {b.plan.length > 0 && <div className="aisec plan"><h4>Plan for the call</h4><ol>{b.plan.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
       {b.watch.length > 0 && <div className="aisec watch"><h4>Service considerations</h4><ul>{b.watch.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
-      <div className="aisec"><h4>Questions to ask</h4><ul>
-        <li>Has anything changed since your last policy review?</li>
-        <li>Who should we confirm as the beneficiary on each policy?</li>
-        {needsFixing(c)>0&&<li>What is the best number to reach you on?</li>}
-      </ul><small className="muted">Standard review questions</small></div>
       {b.codes.length > 0 && <div className="aisec codes"><h4>What the codes mean</h4><dl>{b.codes.map((x, i) => <Fragment key={i}><dt>{x.code}</dt><dd>{x.meaning}</dd></Fragment>)}</dl></div>}
       {b.sources.length > 0 && <div className="aisrc muted">Sources: {b.sources.map(s => `[${s.n}] ${s.title}`).join(' · ')}</div>}
     </div>}
@@ -414,6 +408,7 @@ function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle
         <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
       </span>
     </button>
+    <PolicyFlags policy={p} />
     {open && <PolicyCard compact p={p} assoc={!isMain} onDial={onDial} />}
   </div>;
 }
@@ -686,8 +681,10 @@ export function PolicyCard({ p, assoc, onDial,compact=false }: { compact?:boolea
     </div>
     <div className="posfoot">
       <div><span className="poslbl">Comments:</span> {p.comments}</div>
-      <div><span className="poslbl">Requirements:</span> {p.requirements}</div>
-      {p.alerts.map((a, i) => <div key={i} className="posalert">{a}</div>)}
+      {!compact && <>
+        <div><span className="poslbl">Requirements:</span> {p.requirements}</div>
+        {p.alerts.map((a, i) => <div key={i} className="posalert">{a}</div>)}
+      </>}
     </div>
   </div>;
 }

@@ -1,5 +1,7 @@
 import {it,expect} from 'vitest';
-import {reviewItems} from '../app/ui/posWorkspace';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {reviewItems,PolicyFlags,sections} from '../app/ui/posWorkspace';
 import {insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
@@ -14,7 +16,7 @@ it('matches displayed insured names to the original records, including inactive 
 it('retains original household order and handles empty households',()=>{
  expect(policiesFor(all,'')).toBe(all);expect(reviewItems([])).toEqual([]);
 });
-it('keeps service flags tied to one record',()=>{
+it('keeps policy flags tied to one record',()=>{
  const p={...all[0],beneficiary:'',requirements:'Verify',alerts:['Verify']};
  expect(reviewItems([...all,p])).toEqual([{p:all[2],flags:['Lapsed']},{p,flags:['No beneficiary shown on file','Verify']}]);
 });
@@ -54,4 +56,17 @@ it('shows one total per insured across issue years, keeping accidental coverage 
  expect(a).toMatchObject({monthly:117.75,active:2,acc:25000});
  expect(lifeTotal(b)).toBe(90000);
  expect(policyHistory(policiesFor(all,a.name),Date.now()).inForce.map(lifeOnPolicy)).toEqual([75000,100000]);
+});
+
+it('ends navigation at Referrals and shows only extra flags beside a policy status',()=>{
+  expect(sections).toEqual(['Overview','Brief','Policies','Household','Notes','Referrals']);
+  const render=(policy:PosPolicy)=>renderToStaticMarkup(createElement(PolicyFlags,{policy}));
+  expect(render(all[0])).toBe('');
+  expect(render(all[2])).toBe('');
+  const html=render({...all[2],policyNumber:'F123',beneficiary:' ',requirements:'Verify',alerts:['Verify','Check record']});
+  expect(html).toContain('Policy flags for #F123');
+  expect(html).toContain('No beneficiary shown on file');
+  expect(html.match(/Verify/g)).toHaveLength(1);
+  expect(html).toContain('Check record');
+  expect(html).not.toContain('Lapsed');
 });

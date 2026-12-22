@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {policyStatus,type PosPolicy} from '../../src/pos/policy';
 import s from './posWorkspace.module.css';
 
-export const sections=['Overview','Brief','Policies','Household','Notes','Referrals','Service'] as const;
+export const sections=['Overview','Brief','Policies','Household','Notes','Referrals'] as const;
 type Section=typeof sections[number];
 export function jump(section:Section){
   const target=document.getElementById('pos-'+section);
@@ -21,8 +21,9 @@ export function Navigation({close}:{close:()=>void}){
       const focus=document.activeElement;
       const selected=sections.find(x=>focus?.id==='pos-'+x);
       if(selected && focus && focus.getBoundingClientRect().bottom>edge && focus.getBoundingClientRect().top<innerHeight){setActive(selected);return}
-      const last=document.getElementById('pos-Service');
-      setActive(last&&last.getBoundingClientRect().bottom<=innerHeight+5?'Service':near.at(-1)??'Overview');
+      const end=sections[sections.length-1];
+      const last=document.getElementById('pos-'+end);
+      setActive(last&&last.getBoundingClientRect().bottom<=innerHeight+5?end:near.at(-1)??'Overview');
     };
     const request=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(update)};
     request();window.addEventListener('focusin',request);window.addEventListener('scroll',request,true);window.addEventListener('resize',request);
@@ -39,16 +40,12 @@ export function reviewItems(policies:PosPolicy[]){
     return flags.length?[{p,flags}]:[];
   });
 }
-export function ServiceReview({policies,fix,open}:{policies:PosPolicy[];fix:number;open:(p:PosPolicy)=>void}){
-  const concerns=reviewItems(policies);
-  return <section id="pos-Service" tabIndex={-1} className={'panel '+s.service}>
-    <div className="phead"><h3>Service review</h3><small className="muted">From the imported policies · Verify with the policyholder</small></div>
-    {fix>0&&<button onClick={()=>jump('Household')}>Review {fix} phone {fix===1?'field':'fields'} in Household →</button>}
-    {concerns.map(({p,flags})=><div key={p.policyNumber}>
-      <button onClick={()=>open(p)}>{p.first} {p.last} · #{p.policyNumber} →</button>
-      <ul>{flags.map(t=><li key={t}>{t}</li>)}</ul>
-    </div>)}
-    {!concerns.length&&!fix&&<p>No flags found in the imported fields.</p>}
-    <button onClick={()=>jump('Notes')}>Record a service note →</button>
-  </section>;
+// The status badge already shows the stage, even when the card is collapsed.
+export function PolicyFlags({policy}:{policy:PosPolicy}){
+  const status=policyStatus(policy);
+  const flags=reviewItems([policy])[0]?.flags.filter(flag=>flag!==status);
+  if(!flags?.length)return null;
+  return <ul className={s.flags} aria-label={`Policy flags for #${policy.policyNumber}`}>
+    {flags.map(flag=><li key={flag}>{flag===policy.requirements?.trim()&&<b>Requirement: </b>}{flag}</li>)}
+  </ul>;
 }
