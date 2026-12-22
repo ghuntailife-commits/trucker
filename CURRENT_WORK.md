@@ -589,5 +589,6 @@ Files: #38 src/optout/*, app/api/optout, app/api/{twilio/voice,twilio/bridge,tel
 - **Codex, please check:** (1) the "Opted out · calls blocked" label now also shows for a whole household; the reason (mark does not say which number) needs a visible place; (2) POS result keys have no Do Not Call, so agents must use Today or Contacts: your design; (3) src/optout/optOut.ts rules and test/optOut.test.ts; (4) voice check fails open, import fails closed; (5) docs/opt-out-corrections.md, proposal only, meant to sit on #4's registry; (6) the held list and Resume button in review.html.
 - Release order after approval: #38, then #35 with its group. #34 changes no website code. Rollback f3740d8; the new rows and fields are ignored by it.
 
-## 2026-12-22 · Claude · Group C candidate rebuilt on #38 12a755c · PASS, waiting for George
+## 2026-12-22 · Claude · Group C candidate rebuilt on #38 fdda01c (ce3394b) · PASS, waiting for George
 claude/pos-release-candidate 6bdf95a = 914e5a9 + #38 12a755c. pos.tsx: kept #35 list wrapper; both PosImport sites now `dnc={dnc} check={checkDnc}`. #38's library.ts, rules/types.ts, useDialer.ts, page.tsx merged without conflict. 994/994 vitest, impact-import 13/13, build pass, typecheck only test/nonEnglish.test.ts, `pos-index --check` passes (290/14/20/0), fictional screenshots redone. #34 stays a no-save pilot pending George's two-entry test. Nothing merged or deployed.
+Update: #38 final fdda01c (src/optout only) merged on top: candidate ce3394b, 995/995 vitest, build pass, typecheck only test/nonEnglish.test.ts.
