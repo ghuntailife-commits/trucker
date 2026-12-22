@@ -18,13 +18,12 @@ const minute=60000;
 export function truckerList(name:string){
   return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
 }
-export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
-  const owners=new Map<string,Set<string>>(), notes=new Map<string,string>();
-  // Check ownership across all lists before narrowing the report. A shared
-  // number must never import a POS or Hardcards transcript into this cohort.
-  const excludedNumbers=new Set<string>(), excludedContacts=new Set<string>();
+/** Who holds each number, across every list. A number is safe only when one Truckers contact holds it.
+ *  The browser report and the AI review route both use this, so they can't drift apart. */
+export function numberScope(log:LogEvent[],contacts:Contact[]){
+  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(),excludedContacts=new Set<string>();
   function mark(phone:string,id:string,allowed:boolean){
-    const n=digits10(phone);
+    const n=digits10(phone??'');
     if(n.length!==10)return;
     if(!allowed)excludedNumbers.add(n);
     if(!owners.has(n))owners.set(n,new Set());
@@ -34,13 +33,19 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     const allowed=truckerList(c.list)&&!c.pos;
     if(!allowed)excludedContacts.add(c.id);
     mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
-    notes.set(c.id,c.notes||'');
   }
+  for(const e of log)mark(e.phone,e.contactId,truckerList(e.list));
+  return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1};
+}
+export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
+  // Check ownership across all lists before narrowing the report. A shared
+  // number must never import a POS or Hardcards transcript into this cohort.
+  const {excludedContacts,unique:uniqueNumber}=numberScope(log,contacts);
+  const notes=new Map(contacts.map(c=>[c.id,c.notes||'']));
   // Same UTC-month partitions and order as live/parts.split. The server
   // rechecks the actual row before sending any transcript to the model.
   const indices=new Map<LogEvent,number>(),sizes=new Map<string,number>();
   for(const e of log){
-    mark(e.phone,e.contactId,truckerList(e.list));
     if(!Number.isFinite(e.at))continue;
     const month=new Date(e.at).toISOString().slice(0,7);
     const i=sizes.get(month)??0;
@@ -66,7 +71,7 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     if(e.at<range.from || e.at>=range.to)continue;
     if(!b||e.at<=b.at||e.at-b.at>45*DAY_MS){unmatched++;continue}
     const phone=digits10(b.phone);
-    const unique=phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1;
+    const unique=uniqueNumber(phone);
     if(!unique)ambiguous++;
     const lines=(notes.get(id)||'').split(' | ');
     const entries=lines.filter(l=>l.startsWith(md(b.at,tz)+': Scheduled '));

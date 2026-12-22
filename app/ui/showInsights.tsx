@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {LIVE,db} from '../../src/live/supabase';
+import {LIVE} from '../../src/live/supabase';
+import {reviewAccess,reviewOne} from '../../src/live/showReview';
 import {similarCalls,answeredAsk,candidates,comparison,known,skipLabels,type SkipReason,cues,has,selectCases,stages,summary,wordStats,type Cue,type Case,type Finding,type Reading,type Reviewed} from '../../src/reports/showInsights';
 import type {Sample} from '../../src/reports/showPatterns';
 import s from './showInsights.module.css';
@@ -53,19 +54,6 @@ function subset(row:Reviewed,i:number){
     !!row.sample.messages?.['Appointment text'],row.sample.messages?.['Confirmation reply']===true,
     row.sample.messages?.['Confirmation reply']===false][i];
 }
-async function reviewOne(agent:string,row:Case,signal:AbortSignal):Promise<Reading|SkipReason>{
-  const {data}=await db().auth.getSession();
-  if(!data.session)throw Error('Sign in again to continue.');
-  const res=await fetch('/api/coach/show-patterns',{method:'POST',signal,
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},
-    body:JSON.stringify({agent,id:row.id,booked:row.sample.source?.booked,index:row.sample.source?.logIndex})});
-  if(!res.ok)throw Error(res.status===503?'AI review is disabled. Standard reports still work.':
-    res.status===403?'This agent’s calls are unavailable.':'Review interrupted. Retry the remaining calls.');
-  const value=await res.json();
-  if(value.skipped)return Object.hasOwn(skipLabels,value.reason)?value.reason:'invalid';
-  if(!value.reading||value.reading.turns!==row.lines.length)throw Error('A transcript changed. Reload this report.');
-  return value.reading;
-}
 function demoRead(rows:Case[]):Reviewed[]{
   return rows.map(row=>({...row,...wordStats(row.lines),findings:exampleDialogue(Number(row.id.slice(1))).findings}));
 }
@@ -78,6 +66,14 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const ctrl=useRef<AbortController|null>(null);
   useEffect(()=>()=>ctrl.current?.abort(),[]);
+  // Shown only when the server says this agent's calls may be reviewed.
+  const [on,setOn]=useState(!LIVE);
+  useEffect(()=>{
+    if(!LIVE)return;
+    const c=new AbortController();setOn(false);
+    void reviewAccess(agent,c.signal).then(ok=>{if(!c.signal.aborted)setOn(ok)});
+    return ()=>c.abort();
+  },[agent]);
   const chosen=LIVE?selectCases(all,limit):all;
   const reviewed=LIVE?chosen.flatMap(row=>{const r=done.get(row.id);return r&&typeof r!=="string"?[{...row,...r}]:[]}):demoRead(all);
   const pending=chosen.filter(r=>!done.has(r.id));
@@ -99,6 +95,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
     }catch(e){if(!c.signal.aborted)setError(e instanceof Error&&e.name==='Error'?e.message:'Could not connect. Try again.')}
     finally{ctrl.current=null;setBusy(false)}
   };
+  if(!on)return null;
   return <section className={s.box} aria-label="AI conversation review">
     <header className={s.head}><div><div className={s.kicker}>{LIVE?'Truckers · AI transcript review':'Simulated AI review · fictional dialogue'}</div>
       <h2>Inside the booking call</h2></div><span className={s.badge}>{all.length} eligible / {samples.length} matched</span></header>
@@ -108,7 +105,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
-      </div><p>Up to one billable AI request per call. Start with 20 to check transcript quality. Results clear when you leave or change dates. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
+      </div><p>One billable AI request per call, or two if the first gets no answer. Start with 20 to check transcript quality. This view clears when you leave or change dates. Reviewed calls are saved, so opening them again is free. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
       {skipped.map(r=><p key={r.number}>Call {r.number} · {r.label}</p>)}
