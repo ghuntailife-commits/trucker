@@ -1,4 +1,5 @@
 import type { Contact, LogEvent } from '../rules/types';
+import {parseState} from '../contacts/states';
 import { tagKind } from '../rules/tags';
 import { digits10 } from '../contacts/phones';
 import { apptTimesInNotes } from '../calendar/events';
@@ -11,19 +12,41 @@ export interface Evidence {
   automatic?:boolean; call?:string; seconds?:number; text?:string; note?:string;
 }
 export interface Booking {
-  contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
+  logIndex?:number; contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
 }
 const minute=60000;
+export function truckerList(name:string){
+  return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
+}
 export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
   const owners=new Map<string,Set<string>>(), notes=new Map<string,string>();
-  function mark(phone:string,id:string){
+  // Check ownership across all lists before narrowing the report. A shared
+  // number must never import a POS or Hardcards transcript into this cohort.
+  const excludedNumbers=new Set<string>(), excludedContacts=new Set<string>();
+  function mark(phone:string,id:string,allowed:boolean){
     const n=digits10(phone);
     if(n.length!==10)return;
+    if(!allowed)excludedNumbers.add(n);
     if(!owners.has(n))owners.set(n,new Set());
     owners.get(n)!.add(id);
   }
-  for(const c of contacts){mark(c.phone,c.id);mark(c.backup,c.id);notes.set(c.id,c.notes||'')}
-  for(const e of log) mark(e.phone,e.contactId);
+  for(const c of contacts){
+    const allowed=truckerList(c.list)&&!c.pos;
+    if(!allowed)excludedContacts.add(c.id);
+    mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
+    notes.set(c.id,c.notes||'');
+  }
+  // Same UTC-month partitions and order as live/parts.split. The server
+  // rechecks the actual row before sending any transcript to the model.
+  const indices=new Map<LogEvent,number>(),sizes=new Map<string,number>();
+  for(const e of log){
+    mark(e.phone,e.contactId,truckerList(e.list));
+    if(!Number.isFinite(e.at))continue;
+    const month=new Date(e.at).toISOString().slice(0,7);
+    const i=sizes.get(month)??0;
+    sizes.set(month,i+1);
+    if(e.kind==='Tag'&&tagKind(e.tag)==='scheduled')indices.set(e,i);
+  }
   const scheduled=realBookings(log), presented=realPresentations(log);
   const pending=new Map<string,LogEvent>(), rows:Booking[]=[];
   let unmatched=0,ambiguous=0;
@@ -39,10 +62,11 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
       continue;
     }
     pending.delete(id);
+    if(excludedContacts.has(id)||!truckerList(e.list)||(b&&!truckerList(b.list)))continue;
     if(e.at<range.from || e.at>=range.to)continue;
     if(!b||e.at<=b.at||e.at-b.at>45*DAY_MS){unmatched++;continue}
     const phone=digits10(b.phone);
-    const unique=phone.length===10&&owners.get(phone)?.size===1;
+    const unique=phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1;
     if(!unique)ambiguous++;
     const lines=(notes.get(id)||'').split(' | ');
     const entries=lines.filter(l=>l.startsWith(md(b.at,tz)+': Scheduled '));
@@ -51,7 +75,7 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     // An old slot after a move is unsafe for text attribution. Do not infer the slot from result time.
     const moved=lines.some(l=>/appointment moved|moved in google calendar/i.test(l));
     const start=!moved&&starts.length===1&&Math.abs(starts[0]-e.at)<=12*60*minute?starts[0]:undefined;
-    rows.push({contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
+    rows.push({logIndex:indices.get(b),contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
       note:starts.length===1?original.split(' - ').slice(1).join(' - '):''});
   }
   return {rows,unmatched,ambiguous};
@@ -66,14 +90,14 @@ const topics=[
   ['Final expenses',/freedom of choice|final expenses?|funeral/i]
 ] as const;
 const signals=[
-  ['Time repeated',/\b(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|o.clock)|\d{1,2}:\d{2})\b/i],
+  ['Time mentioned',/\b(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|o.clock)|\d{1,2}:\d{2})\b/i],
   ['Time reserved',/block (?:off|out)|set aside|put (?:it|that) (?:down|in)|mark your calendar|save (?:the|that) time|pencil you in/i],
   ['Attendance commitment',/count on you|anything (?:come up|prevent)|can you commit|will you be (?:there|available)|i.ll be there|see you then/i],
   ['Partner invited',/(?:spouse|husband|wife|partner).{0,45}(?:join|present|available|there|attend)/i],
   ['Join instructions',/zoom|google meet|click (?:on )?the link|join (?:the|our) meeting/i],
   ['Rapport question',/how (?:are you|is your|was your|long have you|long (?:did|do) you)|how.s (?:your|the)|what do you do for fun/i]
 ] as const;
-export type Sample={source?:{id:string;lines:string[];contact?:string;delay?:number};shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
+export type Sample={source?:{booked?:number;logIndex?:number;id:string;lines:string[];contact?:string;delay?:number};shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
 const reminder=/\b(remind(?:er|ing)?|appointment|meeting|zoom|google meet|checking in for|scheduled for|confirm(?:ing)? (?:your|our|the))\b/i;
 const affirmative=/^(?:y|yes|yep|yeah|confirmed|confirm|sounds good|see you then|i.ll be there|that works)(?:[.! ,👍✅]+)?$/i;
 export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=false){
@@ -97,7 +121,7 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
     const note=[b.note,tx?.note,call?.note].filter(Boolean).join(' ');
     const text=[tx?.text,transcriptOnly?'':note].filter(Boolean).join('\n').trim();
     const sample:Sample={shown:b.shown,transcript:!!tx?.text,note:!!note,cues:{}};
-    if(tx?.text)sample.source={id:tx.id,lines:tx.text.split('\n'),contact:b.contactId,delay:b.start?(b.start-b.booked)/minute:undefined};
+    if(tx?.text)sample.source={booked:b.booked,logIndex:b.logIndex,id:tx.id,lines:tx.text.split('\n'),contact:b.contactId,delay:b.start?(b.start-b.booked)/minute:undefined};
     if(call?.seconds && call.seconds>0)sample.duration=call.seconds;
     if(text){
       sample.topics=0;

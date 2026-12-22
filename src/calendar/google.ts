@@ -9,7 +9,8 @@ export interface WantedEvent extends CalEvent { uid: string; contactId: string;
   /** Calendar upgrade (George, 2026-12-01): all day (on `day`, YYYY-MM-DD), reminders in minutes, a Google color 1-11, a Meet link. */
   allDay?: boolean; day?: string; alerts?: number[]; colorId?: string; meet?: boolean }
 export interface Row { uid: string; google_id: string; contact_id: string; start_at: number; hash: string }
-export interface Move { contactId: string; start: number; /** set when the length was changed in Google Calendar */ mins?: number }
+export interface Move { contactId: string; start: number; /** set when the length was changed in Google Calendar */ mins?: number;
+  /** the booking it is about (uid `<contact>:appt|callback`) */ uid?: string; kind?: 'appt' | 'callback' }
 
 // Accept the names George may already have in Vercel from the go-live setup.
 const pick = (...names: string[]) => names.map(n => process.env[n]).find(v => v && v.trim())?.trim();
@@ -29,20 +30,38 @@ export function sentEnd(r: Pick<Row, 'hash'>): number | null {
   try { const a = JSON.parse(r.hash); return Array.isArray(a) && typeof a[2] === 'number' ? a[2] : null; } catch { return null; }
 }
 
+const MIN_LEN = 5, MAX_LEN = 8 * 60;
+
+/** Rows lost when the database write after a Google write failed: Google still has our event (its private uid says
+ *  which booking), so the next sync updates that event instead of adding a second one. Pure. */
+export function recoverRows(wanted: { uid: string; contactId: string }[], rows: Row[], google: Map<string, { start: number; cancelled: boolean; uid?: string }>): Row[] {
+  const have = new Set(rows.map(r => r.uid)), want = new Map(wanted.map(w => [w.uid, w]));
+  const out = rows.slice();
+  for (const [id, e] of google) {
+    const w = e.uid ? want.get(e.uid) : undefined;
+    if (!w || e.cancelled || have.has(w.uid)) continue;
+    have.add(w.uid);
+    out.push({ uid: w.uid, google_id: id, contact_id: w.contactId, start_at: e.start, hash: '' });
+  }
+  return out;
+}
+
 export function planSync(wanted: WantedEvent[], rows: Row[], google: Map<string, { start: number; end?: number; cancelled: boolean }>, now: number) {
   const byUid = new Map(rows.map(r => [r.uid, r]));
   const moves: Move[] = [], upsert: WantedEvent[] = [], remove: Row[] = [], forget: Row[] = [], moved: { row: Row; start: number }[] = [];
   const want = new Set(wanted.map(w => w.uid));
   for (const w of wanted) {
     const r = byUid.get(w.uid), g = r ? google.get(r.google_id) : undefined;
-    // moved or resized in Google Calendar (and Dispatch still has what it last sent): Google wins, Dispatch follows
-    if (r && g && !g.cancelled && w.kind === 'appt' && w.start === r.start_at && !w.allDay) {
+    // moved or resized in Google Calendar (and Dispatch still has what it last sent): Google wins, Dispatch follows.
+    // Contacts' appointments and callbacks; the agent's own events (contactId '') are Dispatch's to keep.
+    if (r && g && !g.cancelled && (w.kind === 'appt' || (w.kind === 'callback' && !!w.contactId)) && w.start === r.start_at && !w.allDay
+        && Number.isFinite(g.start) && g.start > 0) {
       const was = sentEnd(r), sentLen = was != null ? Math.round((was - r.start_at) / 60_000) : null;
-      const gLen = g.end != null && g.end > g.start ? Math.round((g.end - g.start) / 60_000) : null;
-      // a new length counts only while Dispatch's own length is still what it last sent
-      const lenChanged = sentLen != null && gLen != null && gLen !== sentLen && w.end === was;
+      const gLen = g.end != null && Number.isFinite(g.end) && g.end > g.start ? Math.round((g.end - g.start) / 60_000) : null;
+      // a new length counts only while Dispatch's own length is still what it last sent, and only a sensible one
+      const lenChanged = sentLen != null && gLen != null && gLen !== sentLen && w.end === was && gLen >= MIN_LEN && gLen <= MAX_LEN;
       if (g.start !== r.start_at || lenChanged) {
-        moves.push({ contactId: w.contactId, start: g.start, ...(lenChanged ? { mins: gLen! } : {}) });
+        moves.push({ contactId: w.contactId, start: g.start, uid: w.uid, kind: w.kind, ...(lenChanged ? { mins: gLen! } : {}) });
         moved.push({ row: r, start: g.start }); continue;
       }
     }

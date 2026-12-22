@@ -4,7 +4,7 @@ import type {Sample} from './showPatterns';
 export const cues = [
   ['ask','Commitment','Agent checks attendance','Asks directly whether the client can attend, beyond choosing a time.','A'],
   ['promise','Commitment','Client explicitly commits','Client says they will attend. A polite acknowledgment alone is insufficient.','C'],
-  ['repeat','Commitment','Client repeats the time','Client personally states the scheduled time, rather than only agreeing.','C'],
+  ['repeat','Commitment','Client repeats the time','After the slot is agreed, the client says back the exact booked day and time. Cite the agreed slot and the later client read-back. Exclude offers, choices, generic agreement, agent recaps and the same hour on a different day.','AC'],
   ['hold','Commitment','Client reserves the slot','Client says they set a reminder, wrote it down or blocked a calendar.','C'],
   ['hesitant','Commitment','Tentative acceptance','Client qualifies acceptance with uncertainty, such as depending on work.','C'],
   ['choice','Scheduling','Client chooses a slot','Agent offers options and the client selects one.','AC'],
@@ -28,7 +28,13 @@ export const cues = [
 ] as const;
 export type Cue=typeof cues[number][0];
 export type Finding={key:Cue;turns:number[]};
-export type Reading={findings:Finding[];clientShare:number;turns:number;longestAgentRun:number};
+export const skipLabels={
+  scope:'Truckers booking could not be verified',unavailable:'Call unavailable', short:'Too few turns', long:'Transcript too long', speakers:'Missing speaker',
+  no_tool:'No tool call', multiple:'Multiple tool calls', truncated:'Response cut short',
+  unusable:'Marked unusable', invalid:'Invalid response', citation:'No valid citations'
+};
+export type SkipReason=keyof typeof skipLabels;
+export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number};
 export type Case={id:string;lines:string[];sample:Sample;delay?:number;contact?:string};
 export type Reviewed=Case & Reading;
 
@@ -66,6 +72,15 @@ export function contrast(rs:Reviewed[],test:(r:Reviewed)=>boolean){
   const lo=gap-Math.hypot(a.rate-a.lo,b.hi-b.rate),hi=gap+Math.hypot(a.hi-a.rate,b.rate-b.lo);
   return {a,b,gap,lo,hi,large:a.n>=20&&b.n>=20};
 }
+export function known(r:Reviewed,...keys:Cue[]){
+  return !keys.some(k=>r.unknown?.includes(k));
+}
+export function comparison(rows:Reviewed[],cue:Cue){
+  const valid=rows.filter(r=>known(r,cue));
+  const stats=contrast(valid,r=>has(r,cue));
+  const enough=Math.min(stats.a.n,stats.b.n)>=10;
+  return {...stats,enough,early:stats.a.yes+stats.b.yes<30,excluded:rows.length-valid.length};
+}
 export function stages(r:Reviewed){
   return has(r,'detail')?'Detailed walkthrough':has(r,'tailored')?'Personalized example':has(r,'example')?'Concrete example':has(r,'purpose')?'Purpose only':'No explanation detected';
 }
@@ -93,7 +108,7 @@ export function similarCalls(rows:Reviewed[],cue:Cue){
   const strata=new Map<string,Reviewed[]>();
   for(const row of rows){
     const seconds=row.sample.duration;
-    if(row.delay==null||seconds==null)continue;
+    if(!known(row,cue)||row.delay==null||seconds==null)continue;
     const key=(row.delay<1440?'short':'long')+(seconds<180?'brief':'extended');
     if(!strata.has(key))strata.set(key,[]);
     strata.get(key)!.push(row);

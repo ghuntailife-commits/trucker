@@ -19,6 +19,7 @@ import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { HardcardPhotos } from './hcPhotos';
 import { HoldNote } from './contactActions';
 import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
+import { PeoplePanel } from './pos';
 
 type D = ReturnType<typeof useDialer>;
 export type Layout = 'current' | 'refined' | 'record';
@@ -115,9 +116,9 @@ export function recordBriefKind(c: Contact, why: string | undefined, lost: boole
   return null;
 }
 
-export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
+export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, onOpenPos, wide, onWide, onClose, editor, onToday, agentName = 'agent', best }: {
   agentName?: string; best?: BestTime | null; c: Contact; d: D; pill: [string, string]; lost?: Lost; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void;
-  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
+  onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void; onOpenPos?: (id: string) => void; wide: boolean; onWide: () => void; onClose: () => void; editor: ReactNode; onToday: boolean }) {
   const [edit, setEdit] = useState(false);
   const [tab, setTab] = useState('all');
   const [note, setNote] = useState('');
@@ -170,6 +171,10 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
         {!isHeld(c, d.now) && <button className="btn" onClick={() => d.hold(c.id, 'pause')}>Pause</button>}
       </div>
       <SpouseLine c={c} />
+      {c.list === 'POS' && <div className="posincontact">
+        <div className="lhead"><b>Household</b>{onOpenPos && <button className="btn sm" onClick={() => onOpenPos(c.id)}>Open household page</button>}</div>
+        <PeoplePanel c={c} d={d} />
+      </div>}
       {lost && <div className="lostbox"><b>Lost deal.</b> Presented {md(lost.at, TZ)}{lost.objections.length ? ` · ${lost.objections.join(', ')}` : ''}{lost.reason ? `: ${lost.reason}` : ''}.
         Suggested review {md(lost.wake, TZ)}. <button className="linkish" onClick={() => d.pin(c.id, true)}>Add to Today</button></div>}
       {(shown || lastCall || known.length > 0) && (

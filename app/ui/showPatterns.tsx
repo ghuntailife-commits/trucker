@@ -9,6 +9,7 @@ import s from './showPatterns.module.css';
 
 const percent=(n:number|null)=>n==null?'—':Math.round(n*100)+'%';
 function Rate({rows}:{rows:ReturnType<typeof tally>}){
+  if(rows.n<10)return <span className={s.rate}>{rows.n} bookings</span>;
   return <span className={s.rate}><b>{percent(rows.rate)}</b><span>{rows.shows} / {rows.n}</span>
     <span className={s.track}><i style={{width:percent(rows.rate??0)}}/></span></span>;
 }
@@ -54,15 +55,15 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
   const groups=comparisons(rows);
   const count=(fn:(r:Sample)=>boolean)=>rows.filter(fn).length;
   const coverage=count(x=>x.topics!=null);
-  const best=groups.filter(g=>g.eligible&&g.diff!=null&&Math.abs(g.diff)>=1).sort((a,b)=>Math.abs(b.diff!)-Math.abs(a.diff!))[0];
+  const best=groups.filter(g=>g.yes.shows+g.no.shows>=30&&g.eligible&&g.diff!=null&&Math.abs(g.diff)>=1).sort((a,b)=>Math.abs(b.diff!)-Math.abs(a.diff!))[0];
   return <div className={'span4 '+s.wrap}>
     <section className={s.hero}>
       <div className={s.head}><div><div className="eyebrow">{demo?'Illustration · 96 invented appointments · fixed sample':range.label+' · by outcome date'}</div>
-        <h2>What goes with a show?</h2></div>
+        <h2>Show patterns · Truckers</h2><p>Truckers only. POS and Hardcards are excluded.</p></div>
         <div className="seg mini">{['Calls + notes','Transcript only'].map((label,i)=><button key={label} aria-pressed={strict===!!i} className={strict===!!i?'on':''} onClick={()=>setStrict(!!i)}>{label}</button>)}</div>
       </div>
       <div className={s.head}><div><strong>{percent(total.rate)}</strong> <b>show rate</b><p>{total.shows} showed · {total.n-total.shows} no-shows</p></div>
-      <div className={s.insight}>{best?<><b>Largest observed gap · {best.label}</b><p>{percent(best.yes.rate)} with the signal vs {percent(best.no.rate)} without it. {Math.abs(best.diff!).toFixed(1)} percentage points {best.diff!>0?'higher':'lower'}.</p></>:<b>{rows.length?'No clear comparison with at least 20 on each side.':'No matched outcomes. Try Last 30 days.'}</b>}
+      <div className={s.insight}>{best?<><b>Largest observed gap · {best.label}</b><p>{percent(best.yes.rate)} with the signal vs {percent(best.no.rate)} without it. {Math.abs(best.diff!).toFixed(1)} percentage points {best.diff!>0?'higher':'lower'}.</p></>:<b>{total.shows<30&&rows.length?'Early signal · Wait for 30 shows before ranking differences.':rows.length?'No comparison ready to rank.':'No matched outcomes. Try Last 30 days.'}</b>}
       <p>Patterns are associations. Scheduling delays, contact lists and prior conversations can affect both groups.</p></div></div>
     </section>
     <div className={s.cover}>{[['Matched outcomes',total.n],['Timed calls',count(r=>r.duration!=null)],['Transcripts',count(r=>r.transcript)],['Call notes',count(r=>r.note)],['Text windows',count(r=>!!r.messages)]].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
@@ -76,11 +77,11 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
       ['None detected',r=>r.topics===0],['One topic',r=>r.topics===1],['Two topics',r=>r.topics===2],['Three or more',r=>(r.topics??0)>=3]]}/>
     </div>
     <div className={s.card}><h3>Compare the signals</h3>
-    <p>{coverage} appointments have usable conversation evidence. Each fraction shows attendees divided by resolved bookings. A dash means no observations.</p>
+    <p>{coverage} appointments have usable conversation evidence. Each fraction shows attendees divided by resolved bookings. Rates need 10 bookings. Gaps need 20 per side.</p>
     {['Booking conversation','Benefits covered','Text activity'].map(group=><section key={group}>
       <div className={s.row}><b>{group}</b><span>Detected</span><span>Unseen</span><span>Gap</span></div>
-      {groups.filter(x=>x.group===group).map(x=><div className={s.row} key={x.label}><span>{x.label}{!x.eligible&&<small>Limited data</small>}</span>
-        <Rate rows={x.yes}/><Rate rows={x.no}/><b>{x.diff==null?'—':(x.diff>0?'+':'')+x.diff.toFixed(1)+' pp'}</b></div>)}
+      {groups.filter(x=>x.group===group).map(x=><div className={s.row} key={x.label}><span>{x.label}{!x.eligible&&<small>Limited data</small>}{x.eligible&&x.yes.shows+x.no.shows<30&&<small>Early signal</small>}</span>
+        <Rate rows={x.yes}/><Rate rows={x.no}/><b>{!x.eligible||x.diff==null?'—':(x.diff>0?'+':'')+x.diff.toFixed(1)+' pp'}</b></div>)}
     </section>)}</div>
     <details className={s.card}><summary>How matching works and what can be missed</summary>
       <p>Each booking can contribute one presented, sold or no-show outcome within 45 days. Rebookings replace unresolved bookings. Immediate presentations without a scheduled booking and pending appointments are excluded.</p>

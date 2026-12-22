@@ -23,7 +23,7 @@ type Draw = { day: number; from: number; to: number };
 /** One block on the grid: a contact's appointment/callback/result, one of the agent's own events, a Google event or a teammate's. */
 type Block = { key: string; at: number; len: number; name: string; company: string; label: string; kind: string; tone: string; movable: boolean; color: string };
 /** A teammate's appointment or callback on the team calendar: read only. */
-export type TeamBlock = { key: string; at: number; name: string; company: string; label: string; color: string };
+export type TeamBlock = { key: string; at: number; mins?: number; name: string; company: string; label: string; color: string };
 
 export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, onMove, onResize, onMoveMine, onResizeMine, onSlot, onMenu, nameOf, tone, hours, outside = [], team = [], paint, slotPx = 26, solid = false }: {
   /** The color of a block (src/calendar/colors.ts). */ paint: (key: string, kind: string, own?: string) => string;
@@ -44,7 +44,7 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
     ...mine.filter(e => !e.allDay).map(e => ({ key: 'm' + e.id, at: e.start, len: e.mins * 60_000, name: e.title, company: e.note ?? '', label: 'My event', kind: 'mine', tone: 'grey', movable: true, color: paint('m' + e.id, 'mine', e.color) })),
     // the agent's own Google Calendar events: busy time, read only (George, 2026-11-27)
     ...outside.map(e => ({ key: 'g' + e.id, at: e.start, len: Math.max(BLOCK_MS, e.end - e.start), name: e.title, company: 'Google Calendar', label: 'Google', kind: 'gcal', tone: 'grey', movable: false, color: paint('g' + e.id, 'gcal') })),
-    ...team.map(t => ({ key: t.key, at: t.at, len: BLOCK_MS, name: t.name, company: t.company, label: t.label, kind: 'team', tone: 'grey', movable: false, color: t.color })),
+    ...team.map(t => ({ key: t.key, at: t.at, len: Math.max(BLOCK_MS, (t.mins ?? 30) * 60_000), name: t.name, company: t.company, label: t.label, kind: 'team', tone: 'grey', movable: false, color: t.color })),
   ].filter(b => dayOf(b.at) >= 0);
   const minsOf = (at: number) => Math.round((at - days[dayOf(at)]) / 60_000);
   const [first, last] = hourRange(blocks.flatMap(b => [minsOf(b.at), minsOf(b.at) + b.len / 60_000 - SLOT_MIN]));
@@ -126,10 +126,11 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
       const d = dragRef.current; if (!d) return;
       e.preventDefault();
       const moved = d.moved || Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 5;
-      if (d.resize) {   // stretch: bottom edge follows the pointer in half hours, at least 30 minutes
+      if (d.resize) {   // stretch: bottom edge follows the pointer, own events in half hours, bookings in 15 minutes (Codex review)
         const b = blocks.find(x => x.key === d.key); if (!b) return;
-        const steps = Math.max(1, Math.round((b.len / 60_000 + ((e.clientY - d.y0) / SLOT_PX) * SLOT_MIN) / SLOT_MIN));
-        setDrag({ ...d, moved, len: steps * SLOT_MIN * 60_000 }); return;
+        const unit = b.kind === 'mine' ? SLOT_MIN : 15;
+        const steps = Math.max(1, Math.round((b.len / 60_000 + ((e.clientY - d.y0) / SLOT_PX) * SLOT_MIN) / unit));
+        setDrag({ ...d, moved, len: steps * unit * 60_000 }); return;
       }
       const w = moved ? where(e.clientX, e.clientY, d.grab) : null;
       setDrag({ ...d, moved, ...(w ?? {}) });

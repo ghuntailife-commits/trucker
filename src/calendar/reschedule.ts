@@ -9,7 +9,7 @@
 import type { Contact } from '../rules/types';
 import { tagKind } from '../rules/tags';
 import { addNote } from '../rules/engine';
-import { DEFAULT_MINS, MAX_MINS, MIN_MINS, storedMins, validMins, withBooking, lengthLabel, type BookKind } from './duration';
+import { DEFAULT_MINS, MAX_MINS, MIN_MINS, eventMins, storedMins, validMins, withBooking, lengthLabel, type BookKind } from './duration';
 
 export type BookingChange = { at?: number; mins?: number };
 export type BookingResult = { contact: Contact; events: never[]; message: string; refused?: string; ignored?: boolean };
@@ -39,4 +39,29 @@ export function moveBooking(c: Contact, kind: BookKind, change: BookingChange, n
   next = { ...next, notes: addNote(c.notes, `${md(now, tz)}: ${lines}`) };
   const message = `${c.first} ${c.last}: ${kind === 'appt' ? 'appointment' : 'callback'} ${moved ? `moved to ${mdt(at, tz)}` : ''}${moved && resized ? ', ' : ''}${resized ? `now ${lengthLabel(change.mins!)}` : ''}.`;
   return { contact: next, events: [], message };
+}
+
+/** What a sync request told Google about one booking (start, end, kind), kept to check the answer against. */
+export type SentBooking = { kind: BookKind; start: number; end: number };
+
+/** A move or length change made in Google Calendar (calendar engine, Codex review 2026-12-21). Applied only when the
+ *  contact still has the very booking that request sent (same kind, time and length): a newer edit made here while the
+ *  request was out, or a booking closed meanwhile, wins, and the next sync sends Dispatch's version to Google.
+ *  A move clears an appointment's confirmation and carries "reminders off"; a length change alone keeps both.
+ *  Returns null when nothing should change. */
+export function googleChange(c: Contact, change: { start: number; mins?: number }, sent: SentBooking | undefined, now: number, tz: string): Contact | null {
+  if (!sent || c.callAt == null || c.callAt !== sent.start) return null;
+  const k = tagKind(c.tag), kind = sent.kind;
+  if (kind === 'appt' ? k !== 'scheduled' : k !== 'callback') return null;
+  if (eventMins(c, kind) * 60_000 !== sent.end - sent.start) return null;          // length changed here since
+  if (!Number.isFinite(change.start) || change.start <= 0) return null;
+  const moved = change.start !== c.callAt;
+  const mins = change.mins != null && validMins(change.mins) && change.mins !== eventMins(c, kind) ? change.mins : null;
+  if (!moved && mins == null) return null;
+  let next: Contact = withBooking(c, kind, { at: change.start, ...(mins != null ? { mins } : {}) });
+  if (moved && kind === 'appt') next = { ...next, confirmedAt: null };
+  if (moved && c.remOffAt != null && c.remOffAt === c.callAt) next = { ...next, remOffAt: change.start };
+  const what = kind === 'appt' ? 'Appointment' : 'Callback';
+  const line = [moved ? `${what} moved in Google Calendar to ${mdt(change.start, tz)}` : '', mins != null ? `${moved ? 'length' : `${what} length`} changed in Google Calendar to ${lengthLabel(mins)}` : ''].filter(Boolean).join(', ');
+  return { ...next, notes: addNote(c.notes, `${md(now, tz)}: ${line}`) };
 }

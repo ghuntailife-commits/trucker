@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {similarCalls,answeredAsk,candidates,contrast,selectCases,stages,wordStats,type Reviewed} from '../src/reports/showInsights';
+import {comparison,similarCalls,answeredAsk,candidates,contrast,selectCases,stages,wordStats,type Reviewed} from '../src/reports/showInsights';
 import {linesOf,prompt,readObservation} from '../src/coach/showAnalysis';
 
 const lines=['Agent: Are you free?', 'Contact: After work.', 'Agent: Can I count on you?', 'Contact: I will be there.'];
@@ -39,7 +39,7 @@ it('requires cited turns for the right speakers and rejects invented or repeated
  expect(read('choice',[1,2])).not.toBeNull();
  expect(read('choice',[1,2,9])).toBeNull();
  expect(read('other',[1])).toBeNull();
- expect(readObservation({usable:true,findings:[...row.findings,...row.findings]},lines)).toBeNull();
+ expect(readObservation({usable:true,findings:[...row.findings,...row.findings]},lines)).toMatchObject({dropped:2,findings:row.findings});
  expect(readObservation({usable:false,findings:[]},lines)).toBeNull();
 });
 it('does not let line breaks invent a speaker or leak common phone and email formats',()=>{
@@ -55,4 +55,23 @@ it('limits like-for-like comparisons to overlapping duration and notice groups',
  expect(similarCalls(group,'promise')).toMatchObject({used:40,gap:1});
  expect(similarCalls([...group,...Array(100).fill({...without,delay:1500})],'promise').used).toBe(40);
  expect(similarCalls(group.slice(1),'promise').gap).toBeNull();
+});
+it('retains valid findings but never interprets bad citations as negative evidence',()=>{
+ const valid=readObservation({usable:true,findings:[{key:'ask',turns:[3]},{key:'promise',turns:[1]}]},lines)!;
+ expect(valid).toMatchObject({dropped:1,unknown:['promise'],findings:[{key:'ask',turns:[3]}]});
+ expect(comparison([{...row,...valid}],'promise')).toMatchObject({excluded:1,b:{n:0}});
+ expect(comparison([{...row,...valid}],'ask').a.n).toBe(1);
+});
+it('requires an earlier agent turn and a later contact turn for read-back',()=>{
+ const read=(turns:number[])=>readObservation({usable:true,findings:[{key:'repeat',turns}]},
+   ['Contact: How about seven?', 'Agent: Booked for Tuesday at seven.', 'Contact: Tuesday at seven.']);
+ expect(read([1,2])).toBeNull();
+ expect(read([3])).toBeNull();
+ expect(read([2,3])?.findings).toHaveLength(1);
+});
+it('gates gaps at ten per group and early labels at thirty shows after filtering',()=>{
+ const cases=(a:number,b:number)=>[...Array(a).fill(row),...Array(b).fill({...row,findings:[]})];
+ expect(comparison(cases(9,30),'promise').enough).toBe(false);
+ expect(comparison(cases(10,19),'promise')).toMatchObject({enough:true,early:true});
+ expect(comparison(cases(10,20),'promise').early).toBe(false);
 });
