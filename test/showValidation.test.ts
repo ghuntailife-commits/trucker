@@ -72,6 +72,16 @@ it('calls a behavior ready only on enough hand-labeled calls that clear every ba
   expect(GATE).toMatchObject({precision:.85,recall:.8,yes:20,no:20});
   expect(rate(5,5).lo).toBeLessThan(.6);
 });
+it('never scores what nobody labeled, and says when a behavior has no example or already cannot pass',()=>{
+  const read=(on:boolean):Run=>({answer:{reading:{clientShare:0,turns:1,longestAgentRun:0,findings:on?[{key:'ask',turns:[1]},{key:'repeat',turns:[1]},{key:'hold',turns:[1]}]:[]}}});
+  const g:Labeled[]=Array.from({length:12},(_,i)=>({id:String(i),yes:i<6?{ask:[]}:{},unlabeled:cues.map(c=>c[0]).filter(k=>k!=='ask'&&k!=='hold')}));
+  const r=evaluate(g,new Map(g.map((x,i)=>[x.id,read(i>=6)])),'labeled calls'),by=(k:Cue)=>r.scores.find(s=>s.key===k)!;
+  expect(by('ask')).toMatchObject({tp:0,fn:6,fp:6,status:'needs_work'});
+  expect(by('repeat')).toMatchObject({unlabeled:12,tp:0,fp:0,status:'insufficient',precision:{value:null}});
+  expect(by('hold')).toMatchObject({fp:6,status:'insufficient'});
+  const ok=evaluate(g,new Map(g.map((x,i)=>[x.id,read(i<6)])),'labeled calls').scores.find(s=>s.key==='ask')!;
+  expect(ok).toMatchObject({tp:6,cited:0,miscited:0,status:'more_examples'});
+});
 const file=process.env.SHOW_VALIDATE;
 it.skipIf(!file)('scores a private run',()=>{
   const {gold,runs}=JSON.parse(readFileSync(file!,'utf8')) as {gold:Labeled[];runs:[string,Run][]};

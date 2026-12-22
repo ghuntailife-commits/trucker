@@ -2,13 +2,13 @@
 // made-up calls, and by an authorized local run for real ones. Real labels, transcripts and answers never go in the repo.
 import { cues,type Cue,type Reading,type SkipReason } from '../reports/showInsights';
 
-/** Every behavior is either in yes (with the turns that show it), in unsure (people couldn't decide), or absent. */
-export type Labeled={id:string;yes:Partial<Record<Cue,number[]>>;unsure?:Cue[];/** does the transcript hold the whole call? checks the length rule in showCall */complete?:boolean};
+/** Every behavior is either in yes (with the turns that show it, or [] when the turns weren't labeled), in unsure (people couldn't decide), in unlabeled, or absent. */
+export type Labeled={id:string;yes:Partial<Record<Cue,number[]>>;unsure?:Cue[];/** behaviors nobody labeled on this call. Never scored */unlabeled?:Cue[];/** does the transcript hold the whole call? checks the length rule in showCall */complete?:boolean};
 export type Answer={reading:Reading}|{skipped:true;reason:SkipReason};
 export type Run={answer:Answer;ms?:number;usd?:number};
 export type Rate={value:number|null;lo:number;hi:number};
-export type Score={key:Cue;tp:number;fp:number;tn:number;fn:number;unknown:number;unsure:number;/** right behavior, wrong turns */miscited:number;
-  precision:Rate;recall:Rate;f1:number|null;status:'ready'|'more_examples'|'needs_work'};
+export type Score={key:Cue;tp:number;fp:number;tn:number;fn:number;unknown:number;unsure:number;unlabeled:number;/** right behavior, wrong turns, out of the ones with labeled turns */miscited:number;cited:number;
+  precision:Rate;recall:Rate;f1:number|null;/** needs_work also when the labels so far already rule out reaching the bar. insufficient: no labeled example of it at all */status:'ready'|'more_examples'|'needs_work'|'insufficient'};
 export type Report={source:'made-up'|'labeled calls';calls:number;scored:number;excluded:Record<string,number>;/** calls a person marked complete or not, against what the length rule did */coverage:{completeKept:number;completeSkipped:number;partialKept:number;partialSkipped:number};scores:Score[];usd:number|null;ms:number|null;slowest:number|null};
 
 /** What a behavior must reach before it may be used for coaching. George's read-back targets (2026-12-22), applied to all.
@@ -29,12 +29,13 @@ export function evaluate(gold:Labeled[],runs:Map<string,Run>,source:Report['sour
     scored.push({g,r:a.reading});
   }
   const scores=cues.map(([key]):Score=>{
-    const s={tp:0,fp:0,tn:0,fn:0,unknown:0,unsure:0,miscited:0};
+    const s={tp:0,fp:0,tn:0,fn:0,unknown:0,unsure:0,unlabeled:0,miscited:0,cited:0};
     for(const {g,r} of scored){
+      if(g.unlabeled?.includes(key)){s.unlabeled++;continue}
       if(g.unsure?.includes(key)){s.unsure++;continue}
       if(r.unknown?.includes(key)){s.unknown++;continue}
       const want=g.yes[key],got=r.findings.find(f=>f.key===key);
-      if(want&&got){s.tp++;if(!got.turns.some(t=>want.includes(t)))s.miscited++}
+      if(want&&got){s.tp++;if(want.length)s.cited++;if(want.length&&!got.turns.some(t=>want.includes(t)))s.miscited++}
       else if(want)s.fn++;
       else if(got)s.fp++;
       else s.tn++;
@@ -42,8 +43,9 @@ export function evaluate(gold:Labeled[],runs:Map<string,Run>,source:Report['sour
     const precision=rate(s.tp,s.tp+s.fp),recall=rate(s.tp,s.tp+s.fn),judged=s.tp+s.fp+s.tn+s.fn;
     const f1=precision.value==null||recall.value==null?null:precision.value+recall.value?2*precision.value*recall.value/(precision.value+recall.value):0;
     const enough=source==='labeled calls'&&s.tp+s.fn>=GATE.yes&&s.tn+s.fp>=GATE.no;
-    const good=(precision.value??0)>=GATE.precision&&(recall.value??0)>=GATE.recall&&s.unknown<=GATE.unknown*(judged+s.unknown)&&s.miscited<=GATE.miscited*s.tp;
-    return {key,...s,precision,recall,f1,status:!enough?'more_examples':good?'ready':'needs_work'};
+    const good=(precision.value??0)>=GATE.precision&&(recall.value??0)>=GATE.recall&&s.unknown<=GATE.unknown*(judged+s.unknown)&&s.cited===s.tp&&s.miscited<=GATE.miscited*s.tp;
+    const labeled=source==='labeled calls',hopeless=labeled&&(precision.hi<GATE.precision||recall.hi<GATE.recall);
+    return {key,...s,precision,recall,f1,status:labeled&&!(s.tp+s.fn)?'insufficient':hopeless?'needs_work':!enough?'more_examples':good?'ready':'needs_work'};
   });
   const coverage={completeKept:0,completeSkipped:0,partialKept:0,partialSkipped:0};
   for(const g of gold){
@@ -63,6 +65,6 @@ export function table(r:Report){
   return [`Source: ${r.source}. Calls ${r.calls}, scored ${r.scored}, excluded: ${skipped}.`,
     `Cost: ${r.usd==null?'not measured':'$'+r.usd.toFixed(2)}. Time: ${r.ms==null?'not measured':Math.round(r.ms/1000)+' s, slowest '+Math.round(r.slowest!/1000)+' s'}.`,
     `Length check: complete calls kept ${r.coverage.completeKept}, wrongly skipped ${r.coverage.completeSkipped}; partial calls skipped ${r.coverage.partialSkipped}, wrongly kept ${r.coverage.partialKept}.`,'',
-    '| Behavior | TP | FP | TN | FN | Precision (95%) | Recall (95%) | F1 | Unknown | Unsure | Wrong turns | Status |','|---|---|---|---|---|---|---|---|---|---|---|---|',
-    ...r.scores.map(s=>`| ${cues.find(c=>c[0]===s.key)![2]} | ${s.tp} | ${s.fp} | ${s.tn} | ${s.fn} | ${p(s.precision)} | ${p(s.recall)} | ${s.f1==null?'none':s.f1.toFixed(2)} | ${s.unknown} | ${s.unsure} | ${s.miscited} | ${s.status} |`)].join('\n');
+    '| Behavior | TP | FP | TN | FN | Precision (95%) | Recall (95%) | F1 | Unknown | Unsure | No label | Wrong turns | Status |','|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    ...r.scores.map(s=>`| ${cues.find(c=>c[0]===s.key)![2]} | ${s.tp} | ${s.fp} | ${s.tn} | ${s.fn} | ${p(s.precision)} | ${p(s.recall)} | ${s.f1==null?'none':s.f1.toFixed(2)} | ${s.unknown} | ${s.unsure} | ${s.unlabeled} | ${s.cited?s.miscited+' of '+s.cited:'not labeled'} | ${s.status} |`)].join('\n');
 }
