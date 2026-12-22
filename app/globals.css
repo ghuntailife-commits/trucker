@@ -3855,3 +3855,95 @@ p.err { color: var(--red); font-size: 13px; }
 .brmain { margin-left: 8px; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #1f8a4c; color: #fff; vertical-align: middle; }
 :root[data-theme='dark'] .brief.main { background: rgba(31,138,76,.14); }
 .brrel { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #eef1f8; color: #3b4a7a; border: 1px dashed #b9c3df; }
+
+/* ===== POS policy palettes (George 12/21 9:49 PM: same layout as Impact, better colors, good night mode).
+   Red stays red for DO NOT CALL, Lapsed and the "different SGA office" alert; Active stays green. ===== */
+.posdetail, .posmodal, .poscards-host { --pk-ban: #dfe9d8; --pk-ban-ink: #22301e; --pk-ins: #fbf6ea; --pk-ins-ink: #2b2a24; --pk-body: #ffffff; --pk-ink: #1f2433;
+  --pk-lbl: #5f6676; --pk-head: #2f4a3a; --pk-head-ink: #ffffff; --pk-red: #b3261e; --pk-green: #1f7a3a; --pk-link: #1f5fbf; --pk-line: #e5e1d6; --pk-row: #f6f3ea; }
+.posdetail.pal-navy { --pk-ban: #e2e8f4; --pk-ban-ink: #18284a; --pk-ins: #fbf8f1; --pk-ins-ink: #26282e; --pk-head: #1b2a4a; --pk-line: #e3e6ee; --pk-row: #f5f6fa; }
+.posdetail.pal-butter { --pk-ban: #f4eec6; --pk-ban-ink: #2c2a12; --pk-ins: #f8f0e2; --pk-ins-ink: #2b261e; --pk-head: #101a4a; --pk-line: #ece3cf; --pk-row: #faf6ec; }
+:root[data-theme='dark'] .posdetail { --pk-ban: #2a3a2e; --pk-ban-ink: #e4eedd; --pk-ins: #24251f; --pk-ins-ink: #ece6d6; --pk-body: #171f30; --pk-ink: #e2e6ee;
+  --pk-lbl: #9aa3b5; --pk-head: #3b5b47; --pk-head-ink: #f2f7f2; --pk-red: #ff7b72; --pk-green: #6fd08a; --pk-link: #8fb4ff; --pk-line: #2c3448; --pk-row: #1c2538; }
+:root[data-theme='dark'] .posdetail.pal-navy { --pk-ban: #22304f; --pk-ban-ink: #e3eaf8; --pk-ins: #1e2536; --pk-ins-ink: #e6e8ee; --pk-head: #33497a; --pk-row: #1b2336; }
+:root[data-theme='dark'] .posdetail.pal-butter { --pk-ban: #3a3620; --pk-ban-ink: #f3ecc6; --pk-ins: #29261f; --pk-ins-ink: #efe6d2; --pk-head: #2d3b78; --pk-row: #222738; }
+.posdetail .poscard { background: var(--pk-body); color: var(--pk-ink); }
+.posdetail .posban { background: var(--pk-ban); color: var(--pk-ban-ink); }
+.posdetail .posins { background: var(--pk-ins); color: var(--pk-ins-ink); }
+:root[data-theme='dark'] .posdetail .posban, :root[data-theme='dark'] .posdetail .posins { filter: none; }
+.posdetail .poskv dt, .posdetail .posgrid dt, .posdetail .poslbl { color: var(--pk-lbl); opacity: 1; }
+.posdetail .posplans th { background: var(--pk-head); color: var(--pk-head-ink); }
+.posdetail .posplans tbody tr:nth-child(even) td { background: var(--pk-row); }
+.posdetail .posdnctext, .posdetail .posalert { color: var(--pk-red); }
+.posdetail .posalert { font-weight: 700; }
+.posdetail .posactive { color: var(--pk-green); }
+.posdetail .posdial { color: var(--pk-link); }
+.posdetail .pcard .poscard { border-top-color: var(--pk-line); }
+.posdetail .pcassoc { color: var(--pk-head); border-bottom-color: var(--pk-head); }
+:root[data-theme='dark'] .posdetail .pcassoc { color: var(--pk-ban-ink); border-bottom-color: var(--pk-head); }
+/* lapsed in red inside the grid too */
+.posdetail .poslapsed { color: var(--pk-red); font-weight: 700; }
+
+/* Night mode for the rest of the POS page (George: "can't even see" the dialer card) */
+:root[data-theme='dark'] .plnum.next { background: rgba(47,158,91,.16); border-color: #3aa76a; }
+:root[data-theme='dark'] .plnum.live { background: rgba(110,150,255,.16); border-color: #7d9cff; }
+:root[data-theme='dark'] .plwho b { color: var(--text); }
+:root[data-theme='dark'] .brief.main { background: rgba(47,158,91,.13); border-color: #3aa76a; }
+:root[data-theme='dark'] .brief { background: var(--panel2); }
+:root[data-theme='dark'] .phmulti, :root[data-theme='dark'] .pldeciders { background: rgba(217,162,27,.12); border-color: rgba(217,162,27,.45); color: var(--text); }
+:root[data-theme='dark'] .plrole, :root[data-theme='dark'] .posmulti { background: rgba(217,162,27,.2); color: #f3d27a; }
+:root[data-theme='dark'] .brrel { background: rgba(140,165,255,.12); color: #c3d1ff; border-color: rgba(140,165,255,.4); }
+:root[data-theme='dark'] .pcmain { background: rgba(140,165,255,.18); color: #c3d1ff; }
+:root[data-theme='dark'] .pcst.good { background: rgba(47,158,91,.2); color: #7fdc9b; }
+:root[data-theme='dark'] .pcst.bad { background: rgba(255,110,100,.16); color: #ff8f86; }
+:root[data-theme='dark'] .pcst.warn { background: rgba(217,162,27,.18); color: #f3d27a; }
+:root[data-theme='dark'] .keys.pos .k.sold { background: rgba(47,158,91,.2); color: #8fe3a8; border-color: #3aa76a; }
+:root[data-theme='dark'] .pcbar:hover { background: var(--panel2); }
+:root[data-theme='dark'] .svcitem.on { background: rgba(47,158,91,.13); }
+.pospal { width: auto !important; font-size: 13px; padding: 6px 8px; }
+
+/* Household people, redesigned (George 12/21 9:53 PM) */
+.hh { display: grid; gap: 12px; }
+.hhgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.hhp { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--panel); display: grid; gap: 10px; align-content: start; }
+.hhhead { display: flex; gap: 10px; align-items: center; }
+.hhav { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+  background: var(--panel2); color: var(--muted); border: 1px solid var(--line); flex: none; }
+.hhname { display: grid; gap: 3px; min-width: 0; }
+.hhname .ppname { font-weight: 650; font-size: 14.5px; }
+.hhname .pencil { opacity: 0; transition: opacity .12s; font-size: 12px; }
+.hhp:hover .pencil, .hhname .pencil:focus-visible { opacity: .7; }
+.hhroles { display: flex; gap: 4px; flex-wrap: wrap; }
+.hhrole { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+.hhrole.key { background: rgba(217,162,27,.14); color: #8a6100; border-color: rgba(217,162,27,.4); }
+:root[data-theme='dark'] .hhrole.key { color: #f3d27a; }
+.hhnums { display: grid; gap: 2px; }
+.hhnum { display: grid; grid-template-columns: 56px auto 1fr auto; align-items: center; gap: 10px; min-height: 34px; padding: 3px 0; border-top: 1px solid var(--line2); font-size: 13px; }
+.hhnum:first-child { border-top: 0; }
+.hhnum > form { grid-column: 1 / -1; }
+.hhlbl { color: var(--muted); font-size: 12px; }
+.hhno { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.hhnum.wrong .hhno { text-decoration: line-through; color: var(--muted); }
+.hhst { justify-self: start; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: var(--panel2); color: var(--muted); }
+.hhst.new { background: rgba(47,158,91,.12); color: #1f7a45; } :root[data-theme='dark'] .hhst.new { color: #7fdc9b; }
+.hhst.wrong { background: rgba(201,74,74,.12); color: #b23b3b; } :root[data-theme='dark'] .hhst.wrong { color: #ff8f86; }
+.hhst.reached { background: rgba(80,120,230,.12); color: #2f55b8; } :root[data-theme='dark'] .hhst.reached { color: #a9bfff; }
+.hhact { display: inline-flex; gap: 10px; align-items: center; justify-self: end; white-space: nowrap; }
+.hhmark { width: auto !important; font-size: 12px !important; padding: 3px 6px !important; height: 26px; border-radius: 6px; }
+.hhdnc { justify-self: start; grid-column: 2 / 4; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #b3261e; padding: 2px 8px; border-radius: 6px;
+  border: 1px solid rgba(179,38,30,.35); background: rgba(179,38,30,.06); white-space: nowrap; }
+:root[data-theme='dark'] .hhdnc { color: #ff8f86; border-color: rgba(255,120,110,.4); background: rgba(255,120,110,.08); }
+.hhfixf, .hhp .ppedit2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hhfixf input, .hhp .ppedit2 input { width: 170px !important; flex: 0 1 170px; }
+.hhp .ppedit2 select { width: auto !important; }
+.hhnone { color: var(--faint); font-size: 12.5px; padding: 4px 0; }
+.hhadd { justify-self: start; font-size: 12.5px; margin-top: 2px; }
+.hhfam { justify-self: start; }
+.hh .ppnew.fam { display: flex; flex-wrap: wrap; gap: 6px; }
+.hh .ppnew.fam input, .hh .ppnew.fam select { width: auto !important; flex: 1 1 140px; }
+.hhnum { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.hhlbl { width: 50px; flex: none; }
+.hhact { margin-left: auto; gap: 12px; }
+.hhmark { max-width: 96px; min-width: 0 !important; }
+.hhx { font-size: 12px; text-decoration: none !important; }
+.hhnum > form { flex-basis: 100%; }
+.hhmark { max-width: 78px; }

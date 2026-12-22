@@ -217,6 +217,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const f = houseFacts(c, d.now);
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
   // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
+  const [pal, setPal] = usePalette();
   const briefs0 = insuredBriefs(c, d.now);
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
@@ -236,11 +237,14 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, [c.id]);
   const addr = main ? `${main.street}, ${main.city}, ${main.state} ${main.zip}` : `${c.city}, ${c.state}`;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-  return <div className="posdetail">
+  return <div className={`posdetail pal-${pal}`}>
     <div className="posnav">
       <button className="btn" onClick={onBack} title="See every household in a list (Esc)"><Ic d={IC.back} /> List view</button>
       <b>{pos >= 0 ? `Household ${pos + 1} of ${total}` : ''}</b>
       <span className="posnavr">
+        <select className="pospal" value={pal} onChange={e => setPal(e.target.value as Pal)} aria-label="Policy colors" title="Policy colors">
+          <option value="sage">Colors: Sage</option><option value="navy">Colors: Navy</option><option value="butter">Colors: Butter</option>
+        </select>
         {extra}
         <button className="btn sq" disabled={pos <= 0} onClick={() => onGo(-1)} title="Previous household (↑)" aria-label="Previous household"><Ic d={IC.up} /></button>
         <button className="btn sq" disabled={pos < 0 || pos >= total - 1} onClick={() => onGo(1)} title="Next household (↓)" aria-label="Next household"><Ic d={IC.down} /></button>
@@ -296,6 +300,13 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
       <PosLine c={c} d={d} api={api} />
     </div>
   </div>;
+}
+
+type Pal = 'sage' | 'navy' | 'butter';
+/** Policy colors, kept per browser (George picks the team default later). */
+function usePalette() {
+  const [pal, set] = useState<Pal>(() => { try { const v = localStorage.getItem('dispatch-pos-palette'); return v === 'navy' || v === 'butter' ? v : 'sage'; } catch { return 'sage'; } });
+  return [pal, (v: Pal) => { set(v); try { localStorage.setItem('dispatch-pos-palette', v); } catch { /* */ } }] as const;
 }
 
 /** Call any number: one already on the household keeps its history; a new one is added to the insured first. */
@@ -437,31 +448,42 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
   const [addOpen, setAddOpen] = useState(false);
   const save = (label: string, x: Contact, msg: string) => d.batch(label, { changed: [x] }, msg);
   const mark = (n: PosNumber, r: PosNumResult) => save('POS number', markNumber(c, n.id, r, Date.now()), `${phone(n.num)}: ${RES_LABEL[r]}.`);
-  return <div className="pospeople">
-    {people.map(pp => <div key={pp.id} className="posperson">
-      <div className="pphead"><NameEdit name={pp.name} onSave={v => save('POS edit', renamePerson(c, pp.id, v), 'Name saved.')} />
-        <span className="pproles">{pp.roles.join(' · ')}</span></div>
-      {pp.numbers.map(n => <div key={n.id} className={`ppnum ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
-        {edit === n.id ? <NumEdit n={n} onCancel={() => setEdit(null)} onSave={(num, label) => { save('POS edit', setNumber(c, n.id, { num, label }), 'Number saved.'); setEdit(null); }}
-          onRemove={() => { save('POS edit', removeNumber(c, n.id), 'Number removed.'); setEdit(null); }} /> : <>
-          <span className="pplabel">{n.label}:</span>
-          {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
-          <span className="ppno">{phone(n.num)}</span>
-          <span className="ppres">{n.last ? <span className={`ppst ${n.last.result}`}>{RES_LABEL[n.last.result]} · {md(n.last.at, TZ)}</span> : n.num ? <span className="ppst new">Not tried</span> : null}</span>
-          {n.num && <select className="ppmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
-            <option value="">Mark…</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>}
-          <button className="linkish ppedit" onClick={() => setEdit(n.id)}>Edit</button>
-          </>}
-        </>}
+  const initials = (nm: string) => nm.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  return <div className="hh">
+    <div className="hhgrid">
+      {people.map(pp => <div key={pp.id} className="hhp">
+        <div className="hhhead">
+          <span className="hhav" aria-hidden>{initials(pp.name)}</span>
+          <div className="hhname"><NameEdit name={pp.name} onSave={v => save('POS edit', renamePerson(c, pp.id, v), 'Name saved.')} />
+            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
+        </div>
+        <div className="hhnums">
+          {pp.numbers.map(n => <div key={n.id} className={`hhnum ${n.last?.result === 'wrong' ? 'wrong' : ''} ${!n.num ? 'fix' : ''}`}>
+            {edit === n.id ? <NumEdit n={n} onCancel={() => setEdit(null)} onSave={(num, label) => { save('POS edit', setNumber(c, n.id, { num, label }), 'Number saved.'); setEdit(null); }}
+              onRemove={() => { save('POS edit', removeNumber(c, n.id), 'Number removed.'); setEdit(null); }} /> : <>
+              <span className="hhlbl">{n.label}</span>
+              {!n.num ? <FixSlot n={n} onSave={num => save('POS edit', setNumber(c, n.id, { num, label: n.label }), `${n.label} number saved.`)} onRemove={() => save('POS edit', removeNumber(c, n.id), 'Removed.')} /> : <>
+                <span className="hhno">{phone(n.num)}</span>
+                <span className={`hhst ${n.last ? n.last.result : 'new'}`}>{n.last ? `${RES_LABEL[n.last.result]} · ${md(n.last.at, TZ)}` : 'Not tried'}</span>
+                <span className="hhact">
+                  <select className="hhmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
+                    <option value="">Mark</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>
+                  <button className="linkish" onClick={() => setEdit(n.id)}>Edit</button>
+                </span>
+              </>}
+            </>}
+          </div>)}
+          {!pp.numbers.length && adding !== pp.id && <div className="hhnone">No number on file</div>}
+          {adding === pp.id ? <NumEdit n={{ id: '', num: '', label: 'Mobile' }} onCancel={() => setAdding(null)} onSave={(num, label) => { save('POS edit', addNumber(c, pp.id, num, label), 'Number added.'); setAdding(null); }} />
+            : <button className="linkish hhadd" onClick={() => setAdding(pp.id)}>+ Add a number</button>}
+        </div>
       </div>)}
-      {adding === pp.id ? <NumEdit n={{ id: '', num: '', label: 'Mobile' }} onCancel={() => setAdding(null)} onSave={(num, label) => { save('POS edit', addNumber(c, pp.id, num, label), 'Number added.'); setAdding(null); }} />
-        : <button className="linkish ppadd" onClick={() => setAdding(pp.id)}>+ Add a number</button>}
-    </div>)}
+    </div>
     {addOpen ? <FamilyForm onCancel={() => setAddOpen(false)} onSave={(name, rel, num, label) => {
       let x = addPerson(c, name, rel);
       if (num) { const pp = peopleOf(x)[peopleOf(x).length - 1]; x = addNumber(x, pp.id, num, label); }
       save('POS edit', x, `${name} added to the household.`); setAddOpen(false);
-    }} /> : <button className="linkish ppadd" onClick={() => setAddOpen(true)}>+ Add a family member</button>}
+    }} /> : <button className="btn sm hhfam" onClick={() => setAddOpen(true)}>+ Add a family member</button>}
   </div>;
 }
 
@@ -472,14 +494,18 @@ const okNum = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').l
 /** A phone field that held words on the Impact form (like DO NOT CALL): shown as written, with a box for the right number. */
 function FixSlot({ n, onSave, onRemove }: { n: PosNumber; onSave: (num: string) => void; onRemove: () => void }) {
   const [num, setNum] = useState('');
-  return <span className="ppfix">
-    <span className="posdnctext" title="Written on the Impact form instead of a number">{n.formText || 'No number'}</span>
-    <form onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
-      <input value={num} onChange={e => setNum(e.target.value)} placeholder={`Type the right ${n.label.toLowerCase()} number`} aria-label={`Right ${n.label} number`} inputMode="tel" />
-      <button className="btn sm primary" disabled={!okNum(num)}>Save</button>
-    </form>
-    <button className="linkish danger" onClick={onRemove} title="No number to put here">Remove</button>
-  </span>;
+  const [open, setOpen] = useState(false);
+  if (!open) return <>
+    <span className="hhdnc" title="Impact's form has this written instead of a number">{n.formText || 'No number'}</span>
+    <span className="hhact"><button className="linkish" onClick={() => setOpen(true)}>Fix</button>
+      <button className="linkish muted hhx" onClick={onRemove} title="Remove: nothing to put here" aria-label={`Remove the ${n.label.toLowerCase()} line`}>✕</button></span>
+  </>;
+  return <form className="hhfixf" onSubmit={e => { e.preventDefault(); if (okNum(num)) onSave(num); }}>
+    <input autoFocus value={num} onChange={e => setNum(e.target.value)} placeholder="(555) 555-5555" aria-label={`Right ${n.label} number`} inputMode="tel"
+      onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }} />
+    <button className="btn sm primary" disabled={!okNum(num)}>Save</button>
+    <button type="button" className="btn sm" onClick={() => setOpen(false)}>Cancel</button>
+  </form>;
 }
 
 function FamilyForm({ onSave, onCancel }: { onSave: (name: string, rel: string, num: string, label: string) => void; onCancel: () => void }) {
@@ -537,7 +563,7 @@ export function PolicyCard({ p, assoc, onDial }: { p: PosPolicy; assoc?: boolean
     if (f) return <span className="posdnctext">{f.text}</span>;
     return num && onDial ? <button className="posdial" onClick={() => onDial(num)} title={`Call ${phone(num)}`}>{num}</button> : num;
   };
-  const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
+  const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={(k === 'Stage' || k === 'StatusCode') && /laps|declin|terminat|surrend/i.test(p.fields[k] ?? '') ? 'poslapsed' : k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
   return <div className={`poscard ${assoc ? 'assoc' : ''}`}>
     {!assoc && <div className="posban"><b>{p.name} &nbsp;{p.age} &nbsp;{p.gender}</b><span><small>Owner(s):</small><br />{p.owners || p.owner}</span></div>}
     <div className="posins">

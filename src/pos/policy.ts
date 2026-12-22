@@ -640,7 +640,8 @@ export function ownerPayerOf(c: Contact, name: string): { owner: number; payer: 
 export function relationGuess(main: InsuredBrief, o: InsuredBrief): string {
   const a = parseInt(main.age, 10), b = parseInt(o.age, 10);
   const female = /^f/i.test(o.gender), male = /^m/i.test(o.gender);
-  const named = (list: string[], who: string) => list.some(x => samePerson(x, who) || (!/\s/.test(x.trim()) && nameParts(who).first === x.trim().toUpperCase()));
+  // a beneficiary with the same first name but another last name is often a maiden name ("MARIAH WILLIS" for Mariah Jimenez)
+  const named = (list: string[], who: string) => list.some(x => samePerson(x, who) || firstKey(nameParts(x.includes(' ') || x.includes(',') ? x : `${x} ${nameParts(who).last}`).first) === firstKey(nameParts(who).first));
   const linked = named(main.benes, o.name) || named(o.benes, main.name) || named(o.owners, main.name) || named(o.payers, main.name)
     || named(main.owners, o.name) || named(main.payers, o.name);
   const spouseField = (main.spouse && samePerson(main.spouse, o.name)) || (o.spouse && samePerson(o.spouse, main.name));
