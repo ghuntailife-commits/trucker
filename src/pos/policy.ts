@@ -617,7 +617,7 @@ export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   if (/^(ADB|ADD|AD&D|AD)$/.test(p) || /^ADB/.test(p)) return 'acc';
   if (/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(p)) return null;
   if (/TERM|^T\d|^(CTR|STR|RTR|TR|CR)$/.test(p)) return 'term';
-  if (/^(?:WHOLE LIFE\b|[NX]?WL[A-Z0-9]*$)/.test(p)) return 'wl';
+  if (/^(?:WHOLE LIFE\b|[LNRX]?WL[A-Z0-9]*$)/.test(p)) return 'wl';
   return null;
 }
 export function unclassifiedPlans(policies: PosPolicy[]) {
@@ -663,12 +663,14 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
   return out.map(({ key: _k, ...b }) => b);
 }
 /** How many in-force policies each person owns and pays for (blank owner on Impact = the insured owns it). */
-export function ownerPayerOf(c: Contact, name: string): { owner: number; payer: number } {
+export function ownerPayerOf(c: Contact, name: string, mode: 'priority' | 'recorded' = 'priority'): { owner: number; payer: number } {
   let owner = 0, payer = 0;
   for (const p of c.pos?.policies ?? []) {
     if (isWithdrawn(p) || isLapsed(p) || isPending(p)) continue;
     if (splitNames(ownerName(p)).some(o => samePerson(ownerDisplay(o), name))) owner++;
-    if (payerName(p) && samePerson(ownerDisplay(payerName(p)), name)) payer++;
+    // Preserve owner fallback for call priority. Never label it as a recorded payer.
+    const raw = payerName(p) || (mode==='priority' ? ownerName(p) : '');
+    if (raw && samePerson(ownerDisplay(raw), name)) payer++;
   }
   return { owner, payer };
 }

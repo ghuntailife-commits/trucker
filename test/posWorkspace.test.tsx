@@ -75,7 +75,7 @@ it('uses the main banner only when the policy owner is absent and never infers a
  const p:PosPolicy={...record('LANE, AVERY'),owners:'LANE, MORGAN'};
  const c={pos:{policies:[p]}} as Contact;
  expect(insuredBriefs(c,1)[0]).toMatchObject({owners:['Morgan Lane'],payers:[]});
- expect(ownerPayerOf(c,'Morgan Lane')).toEqual({owner:1,payer:0});
+ expect(ownerPayerOf(c,'Morgan Lane','recorded')).toEqual({owner:1,payer:0});
  p.owner='LANE CASEY';
  expect(insuredBriefs(c,1)[0].owners).toEqual(['Casey Lane']);
  p.owner='';p.assocOf='123';
@@ -91,4 +91,10 @@ it('keeps unconfirmed codes and accidental base benefits out of life totals',()=
  expect(unclassifiedPlans(policies)).toEqual(['STRC10FN','UNVERIFIED']);
  expect(coverageKind('STRC10FN')).toBeNull();
  expect(coverageKind('NWLPFS')).toBe('wl');
+});
+
+it('recognizes documented L and R whole life variants without classifying unknown prefixes',()=>{
+  for(const plan of ['LWLRFN','LWLRMN','LWLRFS','RWLRFS'])expect(coverageKind(plan)).toBe('wl');
+  expect(coverageKind('ZWLRFS')).toBeNull();
+  expect(coverageKind('STRC10FN')).toBeNull();
 });

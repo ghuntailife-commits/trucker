@@ -151,7 +151,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                 const activeInsured=briefs.filter(b=>b.active>0);
                 const unique=(names:string[])=>names.filter((name,i)=>names.findIndex(other=>samePerson(name,other))===i);
                 const owners=unique(briefs.flatMap(b=>b.owners)), payers=unique(briefs.flatMap(b=>b.payers));
-                const sameRoles=owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
+                const partialPayer=history.inForce.some(p=>!p.payer?.trim());
+                const sameRoles=!partialPayer&&owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
                 const wl=briefs.reduce((s,b)=>s+b.wl,0), term=briefs.reduce((s,b)=>s+b.term,0), acc=briefs.reduce((s,b)=>s+b.acc,0);
                 const kind=tagKind(c.tag);
                 const missing=!hasNum(c)&&kind==='none'&&!c.dials;
@@ -175,7 +176,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                     <strong>{history.inForce.length} of {f.policies} active{activeInsured.length>0?' · '+activeInsured.length+' insured':''}</strong>
                     {activeInsured.length>1&&<small>Insured · {activeInsured.map(b=>b.name).join(', ')}</small>}
                     {!!owners.length&&<small>{sameRoles?'Owner & payer':'Owner'} · {owners.join(', ')}</small>}
-                    {!sameRoles&&!!payers.length&&<small className={list.payer}>Payer · {payers.join(', ')}</small>}
+                    {!sameRoles&&!!payers.length&&<small className={list.payer}>{partialPayer?'Payer on some policies':'Payer'} · {payers.join(', ')}</small>}
                     {!!flags.length&&<small className={list.warn}>{flags.join(' · ')}</small>}
                   </td>
                   <td><span className={list.mobile}>Coverage &amp; premium</span>
@@ -449,8 +450,9 @@ const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').repl
 function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;c: Contact; d: D; api: PosCallApi }) {
   const people = peopleOf(c);
   // owners and payers first: they make the decision (George 12/21 9:38 PM: reach the payer and owner if you can)
-  const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
-  const weight = (id: string) => { const r = op.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
+  const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name, 'recorded')]));
+  const priority = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
+  const weight = (id: string) => { const r = priority.get(id); return r ? (r.owner ? 2 : 0) + (r.payer ? 1 : 0) : 0; };
   const nums = people.flatMap(pp => pp.numbers.filter(n => n.num).map(n => ({ pp, n }))).sort((a, b) => weight(b.pp.id) - weight(a.pp.id));
   const deciders = people.filter(pp => weight(pp.id) > 0);
   const next = callable(c)[0];
@@ -573,7 +575,7 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
         <div className="hhhead">
           <span className="hhav" aria-hidden>{initials(pp.name)}</span>
           <div className="hhname"><NameEdit name={pp.name} onSave={v => save('POS edit', renamePerson(c, pp.id, v), 'Name saved.')} />
-            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
+            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name, 'recorded'); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
         </div>
         <div className="hhnums">
           {pp.numbers.map(n => <div key={n.id} className={`hhnum ${n.last?.result === 'wrong' ? 'wrong' : ''} ${!n.num ? 'fix' : ''}`}>
