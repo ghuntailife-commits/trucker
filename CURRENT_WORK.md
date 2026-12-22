@@ -228,3 +228,6 @@ Codex scope on #2 only, CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md 
 
 ## LIVE: PR #32 (2026-12-22 ~12:10 PM ET)
 George approved. #32 (c776f77) squashed onto ac38157. Production commit is 88bc15c9b687e54831944d7b74114355af0e849a; its files match the tested combination exactly (883/883). Vercel deployment completed. No migration. Rollback: ac38157. #31 is demo only and #23 / #26 are not deployed. Branches should merge main 88bc15c before their next review.
+
+## 2026-12-22 · Codex · Impact importer prototype
+George confirms agency approval for POS import automation. Reserve tools/impact-import/ on review/impact-import from 88bc15c, plus CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. Isolated Chrome extension with synthetic tests only. Claude owns matching and save safeguards. No changes to Dispatch production, no scheduled job, live capture or save.
