@@ -73,3 +73,6 @@ Also reserving app/ui/reminders.tsx, app/ui/experienceMetrics.ts and test/experi
 
 ## Codex · isolated preview only
 Separate review/dispatch-sample branch from #16 for George. Files vercel.json and scripts/dispatch-sample.mjs only. Static browser bundle with no server API or project environment, repository sample contacts and local-only controls. Never merge this preview branch.
+
+## Codex · Results interaction and responsive verification
+#16 app/page.tsx, app/globals.css, app/ui/{results,charts,periodReview,resultsHub,commandCenter,shared,weekGrid,appointments,queueProgress,library,contacts,profile}.tsx, related CSS modules, app/ui/experienceMetrics.ts and test/experienceMetrics.test.ts for chart details, loading feedback, mobile and themes. #17 scripts/dispatch-sample.mjs and vercel.json for isolated regression checks and responsive preview controls. No changes to dialing, calendar storage or providers.
