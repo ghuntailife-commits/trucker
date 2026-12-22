@@ -136,3 +136,6 @@ Sync #32 with main, check app/ui/pos.tsx, posWorkspace.tsx and posWorkspace.modu
 
 ## 2026-12-22 · Codex · POS integration
 Also update src/pos/policy.ts (shared display helpers only), src/pos/brief.ts and test/posBrief.test.ts to align the AI brief with the prior decline UI. Cancel pending UI dial timers on navigation. No changes to routing, disposition or number selection rules.
+
+## 2026-12-22 · Codex · POS integration
+George clarified service-first workflow. Add prominent per-insured life and monthly totals, payment review by individual policy, and multi-year examples to the reserved POS files. Verify sums across years and excluded statuses. No inferred fully funded status.
