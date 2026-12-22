@@ -6,6 +6,8 @@
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
+import w from './posWorkspace.module.css';
+import { Navigation, ServiceReview, jump, policiesFor } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -104,8 +106,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
   if (cur) {
     const i = order.indexOf(cur.id);
     return <>
-      <section className="hero poshero2">{strip}</section>
-      <Household c={cur} d={d} pos={i} total={order.length} api={api}
+      <section className={`hero poshero2 ${w.strip}`}>{strip}</section>
+      <Household key={cur.id} c={cur} d={d} pos={i} total={order.length} api={api}
         onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
         extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
       {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
@@ -147,7 +149,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                   const ins = peopleOf(c).filter(x => x.roles.includes('Insured'));
                   const left = callable(c).filter(x => !x.n.last).length, fix = nums.filter(n => !n.num).length;
                   return <tr key={c.id} onClick={() => { setView('page'); openHouse(c.id); }}>
-                    <td className="strong"><span className="poslink">{c.first} {c.last}</span>
+                    <td className="strong"><button type="button" className={`poslink ${w.listName}`}>{c.first} {c.last}</button>
                       {f.policies > 1 && <span className="poscomb" title={`${f.policies} policies in the household`}>{f.policies} policies</span>}
                       {ins.length > 1 && <span className="posmulti" title={ins.map(x => x.name).join(', ')}>{ins.length} insured</span>}</td>
                     <td className="num">{f.age}</td>
@@ -223,6 +225,25 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
+  const [person,filter]=useState('');
+  const [folded,fold]=useState<Set<string>>(()=>new Set());
+  const [drawer,setDrawer]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const el=root.current,nav=el?.querySelector<HTMLElement>('#pos-nav');
+    if(!el||!nav||typeof ResizeObserver==='undefined')return;
+    const observer=new ResizeObserver(()=>el.style.setProperty('--dock',nav.offsetHeight+6+'px'));
+    observer.observe(nav);return ()=>observer.disconnect();
+  },[]);
+  const displayed=policiesFor(ordered,person);
+  const latest=c.tag?lastActivity(c):'';
+  const activeCall=api.call?.id===c.id;
+  useEffect(()=>{if(activeCall)setDrawer(true)},[activeCall]);
+  function focusPolicy(name:string,policy?:PosPolicy){
+    filter(name);
+    fold(new Set(policy?ordered.filter(x=>x!==policy).map(p=>p.policyNumber):[]));
+    requestAnimationFrame(()=>{jump('Policies');if(policy)document.getElementById('policy-'+policy.policyNumber)?.scrollIntoView({block:'start'})});
+  }
   // keyboard: up/down (or K/J) move between households, Esc to the list, when not typing
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -231,43 +252,50 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
       if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); onGo(1); }
       else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); onGo(-1); }
-      else if (e.key === 'Escape') onBack();
+      else if (e.key === 'Escape') {if(drawer&&matchMedia('(max-width:1100px)').matches)setDrawer(false);else onBack();}
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [onGo, onBack]);
+  }, [onGo, onBack,drawer]);
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, [c.id]);
   const addr = main ? `${main.street}, ${main.city}, ${main.state} ${main.zip}` : `${c.city}, ${c.state}`;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-  return <div className={`posdetail pal-${pal}`}>
+  return <div ref={root} className={`posdetail pal-${pal} ${w.root}`}>
+    <div className={w.dock} id="pos-nav">
     <div className="posnav">
       <button className="btn" onClick={onBack} title="See every household in a list (Esc)"><Ic d={IC.back} /> List view</button>
       <b>{pos >= 0 ? `Household ${pos + 1} of ${total}` : ''}</b>
+      <span className={w.identity}>{c.first} {c.last}</span>
+      <button className={w.mobile} aria-expanded={drawer} aria-controls="pos-line" onClick={()=>setDrawer(!drawer)}>{drawer?'Close':activeCall?'On call':'Dialer'}</button>
       <span className="posnavr">
         {extra}
         <button className="btn sq" disabled={pos <= 0} onClick={() => onGo(-1)} title="Previous household (↑)" aria-label="Previous household"><Ic d={IC.up} /></button>
         <button className="btn sq" disabled={pos < 0 || pos >= total - 1} onClick={() => onGo(1)} title="Next household (↓)" aria-label="Next household"><Ic d={IC.down} /></button>
       </span>
     </div>
-    <div className="posgrid2">
+    <Navigation close={()=>setDrawer(false)}/>
+    </div>
+    <div className="posgrid2" data-drawer={drawer}>
       <div className="posmain">
-        <section className="panel poshero">
+        <section id="pos-Overview" tabIndex={-1} className="panel poshero">
           <div className="phtop">
             <div>
-              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed ? ` · ${f.lapsed} lapsed` : ''}</div>
+              <div className="eyebrow">POS household · {f.policies} polic{f.policies === 1 ? 'y' : 'ies'}{f.lapsed>0 && <button className={w.alert} onClick={()=>jump('Service')}>{f.lapsed} inactive · Review</button>}</div>
               <h2 className="serif name">{c.first} {c.last}</h2>
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Coverage in force</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
+              <div><span>Base coverage in force</span><b>{f.coverage ? money(f.coverage) : '—'}</b></div>
               <div><span>Premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
           {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people insured in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
+          {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
-            <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy · focus here</span> : null}{(() => { const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
+            <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy</span> : null}{(() => { const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
             <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
+            <div className={w.bene}><small>Beneficiary on file</small> {b.benes.join(' · ')||'Not listed'}</div>
             <div className="brnums">
               <div><span>Whole life</span><b>{b.wl ? money(b.wl) : '—'}</b></div>
               <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
@@ -275,29 +303,36 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div><span>Premium</span><b>{b.monthly ? `${pct(b.monthly)}/mo` : '—'}</b></div>
             </div>
             <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
+            <button className={w.link} onClick={()=>focusPolicy(b.name)}>View policies for {b.name.split(' ')[0]} →</button>
           </div>)}</div>
-          {c.tag && <div className="phtag"><span className="pill">{tagShort(c.tag)}{c.callAt && isOpen(c) ? ` · ${mdTime(c.callAt, TZ)}` : ''}</span></div>}
         </section>
 
         <PosAiBrief c={c} />
 
-        <section className="panel">
-          <div className="phead"><h3>Policies</h3><small className="muted">Every policy in the household. Click a phone number in a policy to call it.</small></div>
-          <div className="pcards">{ordered.map((p, i) => <Fragment key={p.policyNumber}>
-            {i === 1 && <div className="pcassoc">Associated Household Policies</div>}
-            <PolicySummary p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />
+        <section className="panel" tabIndex={-1} id="pos-Policies">
+          <div className="phead"><h3>Policies</h3><small className="muted">{displayed.length} of {ordered.length} · Select a policy to see the full record.</small></div>
+          <div className={w.filters}>
+            <button aria-pressed={!person} onClick={()=>filter('')}>All insured</button>
+            {briefs.map(b=><button key={b.name} aria-pressed={person===b.name} onClick={()=>filter(b.name)}>{b.name}</button>)}
+            <button className={w.collapse} onClick={()=>fold(new Set(displayed.every(p=>folded.has(p.policyNumber))?[]:ordered.map(p=>p.policyNumber)))}>{displayed.every(p=>folded.has(p.policyNumber))?'Expand all':'Collapse all'}</button>
+          </div>
+          {!displayed.length&&<p>No matching policies. Select All insured to review the household.</p>}
+          <div className="pcards">{displayed.map((p, i) => <Fragment key={p.policyNumber}>
+            {i === 1 && !person && <div className="pcassoc">Associated Household Policies</div>}
+            <PolicySummary open={!folded.has(p.policyNumber)} toggle={()=>fold(prev=>{const next=new Set(prev);if(next.has(p.policyNumber))next.delete(p.policyNumber);else next.add(p.policyNumber);return next})} p={p} isMain={p === main} onDial={api.inCall ? undefined : num => callNum(c, num, api)} />
           </Fragment>)}</div>
         </section>
 
-        <section className="panel">
+        <section className="panel" tabIndex={-1} id="pos-Household">
           <div className="phead"><h3>Household</h3><small className="muted">Everyone on the policies and their family, with their numbers. Fix DO NOT CALL numbers here.</small></div>
           <PeoplePanel c={c} d={d} />
         </section>
 
-        <ServicePanel key={c.id} c={c} d={d} />
         <PosNotes c={c} d={d} />
+        <ServicePanel key={c.id} c={c} d={d} />
+        <ServiceReview policies={ordered} fix={needsFixing(c)} open={p=>focusPolicy('',p)}/>
       </div>
-      <PosLine c={c} d={d} api={api} />
+      <PosLine c={c} d={d} api={api} lastNote={f.lastNote} close={()=>setDrawer(false)}/>
     </div>
   </div>;
 }
@@ -306,18 +341,23 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
 function PosAiBrief({ c }: { c: Contact }) {
   const { b, busy, err, make } = usePosBrief(c);
   const [open, setOpen] = useState(true);
-  return <section className="panel posai">
-    <div className="phead"><h3>Policy brief</h3><small className="muted">AI, from the AIL guides, workshops and POS training in Spotter</small>
+  return <section id="pos-Brief" tabIndex={-1} className="panel posai">
+    <div className="phead"><h3>AI policy brief</h3><small className="muted">Check against the policy before discussing coverage.</small>
       <span className="posaibtns">{b && <button className="linkish" onClick={() => setOpen(o => !o)}>{open ? 'Fold' : 'Show'}</button>}
         <button className="btn sm" disabled={busy} onClick={make}>{busy ? 'Reading the policies…' : b ? 'Write it again' : 'Write the brief'}</button></span></div>
     {err && <p className="hint posbad">{err}</p>}
     {!b && !busy && !err && <p className="hint">Decodes the codes on these policies (RATED, PERM TABL, POL MD, AP1GO and the rest), sums up what the household has, and lays out a plan for adding coverage.</p>}
     {busy && !b && <p className="hint">Reading the policies and Spotter&rsquo;s guides. This takes about 15 seconds.</p>}
     {b && open && <div className="aibody">
-      {b.snapshot.length > 0 && <div className="aisec"><h4>Snapshot</h4><ul>{b.snapshot.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {b.snapshot.length > 0 && <div className="aisec"><h4>Coverage overview</h4><ul>{b.snapshot.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       {b.opportunities.length > 0 && <div className="aisec opp"><h4>Opportunities</h4><ul>{b.opportunities.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       {b.plan.length > 0 && <div className="aisec plan"><h4>Plan for the call</h4><ol>{b.plan.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
-      {b.watch.length > 0 && <div className="aisec watch"><h4>Watch out</h4><ul>{b.watch.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {b.watch.length > 0 && <div className="aisec watch"><h4>Service considerations</h4><ul>{b.watch.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      <div className="aisec"><h4>Questions to ask</h4><ul>
+        <li>Has anything changed since your last policy review?</li>
+        <li>Who should we confirm as the beneficiary on each policy?</li>
+        {needsFixing(c)>0&&<li>What is the best number to reach you on?</li>}
+      </ul><small className="muted">Standard review questions</small></div>
       {b.codes.length > 0 && <div className="aisec codes"><h4>What the codes mean</h4><dl>{b.codes.map((x, i) => <Fragment key={i}><dt>{x.code}</dt><dd>{x.meaning}</dd></Fragment>)}</dl></div>}
       {b.sources.length > 0 && <div className="aisrc muted">Sources: {b.sources.map(s => `[${s.n}] ${s.title}`).join(' · ')}</div>}
     </div>}
@@ -339,14 +379,13 @@ function callNum(c: Contact, raw: string, api: PosCallApi) {
 
 /** A policy in Impact's own layout (George, 12/21 9:27 PM: keep the policy layout, add a Dispatch touch): a slim Dispatch bar
  *  on top (plan, number, status, coverage, premium; click to fold), then the policy exactly as Impact lays it out. */
-function PolicySummary({ p, isMain, onDial }: { p: PosPolicy; isMain: boolean; onDial?: (num: string) => void }) {
-  const [open, setOpen] = useState(true);
+function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle:()=>void; p: PosPolicy; isMain: boolean; onDial?: (num: string) => void }) {
   const b = basePlan(p), st = policyStatus(p);
   const issued = impactDate(p.fields.IssueDate);
   const tone = st === 'Lapsed' || st === 'Declined' ? 'bad' : st === 'Pending' || st === 'Withdrawn' ? 'warn' : 'good';
   const yrs = issued ? yearsSince(issued, Date.now()) : null;
-  return <div className={`pcard ${tone} ${open ? 'open' : ''}`}>
-    <button className="pcbar" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+  return <div id={'policy-'+p.policyNumber} className={`pcard ${tone} ${open ? 'open' : ''}`}>
+    <button className="pcbar" onClick={toggle} aria-expanded={open}>
       <span className="pcbarl"><b>{b?.plan ?? 'Policy'}</b> <span className="muted">#{p.policyNumber}</span>{isMain ? <span className="pcmain">Main</span> : null}
         <span className="pcwho">{titleCase(`${p.first} ${p.last}`)}{p.age ? `, ${p.age}` : ''}</span></span>
       <span className="pcbarr">
@@ -357,13 +396,13 @@ function PolicySummary({ p, isMain, onDial }: { p: PosPolicy; isMain: boolean; o
         <span className="pcchev" aria-hidden>{open ? '▾' : '▸'}</span>
       </span>
     </button>
-    {open && <PolicyCard p={p} assoc={!isMain} onDial={onDial} />}
+    {open && <PolicyCard compact p={p} assoc={!isMain} onDial={onDial} />}
   </div>;
 }
 const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 
 /** The dialer for a household: every number with its own Call, Dial all (back to back), dialpad, result keys plus Sold. */
-function PosLine({ c, d, api }: { c: Contact; d: D; api: PosCallApi }) {
+function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;c: Contact; d: D; api: PosCallApi }) {
   const people = peopleOf(c);
   // owners and payers first: they make the decision (George 12/21 9:38 PM: reach the payer and owner if you can)
   const op = new Map(people.map(pp => [pp.id, ownerPayerOf(c, pp.name)]));
@@ -410,21 +449,23 @@ function PosLine({ c, d, api }: { c: Contact; d: D; api: PosCallApi }) {
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
-  return <aside className="panel line posline2">
+  return <aside id="pos-line" className="panel line posline2">
     <div className="lhead"><div className="eyebrow">Dial this household</div>
       <span className="muted">{localTime(c.zone, d.now)} for them</span></div>
     {onCall && <button className="callbtn live" onClick={() => api.onEnd(c)} title="Hung up? End the call here, then pick how it went">
       <span className="cb-txt"><small className="cb-lbl">On the call <b>{fmtSecs(Math.round((Date.now() - (api.call?.at ?? Date.now())) / 1000))}</b>{round ? ' · Dial all' : ''}</small>
         <span className="cb-num">{curNum ? `${curNum.pp.name.split(' ')[0]} · ${curNum.n.label} ${phone(curNum.n.num)}` : api.call?.num}</span></span>
       <span className="endcall">End</span></button>}
-    {deciders.length > 0 && <div className="pldeciders"><b>Reach the owner or payer:</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
+    {lastNote&&<button className={w.last} onClick={()=>{close();jump('Notes')}}><b>Latest note →</b><span>{lastNote}</span></button>}
+    {deciders.length > 0 && <div className="pldeciders"><b>Owner &amp; payer</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
     <div className="plnums">
       {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
+          {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}
           <small className="muted">{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
-        <button className="btn sm callbtn2" disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => api.onCallNumber(c, n.id)}><Ic d={IC.phone} /> Call</button>
+        <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || n.last?.result === 'wrong'} onClick={() => api.onCallNumber(c, n.id)}><Ic d={IC.phone} /> Call</button>
       </div>)}
-      {!nums.length && <p className="hint">No numbers yet. Add one in Household, or use the dialpad.</p>}
+      {!nums.length && <p className="hint">No numbers yet. <button className="linkish" onClick={()=>{close();jump('Household')}}>Review household numbers</button></p>}
     </div>
     <div className="plbar">
       <button className="btn primary" disabled={api.inCall || !callable(c).length} onClick={dialAll} title="Calls each number in the household, one after another, when you mark No answer, Voicemail or Wrong number">Dial all {callable(c).length}</button>
@@ -572,13 +613,16 @@ function NameEdit({ name, onSave, big }: { name: string; onSave: (v: string) => 
 const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** The policy laid out like Impact's page: banner, insured block, billing grid, plan table, comments and alerts.
  *  An associated household policy has no banner, like on Impact. */
-export function PolicyCard({ p, assoc, onDial }: { p: PosPolicy; assoc?: boolean; onDial?: (num: string) => void }) {
+export function PolicyCard({ p, assoc, onDial,compact=false }: { compact?:boolean; p: PosPolicy; assoc?: boolean; onDial?: (num: string) => void }) {
   const ph = (num: string, which: 'home' | 'mobile') => {
     const f = fixOf(p).find(x => x.which === which);
     if (f) return <span className="posdnctext">{f.text}</span>;
     return num && onDial ? <button className="posdial" onClick={() => onDial(num)} title={`Call ${phone(num)}`}>{num}</button> : num;
   };
-  const grid = (keys: readonly string[]) => keys.map(k => <Fragment key={k}><dt>{k}</dt><dd className={(k === 'Stage' || k === 'StatusCode') && /laps|declin|terminat|surrend/i.test(p.fields[k] ?? '') ? 'poslapsed' : k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
+  const [showBlanks,setBlanks]=useState(false);
+  const empty=(key:string)=>!String(p.fields[key]??'').trim();
+  const missing=[...GRID_LEFT,...GRID_RIGHT].filter(empty).length;
+  const grid = (keys: readonly string[]) => keys.filter(k=>!compact||showBlanks||!empty(k)).map(k => <Fragment key={k}><dt title={k}>{compact?k.replace(/([a-z])([A-Z])/g,'$1 $2').replace('Paidto','Paid to'):k}</dt><dd className={(k === 'Stage' || k === 'StatusCode') && /laps|declin|terminat|surrend/i.test(p.fields[k] ?? '') ? 'poslapsed' : k === 'Stage' && /active/i.test(p.fields[k] ?? '') ? 'posactive' : ''}>{p.fields[k] ?? ''}</dd></Fragment>);
   return <div className={`poscard ${assoc ? 'assoc' : ''}`}>
     {!assoc && <div className="posban"><b>{p.name} &nbsp;{p.age} &nbsp;{p.gender}</b><span><small>Owner(s):</small><br />{p.owners || p.owner}</span></div>}
     <div className="posins">
@@ -597,11 +641,12 @@ export function PolicyCard({ p, assoc, onDial }: { p: PosPolicy; assoc?: boolean
         <dt>Spouse Dob</dt><dd>{p.spouseDob}</dd><dt>Spouse Gender</dt><dd>{p.spouseGender}</dd><dt>Spouse Name</dt><dd>{p.spouseName}</dd><dt>Language</dt><dd>{p.language}</dd>
       </dl>
     </div>
+    {compact&&<div className={w.fields}><b>Billing &amp; policy details</b>{missing>0&&<button aria-expanded={showBlanks} onClick={()=>setBlanks(!showBlanks)}>{showBlanks?'Hide':'Show'} {missing} empty fields</button>}</div>}
     <div className="posbody">
       <dl className="posgrid">{grid(GRID_LEFT)}</dl>
       <dl className="posgrid">{grid(GRID_RIGHT)}</dl>
-      {p.plans.length > 0 && <table className="posplans"><thead><tr><th>Plan</th><th>Coverage</th><th>AnnPrem</th><th>Cease</th><th>Age</th></tr></thead>
-        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table>}
+      {p.plans.length > 0 && <div className={w.tableWrap}><table className="posplans"><thead><tr><th>Plan</th><th>Coverage</th><th>{compact?'Annual premium':'AnnPrem'}</th><th>Cease</th><th>Age</th></tr></thead>
+        <tbody>{p.plans.map((x, i) => <tr key={i}><td>{x.plan}</td><td>{fmt2(x.coverage)}</td><td>{fmt2(x.annPrem)}</td><td>{x.cease}</td><td>{x.age}</td></tr>)}</tbody></table></div>}
     </div>
     <div className="posfoot">
       <div><span className="poslbl">Comments:</span> {p.comments}</div>
@@ -615,9 +660,9 @@ function PosNotes({ c, d }: { c: Contact; d: D }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const notes = notesNewestFirst(c.notes);
-  return <section className="panel posnotes">
+  return <section className="panel posnotes" id="pos-Notes" tabIndex={-1}>
     <form onSubmit={e => { e.preventDefault(); if (text.trim()) { d.note(c.id, text.trim()); setText(''); } }}>
-      <span className="poscmt">💬 Add comments</span>
+      <span className="poscmt">Notes</span>
       <input value={text} onChange={e => setText(e.target.value)} placeholder="Type a comment and press Enter" aria-label={`Comment for ${c.first} ${c.last}`} />
       <button className="btn sm" disabled={!text.trim()}>Save</button>
     </form>
@@ -733,7 +778,7 @@ function ServicePanel({ c, d }: { c: Contact; d: D }) {
     d.batch('POS referral', { added, changed: [addReferral(c, r)] }, added.length ? `${r.name} added to your Referrals list.` : `${r.name} saved as a referral${line && !line.ok ? ` (${line.result})` : ''}.`);
     setName(''); setNum('');
   };
-  return <section className="panel possvc">
+  return <section className="panel possvc" id="pos-Referrals" tabIndex={-1}>
     <div className="phead"><h3>Referrals</h3><small className="muted">{refs.length ? `${refs.length} from this household · ` : ''}each one becomes a contact on your Referrals list</small></div>
     <div className="svcrefs">
       {refs.map((r, i) => <div key={i} className="svcref"><span>{r.name}</span><small className="muted">{r.relation} · {phone(r.phone)} · {md(r.at, TZ)}</small>{r.contactId && d.byId.get(r.contactId) ? <span className="pill good">On your list</span> : null}</div>)}
