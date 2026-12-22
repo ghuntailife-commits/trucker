@@ -99,3 +99,6 @@ Review Claude's calendar changes read-only. Separate review/show-patterns branch
 
 ## Codex · AI analysis in Show patterns
 Separate review/show-insights based on #23. Reserving src/reports/{showPatterns,showInsights}.ts, src/coach/showAnalysis.ts, src/live/showEvidence.ts, app/api/coach/show-patterns/route.ts, app/ui/{showPatterns,showInsights}.tsx, app/ui/showInsights.module.css, test/{showInsights,showAnalysis}.test.ts. Preview-only branch review/show-insights-demo uses scripts/dispatch-sample.mjs and vercel.json. No calendar engine, assignment, text delivery or production changes.
+
+## Codex · 2026-12-21 · Private validation handoff
+review/show-patterns-50 from #26 ab97485 adds only review/Dispatch50.test.ts.enc for local validation. Do not merge. Keep decrypted files, keys and results outside GitHub. No production changes.
