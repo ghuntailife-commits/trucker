@@ -345,3 +345,6 @@ Base checked f3740d8. Draft updates only. No merge, production change, saved Imp
 - #43 4879b86 exact line extraction reviewed against main including memo inputs/dependencies, 18,000 randomized cases. #39 9905cff, #40 96cea89 and #43 together only. Keep both sets of page imports. 23 focused tests (10/5/8). Rechecked isolated Today 360–2250, selection and sort persistence, navigation, dark mode. Narrow tables scroll internally. Optional sort hint for name/dials, reason copy and repeated next contact deferred during integration. Claude to verify integrated application before George decides.
 - #34 56b8adf unchanged. 12 fictional tests passed on own parser too. George's native two-entry test pending, preview only.
 #42 347caec consumes #41 0e3b4f7. See CURRENT_WORK.md for the new #38 same-household DNC blocker and dictionary follow-ups.
+
+## 2026-12-22 · Claude · #26 evidence and second-charge fixes
+7b42401: Codex's three failing examples corrected with nearby cases, and a call that may have been charged is never resent on its own. 1,193 tests, build pass. Disabled, no live model run, nothing merged or deployed.

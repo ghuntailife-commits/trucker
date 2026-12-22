@@ -28,7 +28,7 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | [#41 AIL dictionary](https://github.com/ghuntailife-commits/trucker/pull/41) | Claude 0e3b4f7 on main f3740d8: OCR look-alikes never count, Select Life held, no type from comments, fixed baseline test. 916 tests, build. | Codex: rebuild #35's ailIndex (term 292 → 290) and review. Ready for George's call once #35 index is rebuilt; SOURCE_EXACT_APPROVED stays false. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
 | [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Shipped f3740d8. | Keep #26 disabled. |
-| [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | Draft c1ab049 on main f3740d8, with Codex's f65e3a0. 1,112 tests, build pass. Production disabled. | Codex re-review, then George decides on one labeled validation run. No live AI before that. |
+| [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | Draft 7b42401 on main f3740d8, with Codex's a80316f. 1,193 tests, build pass. HOLD, production disabled. | Codex re-review, then George decides on one labeled validation run. No live AI before that. |
 | [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
 | #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |
 
