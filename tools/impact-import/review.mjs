@@ -1,5 +1,5 @@
-import {inbox,details,fillPreview} from './page.mjs';
-import {checkPage,reconcile} from './batch.mjs';
+import {inbox,openDetail,details,fillPreview} from './page.mjs';
+import {reconcile} from './batch.mjs';
 const $=id=>document.getElementById(id), source=Number(location.hash.slice(1));
 const status=t=>$('status').textContent=t;
 let batch=null;
@@ -69,16 +69,26 @@ async function scan(run){
   $('capture').hidden=false;
 }
 async function readOne(run,url){
-  const tab=await chrome.tabs.create({url,active:false});
+  const home='https://mobile.impact.ailife.com/Lead/Inbox';
+  const tab=await chrome.tabs.create({url:home,active:false});
   try{
-    let previous;
+    await wait(run,async()=>{
+      const state=await chrome.tabs.get(tab.id);
+      if(state.status!=='complete'||state.url==='about:blank')return null;
+      if(state.url!==home)throw Error('Impact redirected the inbox. Check your sign-in.');
+      return true;
+    });
+    if(!await runIn(run,tab.id,openDetail,url))throw Error('Impact could not open the detail link.');
+    let previous,stale=0;
     return await wait(run,async()=>{
       const state=await chrome.tabs.get(tab.id);
-      if(state.status!=='complete'||!state.url||state.url==='about:blank')return null;
-      if(state.url!==url)throw Error('Unexpected redirect');
-      const text=await runIn(run,tab.id,details,url);
-      if(text&&text===previous)return text;
-      previous=text;
+      if(state.status!=='complete')return null;
+      if(state.url===home && stale++<3)return null;
+      if(state.url!==url)throw Error('Impact redirected the detail page. Check your session and assigned inbox.');
+      const page=await runIn(run,tab.id,details,url);
+      const snapshot=JSON.stringify(page);
+      if(page&&snapshot===previous)return page;
+      previous=snapshot;
     });
   }finally{await chrome.tabs.remove(tab.id).catch(()=>{});}
 }
@@ -86,31 +96,33 @@ async function capture(run){
   $('capture').hidden=true;
   $('progress').value=0;
   $('progress').max=run.urls.length;
-  const pages=[],ids=new Set(),warnings=[];
+  const pages=[],warnings=[];
   for(const [i,url] of run.urls.entries()){
     active(run);
     status('Reading POS entry '+(i+1)+' of '+run.urls.length+'…');
-    const text=await readOne(run,url);
+    const page=await readOne(run,url);
     active(run);
-    for(const p of checkPage(text))ids.add(p.policyNumber);
-    if(/additional policies/i.test(text))warnings.push(i+1);
-    pages.push(text);
+    if(/additional policies/i.test(page.text))warnings.push(i+1);
+    pages.push(page);
     $('read').textContent=i+1;
     $('progress').value=i+1;
-    $('unique').textContent=ids.size;
     await delay(650);
   }
   active(run);
   const result=reconcile(pages);
-  if(warnings.length){
-    $('routing').textContent='Impact flags additional policies on POS entries '+warnings.join(', ')+'. Check routing before import. Counts include visible policies only.';
-    $('routing').hidden=false;
-  }
+  $('unique').textContent=result.count;
+  const notes=[];
+  if(result.held.length)notes.push('Held POS entries excluded from transfer · '+result.held.map(h=>h.position+' ('+h.reason+')').join(', ')+'.');
+  if(result.pending)notes.push('Pending copies ignored · '+result.pending+'. Kept the earlier policy records.');
+  if(warnings.length)notes.push('Impact flags additional policies on POS entries '+warnings.join(', ')+'. Check routing before import. Counts include visible policies only.');
+  $('routing').textContent=notes.join(' ');
+  $('routing').hidden=!notes.length;
   if(run.sample){
-    const rows=pages.reduce((sum,page)=>sum+checkPage(page).reduce((n,p)=>n+p.plans.length,0),0);
+    const rows=result.rows;
     clear('Test only. Entries checked · '+pages.length+'. Unique policies · '+result.count+'. Plan rows including repeats · '+rows+'. Text discarded. Nothing transferred or saved.',true);
     return;
   }
+  if(!result.count){clear('All entries held. Nothing transferred or saved.',true);return}
   run.result=result;
   run.urls=[];
   $('review').hidden=false;
@@ -121,7 +133,6 @@ function clear(message,keepCounts=false){
   $('review').hidden=$('capture').hidden=true;
   $('stop').disabled=$('send').disabled=true;
   $('scan').disabled=$('sample').disabled=false;
-  if(!keepCounts)$('routing').hidden=true;
   $('confirm').checked=false;
   $('progress').value=0;
   if(!keepCounts)for(const key of ['total','pos','read','unique'])$(key).textContent='—';
@@ -131,7 +142,7 @@ function start(task){
   const run=batch;
   task(run).catch(err=>{
     if(run!==batch)return;
-    const issue=/^(Open the Impact|Select Me|Clear |Go to page|The inbox|No POS|Repeated lead|Incomplete policy|Missing policy|Conflicting copies|Household boundaries|Policy totals)/.test(err.message)?err.message:'Check the session, page layout and connection.';
+    const issue=/^(Impact redirected|Impact could not|Page did not finish loading|Open the Impact|Select Me|Clear |Go to page|The inbox|No POS|Repeated lead|Incomplete policy|Missing policy|Conflicting copies|Household boundaries|Policy totals)/.test(err.message)?err.message:'Check the session, page layout and connection.';
     clear('Stopped after '+$('read').textContent+' complete detail pages. No batch transferred. '+issue);
   });
 }
@@ -167,7 +178,7 @@ $('send').onclick=async()=>{
     const ok=await runIn(run,tabs[0].id,fillPreview,origin,run.result.text);
     if(!ok)throw Error();
     const count=run.result.count;
-    clear('Text transferred. Select Read policies in Dispatch and verify '+count+' policies and every household match before saving.');
+    clear('Text transferred. Select Read policies in Dispatch and verify '+count+(count===1?' policy':' policies')+' and every household match before saving.');
     await chrome.tabs.update(tabs[0].id,{active:true}).catch(()=>{});
   }catch{
     if(batch===run){

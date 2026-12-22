@@ -30,6 +30,14 @@ export function inbox(action){
   return {from,to,total,rows};
 }
 
+export function openDetail(url){
+  const target=new URL(url);
+  if(location.href!=='https://mobile.impact.ailife.com/Lead/Inbox' ||
+     target.origin!==location.origin||target.pathname!=='/Lead/InboxDetail'||target.username||target.password)return false;
+  location.assign(url);
+  return true;
+}
+
 export function details(expected){
   if(location.href!==expected || location.origin!=='https://mobile.impact.ailife.com'||location.pathname!=='/Lead/InboxDetail')return null;
   const text=document.body.innerText;
@@ -37,13 +45,27 @@ export function details(expected){
   if(start<0 || document.readyState!=='complete')return null;
   const body=text.slice(start).trim();
   if(!/\bPolicyNumber\b/i.test(body))return null;
+  const tables=[...document.querySelectorAll('table')]
+    .filter(t=>t.getClientRects().length && /^Plan\s+Cov/i.test(t.rows[0]?.innerText.trim()||''));
   const lines=body.split('\n');
-  const end=lines.findLastIndex(line=>/^\s*Requirements\s*:/i.test(line));
+  let end=lines.findLastIndex(line=>/^\s*Requirements\s*:/i.test(line));
   if(end<0)return null;
   // Exclude unrelated lead controls and contact notes below the last record.
+  // A trailing pending duplicate can end at the final plan row without Requirements.
+  if(lines.slice(end+1).some(line=>/^\s*Policy Pending data\s*:?\s*$/i.test(line))){
+    const footer=lines.findIndex((line,i)=>i>end&&/^\s*(?:Type\s+POS|INBOX)\s*$/i.test(line));
+    // Never extend the capture into unrelated notes or controls.
+    const last=tables.at(-1);
+    const row=last?.rows[last.rows.length-1]?.innerText.trim();
+    const boundary=row?lines.findLastIndex(line=>line.trim().endsWith(row)):-1;
+    if(boundary>end && (footer<0||boundary<footer))end=boundary;
+  }
   const tail=lines.slice(end+1);
   if(tail.some(line=>/^(?:Associated Household Policies|Insured|PolicyNumber)\b/i.test(line.trim())))return null;
-  return [...lines.slice(0,end+1),...tail.filter(line=>/^(?:This household\b|Note:)|additional policies/i.test(line.trim()))].join('\n');
+  const rows=tables
+    .map(t=>[...t.rows].slice(1).filter(r=>r.getClientRects().length&&r.innerText.trim()).length);
+  const policyText=[...lines.slice(0,end+1),...tail.filter(line=>/^(?:This household\b|Note:)|additional policies/i.test(line.trim()))].join('\n');
+  return {text:policyText,rows};
 }
 
 export function fillPreview(origin,text){
