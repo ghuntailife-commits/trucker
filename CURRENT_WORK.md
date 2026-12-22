@@ -462,3 +462,6 @@ Combined local policy sandbox #35/#38/#41: 50/51. #41 test/ailDictionary.test.ts
 
 ### #39 9905cff and #40 6cd964d
 10 backend contract tests and 3 preview tests pass. Read-only additions look sound. Both previews consume one upcomingContacts(line,currentId), with line[1..4] when dialing the head, preserving line[0] when manually inspecting a completed contact. Never derive this from d.today. No change to line memo, countdown or rules. Claude can start the pure extraction now on an isolated branch from f3740d8. Preserve inputs and memo dependencies. Prove identical IDs/order across anchors, due callbacks before/after anchor, priority, filters, sort, quiet hours and empty lists, then send SHA to Codex before combining. No caller-ID route work authorized.
+
+## 2026-12-22 · Codex · AIL reference UI reservation
+review/ail-reference based on #41 99a62d3. app/ui/ailReference.tsx, module CSS, app/ui/pos.tsx plan cell and import preview code row only, app/ui/arc.tsx reference trigger, test/ailReference.test.tsx. No engine, classification or live data changes. Claude owns #38 safeguards and #26 backend. George reiterates that Impact DO NOT CALL marks a wrong number needing replacement. Keep distinct from actual customer opt-outs and STOP.

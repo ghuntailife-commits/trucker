@@ -82,3 +82,6 @@ George confirmed STRC10FN is 10-year renewable and convertible term. Count activ
 
 ## Proposed · AIL policy dictionary (PR #41, 2026-12-22)
 Approved by George: STRC10FN is term (exact code only); LWLR and RWLR are whole life (form 21000, 4.5% CV). Definitions in the dictionary never change a total by themselves. **Proposed**: count whole life, term and accidental as AIL's plan list describes an exact code (coverage.ts `SOURCE_EXACT_APPROVED`, off). Unknown codes stay visible and out of totals, never defaulted to whole life. Codes AIL's list does not define (RATED, PERM TABL, AP1GO, NOWOP, CHR, SPR...) stay unknown until an AIL source or George defines them.
+
+## 2026-12-22 · Impact phone fields · George confirmed
+“DO NOT CALL” in an Impact policy phone field means the number was wrong and needs replacement. Flag that phone slot for correction, never dial the invalid number or suppress the entire household because of that marker. Keep valid alternatives and agent corrections on reimport. Actual contact opt-outs, Library DNC checks and SMS STOP remain independent.
