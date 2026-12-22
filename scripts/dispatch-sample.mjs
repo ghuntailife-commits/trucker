@@ -25,3 +25,16 @@ document.addEventListener('click',e=>{if(e.target.closest?.('a[href]') && !e.tar
 HTMLAnchorElement.prototype.click=function(){if(this.download && this.href.startsWith('blob:')) this.dispatchEvent(new MouseEvent('click'))};
 </script>
 <script>${js}</script></body></html>`);
+
+import {spawnSync} from 'node:child_process';
+const run=spawnSync(process.execPath,['node_modules/vitest/vitest.mjs','run','--reporter=json','--outputFile=/tmp/dispatch-tests.json'],{env:{PATH:process.env.PATH,HOME:'/tmp',CI:'1',NODE_ENV:'test'},timeout:160000});
+let result='Test runner unavailable';
+if(run.status===0){
+ const t=JSON.parse(readFileSync('/tmp/dispatch-tests.json','utf8'));
+ result=t.numPassedTests+' passed · '+t.numFailedTests+' failed · '+t.numPendingTests+' skipped';
+}else{result='Test run failed';console.error(run.stderr?.toString().slice(-1500))}
+writeFileSync('review-out/sizes.html',`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispatch · Screen sizes</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#132139;color:white;font:13px system-ui;display:flex;flex-direction:column;height:100dvh}header{display:flex;gap:8px;padding:10px;align-items:center;justify-content:center;flex-wrap:wrap}button{font:inherit;cursor:pointer;padding:7px 12px;border-radius:8px;border:1px solid #587491;background:#203653;color:white}button[aria-pressed=true]{background:white;color:#182940}iframe{border:0;flex:1;display:block;margin:auto;width:100%;max-width:100%;background:white;min-height:0}small{color:#c4d6eb}</style>
+<header><b>Dispatch · Sample</b><button aria-pressed="true" data-w="100%">Desktop</button><button data-w="768px">Tablet</button><button data-w="390px">Phone</button><button data-w="320px">Small phone</button><button id="theme">Switch theme</button><small>${result}</small></header><iframe title="Dispatch" src="/"></iframe>
+<script>const frame=document.querySelector('iframe');document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{frame.style.width=b.dataset.w;document.querySelectorAll('[data-w]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+document.querySelector('#theme').onclick=()=>{localStorage.setItem('trucker-theme',frame.contentDocument.documentElement.dataset.theme==='dark'?'light':'dark');frame.contentWindow.location.reload()}</script>`);
