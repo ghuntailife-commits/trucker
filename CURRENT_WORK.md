@@ -105,3 +105,6 @@ review/show-patterns-50 from #26 ab97485 adds only review/Dispatch50.test.ts.enc
 
 ## Codex · 2026-12-21 · Calendar interface
 Review branch review/calendar-polish on #22. Reserving app/ui/{appointments,weekGrid,monthGrid,calendarPolish}.tsx, app/ui/calendarPolish.module.css, src/calendar/capacity.ts, test/capacity.test.ts. Separate preview-only review/calendar-polish-demo uses scripts/dispatch-sample.mjs and vercel.json. No changes to sync, reminders or dialing rules.
+
+## 2026-12-22 · Codex · POS usability
+review/pos-workspace based on c4983e4. Reserving app/ui/pos.tsx, app/ui/posWorkspace.module.css, app/ui/posWorkspace.tsx and test/posWorkspace.test.tsx. Preview-only review/pos-workspace-demo uses scripts/pos-review.mjs, demo/posReview.tsx and vercel.json. Preserve #28 type sizes, dialing logic and policy data. No production release.
