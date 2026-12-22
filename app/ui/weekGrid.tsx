@@ -2,6 +2,8 @@
 // The Appointments week as a real calendar (George, 2026-11-26): hours down the side, every appointment a
 // 30-minute block, open time left empty, appointments, callbacks and your own events dragged to a new half hour,
 // and a click on open time to create an event there.
+import styles from './calendarReview.module.css';
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import type { CalItem } from '../../src/calendar/events';
 import type { MyEvent } from '../../src/calendar/myEvents';
@@ -48,6 +50,27 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
   const slots = (last - first) * (60 / SLOT_MIN);
   const cols = useRef<(HTMLDivElement | null)[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<{key:string; left:number; top:number} | null>(null);
+  const preview = peek && blocks.find(b => b.key === peek.key);
+  function showPreview(node: HTMLElement, key: string) {
+    const box = node.getBoundingClientRect();
+    const left = Math.max(8, Math.min(box.left, window.innerWidth - 282));
+    const top = box.bottom + 155 <= window.innerHeight ? box.bottom + 6 : Math.max(8, box.top - 151);
+    setPeek({key, left, top});
+  }
+  useEffect(() => {
+    if (!peek) return;
+    const clear = () => setPeek(null);
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') clear(); };
+    window.addEventListener('scroll',clear,true);
+    window.addEventListener('resize',clear);
+    window.addEventListener('keydown',escape);
+    return () => {
+      window.removeEventListener('scroll',clear,true);
+      window.removeEventListener('resize',clear);
+      window.removeEventListener('keydown',escape);
+    };
+  },[peek]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<{ day: number; slot: number } | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
@@ -170,6 +193,13 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
 
   return (
     <section className={`panel wgrid ${solid ? 'solid' : ''}`} style={{ ['--wgn' as string]: days.length }}>
+      {peek && preview && !drag && !draw && createPortal(
+        <div className={styles.peek} aria-hidden="true" style={{left:peek.left,top:peek.top}}>
+          <span>{timeOnly(preview.at)} – {timeOnly(preview.at + preview.len)}</span>
+          <strong>{preview.name}</strong>
+          {preview.company && <small>{preview.company.slice(0,48)} · </small>}
+          <small>{preview.label}{preview.movable ? ' · Drag to move' : ''}</small>
+        </div>, document.body)}
       <div className="wg-head">
         <div className="wg-gut" />
         {days.map(t => <div key={t} className={`wg-dh ${t === today ? 'today' : ''}`}><span>{dayHead.format(t)}</span><b>{dayNum.format(t)}</b>{t === today && <em>Today</em>}</div>)}
@@ -221,7 +251,7 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                 {timeOnly(slotAt(i, a))} – {timeOnly(slotAt(i, b + 1))}</div>; })()}
               {hoverAt > 0 && !drag && !draw && hoverAt >= now && free(hoverAt) &&
                 <div className="wg-open" style={{ top: hover!.slot * SLOT_PX, height: SLOT_PX }}>+ {timeOnly(hoverAt)} open</div>}
-              {t === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className="wg-now" style={{ top: ((nowMin - first * 60) / SLOT_MIN) * SLOT_PX }} />}
+              {t === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className={`wg-now ${styles.today}`} style={{ top: ((nowMin - first * 60) / SLOT_MIN) * SLOT_PX }} />}
               {here.map(b => {
                 const l = lay.get(b.key) ?? { lane: 0, of: 1 };
                 const top = ((minsOf(b.at) - first * 60) / SLOT_MIN) * SLOT_PX;
@@ -231,11 +261,15 @@ export function WeekGrid({ days, items, mine, today, now, sel, onPick, canMove, 
                   <button key={b.key} type="button" data-block-key={b.key}
                     className={`wg-ev ${conflicts.has(b.key) ? 'conflict' : ''} ${b.kind} ${sel === b.key ? 'on' : ''} ${b.movable ? 'movable' : ''} ${b.len > BLOCK_MS ? 'tall' : ''} ${drag?.key === b.key && drag.moved ? 'lifted' : ''}`}
                     style={{ top: top + 1, height: h - 2, left: `calc(${(100 / l.of) * l.lane}% + 2px)`, width: `calc(${100 / l.of}% - 4px)`, ['--ev' as string]: b.color, ['--evink' as string]: inkOn(b.color) }}
-                    title={`${timeOnly(b.at)}${b.len > BLOCK_MS ? '–' + timeOnly(b.at + b.len) : ''} · ${b.name}${b.company ? ' · ' + b.company : ''} · ${b.label}${b.movable ? '\nDrag to move' : ''}`}
-                    onPointerDown={e => startDrag(e, b)}
+                    aria-label={`${b.name} · ${b.label} · ${timeOnly(b.at)} to ${timeOnly(b.at+b.len)} · ${b.company}`}
+                    onPointerEnter={e=>{ if(e.pointerType==='mouse' && !e.buttons) showPreview(e.currentTarget,b.key); }}
+                    onPointerLeave={()=>setPeek(null)}
+                    onFocus={e=>{if(e.currentTarget.matches(':focus-visible')) showPreview(e.currentTarget,b.key);}}
+                    onBlur={()=>setPeek(null)}
+                    onPointerDown={e => { setPeek(null); startDrag(e, b); }}
                     onContextMenu={e => { e.preventDefault(); onPick(b.key); onMenu(b.key, e.clientX, e.clientY); }}
                     onClick={() => { if (!b.movable) onPick(b.key); }}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onPick(b.key); }}>
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPeek(null); onPick(b.key); } }}>
                     <b>{short(b.at)}</b> <span>{b.name}</span>
                     {b.kind === 'mine' && <i className="wg-grip" title="Drag to make it longer or shorter"
                       onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();

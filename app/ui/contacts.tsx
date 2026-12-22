@@ -67,7 +67,8 @@ export function ContactsPage(props: Parameters<typeof ContactsWorkspace>[0]) {
   return <ContactsWorkspace key={props.d.agent} {...props} />;
 }
 
-function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
+function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onText, agentName = 'agent', allAgents, onMove, onMail, whose }: { d: D; onDial: (id: string) => void; onCall?: (id: string) => void; onText?: (id: string) => void; agentName?: string; onMail?: (c: Contact, kind: 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms' | 'arc' | 'health' | 'cv') => void;
+  addRequested?:boolean; onRequested?:()=>void;
   /** admin only: imports also check every other agent's contacts */ allAgents?: { id: string; name: string }[];
   /** admin only: move the ticked contacts to another agent (George, 2026-11-27) */ onMove?: (ids: string[]) => void;
   /** admin only: whose contacts these are, and switch to another agent's without leaving Contacts (George, 2026-12-20) */
@@ -118,6 +119,9 @@ function ContactsWorkspace({ d, onDial, onCall, onText, agentName = 'agent', all
   const editCell = (id: string, col: string) => { setSel(id); setFocus(f => ({ field: COL_FIELD[col] ?? 'first', n: (f?.n ?? 0) + 1 })); };
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<null | 'add' | 'import' | 'delete' | 'hcphotos' | 'dial'>(null);
+  useEffect(()=>{
+    if (addRequested) {setDialog('add');onRequested?.();}
+  },[addRequested,onRequested]);
   // Pick many (tick, or drag rows onto "Paused") and pause or rest them (George, 2026-12-05)
   const [holdAsk, setHoldAsk] = useState<string[] | null>(null);
   const [libIds, setLibIds] = useState<string[] | null>(null);   // George 2026-12-08: move ticked contacts back to the library

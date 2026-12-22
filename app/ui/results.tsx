@@ -7,9 +7,11 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
 import { PeriodNav } from './homeExec';
+import { PeriodReview } from './periodReview';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
-import { TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
+import { matchingContacts } from './experienceMetrics';
+import { Dialog, TZ_NAME, TZ, saveText, Reach, useBackdropClose, NoteText } from './shared';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { notesNewestFirst } from '../../src/rules/notes';
 import type { Contact } from '../../src/rules/types';
@@ -108,6 +110,8 @@ export function ResultsPage({ homeReport, d, onDial, onResult, onText, onMail, h
       <TeamView.Provider value={!!team}>
       <div className="rgrid">
         {tab === 'team' && team?.overview}
+        {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={pickR} />}
+        {team && tab==='overview' && <AgentComparison d={d} r={range} pick={pickR}/>}
         {tab === 'overview' && <Overview d={d} r={range} pick={pickR} />}
         {tab === 'sales' && <Sales d={d} who={who} all={liveLedger ? all : range} live={liveLedger} pick={pickR} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} />}
         {tab === 'pres' && <Presentations d={d} r={range} who={who} pick={pickR} />}
@@ -410,7 +414,7 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
 
     <div className="span4 ledgerwrap">
       <Panel title={liveMonth ? 'Latest sales' : `Sales · ${all.label}`} meta={<span className="lsmeta">{Math.min(shown.length, list.length)} of {list.length}
-        {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company lead, referral or other source">+ Add a sale</button>}</span>}
+        {!teamView && <button className="btn sm primary" onClick={() => setAdding(true)} title="A sale from a company contact, referral or other source">+ Add a sale</button>}</span>}
         foot={<><button className="linkish" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the latest 12' : `Show all ${list.length}`}</button>
           <button className="linkish" onClick={() => saveText('sales.csv', salesCsv(list))} title="Every column: phone, whole life, ADB, email, notes">Export CSV</button></>}>
         <div className="tscroll">
@@ -550,6 +554,10 @@ function Presentations({ d, r, who, pick }: { d: D; r: R.Range; who: (id: string
 
 // ---------- When & where to dial ----------
 function Dialing({ d, r }: { d: D; r: R.Range }) {
+  const [detail,inspect]=useState<{title:string;list?:string;slot?:string}|null>(null);
+  const [limit,setLimit]=useState(50);
+  const agentName=useContext(AgentOf), team=useContext(TeamView);
+  const matches=useMemo(()=>detail?matchingContacts(d.log,r,detail,TZ):[],[detail,d.log,r]);
   const fu = R.funnel(d.log, d.sales, r);
   const hrs = R.reachByHour(d.log, r, TZ), wds = R.reachByWeekday(d.log, r, TZ), lists = R.reachByList(d.log, r).filter(x => x.dials > 0);
   const dn = R.reachByDialNo(d.log, r), [fr, rt] = R.freshVsRetry(d.log, r), grid = R.heatmap(d.log, r, TZ);
@@ -582,24 +590,33 @@ function Dialing({ d, r }: { d: D; r: R.Range }) {
         dim: x.dials < MIN, hue: bh && x.key === bh.key ? 'sold' : 'dials', tip: `${x.label}: ${x.reached} reached of ${x.dials}` }))} />
     </Panel>
     <Panel span={2} title="By list" meta={r.label} foot={`Trust a row once it has about ${MIN} dials. Grey bars have fewer.`}>
-      <Rows head={['List', 'Dials', 'Reach rate', 'Rate']} rows={lists.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxL, right: x.dials ? pctTxt(x.reached, x.dials) : '',
+      <Rows onPick={i=>{setLimit(50);inspect({list:lists[i].key,title:lists[i].label});}} head={['List', 'Dials', 'Reach rate', 'Rate']} rows={lists.map(x => ({ label: x.label, n: x.dials, frac: rate(x) / maxL, right: x.dials ? pctTxt(x.reached, x.dials) : '',
         dim: x.dials < MIN, hue: 'dials', tip: `${x.label}: ${x.reached} reached of ${x.dials}` }))} />
     </Panel>
 
-    <Panel span={4} title="When to dial" meta="Reach rate · Eastern" foot={<>{bc && <>Best slot · <b>{bc.label}</b> · {pctTxt(bc.reached, bc.dials)} of {bc.dials} dials reached. </>}Each tile is the share of dials that reached someone. Dots are slots with fewer than 10 dials.</>}>
+    <Panel span={4} title="When to dial" meta={'Reach rate · '+TZ_NAME} foot={<>{bc && <>Best slot · <b>{bc.label}</b> · {pctTxt(bc.reached, bc.dials)} of {bc.dials} dials reached. </>}Each tile is the share of dials that reached someone. Dots are slots with fewer than 10 dials.</>}>
       <div className="heat">
         <span />{R.WEEKDAYS.map(w => <span className="hh" key={w}>{w}</span>)}
         {grid.map((row, i) => [
           <span className="hl" key={'h' + i}>{R.hourLabel(7 + i)}</span>,
           ...row.map(c => {
             const v = c.dials >= 10 ? rate(c) / maxRate : 0;
-            return <span key={c.key} className={`cell ${c.dials === 0 ? 'none' : c.dials < 10 ? 'few' : v > .55 ? 'hot' : ''}`} style={c.dials >= 10 ? { ['--a' as string]: (0.12 + 0.88 * v).toFixed(2) } : undefined}
+            return <button key={c.key} disabled={!c.dials&&!c.reached}
+              aria-label={c.label+' · '+c.dials+' dials · '+c.reached+' reached'}
+              onClick={()=>{setLimit(50);inspect({slot:c.key,title:c.label});}} className={`cell ${c.dials === 0 ? 'none' : c.dials < 10 ? 'few' : v > .55 ? 'hot' : ''}`} style={c.dials >= 10 ? { ['--a' as string]: (0.12 + 0.88 * v).toFixed(2) } : undefined}
               data-tip={c.dials ? `${c.label}: ${c.reached} of ${c.dials} reached (${pctTxt(c.reached, c.dials)})` : `${c.label}: no dials`}>
-              {c.dials >= 10 ? pctTxt(c.reached, c.dials) : c.dials ? '·' : ''}</span>;
+              {c.dials >= 10 ? pctTxt(c.reached, c.dials) : c.dials ? '·' : ''}</button>;
           }),
         ])}
       </div>
     </Panel>
+    {detail && <Dialog title={detail.title} onClose={()=>inspect(null)}>
+      <p className="hint">{r.label} · {matches.length} contacts · {matches.reduce((n,x)=>n+x.dials,0)} dials · {matches.reduce((n,x)=>n+x.reached,0)} reached</p>
+      <div className="tscroll"><table className="qt"><thead><tr><th>Contact</th>{team && <th>Agent</th>}<th>Dials</th><th>Reached</th></tr></thead>
+        <tbody>{matches.slice(0,limit).map((x,index)=><tr key={x.id}><td>{team?"Contact "+(index+1):x.name}</td>{team && <td>{agentName(x.id)}</td>}<td>{x.dials}</td><td>{x.reached}</td></tr>)}</tbody></table></div>
+      {matches.length>limit && <button className="btn" onClick={()=>setLimit(limit+50)}>Show more contacts</button>}
+      <button className="btn" autoFocus onClick={()=>inspect(null)}>Close</button>
+    </Dialog>}
     <ReachByDialPanel d={d} r={r} span={4} />
   </>;
 }
@@ -632,4 +649,32 @@ function History({ d }: { d: D }) {
       </table></div>
     </Panel>
   );
+}
+
+function AgentComparison({d,r,pick}:{d:D;r:R.Range;pick:Pick}){
+  const nameOf=useContext(AgentOf);
+  const agents=useMemo(()=>{
+    const map=new Map<string,{id:string;example:string;dials:number;reached:number;standard:number;trial:number}>();
+    function get(contactId:string){
+      const id=contactId.split(':')[0];
+      const a=map.get(id)??{id,example:contactId,dials:0,reached:0,standard:0,trial:0};
+      map.set(id,a);return a;
+    }
+    for(const e of d.log) if(e.at>=r.from && e.at<r.to){
+      if(e.kind==='Dial') get(e.contactId).dials+=e.count;
+      if(e.kind==='Tag' && e.reach) get(e.contactId).reached++;
+    }
+    for(const s of d.sales) if(pAt(s)>=r.from && pAt(s)<r.to){
+      const a=get(s.contactId);
+      if(s.alpType==='Trial') a.trial+=s.alp; else a.standard+=s.alp;
+    }
+    return [...map.values()].sort((a,b)=>b.trial+b.standard-a.trial-a.standard);
+  },[d.sales,d.log,r.from,r.to]);
+  if(!agents.length || agents.some(a=>!a.example.includes(":"))) return null;
+  return <Panel title="Agent comparison" span={2} meta="Selected agents with activity">
+    <div className="tscroll"><table className="qt"><thead><tr><th>Agent</th><th>Dials</th><th>Reach</th><th>Standard</th><th>Trial</th><th>Total ALP</th></tr></thead>
+      <tbody>{agents.map(a=><tr key={a.id}><td>{nameOf(a.example)}</td><td>{a.dials}</td><td>{pctTxt(a.reached,a.dials)}</td><td>{fmt$(a.standard)}</td><td>{fmt$(a.trial)}</td>
+        <td><button className="linkish" onClick={()=>pick(nameOf(a.example)+' · '+r.label,s=>s.contactId.startsWith(a.id+':') && pAt(s)>=r.from && pAt(s)<r.to)}>{fmt$(a.standard+a.trial)} ›</button></td>
+      </tr>)}</tbody></table></div>
+  </Panel>;
 }

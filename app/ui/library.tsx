@@ -1,5 +1,5 @@
 'use client';
-// Contact library (admin, George 2026-11-26): the Lead Library sheet, living in the app. Pick contacts, pick the agent,
+// Contact library (admin, George 2026-11-26): the connected spreadsheet, living in the app. Pick contacts, pick the agent,
 // see what will happen, send. Only agents licensed in a contact's state can get it.
 import { readTableFile, TABLE_FILES } from '../../src/contacts/fileText';
 import { useSort } from './sort';
@@ -14,7 +14,8 @@ import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
 import { readLeadLibrary } from '../../src/live/sheets';
 import { parseState, STATES } from '../../src/contacts/states';
-import { mdTime, zoned } from '../../src/rules/time';
+import styles from './inventory.module.css';
+import { addDays, mdTime, zoned } from '../../src/rules/time';
 import { toDateInput } from '../../src/contacts/edit';
 import { Dialog, TZ, ShowCount } from './shared';
 import { MoveContacts } from './transfer';
@@ -28,6 +29,10 @@ import { orphanPhotoHomes } from '../../src/library/hcCarry';
 import { loadAgentData } from '../../src/app-store/useTeam';
 
 type Show = 'numbers' | 'open' | 'given' | 'all';
+type Inventory = 'all' | 'review' | 'soon' | 'shared';
+const numberKeys = (c:LibraryContact) => [...new Set([c.phone,c.backup].map(value=>
+  (value || '').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')).filter(n=>n.length===10))];
+
 type Kind = 'all' | 'fresh' | 'aged';
 let seq = 0;
 const newId = () => `c-${Date.now().toString(36)}-l${(seq++).toString(36)}`;
@@ -93,6 +98,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const [photoUpload, setPhotoUpload] = useState(false);
   const [hcOnly, setHcOnly] = useState(false);
   const [show, setShow] = useState<Show>('numbers');
+  const [inventory,setInventory] = useState<Inventory>('all');
   const [kind, setKind] = useState<Kind>('all');
   const [view, setView] = useState<'library' | 'agents'>('library');   // Agents' lists (George, 2026-12-03)
   const [q, setQ] = useState('');
@@ -123,10 +129,29 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
   const found = useMemo(() => (qLate.trim() ? searchContacts(lib.lib, qLate, Date.now()) : null), [lib.lib, qLate]);
+  const shared = useMemo(()=>{
+    const seen=new Map<string,string>();
+    const ids=new Set<string>();
+    for (const c of lib.lib) for (const key of numberKeys(c)) {
+      const prior=seen.get(key);
+      if (prior && prior!==c.id) { ids.add(prior);ids.add(c.id); }
+      else seen.set(key,c.id);
+    }
+    return ids;
+  },[lib.lib]);
+  const inventorySets = useMemo(()=>{
+    const review=new Set<string>(), soon=new Set<string>();
+    const until=addDays(now,7,TZ);
+    for(const c of lib.lib){
+      if(needsDncCheck(c)) review.add(c.id);
+      else if(isResting(c,now) && c.restUntil!=null && c.restUntil<=until) soon.add(c.id);
+    }
+    return {review,soon,shared};
+  },[lib.lib,now,shared]);
   const rows = useMemo(() => {
-    const out = (found ? found.hits : lib.lib).filter(c => (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) && (kind === 'all' || (kind === 'aged') === isAged(c, now)) : show === 'open' ? !c.givenTo && !hasNumber(c) : !!c.givenTo)));
+    const out = (found ? found.hits : lib.lib).filter(c => (inventory==='all' || inventorySets[inventory].has(c.id)) && (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) && (kind === 'all' || (kind === 'aged') === isAged(c, now)) : show === 'open' ? !c.givenTo && !hasNumber(c) : !!c.givenTo)));
     return out;
-  }, [lib.lib, state, show, kind, found, now, hcOnly, photoIds]);
+  }, [lib.lib, state, show, kind, found, now, hcOnly, photoIds, inventory, inventorySets]);
   const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
     phone: c => c.phone, kind: c => (isAged(c, now) ? 1_000_000 + (c.history?.dials ?? 0) : 0), back: c => c.history?.returnedAt ?? uploadedAt(c) ?? null, rest: c => c.restUntil ?? null, last: c => c.history?.lastDialed ?? null, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
@@ -139,6 +164,10 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   const shownRows = useMemo(() => sortedRows.slice(0, limit), [sortedRows, limit]);
   const shownIds = useMemo(() => shownRows.map(c => c.id), [shownRows]);
   const byId = useMemo(() => new Map(shownRows.map(c => [c.id, c])), [shownRows]);
+  const hiddenCount = useMemo(()=>{
+    if(!picked.size) return 0;
+    return picked.size-shownIds.reduce((n,id)=>n+Number(picked.has(id)),0);
+  },[shownIds,picked]);
   const pick = useRangePick(setPicked, shownIds, id => { const c = byId.get(id); return !!c && canPick(c); });
   const allPicked = useMemo(() => !!pickable.length && pickable.every(c => picked.has(c.id)), [pickable, picked]);
   // only the rows in view are drawn, so All states with every contact scrolls smoothly (George, 2026-12-15: 37,859 rows)
@@ -166,7 +195,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     const h = rs.reduce((a, r) => a + r.offsetHeight, 0) / rs.length;
     if (Math.abs(h - rowH) > 1) { measured.current.n++; setRowH(h); }
   });
-  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, show, qLate, sort]);
+  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, show, qLate, sort, inventory, kind, hcOnly]);
   const winFrom = Math.max(0, Math.floor(win.top / rowH) - 30);
   const winTo = Math.min(shownRows.length, Math.ceil((win.top + win.h) / rowH) + 30);
   const pickFirst = () => setPicked(new Set(pickable.slice(0, firstN).map(c => c.id)));
@@ -213,7 +242,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
   };
   const readSheet = async (resume = false) => {
     if (!resume) try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
-    setReading('Reading your Lead Library sheet (read only)…');
+    setReading('Reading your connected spreadsheet (read only)…');
     try {
       const { data } = await db().auth.getSession();
       const token = data.session?.provider_token;
@@ -227,7 +256,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
       try { sessionStorage.removeItem('dispatch-read-library-tried'); } catch {}
       const all = tabs.flatMap(x => fromSheet(x.tab, x.rows, i => `${newId()}-${i}`));
       setReading('');
-      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `Lead Library sheet (${tabs.length} tabs)` });
+      setAdding({ ...planLibraryAdd(all, lib.lib, await everyone().catch(() => mine)), from: `connected spreadsheet (${tabs.length} tabs)` });
     } catch (e) { setReading(''); say((e as Error).message, 'warn'); }
   };
   // back from Google's permission screen: carry on reading the sheet
@@ -254,14 +283,17 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
     const r = await lib.undo(id, Date.now());
     say(`${r.back} went back to the library.${r.kept.length ? ` ${r.kept.length} stayed with the agent because they were already called.` : ''}`, r.kept.length ? 'warn' : 'ok');
   };
-  const recent = [...lib.handouts].reverse().slice(0, 5);
+  const [historyLimit, setHistoryLimit] = useState(5);
+  const [historyAgent, setHistoryAgent] = useState('');
+  const matchingHistory = useMemo(()=>lib.handouts.filter(h=>!historyAgent||h.agent===historyAgent).reverse(),[lib.handouts,historyAgent]);
+  const recent = matchingHistory.slice(0,historyLimit);
   const known = new Set(agents.map(a => a.name.toLowerCase()));
 
   return (
     <>
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">Admin · was the Lead Library sheet</div>
+          <div className="eyebrow">Admin · Inventory and assignment</div>
           <h1>Contact library</h1>
           <div className="passbar"><span>Pick contacts, pick the agent, review, send. Agents only get states they are licensed in.</span></div>
           <div className="seg coachtabs libview" role="tablist" aria-label="Library view">
@@ -274,7 +306,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </div>
       </section>
 
-      {view === 'agents' && <main className="work single"><LeadOverview agents={agents} contactsOf={lib.contactsOf} now={now} onSend={id => { setView('library'); setShow('open'); setState('all'); choose(id); setFirstN(200); }} /></main>}
+      {view === 'agents' && <main className="work single"><LeadOverview agents={agents} contactsOf={lib.contactsOf} now={now} onSend={id => { setView('library'); setInventory('all'); setShow('open'); setState('all'); choose(id); setFirstN(200); }} /></main>}
       {view === 'library' && <main className="work single libwork">
         <section className="panel libside">
           <h3>Agents <button className="linkish" onClick={onLicenses}>My states</button></h3>
@@ -298,10 +330,25 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </section>
 
         <section className="panel queue">
+          <div className={styles.wrap}>
+            <div className="eyebrow">Across the library</div>
+            <div className={styles.grid}>
+              {([['review','DNC check'],['soon','Rest ends within 7 days'],['shared','Shared numbers']] as const).map(([key,label])=>
+                <button key={key} aria-pressed={inventory===key} onClick={()=>{
+                  if(inventory===key) {setInventory('all');return;}
+                  setInventory(key);setShow('all');setKind('all');setState('all');setQ('');setHcOnly(false);
+                  setLimit(Number.MAX_SAFE_INTEGER);
+                }}><span>{label}</span><strong>{inventorySets[key].size.toLocaleString()}</strong></button>)}
+            </div>
+            {inventory!=='all' && <div className={styles.scope}>
+              <span>{rows.length.toLocaleString()} matching · {inventory==='shared' ? 'Same phone or backup on multiple records. Check households before editing.' : inventory==='soon' ? 'Rest dates exclude DNC review. Assignment checks still apply.' : 'Check each contact before clearing a restriction.'}</span>
+              <button className="linkish" onClick={()=>setInventory('all')}>Clear inventory filter</button>
+            </div>}
+          </div>
           <div className="toolbar libbar">
             <div className="tabs" role="tablist">
               {([['numbers', `With numbers${numbersN ? ` ${numbersN.toLocaleString('en-US')}` : ''}`], ['open', `No number yet${noNumN ? ` ${noNumN.toLocaleString('en-US')}` : ''}`], ['given', 'Given out'], ['all', 'All']] as [Show, string][]).map(([k, l]) =>
-                <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}
+                <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => {setInventory('all'); setShow(k);}}
                   title={k === 'numbers' ? 'Every contact in the library with a number that isn’t out with an agent: fresh ones never given out, and aged ones that came back (handed back, worn out, untouched, or the agent left). Use the Fresh / Aged switch or sort any column.' : k === 'open' ? 'Contacts in the library that still need a number, fresh or aged.' : undefined}>{l}</button>)}
             </div>
             {show === 'numbers' && <div className="seg libkind" role="group" aria-label="Fresh or aged">
@@ -330,6 +377,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
               <button className="btn primary" disabled={!agent || !picked.size} onClick={() => review()}>Review {picked.size || ''}{agent ? ` for ${agent.name}` : ''}</button>
             </div>
           </div>
+          {hiddenCount>0 && <div className={styles.scope} role="status">
+            <strong>{hiddenCount} of {picked.size} selected outside this view</strong>
+            <button className="btn sm" onClick={()=>setPicked(new Set(shownIds.filter(id=>picked.has(id))))}>Keep only shown</button>
+            <button className="linkish" onClick={()=>setPicked(new Set())}>Clear selection</button>
+          </div>}
           {agent && <div className="libnote">{agent.name} is licensed in {agent.states.join(', ') || 'no states yet'}. Contacts in other states can&rsquo;t be picked.</div>}
           <div className="tscroll tall" ref={scrollRef}>
             <table className="qt lib">
@@ -362,11 +414,16 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
             </table>
           </div>
           <div className="tfoot"><span>{rows.length > 100 && <ShowCount value={limit} total={rows.length} onChange={setLimit} />} {Math.min(limit, rows.length).toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')}</span>
-            <span>{LIVE ? 'Import a CSV any time. "Bring over Lead Library" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
-          {recent.length > 0 && <div className="handouts">
-            <h3>Recent sends</h3>
+            <span>{LIVE ? 'Import a CSV any time. "Import from spreadsheet" reads the sheet once, read only, and leaves out anyone already given out.' : 'Demo: made-up library contacts.'}</span></div>
+          {lib.handouts.length > 0 && <div className="handouts">
+            <div className={styles.scope}><h3>Assignment history</h3>
+              <select aria-label="Filter assignment history by agent" value={historyAgent} onChange={e=>{setHistoryAgent(e.target.value);setHistoryLimit(5);}}>
+                <option value="">All agents</option>
+                {[...new Map(lib.handouts.map(h=>[h.agent,h.agentName] as const))].map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select><span>{matchingHistory.length} batches</span></div>
             {recent.map(h => <div key={h.id} className="hrow"><span>{mdTime(h.at, TZ)}</span><b>{h.items.length} to {h.agentName}</b>
-              {h.undoneAt ? <em>Undone {mdTime(h.undoneAt, TZ)}</em> : <button className="btn sm" onClick={() => undo(h.id)}>Undo</button>}</div>)}
+              {h.undoneAt ? <em>Undone {mdTime(h.undoneAt, TZ)}</em> : lib.handouts.slice(-5).some(batch=>batch.id===h.id) ? <button className="btn sm" onClick={() => undo(h.id)}>Undo</button> : <span>Sent</span>}</div>)}
+            {matchingHistory.length>recent.length && <button className="linkish" onClick={()=>setHistoryLimit(n=>n+20)}>Show more assignments</button>}
           </div>}
         </section>
       </main>}
@@ -390,11 +447,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
         </Dialog>
       )}
       {importing && <Dialog title="Import contacts" onClose={() => setImporting(false)}>
-        <p>Add contacts to the library from a file, or from your Lead Library sheet. You&rsquo;ll see what gets added before anything is saved.</p>
+        <p>Add contacts to the library from a file, or from your connected spreadsheet. You&rsquo;ll see what gets added before anything is saved.</p>
         <div className="bar left">
           <label className="btn primary">Choose CSV or Excel files<input type="file" accept={TABLE_FILES} multiple hidden onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
           <label className="btn">Choose a folder<input type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setImporting(false); void importCsv(fs); } }} /></label>
-          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your Lead Library sheet once, read only. Contacts already given out are left out.">Bring over Lead Library sheet</button>}
+          {LIVE && <button className="btn" onClick={() => { setImporting(false); void readSheet(); }} title="Reads your connected spreadsheet once, read only. Contacts already given out are left out.">Import from spreadsheet</button>}
         </div>
         <p className="hint">Pick as many files as you like (Ctrl-click or Shift-click), or a whole folder; folders inside it are read too. People in more than one file are added once. Excel files: Dispatch reads the first sheet.</p>
       </Dialog>}
