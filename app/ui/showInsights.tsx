@@ -104,7 +104,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
       <h2>Inside the booking call</h2></div><span className={s.badge}>{all.length} eligible / {samples.length} matched</span></header>
     {LIVE&&<><p>Claude reads eligible booking transcripts without outcome labels. Dispatch compares the results here. Basic masking removes common phone numbers, links and emails. Other personal details may remain.</p>
       {all.length>0?<><div className={s.controls}><label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> Use Claude for these calls · AI charges apply</label></div><div className={s.controls}>
-        <select aria-label="Maximum calls in this review" value={limit} disabled={busy||!!done.size} onChange={e=>setLimit(+e.target.value)}>
+        <select aria-label="Maximum calls in this review" value={limit} disabled={busy||!!done.size} onChange={e=>{setConsent(false);setLimit(+e.target.value)}}>
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
@@ -123,6 +123,17 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
   </section>
 }
 
+// A call can include both behaviors. Unverified findings are never negatives.
+export function bookingEvidence(rows:Reviewed[]){
+  return (['repeat','recap'] as const).map(key=>{
+    const usable=rows.filter(row=>known(row,key));
+    return {key,detected:usable.filter(row=>has(row,key)).length,usable:usable.length,excluded:rows.length-usable.length};
+  });
+}
+function behaviorName(cue:typeof cues[number]){
+  return cue[0]==='repeat'?'Client read-back':cue[0]==='recap'?'Agent recap':cue[2];
+}
+
 function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
   const [duration,setDuration]=useState(false);
   const [filter,setFilter]=useState(0),[selected,select]=useState<Cue>('purpose');
@@ -135,7 +146,7 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
   const result=results.find(x=>x.c===def)!;
   const {a,b,gap,lo,hi,enough,early,excluded}=result;
   const similar=similarCalls(rs,selected);
-  const supported=rs.filter(r=>has(r,selected));
+  const supported=rs.filter(r=>known(r,selected)&&has(r,selected));
   const relevant=supported.filter(r=>display==='All'||(display==='Showed')===r.sample.shown);
   const best=results.filter(r=>!r.early&&r.large&&r.gap!=null&&Math.abs(r.gap)>=.01).sort((x,y)=>Math.abs(y.gap!)-Math.abs(x.gap!))[0];
   return <>
@@ -148,17 +159,27 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
       }}/> Include meeting length</label>
       <b>{rs.length} reviewed · {pct(summary(rs).rate)} showed</b>
     </div>
+    <div className={s.evidence} role="group" aria-label="Check the agreed appointment time">
+      {bookingEvidence(rs).map(({key,detected,usable,excluded})=>
+        <button type="button" key={key} aria-pressed={selected===key} onClick={()=>{select(key);setDisplay('All')}}>
+          <strong>{key==='repeat'?'Client read-back':'Agent recap'}</strong>
+          <span>{key==='repeat'?'Client repeats the agreed day and time.':'Agent restates the time and next step.'}</span>
+          <b>{usable?detected+' of '+usable+' detected':'No usable evidence'}</b>
+          <span>{excluded} unverified</span>
+        </button>)}
+    </div>
+    <p>One call can include both. Select either behavior to check the transcript evidence.</p>
     <p>Comparisons need 10 bookings per side. Fewer than 30 shows is an early signal. Rankings need 30 shows and 20 bookings per side.</p>
-    {best&&<button className={s.top} onClick={()=>{select(best.c[0]);setDisplay('All')}}>Largest observed gap with 20+ per side · {best.c[2]} {pp(best.gap)} ›</button>}
+    {best&&<button className={s.top} onClick={()=>{select(best.c[0]);setDisplay('All')}}>Largest observed gap with 20+ per side · {behaviorName(best.c)} {pp(best.gap)} ›</button>}
     <div className={s.frame}>
       <div className={s.menu} role="group" aria-label="Choose a behavior">
         {results.map(({c,gap,enough,early},i)=><div key={c[0]}>
           {(!i||results[i-1].c[1]!==c[1])&&<div className={s.kicker}>{c[1]}</div>}
-          <button type="button" aria-pressed={selected===c[0]} onClick={()=>{select(c[0]);setDisplay('All')}}><span>{c[2]}</span><b className={!enough?s.muted:undefined}>{!enough?'Limited':early?'Early signal':pp(gap)}</b></button>
+          <button type="button" aria-pressed={selected===c[0]} onClick={()=>{select(c[0]);setDisplay('All')}}><span>{behaviorName(c)}</span><b className={!enough?s.muted:undefined}>{!enough?'Limited':early?'Early signal':pp(gap)}</b></button>
         </div>)}
       </div>
       <div className={s.detail} aria-live="polite">
-        <h3>{def[2]}</h3><p>{def[3]}</p>
+        <h3>{behaviorName(def)}</h3><p>{def[3]}</p>
         {excluded>0&&<p>{excluded} excluded due to unverified evidence.</p>}
         {!enough?<p className={s.notice}>Limited data · {a.n} detected, {b.n} not detected. Review examples below while more bookings accumulate.</p>:<>
         {early&&<p className={s.notice}>Early signal · {a.yes+b.yes} shows. Avoid coaching conclusions from this sample.</p>}
@@ -200,3 +221,4 @@ function Buckets({title,rows,items}:{title:string;rows:Reviewed[];items:[string,
     return <div key={name}><span>{name}</span><b>{group.n<10||rows.length-group.n<10?group.n+' bookings':(group.yes<30?'Early · ':'')+count(group)}</b></div>
   })}</div>
 }
+

@@ -47,3 +47,11 @@
 .box .menu button b{white-space:nowrap;font-size:12px}
 .box .notice{padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
 .card>div{flex-wrap:wrap}
+
+.evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:14px}
+.evidence button{display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:end;text-align:left;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font:inherit;color:var(--text);cursor:pointer}
+.evidence button:hover,.evidence button[aria-pressed=true]{background:var(--panel2);border-color:var(--link)}
+.evidence strong,.evidence strong+span{grid-column:1/-1}
+.evidence span{font-size:13px;line-height:1.45}
+.evidence b{font-size:14px;color:var(--link)}
+@media(max-width:410px){.evidence button{grid-template-columns:1fr}}
