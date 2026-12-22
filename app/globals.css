@@ -921,6 +921,12 @@ kbd { font: 600 12px var(--mono); background: var(--panel2); border: 1px solid v
 .sbadge.red { background: var(--red-bg); color: var(--red); } .sbadge.amber { background: var(--amber-bg); color: var(--amber); }
 .side.narrow .sbadge { position: absolute; top: 3px; right: 3px; margin: 0; padding: 0 5px; font-size: 10px; line-height: 15px; }
 .scollapse { color: var(--muted); font-size: 13px; }
+.stheme { position: relative; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border: 0; background: none; border-radius: 8px;
+  color: var(--muted); font-size: 13px; white-space: nowrap; text-align: left; }
+.stheme svg { flex: none; color: var(--muted); }
+.stheme:hover { background: var(--panel2); }
+.stheme .tog { margin-left: auto; }
+.side.narrow .stheme .tog { display: none; }
 .menubtn, .brand.mob { display: none; background: none; border: 0; padding: 4px; color: var(--text); }
 .pagetitle { font: 600 20px var(--serif); white-space: nowrap; margin-right: auto; }
 .top .tools { margin-left: auto; }
