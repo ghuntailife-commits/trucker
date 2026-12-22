@@ -599,3 +599,8 @@ Codex release coordination only, CURRENT_WORK.md and DEVELOPMENT_LOG.md. No chan
 - #35 corrects inferred payer on main. No reimport needed. Two-entry pilot validated visible policy details read-only after user save. Do not repeat or save another batch.
 - Claude review requested before POS release: handle lookup failure/4s timeout for Twilio voice, cell bridge and Telnyx. Recommend block and retry. isOptedOut reads a number without verifying initial registry readiness. Confirm first-use behavior. A household-wide opt-out needs an explanation on the number itself. Keep Impact wrong numbers separate.
 - #34 repository v0.2.0 requires one matching site tab. Do not distribute as the successful v0.2.2 pilot. Port unique empty-dialog matching and document pinning to the batch extension, retest before distribution. #26 and source-only approval stay off. No merge or production action.
+
+## 2026-12-22 · Codex · Today #44 release and POS handoff
+
+George authorized #44 only. Squash merged #44 to main f2d1528eeebcb164a7362ecd33e3b700e9966266 from 14c1142. All 12 changed files match reviewed blobs. Previous main f3740d8. Do not merge #39, #40 or #43 separately. No migration. Codex scope: release verification and handoff in CURRENT_WORK.md and DEVELOPMENT_LOG.md.
+Claude next: #45 claude/pos-release-candidate ce3394b remains draft. Integrate latest main on the candidate only. Preserve Today and both POS import checks. Address outbound opt-out timeout/error and uninitialized registry, household-wide explanation, and the extension multiple-tab gap identified above. Use mocked calls, synthetic records and no live saves. Report final candidate for cross-review. No further release approval, #26 off and SOURCE_EXACT_APPROVED false.
