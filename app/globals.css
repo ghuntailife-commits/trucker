@@ -3767,3 +3767,18 @@ p.err { color: var(--red); font-size: 13px; }
   .respage .rpb .cols:has(.col:nth-child(24)) {min-width:920px}
   .respage .tscroll table.dayhist tr>*:first-child {position:sticky;left:0;background:var(--panel);z-index:1}
 }
+
+.respage .rr>.l {width:auto;max-width:100%;min-width:0}
+.respage .dayhist .linkish {font:inherit;color:inherit;min-height:28px}
+.respage .dayhist .linkish:hover {text-decoration:underline;color:var(--link)}
+@media(max-width:600px){
+  .mainc .work:not(.nxl),.mainc .work:not(.nxl)>.sidecol {grid-template-columns:minmax(0,1fr)}
+  .mainc .work>.sidecol,.mainc .sidecol>* {min-width:0;max-width:100%}
+  .mainc .sidecol>.panel {overflow-x:auto}
+  .home2 .hcard.board .brest {overflow-x:auto;grid-template-columns:minmax(0,1fr)}
+  .home2 .hcard.board .brest li {grid-template-columns:16px 22px minmax(55px,1fr) 34px 54px 62px;gap:4px}
+  .home2 .hcard.board .brest .bbar {display:none}
+  .home2 .hcard.alpboard header {flex-wrap:wrap}
+  .home2 .hcard.alpboard .alpsub {white-space:normal;overflow-wrap:anywhere}
+  .respage .dayhist .linkish {min-height:38px}
+}

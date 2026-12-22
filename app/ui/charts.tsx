@@ -120,11 +120,11 @@ export function Donut({ rows, total, center, onPick, sel }: { rows: { label: str
 }
 
 /** One bar split into parts (where the dials went). */
-export function Split({ parts }: { parts: { label: string; count: number; cls: string }[] }) {
+export function Split({ parts, onPick }: { onPick?:(label:string)=>void; parts: { label: string; count: number; cls: string }[] }) {
   const tot = parts.reduce((a, p) => a + p.count, 0) || 1;
   return (
     <div className="split">
-      {parts.filter(p => p.count > 0).map(p => <i key={p.label} className={p.cls} style={{ flexGrow: p.count }} data-tip={`${p.label}: ${p.count.toLocaleString('en-US')} · ${pctTxt(p.count, tot)}`} />)}
+      {parts.filter(p => p.count > 0).map(p => <i key={p.label} {...pickable(onPick?()=>onPick(p.label):undefined,p.label+" · "+p.count)} className={p.cls} style={{ flexGrow: p.count }} data-tip={`${p.label}: ${p.count.toLocaleString('en-US')} · ${pctTxt(p.count, tot)}`} />)}
     </div>
   );
 }
