@@ -3782,3 +3782,17 @@ p.err { color: var(--red); font-size: 13px; }
   .home2 .hcard.alpboard .alpsub {white-space:normal;overflow-wrap:anywhere}
   .respage .dayhist .linkish {min-height:38px}
 }
+
+.mainc .tools .search input::placeholder {color:var(--muted);opacity:1}
+@media(max-width:760px) {
+  .mainc .top .tools .viewas select {max-width:100%;text-overflow:ellipsis}
+  .mainc .top .tools .viewas {flex-basis:156px}
+}
+@media(max-width:370px) {
+  .mainc .top .tools .viewas {flex-basis:135px}
+  .mainc .top .tools .viewas select {font-size:12px;padding-inline:3px}
+  .mainc .top .tools .allbtn {padding-inline:4px}
+}
+@media(max-height:560px) and (max-width:900px) {
+  .mainc .top {position:static}
+}
