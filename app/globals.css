@@ -3968,3 +3968,22 @@ p.err { color: var(--red); font-size: 13px; }
 .aisec.codes dt { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; font-size: 12.5px; }
 .aisec.codes dd { margin: 0; }
 .aisrc { grid-column: 1 / -1; font-size: 11.5px; }
+/* Bigger policy text (George 12/21 10:14 PM: reads Dispatch at 67% zoom). Dialer sidebar unchanged. */
+.posdetail .pcard .poscard { font-size: 15px; line-height: 1.45; }
+.posdetail .posban b, .posdetail .posban span { font-size: 18px; }
+.posdetail .posplans { font-size: 14.5px; }
+.posdetail .posplans th, .posdetail .posplans td { padding: 4px 12px; }
+.posdetail .pcbar { font-size: 15px; padding: 11px 16px; }
+.posdetail .pcbarl b { font-size: 16.5px; }
+.posdetail .pcbarr small { font-size: 11.5px; }
+.posdetail .pcst { font-size: 12.5px; }
+.posdetail .posins, .posdetail .posbody { padding: 14px 20px; }
+.posdetail .posfoot { padding: 6px 20px 14px; }
+.posdetail .brief { font-size: 14.5px; }
+.posdetail .brtop b { font-size: 17px; } .posdetail .brtop span { font-size: 13.5px; }
+.posdetail .brnums b { font-size: 18px; } .posdetail .brnums span, .posdetail .brwho small { font-size: 11.5px; }
+.posdetail .brwho { font-size: 14.5px; } .posdetail .brfoot { font-size: 13.5px; }
+.posdetail .aibody { font-size: 15px; }
+.posdetail .hhp { font-size: 14.5px; } .posdetail .hhnum { font-size: 14.5px; } .posdetail .hhname .ppname { font-size: 16px; }
+.posdetail .posgrid2 { grid-template-columns: minmax(0, 1fr) 380px; }
+.posdetail { max-width: 1700px; }
