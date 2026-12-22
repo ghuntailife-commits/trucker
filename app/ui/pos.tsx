@@ -6,6 +6,7 @@
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
+import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
@@ -281,6 +282,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
           {c.tag && <div className="phtag"><span className="pill">{tagShort(c.tag)}{c.callAt && isOpen(c) ? ` · ${mdTime(c.callAt, TZ)}` : ''}</span></div>}
         </section>
 
+        <PosAiBrief c={c} />
+
         <section className="panel">
           <div className="phead"><h3>Policies</h3><small className="muted">Every policy in the household. Click a phone number in a policy to call it.</small></div>
           <div className="pcards">{ordered.map((p, i) => <Fragment key={p.policyNumber}>
@@ -300,6 +303,28 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
       <PosLine c={c} d={d} api={api} />
     </div>
   </div>;
+}
+
+/** The AI policy brief: codes decoded from Spotter's AIL material, a snapshot, what to offer, and a plan for the call. */
+function PosAiBrief({ c }: { c: Contact }) {
+  const { b, busy, err, make } = usePosBrief(c);
+  const [open, setOpen] = useState(true);
+  return <section className="panel posai">
+    <div className="phead"><h3>Policy brief</h3><small className="muted">AI, from the AIL guides, workshops and POS training in Spotter</small>
+      <span className="posaibtns">{b && <button className="linkish" onClick={() => setOpen(o => !o)}>{open ? 'Fold' : 'Show'}</button>}
+        <button className="btn sm" disabled={busy} onClick={make}>{busy ? 'Reading the policies…' : b ? 'Write it again' : 'Write the brief'}</button></span></div>
+    {err && <p className="hint posbad">{err}</p>}
+    {!b && !busy && !err && <p className="hint">Decodes the codes on these policies (RATED, PERM TABL, POL MD, AP1GO and the rest), sums up what the household has, and lays out a plan for adding coverage.</p>}
+    {busy && !b && <p className="hint">Reading the policies and Spotter&rsquo;s guides. This takes about 15 seconds.</p>}
+    {b && open && <div className="aibody">
+      {b.snapshot.length > 0 && <div className="aisec"><h4>Snapshot</h4><ul>{b.snapshot.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {b.opportunities.length > 0 && <div className="aisec opp"><h4>Opportunities</h4><ul>{b.opportunities.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {b.plan.length > 0 && <div className="aisec plan"><h4>Plan for the call</h4><ol>{b.plan.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
+      {b.watch.length > 0 && <div className="aisec watch"><h4>Watch out</h4><ul>{b.watch.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {b.codes.length > 0 && <div className="aisec codes"><h4>What the codes mean</h4><dl>{b.codes.map((x, i) => <Fragment key={i}><dt>{x.code}</dt><dd>{x.meaning}</dd></Fragment>)}</dl></div>}
+      {b.sources.length > 0 && <div className="aisrc muted">Sources: {b.sources.map(s => `[${s.n}] ${s.title}`).join(' · ')}</div>}
+    </div>}
+  </section>;
 }
 
 type Pal = 'sage' | 'navy' | 'butter';

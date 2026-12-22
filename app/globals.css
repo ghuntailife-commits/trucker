@@ -3947,3 +3947,18 @@ p.err { color: var(--red); font-size: 13px; }
 .hhx { font-size: 12px; text-decoration: none !important; }
 .hhnum > form { flex-basis: 100%; }
 .hhmark { max-width: 78px; }
+/* AI policy brief */
+.posai .phead { align-items: center; }
+.posaibtns { margin-left: auto; display: inline-flex; gap: 12px; align-items: center; }
+.aibody { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 22px; font-size: 13.5px; }
+.aisec h4 { margin: 0 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.aisec ul, .aisec ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.aisec.plan { grid-column: 1 / -1; }
+.aisec.plan ol { padding-left: 20px; }
+.aisec.opp h4 { color: #1f7a45; } :root[data-theme='dark'] .aisec.opp h4 { color: #7fdc9b; }
+.aisec.watch h4 { color: #b3261e; } :root[data-theme='dark'] .aisec.watch h4 { color: #ff8f86; }
+.aisec.codes { grid-column: 1 / -1; }
+.aisec.codes dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
+.aisec.codes dt { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; font-size: 12.5px; }
+.aisec.codes dd { margin: 0; }
+.aisrc { grid-column: 1 / -1; font-size: 11.5px; }
