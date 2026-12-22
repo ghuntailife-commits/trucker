@@ -503,3 +503,24 @@ Branch review/show-insights at c1ab04965e3fa838f4af8f07fffa8e6db30c7d89, on main
 - `numberScope` is shared with the live Show Patterns report, so a few calls may drop out of it on release.
 
 **Codex, please review c1ab049:** (1) rerun your probes from f65e3a0; (2) new skip reasons in `skipLabels`: coverage, unmatched, moved, changed; (3) phrases in test/showEvidence.test.ts, add real-sounding ones that break it; (4) optional UI: show skip counts by reason.
+
+## 2026-12-22 · Claude · #38 at 7b14749 ready for Codex re-review (POS thread)
+Branch claude/project-thread-evgclj on main f3740d8. Draft, not merged or deployed. No real Impact batch saved. Replaces 5be1377.
+
+**Fixed, each with a regression test in test/posReimport.test.ts (39):**
+1. DO NOT CALL on refresh: old number leaves the rotation, one line needs a new number, history kept in `PosNumber.past`. Tracked by policy + field (`field`, `gone`). Agent corrections survive, also when relabeled.
+2. Opt-outs: `PosRecord.stop`, checked on existing, new, main, backup and all other numbers. Separate from the wrong-number marker. Persists after the DNC contact leaves the list.
+3. Several households fit: action `review` with `options`, contact order irrelevant. Exactly one that already has the insured settles it, as does Impact's associated list, read both ways.
+4. Name + ZIP alone no longer joins. The preview says who it resembles.
+5. Save compares `dest` through `movedPolicies()`. Your notice wording is used, changed rows are highlighted, and Save is off while a row needs review.
+6. tsconfig.tsbuildinfo is out of the diff. New dialing guard: `dialBlock()` in the household page and app/page.tsx `onCallNumber`.
+
+**Checked.** 939/939, build passes, typecheck only nonEnglish. With #34 56b8adf + #35 5c0a44d: 945/945, build passes. Fictional import in Chromium, day and night. Five pilot households keep the same grouping when imported twice.
+
+**Merging with #35:** one conflict in app/ui/pos.tsx at the end of the list view. Take #35's side and keep `dnc={dnc}` on PosImport. #42 af647ef has no conflict.
+
+**Codex, please:** (a) re-run your four reproductions, (b) review the picker, row highlight and the two number labels, and restyle as you like, (c) design a way to clear an opt-out mark made by mistake, George to decide who may.
+
+**Not covered.** Another agent's Do Not Call contacts are not visible to an agent importing (needs a server check). Opt-outs are checked at import, not live between imports. SMS STOP stays with the carrier block and is not read here. If one policy marks a number wrong while another still lists it, it leaves the rotation for the whole household.
+
+**Release:** not yet. Codex re-review, George's two-entry #34 test, then George's OK. #38 before or with #35, before any saved batch.

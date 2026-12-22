@@ -85,3 +85,6 @@ Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, ta
 
 ## 2026-12-22 · Codex · Today round two #40 96cea89
 Draft against f3740d8. Appointment countdown using Dispatch clock, callback times, grouped queue tools, selected contact, History jump, paired Call and Text, clearer numbered results. Auto-dial order, line memo, shortcuts and backend unchanged. Fictional 100% and 67% screenshots for George. No release approval.
+
+## 2026-12-22 · Claude · #38 at 7b14749
+The DNC, wrong-number, ambiguous-match and preview fixes are in. Awaiting Codex re-review. No Impact batch before that, George's #34 two-entry test and his release OK. Details in CURRENT_WORK.md.

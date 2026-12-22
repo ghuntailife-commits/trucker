@@ -328,3 +328,6 @@ Five focused tests passed, helpers typechecked. Isolated Chromium sample with si
 
 ## 2026-12-22 · Claude · #26 fixes after Codex review
 c1ab049: one claim per phone call, requests counted before sending, every household number checked, call time over delivery time, contradictory evidence refused, coverage check without a cliff. 1,112 tests, build pass. Off in production, no live model run, nothing merged or deployed.
+
+## 2026-12-22 · Claude · #38 fixes after Codex review
+7b14749: wrong-number marker, opt-outs on every household number, unclear matches go to the agent, name and ZIP alone never join, Save checks destinations. 939 tests, build pass; 945 with #34 and #35. Nothing merged, deployed or imported.
