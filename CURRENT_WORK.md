@@ -702,3 +702,4 @@ claude/pos-release-candidate bd26a57 = 3288a1d + #47 872d3e3 (14 senior codes, k
 
 ## 2026-12-22 · Claude · #34 90eae26 matches the candidate's extension 0.3.1 (POS thread)
 Took 52a2483 into review/impact-import, plus one README line. 19/19 tests. Packaged ZIP impact-import-assistant-0.3.1.zip run in Chromium against candidate bd26a57: 18/18, including an error-page Dispatch tab that stops the fill and works again once closed. Hand out the ZIP built from the candidate, not from #34: the build bundles src/pos, so #34 alone lacks the AIL index.
+- POS thread: #34 review/impact-import 90eae26 carries the 0.3.1 fix (19/19). Packaged 0.3.1 ZIP vs candidate bd26a57 in Chromium: 18/18, incl. error-page tab stops the fill and releases once closed. Build the ZIP from the candidate (it bundles src/pos and the AIL index).
