@@ -144,11 +144,17 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
         </div> : !rows.length ? <div className="empty posempty"><b>No matching households</b><p>Adjust your search or clear the filters.</p></div> :
           <div className={list.scroll}>
             <table className={list.table} aria-label="Policy servicing households">
-              <thead><tr><th>Household</th><th>Policies &amp; owner</th><th>Base coverage</th><th>Activity &amp; numbers</th><th>Latest note</th></tr></thead>
+              <thead><tr><th>Household</th><th>Policies &amp; people</th><th>Coverage &amp; premium</th><th>Activity &amp; numbers</th><th>Latest note</th></tr></thead>
               <tbody>{rows.map(c=>{
                 const policies=c.pos?.policies??[], f=houseFacts(c,d.now), history=policyHistory(policies,d.now);
-                const main=policies.find(p=>!p.assocOf)??policies[0];
-                const people=peopleOf(c), insured=people.filter(p=>p.roles.includes('Insured'));
+                const people=peopleOf(c), briefs=insuredBriefs(c,d.now);
+                const activeInsured=briefs.filter(b=>b.active>0);
+                const unique=(names:string[])=>names.filter((name,i)=>names.findIndex(other=>samePerson(name,other))===i);
+                const owners=unique(briefs.flatMap(b=>b.owners)), payers=unique(briefs.flatMap(b=>b.payers));
+                const sameRoles=owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
+                const wl=briefs.reduce((s,b)=>s+b.wl,0), term=briefs.reduce((s,b)=>s+b.term,0), acc=briefs.reduce((s,b)=>s+b.acc,0);
+                const kind=tagKind(c.tag);
+                const accent=kind==='callback'?list.callback:kind==='scheduled'?list.appointment:kind==='none'&&!c.dials?list.untouched:'';
                 const nums=people.flatMap(p=>p.numbers), fresh=callable(c).filter(x=>!x.n.last).length;
                 const total=nums.filter(n=>n.num).length, fix=nums.length-total;
                 const next=c.callAt&&isOpen(c)?mdTime(c.callAt,TZ):'';
@@ -164,16 +170,22 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                     {history.oldestIssue&&<small>Since {new Date(history.oldestIssue).getFullYear()} · {history.oldestYears} yr{history.oldestYears===1?'':'s'}</small>}
                   </td>
                   <td>
-                    <strong title={insured.map(p=>p.name).join(', ')}>{history.inForce.length} of {f.policies} active · {insured.length} insured</strong>
-                    <small>Main owner · {main?.owners||main?.owner?f.owner:'—'}</small>
+                    <strong>{history.inForce.length} of {f.policies} active{activeInsured.length>0?' · '+activeInsured.length+' insured':''}</strong>
+                    {activeInsured.length>1&&<small>Insured · {activeInsured.map(b=>b.name).join(', ')}</small>}
+                    {!!owners.length&&<small>{sameRoles?'Owner & payer':'Owner'} · {owners.join(', ')}</small>}
+                    {!sameRoles&&!!payers.length&&<small className={list.payer}>Payer · {payers.join(', ')}</small>}
                     {!!flags.length&&<small className={list.warn}>{flags.join(' · ')}</small>}
                   </td>
-                  <td><span className={list.mobile}>Base coverage</span>
-                    <strong className={list.amount}>{f.coverage?money(f.coverage):'—'}</strong>
+                  <td><span className={list.mobile}>Coverage &amp; premium</span>
+                    {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
+                    {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
+                    {acc>0&&<small className={list.accident}>Accidental {money(acc)}</small>}
+                    {!wl&&!term&&!acc&&<small>No active amount</small>}
                     <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
                   </td>
                   <td>
-                    <strong className={next?list.scheduled:undefined}>{activity||'Not called'}{next?' · '+next:''}</strong>
+                    <strong className={accent?list.badge+' '+accent:undefined}>{kind==='scheduled'?'Appointment':activity||'Not called'}</strong>
+                    {next&&<small className={list.scheduled}>{next}</small>}
                     <small>{c.dials} dial{c.dials===1?'':'s'}{c.lastDialed?' · '+mdTime(c.lastDialed,TZ):''}</small>
                     <small>{total} number{total===1?'':'s'}{fresh?' · '+fresh+' untried':''}{fix>0&&<span className={list.warn}> · {fix} to fix</span>}</small>
                   </td>

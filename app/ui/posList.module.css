@@ -25,10 +25,10 @@
 .scroll{max-height:max(440px,calc(100dvh - 340px));overflow:auto;border-radius:0 0 var(--radius) var(--radius)}
 .table{border-spacing:0;border-collapse:separate;text-align:left;width:100%;table-layout:fixed;font-size:14px;line-height:1.4}
 .table th{position:sticky;top:0;z-index:1;background:var(--panel2);color:var(--secondary);border-block:1px solid var(--line);font-weight:600;font-size:12px;letter-spacing:.035em;text-transform:uppercase}
-.table th:nth-child(1){width:20%}
-.table th:nth-child(2){width:21%}
-.table th:nth-child(3){width:16%}
-.table th:nth-child(4){width:22%}
+.table th:nth-child(1){width:17%}
+.table th:nth-child(2){width:23%}
+.table th:nth-child(3){width:21%}
+.table th:nth-child(4){width:19%}
 .table :is(th,td){padding:12px 14px;overflow-wrap:anywhere}
 .table :is(th,td):first-child{padding-left:20px}
 .table tbody tr{cursor:pointer}
@@ -42,8 +42,8 @@
 .table small{display:block;color:var(--secondary);font-size:13px;margin-top:2px}
 .table .warn{color:var(--red);font-weight:550}
 .table .scheduled{color:var(--link)}
-.table .amount{font:600 20px/1.25 var(--serif);font-variant-numeric:tabular-nums lining-nums;color:var(--green-ink)}
-.table .premium,.amount{white-space:nowrap}
+.table .amount{display:block;font:600 20px/1.25 var(--serif);font-variant-numeric:tabular-nums lining-nums;color:var(--green-ink)}
+.table .premium{white-space:nowrap}
 .note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--secondary)}
 .arrow{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--muted)}
 .mobile{display:none}
@@ -54,7 +54,7 @@
  .scroll{max-height:none;overflow:visible}
  .table,.table tbody{display:block}
  .table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px 18px;padding:17px;border-top:1px solid var(--line)}
+ .table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(165px,1fr);gap:12px 18px;padding:17px;border-top:1px solid var(--line)}
  .table tr td:nth-child(n){display:block;min-width:0;border:none;padding:0}
  .table td:nth-child(4){grid-column:1}
  .table tr td:nth-child(5){grid-column:2/-1;padding-right:25px}
@@ -83,3 +83,12 @@
 }
 @media(max-width:800px){.inbox{padding:14px 10px}}
 @media(prefers-reduced-motion:no-preference){.table tbody tr,.views button{transition:background-color .12s ease}}
+.table .amount span{display:inline-block;font:500 13px/1.4 system-ui;color:var(--secondary);white-space:nowrap}
+.table .accident,.table .payer{color:var(--link);font-weight:500}
+.split span{white-space:normal}
+.split span{display:block}
+.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:13px}
+.callback{background:var(--amber-bg);color:var(--amber)}
+.appointment{background:var(--blue-bg);color:var(--blue)}
+.untouched{background:var(--green-soft);color:var(--green-ink)}
+.table .scheduled{font-weight:600}
