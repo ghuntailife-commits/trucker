@@ -6,6 +6,7 @@ import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
 import { parseState } from '../contacts/states';
 import { zoneFor } from '../contacts/zones';
+import { notesNewestFirst } from '../rules/notes';
 
 export const POS_LIST = 'POS';
 export const isPos = (c: { list: string }) => c.list === POS_LIST;
@@ -53,7 +54,23 @@ export interface PosNumber { id: string; num: string; label: string; /** the for
 export interface PosPerson { id: string; name: string; roles: string[]; numbers: PosNumber[] }
 /** A POS household: its policies, newest import first, and everyone on them with their numbers (George, 2026-12-21).
  *  Kept on the contact so the dialer has it on the call. current = the number being dialed right now. */
-export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string }
+export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string; service?: PosService }
+/** The POS service call (George, 2026-12-21): what was reviewed, when, and the referrals collected. */
+export interface PosService { done?: Record<string, number>; referrals?: PosReferral[] }
+export interface PosReferral { name: string; relation: string; phone: string; at: number; contactId?: string }
+export const SERVICE_ITEMS: [string, string][] = [
+  ['benes', 'Beneficiaries reviewed'], ['numbers', 'Phone numbers confirmed'], ['address', 'Address and email confirmed'],
+  ['benefits', 'No-cost benefits explained'], ['lapsed', 'Lapsed policies discussed'], ['needs', 'Asked about new coverage needs'],
+];
+export function setService(c: Contact, key: string, on: boolean, at: number): Contact {
+  const sv = c.pos?.service ?? {}, done = { ...(sv.done ?? {}) };
+  if (on) done[key] = at; else delete done[key];
+  return { ...c, pos: { ...(c.pos ?? { policies: [] }), service: { ...sv, done } } };
+}
+export function addReferral(c: Contact, r: PosReferral): Contact {
+  const sv = c.pos?.service ?? {};
+  return { ...c, pos: { ...(c.pos ?? { policies: [] }), service: { ...sv, referrals: [...(sv.referrals ?? []), r] } } };
+}
 
 // The billing/status grid, in the order Impact shows it (left column, then right column).
 export const GRID_LEFT = ['SpecialBilling', 'MonthlyBilling', 'QtrBilling', 'SemBilling', 'AnnualBilling', 'DafBalance', 'UlfBalance', 'DafBilled',
@@ -473,3 +490,50 @@ export function posImportChanges(plan: PosImportLine[]): { added: Contact[]; cha
   for (const id of added.keys()) changed.delete(id);
   return { added: [...added.values()], changed: [...changed.values()] };
 }
+
+// ---- Household facts for the inbox and the household page (George, 2026-12-21) ----------------------------------
+
+const RIDER = /^(WP|ADB|ADD|GIO|TERM ILL|CHR|CR|SPR|AIR|PWR|ABR)$/i;
+/** The policy's base plan (not a rider): "XWLPF 17,810". */
+export const basePlan = (p: PosPolicy): PosPlan | undefined => p.plans.find(x => !RIDER.test(x.plan)) ?? p.plans[0];
+export const riders = (p: PosPolicy) => p.plans.filter(x => x !== basePlan(p));
+/** Impact dates are MM/DD/YY (sometimes MM/DD/YYYY): a two-digit year past this year is 19xx. */
+export function impactDate(s: string | undefined, now = Date.now()): number | null {
+  const m = (s ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/);
+  if (!m) return null;
+  let y = +m[3];
+  if (m[3].length === 2) { const yy = new Date(now).getFullYear() % 100; y += y > yy + 1 ? 1900 : 2000; }
+  const t = new Date(y, +m[1] - 1, +m[2]).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+const YEAR = 365.25 * 86400000;
+export const yearsSince = (t: number | null, now: number) => (t == null ? null : Math.max(0, Math.floor((now - t) / YEAR)));
+export const isLapsed = (p: PosPolicy) => /laps|declin|terminat|surrend/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
+export const isPending = (p: PosPolicy) => /pending|submitted/i.test(`${p.fields.Stage ?? ''} ${p.fields.StatusCode ?? ''}`);
+export const policyStatus = (p: PosPolicy) => (isLapsed(p) ? (/declin/i.test(p.fields.StatusCode ?? '') ? 'Declined' : 'Lapsed') : isPending(p) ? 'Pending' : /paid-up/i.test(p.fields.StatusCode ?? '') ? 'Paid up' : p.fields.Stage || 'Active');
+const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
+export const monthlyOf = (p: PosPolicy) => money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || (p.plans.reduce((s, x) => s + x.annPrem, 0) / 12);
+
+export interface HouseFacts {
+  age: string; owner: string; oldestIssue: number | null; oldestYears: number | null;
+  coverage: number; monthly: number; active: number; lapsed: number; policies: number; place: string; lastNote: string;
+}
+/** What the POS inbox shows for a household: the insured's age, the oldest policy, owner, in-force coverage and premium. */
+export function houseFacts(c: Contact, now: number): HouseFacts {
+  const pols = c.pos?.policies ?? [];
+  const main = pols.find(p => !p.assocOf) ?? pols[0];
+  const live = pols.filter(p => !isLapsed(p) && !isPending(p));
+  const issues = pols.map(p => impactDate(p.fields.IssueDate, now)).filter((t): t is number => t != null);
+  const oldest = issues.length ? Math.min(...issues) : null;
+  const notes = notesNewestFirst(c.notes).filter(l => !/POS policy .* from Impact/.test(l));
+  return {
+    age: main?.age ?? '', owner: displayNameSafe(main?.owners || main?.owner || main?.name || ''),
+    oldestIssue: oldest, oldestYears: yearsSince(oldest, now),
+    coverage: live.reduce((s, p) => s + (basePlan(p)?.coverage ?? 0), 0),
+    monthly: live.reduce((s, p) => s + monthlyOf(p), 0),
+    active: live.length, lapsed: pols.filter(isLapsed).length, policies: pols.length,
+    place: [c.city || (main?.city ?? ''), c.state || (main?.state ?? '')].filter(Boolean).map((x, i) => (i === 0 ? x.toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()) : x)).join(', '),
+    lastNote: notes[0] ?? '',
+  };
+}
+const displayNameSafe = (s: string) => (s ? displayName(s.split('\n')[0]) : '');

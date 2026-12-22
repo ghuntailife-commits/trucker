@@ -19,15 +19,19 @@ export function e164(phone: string): string | null {
 // ---------- texts ----------
 // Each agent can rewrite these and add their own (George, 2026-11-27: "My texts" in the profile menu).
 // Templates use {first} {last} {agent} {company} {time} {day} {when} {tz}; the defaults below are the starting point.
-export type TextKey = 'booked' | 'confirmTomorrow' | 'confirmToday' | 'hour' | 'noShow' | 'missed' | 'followUp';
-export const TEXT_KEYS: TextKey[] = ['booked', 'confirmTomorrow', 'confirmToday', 'hour', 'noShow', 'missed', 'followUp'];
+export type TextKey = 'booked' | 'confirmTomorrow' | 'confirmToday' | 'hour' | 'noShow' | 'missed' | 'followUp' | 'posMissed' | 'posReview' | 'posReferral';
+export const TEXT_KEYS: TextKey[] = ['booked', 'confirmTomorrow', 'confirmToday', 'hour', 'noShow', 'missed', 'followUp', 'posMissed', 'posReview', 'posReferral'];
+/** Texts for POS policyholders (George, 2026-12-21): editable in My texts like the rest. */
+export const POS_TEXT_KEYS: TextKey[] = ['posMissed', 'posReview', 'posReferral'];
 export const TEXT_LABEL: Record<TextKey, string> = {
   booked: 'Confirmation after booking', confirmTomorrow: 'Night-before reminder', confirmToday: 'Morning reminder',
   hour: '1 hour before', noShow: 'No-show follow-up', missed: 'Sorry I missed you', followUp: 'Follow-up after a presentation',
+  posMissed: 'POS: sorry I missed you', posReview: 'POS: policy review', posReferral: 'POS: thank you + referrals',
 };
 export const TEXT_WHEN: Record<TextKey, string> = {
   booked: 'Right after you set the appointment', confirmTomorrow: 'The day before the appointment', confirmToday: 'The morning of the appointment',
   hour: 'About an hour before', noShow: 'After they miss the appointment', missed: 'After a call they did not pick up', followUp: 'After a presentation with no sale yet',
+  posMissed: 'A policyholder (POS) did not pick up', posReview: 'Setting up a POS policy review', posReferral: 'After a POS call, to thank them and ask for referrals',
 };
 export const DEFAULT_TEXTS: Record<TextKey, string> = {
   booked: "Hi {first}, this is {agent}. You're all set for {when} {tz}. I'll call you at this number. Text me here if anything changes. Reply STOP to opt out.",
@@ -37,6 +41,9 @@ export const DEFAULT_TEXTS: Record<TextKey, string> = {
   noShow: "Hi {first}, this is {agent}. Sorry we missed each other for our {time} {tz} call. When's a good time to reschedule?",
   missed: 'Hi {first}, this is {agent} about the benefits for {company} members. Sorry I missed you. When is a good time to call back?',
   followUp: 'Hi {first}, this is {agent}. Following up on our talk. Is now still a good time to finish getting you set up?',
+  posMissed: "Hi {first}, this is {agent}, your agent with American Income Life. I'm reaching out to review your policy with you and make sure everything is up to date. When is a good time to call?",
+  posReview: "Hi {first}, this is {agent} with American Income Life. It's time for your free policy review: we check your beneficiaries, your coverage and any no-cost benefits you're owed. Does today or tomorrow work better?",
+  posReferral: "Hi {first}, thank you for your time today! This is my direct number. If anyone you care about needs coverage, have them text me here and I'll take good care of them. - {agent}",
 };
 export const TEXT_FIELDS = ['first', 'last', 'agent', 'company', 'union', 'at', 'dayat', 'time', 'day', 'when', 'tz'] as const;
 /** "7:00 PM" -> "7pm", "7:30 PM" -> "7:30pm" (George's texts say "12pm ET"). */
