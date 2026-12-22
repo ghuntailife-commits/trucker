@@ -6,6 +6,7 @@
 // No show, Refused), comments, then the policy laid out like Impact with the household's other policies under
 // "Associated Household Policies". Each number keeps its own last result; the next number to try moves up on its own.
 // Policies come in through Import: paste the policy text (one household page or many), preview, then save.
+import list from './posList.module.css';
 import w from './posWorkspace.module.css';
 import { Navigation, PolicyFlags, jump } from './posWorkspace';
 import { usePosBrief } from '../../src/live/usePosBrief';
@@ -96,11 +97,11 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
   const [order, setOrder] = useState<string[]>([]);
   const openHouse = (id: string) => { setOrder(rows.map(c => c.id)); setOpenId(id); };
   // George 2026-12-21: households are scrolled through one page at a time like Impact Mobile; the list is an option
-  const [view, setView0] = useState<'page' | 'list'>('page');
-  useEffect(() => { try { if (localStorage.getItem('dispatch-pos-view') === 'list') setView0('list'); } catch { /* no storage */ } }, []);
+  const [view, setView0] = useState<'page' | 'list' | null>(null);
+  useEffect(() => { try { setView0(localStorage.getItem('dispatch-pos-view') === 'list' ? 'list' : 'page'); } catch { setView0('page'); } }, []);
   const setView = (v: 'page' | 'list') => { setView0(v); try { localStorage.setItem('dispatch-pos-view', v); } catch { /* no storage */ } };
   useEffect(() => { if (openFirst && d.byId.get(openFirst)) { openHouse(openFirst); onOpened?.(); } }, [openFirst]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!openFirst && view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = openId ? d.byId.get(openId) : undefined;
 
   if (cur) {
@@ -114,64 +115,76 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
     </>;
   }
   return (
-    <>
-      <section className="hero">
-        <div className="title">
-          <div className="eyebrow">Existing policyholders from Impact</div>
-          <h1>POS</h1>
-          <div className="passbar"><span>Click a name to open the household. Work it, then the down arrow takes you to the next one.</span></div>
+    <main className={list.inbox}>
+      <header className={list.header}>
+        <div><div className="eyebrow">Policy servicing · Impact</div><h1>POS households</h1></div>
+        <div className={list.actions}>
+          {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
+          <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Switch to your POS households in Today">Power dial in Today</button>
+          <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view →</button>
         </div>
-        {strip}
-      </section>
-
-      <main className="work single">
-        <section className="panel queue">
-          <div className="toolbar posinbox">
-            <label>Last activity<select value={tab} onChange={e => setTab(e.target.value as Tab)}>{TABS.map(([t, l]) => <option key={t} value={t}>{l} ({counts[t]})</option>)}</select></label>
-            <label>Sort by<select value={sort} onChange={e => setSort(e.target.value as Sort)}>
-              <option value="work">Who to call first</option><option value="newest">Assign date, newest first</option><option value="name">Name</option><option value="city">City</option></select></label>
-            <input className="libq" type="search" placeholder="Search name, zip, policy #, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search POS" />
-            <span className="tbtns">
-              {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
-              <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Today switches to your POS households, with auto-dial and the usual result keys">Power dial in Today</button>
-              <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view, one at a time</button>
-            </span>
-          </div>
-          {!all.length ? <div className="empty posempty">
-            <b>No POS households yet.</b>
-            <p>{canImport ? 'Press Import policies and paste the policy text from Impact (a whole household page is fine). Paste one or many at once; you see every one before anything saves.' : 'Your POS households show here once they are imported.'}</p>
-          </div> : <div className="tscroll tall">
-            <table className="qt pos">
-              <thead><tr><th>Name</th><th className="num">Age</th><th>Client since</th><th>Owner</th><th className="num">Coverage</th><th className="num">Premium</th><th>City, State</th><th>Numbers</th><th>Last activity</th><th className="num">Dials</th><th>Call notes</th></tr></thead>
-              <tbody>
-                {rows.map(c => {
-                  const f = {...houseFacts(c, d.now),...policyHistory(c.pos?.policies??[],d.now)}, nums = peopleOf(c).flatMap(x => x.numbers);
-                  const ins = peopleOf(c).filter(x => x.roles.includes('Insured'));
-                  const left = callable(c).filter(x => !x.n.last).length, fix = nums.filter(n => !n.num).length;
-                  return <tr key={c.id} onClick={() => { setView('page'); openHouse(c.id); }}>
-                    <td className="strong"><button type="button" className={`poslink ${w.listName}`}>{c.first} {c.last}</button>
-                      {f.policies > 1 && <span className="poscomb" title={`${f.policies} policies in the household`}>{f.policies} policies</span>}
-                      {ins.length > 1 && <span className="posmulti" title={ins.map(x => x.name).join(', ')}>{ins.length} insured</span>}</td>
-                    <td className="num">{f.age}</td>
-                    <td className="tnum">{f.oldestIssue ? <>{new Date(f.oldestIssue).getFullYear()} <small className="muted">· {f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small></> : ''}</td>
-                    <td>{f.owner}</td>
-                    <td className="num">{f.coverage ? money(f.coverage) : '—'}{f.lapsed ? <small className="posbad"> · {f.lapsed} lapsed</small> : null}{f.declines.length>0 && <small className="posbad"> · {f.declines.length} declined</small>}</td>
-                    <td className="num">{f.monthly ? `$${f.monthly.toFixed(2)}/mo` : '—'}</td>
-                    <td>{f.place}</td>
-                    <td>{nums.filter(n => n.num).length}{left ? <small className="muted"> · {left} new</small> : null}{fix ? <span className="posdnc">{fix} to fix</span> : null}</td>
-                    <td>{lastActivity(c) ? <span className="pill">{lastActivity(c)}{c.callAt && isOpen(c) ? ` · ${md(c.callAt, TZ)}` : ''}</span> : <span className="muted">New</span>}{c.lastDialed ? <small className="muted"> {mdTime(c.lastDialed, TZ)}</small> : null}</td>
-                    <td className="num">{c.dials}</td>
-                    <td className="posnote" title={f.lastNote}>{f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/, '')}</td>
-                  </tr>;
-                })}
-                {!rows.length && <tr><td colSpan={11} className="muted">Nobody here{q ? ' for that search' : ''}.</td></tr>}
-              </tbody>
+      </header>
+      {strip}
+      <section className={list.panel} aria-label="POS household list">
+        <div className={list.views} role="group" aria-label="Quick filters">
+          {([['all','All households'],['fresh','Not called'],['booked','Follow-up'],['noanswer','No answer'],['fix','Numbers to fix']] as const).map(([id,label])=>
+            <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label} <span>{counts[id]}</span></button>)}
+        </div>
+        <div className={list.toolbar}>
+          <input type="search" placeholder="Search name, ZIP, policy # or phone" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search POS" />
+          <label>Activity<select value={tab} onChange={e=>setTab(e.target.value as Tab)}>{TABS.map(([t,l])=><option key={t} value={t}>{l} ({counts[t]})</option>)}</select></label>
+          <label>Sort by<select value={sort} onChange={e=>setSort(e.target.value as Sort)}>
+            <option value="work">Who to call first</option><option value="newest">Assign date, newest first</option><option value="name">Name</option><option value="city">City</option>
+          </select></label>
+          <div role="status">{rows.length} of {all.length}{(q||tab!=='all')&&<button type="button" onClick={()=>{setQ('');setTab('all')}}>Clear filters</button>}</div>
+        </div>
+        {!all.length ? <div className="empty posempty">
+          <b>No POS households yet.</b>
+          <p>{canImport ? 'Import policy text from Impact to review your first batch.' : 'Your POS households will appear here once imported.'}</p>
+        </div> : !rows.length ? <div className="empty posempty"><b>No matching households</b><p>Adjust your search or clear the filters.</p></div> :
+          <div className={list.scroll}>
+            <table className={list.table} aria-label="Policy servicing households">
+              <thead><tr><th>Household</th><th>Policies &amp; owner</th><th>Base coverage</th><th>Activity &amp; numbers</th><th>Latest note</th></tr></thead>
+              <tbody>{rows.map(c=>{
+                const policies=c.pos?.policies??[], f=houseFacts(c,d.now), history=policyHistory(policies,d.now);
+                const main=policies.find(p=>!p.assocOf)??policies[0];
+                const people=peopleOf(c), insured=people.filter(p=>p.roles.includes('Insured'));
+                const nums=people.flatMap(p=>p.numbers), fresh=callable(c).filter(x=>!x.n.last).length;
+                const total=nums.filter(n=>n.num).length, fix=nums.length-total;
+                const next=c.callAt&&isOpen(c)?mdTime(c.callAt,TZ):'';
+                const pending=policies.filter(p=>policyStatus(p)==='Pending').length;
+                const flags=[pending&&pending+' pending',history.lapsed&&history.lapsed+' lapsed',history.declines.length&&history.declines.length+' declined'].filter(Boolean);
+                const recent=nums.filter(n=>n.last).sort((a,b)=>b.last!.at-a.last!.at)[0]?.last;
+                const activity=!c.tag&&recent&&c.lastDialed===recent.at?RES_LABEL[recent.result]:lastActivity(c);
+                const note=f.lastNote.replace(/^\d{1,2}\/\d{1,2}:\s*/,'');
+                return <tr key={c.id} onClick={()=>{setView('page');openHouse(c.id)}}>
+                  <td>
+                    <button type="button" className={list.name}>{c.first} {c.last}</button>
+                    <small>{[f.age&&'Age '+f.age,f.place].filter(Boolean).join(' · ')}</small>
+                    {history.oldestIssue&&<small>Since {new Date(history.oldestIssue).getFullYear()} · {history.oldestYears} yr{history.oldestYears===1?'':'s'}</small>}
+                  </td>
+                  <td>
+                    <strong title={insured.map(p=>p.name).join(', ')}>{history.inForce.length} of {f.policies} active · {insured.length} insured</strong>
+                    <small>Main owner · {main?.owners||main?.owner?f.owner:'—'}</small>
+                    {!!flags.length&&<small className={list.warn}>{flags.join(' · ')}</small>}
+                  </td>
+                  <td><span className={list.mobile}>Base coverage</span>
+                    <strong className={list.amount}>{f.coverage?money(f.coverage):'—'}</strong>
+                    <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
+                  </td>
+                  <td>
+                    <strong className={next?list.scheduled:undefined}>{activity||'Not called'}{next?' · '+next:''}</strong>
+                    <small>{c.dials} dial{c.dials===1?'':'s'}{c.lastDialed?' · '+mdTime(c.lastDialed,TZ):''}</small>
+                    <small>{total} number{total===1?'':'s'}{fresh?' · '+fresh+' untried':''}{fix>0&&<span className={list.warn}> · {fix} to fix</span>}</small>
+                  </td>
+                  <td><span className={list.mobile}>Latest note</span><span className={list.note} title={f.lastNote}>{note||'—'}</span><span aria-hidden="true" className={list.arrow}>›</span></td>
+                </tr>;
+              })}</tbody>
             </table>
           </div>}
-        </section>
-      </main>
+      </section>
       {importing && <PosImport d={d} onClose={() => setImporting(false)} />}
-    </>
+    </main>
   );
 }
 
