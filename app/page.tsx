@@ -22,6 +22,8 @@ import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
 import { NeedsPage } from './ui/needs';
 import { PosPage, PosOnLine } from './ui/pos';
 import { allNumbers, callable, dialBlock, startNumber } from '../src/pos/policy';
+import { optedOut, optOutNumbers } from '../src/optout/optOut';
+import { useOptOuts } from '../src/optout/useOptOuts';
 import { useNumberSheet } from '../src/app-store/useNumberSheet';
 import { AppointmentsPage } from './ui/appointments';
 import { ResultsPage } from './ui/results';
@@ -252,7 +254,28 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const d = { ...d0, goal: me.goal, setGoal: (g: number) => { t.setAgent(agent, { goal: g }); d0.say(`Monthly goal set to $${g.toLocaleString('en-US')}.`); } };
   const ns = useNumberSheet(agent, d0.contacts ?? [], d0.now, TZ, d0.batch, d0.say, !!d0.ready);
   const lib = useLibrary(agent, { contacts: d0.contacts ?? [], batch: d0.batch }, TZ, !LIVE || t.person?.role === 'admin', t.team.agents.map(a => a.id));
-  const posDnc = useMemo(() => lib.lib.filter(c => c.dncCheck).flatMap(c => [c.phone, c.backup]).filter(Boolean), [lib.lib]);   // left off POS imports
+  // Do Not Call across the team: the library's DNC check (the admin's own screen) and what the server says about this
+  // agent's numbers. Every call this screen places goes through mayCall (George, 2026-12-22).
+  const optOuts = useOptOuts(agent, d0.contacts ?? NONE as Contact[], !!d0.ready);
+  const dncElsewhere = useMemo(() => new Set([...optOuts.elsewhere, ...lib.lib.filter(c => c.dncCheck).flatMap(c => [digits10(c.phone), digits10(c.backup)]).filter(n => n.length === 10)]), [lib.lib, optOuts.elsewhere]);
+  const posDnc = useMemo(() => [...dncElsewhere], [dncElsewhere]);
+  const offNums = useMemo(() => new Set([...optOutNumbers(d0.contacts ?? []), ...dncElsewhere]), [d0.contacts, dncElsewhere]);
+  const noCall = (num: string, c?: Contact) => (c?.pos ? dialBlock(c, digits10(num)) : '') || ((c && optedOut(c)) || offNums.has(digits10(num)) ? 'is on Do Not Call' : '');
+  const mayCall = (num: string, c?: Contact) => {
+    const why = noCall(num, c);
+    if (why) d0.say(`That number ${why}. Not dialed.`, 'warn');
+    return !why;
+  };
+  // plain phone links (texts with a number in them, cards without a Call button) follow the same rule
+  const mayRef = useRef(mayCall); mayRef.current = mayCall;
+  useEffect(() => {
+    const onLink = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement)?.closest?.('a[href^="tel:"]');
+      if (a && !mayRef.current(a.getAttribute('href')!.slice(4))) { e.preventDefault(); e.stopPropagation(); }
+    };
+    document.addEventListener('click', onLink, true);
+    return () => document.removeEventListener('click', onLink, true);
+  }, []);
   // resting contacts go back to the library's Resting tab: when Dispatch opens and every 10 minutes (George, 2026-12-04)
   const sweepRef = useRef(d0.restSweep); sweepRef.current = d0.restSweep;
   useEffect(() => {
@@ -681,6 +704,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
     const c = matchContact(d.contacts, num);
     if (c) { setPage('today'); startCall(c, digits10(c.backup) === digits10(num) && digits10(c.phone) !== digits10(num)); return; }
     const n = digits10(num);
+    if (!mayCall(n)) return;
     if (tw.ready) void tw.start(n, '');
     else if (LIVE && me.twilio) d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : ''}. Reload the page and allow the microphone, then call again.`, 'warn');
     else openExternal(`tel:${n}`);
@@ -693,6 +717,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const startCall = (c: Contact, useBackup = false) => {
     const num = (useBackup && c.backup ? c.backup : c.phone || c.backup).replace(/[^\d+]/g, '');
     if (!num) return;
+    if (noCall(num, c)) {
+      setCountdown(null);
+      if (autoRef.current && page === 'today') { d.skip(c.id); setPicked(null); setCountdown(1); }   // auto-dial goes on to the next contact
+      mayCall(num, c);
+      return;
+    }
     setPicked(c.id); setCall({ id: c.id, at: Date.now(), displayedNumber: useBackup && c.backup ? c.backup : c.phone || c.backup,
       alternate: !!c.backup && (useBackup || !c.phone) }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);
@@ -1110,13 +1140,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} />}
-      {page === 'pos' && <PosPage d={d} dnc={posDnc} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
+      {page === 'pos' && <PosPage d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call,
           onCallNumber: (c, numId) => {   // click a number: it becomes the one the result is about (George, 2026-12-21)
             const no = callable(c).some(x => x.n.id === numId) ? '' : dialBlock(c, allNumbers(c).find(x => x.n.id === numId)?.n.num ?? '') || 'needs a number';
             if (no) { d.say(`That number ${no}. Not dialed.`, 'warn'); return; }
             const c2 = startNumber(c, numId);
+            if (!mayCall(c2.phone, c2)) return;
             if (c2 !== c) d.batch('POS call', { changed: [c2] }, `Calling ${c2.first} ${c2.last}…`);
             startCall(c2);
           },
@@ -1138,7 +1169,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
-      {page === 'library' && <LibraryPage t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
+      {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
@@ -1376,9 +1407,9 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
                   <span className="endcall"><Ico d={IC.phone} size={16} /> End</span>
                 </button>
               ) : (
-                <button className="callbtn" disabled={!dialNum} onClick={() => startCall(current, backupMode)}>
+                <button className="callbtn" disabled={!dialNum || !!noCall(dialNum, current)} onClick={() => startCall(current, backupMode)}>
                   <span className="cb-ico"><Ico d={IC.phone} size={22} /></span>
-                  <span className="cb-txt"><small className="cb-lbl">{dialNum ? `Call ${current.first || ''} · ${(backupMode || !current.phone) && current.backup ? 'Backup' : 'Main'}`.trim() : 'No number to call'}
+                  <span className="cb-txt"><small className="cb-lbl">{dialNum && noCall(dialNum, current) ? 'On Do Not Call' : dialNum ? `Call ${current.first || ''} · ${(backupMode || !current.phone) && current.backup ? 'Backup' : 'Main'}`.trim() : 'No number to call'}
                     {tw.ready && dialNum ? <span className="via" title={cellPref.ready ? `Rings your cell ${cellPref.pref.cell} first, then connects` : 'Calls through Dispatch from your local number'}>{cellPref.ready ? 'Your cell' : 'Dispatch'}</span>
                       : quoOn && dialNum && <span className="via" title={localLine(me, dialNum)?.title}>{localLine(me, dialNum)?.label ?? 'Quo'}</span>}</small>
                     <span className="cb-num">{dialNum || '—'}</span></span>

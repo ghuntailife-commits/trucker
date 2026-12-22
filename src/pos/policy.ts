@@ -2,6 +2,7 @@
 // pages on Impact. The page is plain text, laid out in labelled blocks (insured, phones, billing grid, plan table).
 // This reads that text, pasted or scraped, into a policy record, and turns it into a Dispatch contact on the "POS"
 // list so the dialer can call them. Pure; tested in test/pos.test.ts.
+import { numbersOn, optedOut, optOutNumbers } from '../optout/optOut';
 import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
 import { parseState } from '../contacts/states';
@@ -362,11 +363,12 @@ export function peopleFromPolicies(policies: PosPolicy[], existing: PosPerson[] 
 export const peopleOf = (c: Contact): PosPerson[] => c.pos?.people ?? peopleFromPolicies(c.pos?.policies ?? []);
 export const allNumbers = (c: Contact) => peopleOf(c).flatMap(p => p.numbers.map(n => ({ person: p, n })));
 /** Someone at this number asked not to be called. */
-export const isStopped = (c: Contact, num: string) => !!num && !!c.pos?.stop?.includes(num);
+export const isStopped = (c: Contact, num: string) => !!num && (optedOut(c) || !!c.pos?.stop?.includes(num));
 /** Why this number can't be dialed from the household, or ''. A number marked wrong on Impact, or corrected or removed by
  *  the agent, stays blocked until the agent enters it on a person again. */
 export function dialBlock(c: Contact, num: string): string {
-  if (isStopped(c, num)) return 'asked not to be called';
+  if (optedOut(c)) return 'is on Do Not Call. The household asked not to be called and the mark does not say which number, so none are dialed';
+  if (isStopped(c, num)) return 'is on Do Not Call';
   const on = allNumbers(c).map(x => x.n);
   if (on.some(n => n.num === num)) return on.some(n => n.num === num && n.last?.result !== 'wrong') ? '' : 'is a wrong number';
   return c.pos?.gone?.includes(num) ? 'was taken off this household as wrong. Add it to a person first if it is right' : '';
@@ -380,7 +382,8 @@ export function callable(c: Contact, except?: string) {
 export const needsFixing = (c: Contact) => allNumbers(c).filter(x => !x.n.num).length;
 /** The contact's main and backup numbers follow the household: the next two numbers to try (Today's Call and auto-dial use them). */
 export function syncPhones(c: Contact, first?: string): Contact {
-  const list = callable(c);
+  // a household on Do Not Call keeps its numbers on screen; nothing dials them
+  const list = optedOut(c) ? allNumbers(c).filter(x => x.n.num && x.n.last?.result !== 'wrong') : callable(c);
   if (first) { const i = list.findIndex(x => x.n.id === first); if (i > 0) list.unshift(...list.splice(i, 1)); }
   const nums = [...new Set(list.map(x => x.n.num))];
   return { ...c, phone: nums[0] ?? '', backup: nums[1] ?? '', status: nums.length ? '' : c.status };
@@ -495,10 +498,9 @@ function sameFamily(c: Contact, p: PosPolicy) {
   return (!!last && (c.pos?.policies ?? []).some(q => nameParts(q.name).last === last))
     || named.some(n => /[\s,]/.test(n) && people.some(x => samePerson(x.name, n) || x.aka?.some(k => samePerson(k, n))));
 }
-const phonesOn = (c: Contact) => [c.phone, c.backup, ...allNumbers(c).map(x => x.n.num)].map(x => digits10(x ?? '')).filter(x => x.length === 10);
 /** Numbers on contacts who asked not to be called, on any of the agent's lists, leaving out the household being checked. */
 function dncOwners(contacts: Contact[], more: string[] = []) {
-  const asked = contacts.filter(c => tagKind(c.tag) === 'dnc').map(c => ({ id: c.id, nums: phonesOn(c) }));
+  const asked = contacts.filter(optedOut).map(c => ({ id: c.id, nums: [...optOutNumbers([c], false)] }));
   return (self: string) => new Set([...asked.filter(x => x.id !== self).flatMap(x => x.nums), ...more.map(digits10)]);
 }
 /** Do Not Call results in the agent's history for contacts no longer on their lists (they went back to the library). */
@@ -533,7 +535,7 @@ export function contactFromPolicy(p: PosPolicy, id: string, seq: number, now: nu
 }
 /** Marks every number in the household whose owner asked not to be called. Marks already there stay. */
 function withStops(c: Contact, stopped: ReadonlySet<string>): Contact {
-  const nums = [...phonesOn(c), ...(c.pos?.policies ?? []).flatMap(p => [p.home, p.mobile])];
+  const nums = [...numbersOn(c), ...(c.pos?.policies ?? []).flatMap(p => [p.home, p.mobile])];
   const stop = [...new Set([...(c.pos?.stop ?? []), ...nums.filter(n => stopped.has(n))])];
   return stop.length ? { ...c, pos: { ...c.pos!, stop } } : c;
 }
@@ -610,7 +612,8 @@ export function planPosImport(policies: PosPolicy[], existing: Contact[], opts: 
       const saved = c.pos?.policies.find(x => x.policyNumber === p.policyNumber) ?? p;
       const open = fixOf(saved).filter(f => { const l = f.which === 'home' ? 'Home' : 'Mobile'; return allNumbers(c).some(x => !x.n.num && (slotOf(x.n) === slotKey(p.policyNumber, l) || x.n.label === l)); }).map(f => (f.which === 'home' ? 'Home' : 'Mobile'));
       const fx = open.length ? ` · ${open.join(' and ')} number is wrong and needs a new one` : '';
-      const off = phones.some(x => isStopped(c, x)) ? ' · a number on Do Not Call will not be dialed' : '';
+      const off = optedOut(c) ? ' · this household is on Do Not Call. The mark does not say which number, so none will be dialed'
+        : phones.some(x => isStopped(c, x)) ? ' · a number on Do Not Call will not be dialed' : '';
       work.set(c.id, c); idx.addPolicy(p, c.id, c.pos?.gone);
       out.push({ ...line, action, cid: c.id, dest: destOf(c), result: `${text}${fx}${off}` });
     };

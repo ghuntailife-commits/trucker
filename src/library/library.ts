@@ -9,6 +9,7 @@ import { zoned } from '../rules/time';
 import { digits10, norm } from '../contacts/phones';
 import { isAged, isResting, needsDncCheck } from './resting';
 import { tagKind } from '../rules/tags';
+import { optedOut } from '../optout/optOut';
 
 export interface LibraryContact {
   id: string;
@@ -256,7 +257,7 @@ export function mergeReturns(state: LibraryState, items: { contact: Contact; by?
       ?? contacts.find(l => ph.length === 10 && (digits10(l.phone) === ph || digits10(l.backup) === ph))
       ?? contacts.find(l => norm(`${l.first}|${l.last}|${l.company}`) === nm);
     const history = { dials: totalDials(c), tag: c.tag, lastDialed: c.lastDialed, returnedBy: r.byName, returnedAt: r.at, reason: r.reason };
-    const rest = { restUntil: r.restUntil ?? null, dncCheck: tagKind(c.tag) === 'dnc' };
+    const rest = { restUntil: r.restUntil ?? null, dncCheck: optedOut(c) };
     const hc = c.list === 'Hardcards';
     if (hit) { Object.assign(hit, { givenTo: '', givenAt: null, notes: c.notes || hit.notes, phone: c.phone || hit.phone, backup: c.backup || hit.backup, history, ...rest, ...(hc ? { hardcard: true } : {}) }); updated++; links.push({ by: r.by ?? '', contactId: c.id, libId: hit.id, hardcard: hc || !!hit.hardcard }); }
     else {

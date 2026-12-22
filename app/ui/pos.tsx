@@ -64,8 +64,9 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dnc }: {
+export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dnc, checkDnc }: {
   /** numbers on Do Not Call in the contact library, when this person can see it */ dnc?: string[];
+  /** asks the server which of these numbers are on Do Not Call for anyone on the team; throws when it can't tell */ checkDnc?: (nums: string[]) => Promise<string[]>;
   d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean;
   /** open this household (from Contacts) */ openFirst?: string | null; onOpened?: () => void;
 }) {
@@ -113,7 +114,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
       <Household key={cur.id} c={cur} d={d} pos={i} total={order.length} api={api}
         onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
         extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
-      {importing && <PosImport d={d} dnc={dnc} onClose={() => setImporting(false)} />}
+      {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
     </>;
   }
   return (
@@ -173,7 +174,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
           </div>}
         </section>
       </main>
-      {importing && <PosImport d={d} dnc={dnc} onClose={() => setImporting(false)} />}
+      {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
     </>
   );
 }
@@ -711,13 +712,26 @@ function PosNotes({ c, d }: { c: Contact; d: D }) {
 }
 
 /** Paste policy text (one or many households) or pick .txt files, see what each policy will do, then save them all as one step. */
-function PosImport({ d, onClose, dnc = [] }: { d: D; onClose: () => void; dnc?: string[] }) {
+function PosImport({ d, onClose, dnc = [], check }: { d: D; onClose: () => void; dnc?: string[]; check?: (nums: string[]) => Promise<string[]> }) {
   const [text, setText] = useState('');
   const [plan, setPlan] = useState<PosImportLine[] | null>(null);
   const [moved, setMoved] = useState<Set<string>>(new Set());   // policies whose household changed since the preview
   const [picks, setPicks] = useState<Record<string, string>>({});   // policy number → the household chosen for it
-  const planNow = (p: Record<string, string>) => planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId, picks: p, dnc: [...dnc, ...dncFromLog(d.log, d.contacts)] });
-  const read = () => { setMoved(new Set()); setPicks({}); setPlan(planNow({})); };
+  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState('');   // why the team's Do Not Call could not be checked
+  const teamDnc = useRef<string[]>([]);     // numbers in this text on Do Not Call for anyone on the team
+  const planNow = (p: Record<string, string>) => planPosImport(parsePolicies(text, Date.now()), d.contacts, { now: Date.now(), nextId: newId, picks: p, dnc: [...dnc, ...teamDnc.current, ...dncFromLog(d.log, d.contacts)] });
+  // checked with the server first: a number must not become callable because it is new to this agent (George, 2026-12-22)
+  const read = async () => {
+    setMoved(new Set()); setPicks({}); setAsked('');
+    if (check) {
+      setAsking(true);
+      try { teamDnc.current = await check(parsePolicies(text, Date.now()).flatMap(p => [p.home, p.mobile]).filter(Boolean)); }
+      catch { setAsked('Could not check Do Not Call for the team, so nothing was read. Check your connection and press Read policies again.'); return; }
+      finally { setAsking(false); }
+    }
+    setPlan(planNow({}));
+  };
   const choose = (policy: string, dest: string) => { const p = { ...picks, [policy]: dest }; setPicks(p); setPlan(planNow(p)); };
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -742,9 +756,10 @@ function PosImport({ d, onClose, dnc = [] }: { d: D; onClose: () => void; dnc?: 
     {!plan ? <>
       <p className="hint">Paste the policy text from Impact. A whole household page (with its Associated Household Policies) or many pages in a row is fine. Policies for the same household go together, and every person on them keeps their own numbers. A phone that says DO NOT CALL was a wrong number: it shows as needing a new one. Nothing saves until you check the list on the next step.</p>
       <textarea className="posta" value={text} onChange={e => setText(e.target.value)} placeholder="Paste policy text here" aria-label="Policy text" autoFocus />
+      {asked && <p className={review.notice} role="alert">{asked}</p>}
       <div className="row2 dlfoot">
         <label className="btn">Add .txt files<input type="file" accept=".txt,text/plain" multiple hidden onChange={e => { void pick(e.target.files); e.target.value = ''; }} /></label>
-        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim()} onClick={read}>Read policies</button></span>
+        <span><button className="btn" onClick={onClose}>Cancel</button> <button className="btn primary" disabled={!text.trim() || asking} onClick={() => void read()}>{asking ? 'Checking Do Not Call…' : 'Read policies'}</button></span>
       </div>
     </> : <>
       {moved.size > 0 && <p className={review.notice} role="alert"><b>Household matches changed. Nothing was saved.</b> Review the highlighted rows before saving again.</p>}
