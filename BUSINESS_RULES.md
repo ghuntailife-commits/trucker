@@ -95,3 +95,9 @@ A call qualifies only when one Truckers contact, still on the agent's list, hold
 ## 2026-12-22 · Proposed · Correct a mistaken Dispatch opt-out
 
 George to approve permissions. Suggested flow: agents request review from the blocked number. Only an authorized agency admin may correct a specific mistaken internal entry. Show masked number, scope, original event, date, actor and competing blocks. Require evidence of the entry error, written reason and confirmation. Block stays active while pending. Record an immutable correction referencing the original event, actor and time. Reject stale changes and recheck all active blocks across agents on the server. Keep blocked when uncertain. No clearing customer opt-outs, carrier STOP, library restrictions or another independent event. No automatic call, text, queue addition or reimport override. No control enabled until server enforcement and George's approval.
+
+## 2026-12-22 · George approved 14 senior codes and retained POS dispositions
+
+Include the in-force face amounts of these exact codes in POS whole-life totals: SRGWLFN, SRGWLFS, SRGWLMN, SRGWLMS, SRGWLUN, SRGWLUS, SRWLFN, SRWLFNWA, SRWLFS, SRWLFSWA, SRWLMN, SRWLMNWA, SRWLMS, SRWLMSWA. Preserve graded plan descriptions. A face amount does not establish the benefit payable during a graded period. No other new classification approved. SOURCE_EXACT_APPROVED stays false. Keep unknown and held Select Life codes visible for verification and out of totals.
+
+POS keeps Not interested and the Refused grouping for ordinary declines. Do not add a Do Not Call disposition button to POS. A genuine request to stop calls remains a separate opt-out via existing controls, with all blocks preserved. Impact's DO NOT CALL phone marker still means a wrong number needing replacement.
