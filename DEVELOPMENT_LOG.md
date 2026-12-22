@@ -381,3 +381,7 @@ Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150
 
 ## 2026-12-22 · Claude · PR #45 candidate 3288a1d PASS
 #38 ca27752 + #34 0822529 folded in; payer label 43bf29d, paid-up 727fe01, #41 4fd547a. 1043 tests, 18 extension tests, build pass, Today harness 27 pass, POS screenshots incl. phone. Waiting for George's release OK. Nothing merged or deployed.
+
+## 2026-12-22 · George approved 14 senior codes and retained POS dispositions
+
+[PR #47](https://github.com/ghuntailife-commits/trucker/pull/47) 872d3e3 on #45 3288a1d implements the exact 14 approvals. Index check 290 term / 14 senior / 20 held / 14 approved. 104 tests in 6 focused suites passed. No POS buttons changed. Claude: include #47 in the candidate before the final validation rerun. No merge or deployment to main approved.
