@@ -29,7 +29,7 @@ import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/h
 import { whyLabel } from '../rules/schedule';
 import { startOfDay } from '../rules/time';
 import type { Recipe } from '../contacts/dialList';
-import { isPos } from '../pos/policy';
+import { isPos, posAfterPress } from '../pos/policy';
 import { returnToLibrary } from './libraryReturns';
 import { REST_REASON, REST_RULES, toRest } from '../library/resting';
 
@@ -315,7 +315,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const press = useCallback((id: string, key: DialerKey, opts: DialerOpts = {}) => {
     commit(id, key, (c, t) => {
       const r = dialerAction(c, key, t, CFG, { ...opts, lastBackupTryAt: s?.lastBackupTry[id] ?? null });
-      return r;
+      // POS households (George, 2026-12-21): the result is about the number just called; the next number moves up
+      return isPos(c) && !r.refused ? { ...r, contact: posAfterPress(c, r.contact, key, t) } : r;
     }, opts.backupMode && (key === 'noanswer' || key === 'voicemail' || key === 'bad')
       ? st => ({ lastBackupTry: { ...st.lastBackupTry, [id]: Date.now() } }) : undefined);
   }, [commit, s?.lastBackupTry]);
