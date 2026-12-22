@@ -75,3 +75,7 @@ Prefer an authorized export with full policy details. If unavailable, evaluate a
 
 ## POS coverage · 2026-12-22
 George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty.
+
+## POS repeat imports (George, 2026-12-22; in draft #38, not live)
+- A repeat POS import keeps agent corrections, notes, results, callbacks, sales and opt-outs. It never deletes a policy or marks it lapsed because it is missing.
+- Never join unrelated people on a shared phone or address alone.

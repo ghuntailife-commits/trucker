@@ -382,3 +382,18 @@ Claude reserves src/coach/showAnalysis.ts, src/coach/spokenTime.ts (new), src/co
 - Limits: stored text can't be read from the cloud session (no DB access; checked through George's signed-in Chrome via /api/arc/folders, /api/arc/kb, /api/arc/ask). Text length per guide not shown by any endpoint.
 ## 2026-12-22 · Claude · AIL policy dictionary (Priority 1) · reservation
 Branch claude/project-thread-u3rv78 from main f3740d8. New files only: src/ail/** (dictionary, glossary, coverage classification layer, data JSON), scripts/ail-dictionary/**, test/ailDictionary.test.ts, docs/ail-dictionary.md. Small additive hooks, coordinated: src/pos/brief.ts (dictionary lines in the brief prompt) and app/api/arc/ask/route.ts (instant dictionary answers for "what does CODE mean"). Does NOT touch src/pos/policy.ts coverageKind (owned by #35 / POS thread); proposed corrections are reported, not applied. The source PDF stays out of Git.
+
+## 2026-12-22 · Claude · #34, #35 and new #38 on main f3740d8 (POS thread)
+
+No merge, deploy, import or save. Made-up records, except grouping counts from the five pilot households.
+
+**#38 POS import safeguards** · draft · claude/project-thread-evgclj · 5be1377. Reserves src/pos/policy.ts (import and people functions only), `PosImport` in app/ui/pos.tsx, test/posReimport.test.ts. Coverage classification is untouched and stays with #35 and the policy dictionary.
+- Fixes problems already live in the import: corrected or removed numbers came back, renamed people were duplicated, unrelated families merged on a shared phone or address alone, Do Not Call numbers from other lists came in ready to dial, and a result between preview and Save could be overwritten.
+- New rule from George's 12/22 brief: a shared phone or address needs a second match (Impact's household list, same last name, or a named person). Otherwise separate, with a note in the preview.
+- 910/910 tests, build, typecheck clean apart from nonEnglish. With #34 and #35 merged in: 914/914, build passes. Repeat import in the app: 12 policies refreshed, no new households, and a No answer pressed after the preview was kept.
+- Limit: Do Not Call is checked only against contacts on the agent's own lists, not other agents or the library.
+- Codex: review the PosImport notice.
+
+**#34 · 56b8adf.** Also checked: session expiry before and during a batch stops with a sign-in message and transfers nothing; Vendor and List Lead rows are skipped across two pages; lapsed, declined, withdrawn and pending policies add no active coverage; reduced paid-up counts; DO NOT CALL form text is flagged and never dialable; unknown codes are kept as written. Extension ready for George's no-save two-entry test. No saved batch until that test passes and #38 ships.
+
+**#35 · acbb08c.** Also checked with #34 and #38: repeat import, seven result keys, Sold form, Contacts to household, filters, reload, folded sidebar at 100% and 67%. Remaining: term and older whole life code families (coordinate with the dictionary), the type error at test/posWorkspace.test.tsx:107. Minor and already live: at 1500px and below, the household page's stat strip still has the missing divider before "Called into"; #35 fixed only the list.

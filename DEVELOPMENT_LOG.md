@@ -296,3 +296,6 @@ George confirmed STRC10FN is 10-year renewable and convertible term. Count activ
 
 ## 2026-12-22 · Claude · Re-review of #34 56b8adf and #35 acbb08c with AIL's plan code list
 #34 passes and is ready for George's no-save two-entry test. #35 passes 904 tests; add AIL's term and older whole life code families before release (live counts nearly all term codes as whole life). Rule and results in CURRENT_WORK.md. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · #38 POS import safeguards
+Draft 5be1377. Repeat imports keep agent corrections; a shared phone or address alone no longer joins families; Do Not Call numbers left off; Save rechecks current contacts. 910 tests, build pass. Not merged or deployed.
