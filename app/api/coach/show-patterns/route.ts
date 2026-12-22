@@ -1,4 +1,4 @@
-import {APIConnectionError,APIError,APIUserAbortError} from '@anthropic-ai/sdk';
+import {APIConnectionError,APIError} from '@anthropic-ai/sdk';
 import {truckerList} from '../../../../src/reports/showPatterns';
 import {REVIEW_CONSENT,revisionOf} from '../../../../src/reports/showInsights';
 import {digits10} from '../../../../src/contacts/phones';
@@ -9,8 +9,9 @@ import {linesOf,observationTool,prompt,readResponse,skip,speakerProblem,system} 
 import {claim,reviewModel,reviewOn,reviewVersion,savedScope,type Held} from '../../../../src/coach/showReviewStore';
 import {AFTER,BEFORE,coverage,matchCall,type CallRow} from '../../../../src/coach/showCall';
 import type {LogEvent} from '../../../../src/rules/types';
-// Two attempts of 45 seconds, plus the lookups.
+// One long wait for an answer, plus the lookups.
 export const maxDuration=120;
+const WAIT=80_000;
 
 function reply(value:unknown,status=200){
   return Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -82,34 +83,38 @@ export async function POST(req:Request){
     const content=prompt(lines,[event.first??'',event.last??'']);
     if(content.length>26000)return reply(skip('long'));
 
-    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,call.callId,reviewVersion(model),rev);
+    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,call.ids,reviewVersion(model),rev,body.again===true);
     if('saved' in held)return reply({...held.saved,rev,saved:true});
     if('blocked' in held)return held.blocked==='error'?reply({error:'Could not start this review.'},502):reply(skip(held.blocked));
     finish=held.finish;
-    const client=aiClient('Coaching',agent);
+    const until=Date.now()+WAIT+5000,client=aiClient('Coaching',agent);
     const ask=()=>client.messages.create({
       model,max_tokens:2600,
       system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}],tools:[observationTool],tool_choice:{type:'auto'},
       messages:[{role:'user',content}]
-    },{signal:req.signal,timeout:45000,maxRetries:0});
-    // One more try, and only when no answer came back. An answer we can't use is never asked for again. A request that
-    // timed out may still have been billed, so every request is counted before it leaves.
-    let response:Awaited<ReturnType<typeof ask>>|undefined,failed:'timeout'|'provider'|undefined;
-    while(!response){
-      if(failed&&await eligible()!=='ok'){await finish(null);return reply(skip(failed))}   // the number changed hands while we waited
+    },{timeout:Math.min(WAIT,until-Date.now()),maxRetries:0});
+    // Pressing Stop doesn't cut off a request that already left: it is charged either way, so its answer is saved for later.
+    // Sent again only when the provider said it was too busy to take it, which isn't charged. A timeout, a dropped
+    // connection or a server error may have been charged, so the call stops there until a person asks for it again.
+    let response:Awaited<ReturnType<typeof ask>>|undefined;
+    for(let tries=0;!response;tries++){
+      if(tries&&(until-Date.now()<30_000||await eligible()!=='ok')){await finish(null);return reply(skip('provider'))}
+      if(req.signal.aborted)throw Error('stopped');
       const go=await held.attempt();
       if(go!=='ok'){
         await finish(null);
-        if(failed)return reply(skip(failed));
+        if(tries)return reply(skip('provider'));
         if(go==='limit')return reply({error:'Daily AI review limit reached. Continue tomorrow.'},429);
         return go==='error'?reply({error:'Could not start this review.'},502):reply(skip(go==='lost'?'busy':go));
       }
       try{response=await ask()}
       catch(e){
-        const lost=e instanceof APIConnectionError&&!(e instanceof APIUserAbortError);
-        const busy=e instanceof APIError&&(e.status===408||e.status===429||(e.status??0)>=500);
-        if(req.signal.aborted||(!lost&&!busy))throw e;
-        failed=lost?'timeout':'provider';
+        const status=e instanceof APIError?e.status:undefined,busy=status===429||status===503||status===529;
+        if(busy||(status&&status>=400&&status<500&&status!==408))held.refused();
+        if(busy)continue;
+        if(!(e instanceof APIConnectionError)&&!(status&&(status>=500||status===408)))throw e;
+        await finish(null);
+        return reply(skip('unanswered'));
       }
     }
     const read=readResponse(response,lines);

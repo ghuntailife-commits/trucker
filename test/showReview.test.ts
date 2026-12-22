@@ -25,6 +25,8 @@ it('sends where the call is and the consent, never what was said',async()=>{
  const body=String(net.mock.calls[0][1].body);
  expect(JSON.parse(body)).toEqual({agent:'a',id:'e1',consent:REVIEW_CONSENT,booked:5,index:2});
  expect(body).not.toContain('words');
+ reply(200,{reading,rev:revisionOf(row.lines)});await reviewOne('a',row,signal,true);
+ expect(JSON.parse(String(net.mock.calls[1][1].body)).again).toBe(true);
 });
 it('skips one call with its reason, and stops for the rest',async()=>{
  reply(200,{skipped:true,reason:'timeout'});expect(await reviewOne('a',row,signal)).toBe('timeout');

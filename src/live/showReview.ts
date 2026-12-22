@@ -14,11 +14,12 @@ export async function reviewAccess(agent:string,signal:AbortSignal):Promise<bool
     return res.ok&&(await res.json()).on===true;
   }catch{return false}
 }
-/** One call. A reason means skip it and carry on. A thrown error means stop. */
-export async function reviewOne(agent:string,row:Case,signal:AbortSignal):Promise<Reading|SkipReason>{
+/** One call. A reason means skip it and carry on. A thrown error means stop.
+ *  again: only after a person agrees to pay for this one call a second time (reasons unanswered, older, changed). */
+export async function reviewOne(agent:string,row:Case,signal:AbortSignal,again=false):Promise<Reading|SkipReason>{
   const res=await fetch('/api/coach/show-patterns',{method:'POST',signal,
     headers:{'Content-Type':'application/json',Authorization:await token()},
-    body:JSON.stringify({agent,id:row.id,consent:REVIEW_CONSENT,booked:row.sample.source?.booked,index:row.sample.source?.logIndex})});
+    body:JSON.stringify({agent,id:row.id,consent:REVIEW_CONSENT,booked:row.sample.source?.booked,index:row.sample.source?.logIndex,...(again?{again}:{})})});
   if(!res.ok)throw Error(res.status===503?'AI review is disabled. Standard reports still work.':
     res.status===403?'This agent’s calls are unavailable.':res.status===429?'Daily AI review limit reached. Continue tomorrow.':'Review interrupted. Retry the remaining calls.');
   const value=await res.json();

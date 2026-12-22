@@ -1,5 +1,5 @@
 // The AI review route against a small pretend database and a pretend Claude. No network, no real calls.
-import {APIConnectionTimeoutError,APIError,APIUserAbortError} from '@anthropic-ai/sdk';
+import {APIConnectionError,APIConnectionTimeoutError,APIError,APIUserAbortError} from '@anthropic-ai/sdk';
 import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {GET,POST} from '../app/api/coach/show-patterns/route';
 import {forgetScopes,reviewOn} from '../src/coach/showReviewStore';
@@ -41,7 +41,7 @@ const booked=Date.parse('2026-12-01T00:04Z'),phone='2025550114';
 const event={kind:'Tag',tag:'SCHEDULED',list:'Texas',phone,at:booked,contactId:'c1',first:'Test',last:'Person'};
 const row=(o={})=>({id:'evt',type:'call.transcript.completed',agent_id:'a',payload,phone,at:new Date(booked).toISOString(),call_id:'x',...o});
 const done=(o={},object={})=>({id:'done-x',type:'call.completed',agent_id:'a',call_id:'x',phone,at:new Date(booked).toISOString(),payload:{data:{object:{duration:45,...object}}},...o});
-const saved=()=>h.kv.filter(r=>r.key==='dispatch-show-ai-a');
+const saved=()=>h.kv.filter(r=>r.key==='dispatch-show-ai-calls');
 let stamp=0;
 const put=(part:string,value:unknown,key='dispatch-agent-a')=>{h.kv=h.kv.filter(r=>r.key!==key||r.part!==part);h.kv.push({key,part,value,updated_at:'t'+ ++stamp})};
 const contacts=(...cs:object[])=>put('c:Texas',[{id:'c1',phone,list:'Texas'},...cs]);
@@ -96,7 +96,7 @@ it('sends only server-loaded, masked dialogue and returns turn numbers, never wo
  expect(JSON.stringify([json,saved()])).not.toContain('I will be there');
  expect(sent[0]).toMatchObject({tool_choice:{type:'auto'},system:[{cache_control:{type:'ephemeral'}}]});
  expect(sent[0].system[0].text).toContain('Always call record_observations exactly once');
- expect(sent[1]).toMatchObject({timeout:45000,maxRetries:0});
+ expect(sent[1]).toEqual({timeout:80000,maxRetries:0});
  expect(h.log).toContain('client Coaching a');
 });
 it.each(['POS','Hardcards','Other'])('refuses saved %s bookings',async list=>{
@@ -201,20 +201,67 @@ it('will not reuse turn numbers for different words, even with the same number o
  expect((await post()).json).toEqual({skipped:true,reason:'changed'});
  expect(h.send).toHaveBeenCalledTimes(1);
 });
-it('retries once when no answer comes back, counts both, then gives the reason and moves on',async()=>{
- h.send.mockRejectedValueOnce(timeout());
+const older=()=>{(saved()[0].value as {at:number}).at-=200000};
+it.each([['a timeout',timeout()],['a dropped connection',new APIConnectionError({message:'x'})],['a server error',server(500)],['a gateway timeout',server(504)]])('never sends a call again on its own after %s',async(_n,error)=>{
+ h.send.mockRejectedValueOnce(error);
+ for(let i=0;i<4;i++){expect((await post()).json).toEqual({skipped:true,reason:'unanswered'});older()}
+ vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
+ expect((await post()).json.reason).toBe('unanswered');
+ (saved()[0].value as {sent:number[]}).sent=[1];                        // days later
+ expect((await post()).json.reason).toBe('unanswered');
+ expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);
+});
+it('sends it again only when a person asks for that call, and never a third time in a day',async()=>{
+ h.send.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout());
+ await post();
+ for(const again of ['true',1,{},null])expect((await post({again})).json.reason).toBe('unanswered');
+ expect((await post({again:true})).json.reason).toBe('unanswered');
+ expect(h.send).toHaveBeenCalledTimes(2);
+ expect((await post({again:true})).json.reason).toBe('attempts');
+ expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
+});
+it.each([429,503,529])('tries once more when the provider was too busy to take it (%s), which is not charged',async status=>{
+ h.send.mockRejectedValueOnce(server(status));
  expect((await post()).json.reading).toBeTruthy();
  expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
- for(const [error,reason] of [[timeout(),'timeout'],[server(529),'provider']] as const){
-   wipe();h.send.mockRejectedValue(error);
-   expect((await post()).json).toEqual({skipped:true,reason});
-   expect((await post()).json).toEqual({skipped:true,reason:'attempts'});   // two requests a day for a call, answered or not
-   expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
- }
+ wipe();h.send.mockRejectedValue(server(status));
+ expect((await post()).json.reason).toBe('provider');
+ expect((await post()).json.reason).toBe('attempts');
+ expect(h.send).toHaveBeenCalledTimes(2);
+ (saved()[0].value as {sent:number[]}).sent=[1];h.send.mockReset();h.send.mockResolvedValue(good);
+ expect((await post()).json.reading).toBeTruthy();                      // nothing was charged, so tomorrow is fine
 });
-it('does not send the retry if the number became ineligible while it waited',async()=>{
- h.send.mockImplementationOnce(async()=>{contacts({id:'p',phone,list:'POS'});throw timeout()});
- expect((await post()).json).toEqual({skipped:true,reason:'timeout'});
+it('remembers an unanswered request even when a later one is turned away',async()=>{
+ h.send.mockRejectedValueOnce(timeout()).mockRejectedValue(server(529));
+ await post();await post({again:true});
+ (saved()[0].value as {sent:number[]}).sent=[1];
+ expect((await post()).json.reason).toBe('unanswered');
+});
+it('does not send the second try if the number became ineligible while it waited',async()=>{
+ h.send.mockImplementationOnce(async()=>{contacts({id:'p',phone,list:'POS'});throw server(529)});
+ expect((await post()).json).toEqual({skipped:true,reason:'provider'});
+ expect(h.send).toHaveBeenCalledTimes(1);
+});
+it('keeps the answer to a request that was already out when Stop was pressed',async()=>{
+ const c=new AbortController();
+ h.send.mockImplementationOnce(async()=>{c.abort();return good});
+ await post({},{signal:c.signal});
+ expect((await post()).json).toMatchObject({saved:true,reading:{turns:4}});
+ expect(h.send).toHaveBeenCalledTimes(1);
+ wipe();const gone=new AbortController();gone.abort();
+ await post({},{signal:gone.signal});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('knows a call by every id the phone companies gave it, and across agents',async()=>{
+ h.events=[row({call_id:'child'})];                                     // the call's own report isn't in yet
+ await post();
+ h.events.push(done({call_id:'parent'},{id:'child'}),row({id:'evt2',call_id:'parent'}));
+ for(const id of ['evt','evt2'])expect((await post({id})).json.saved).toBe(true);
+ // The contact, booking and call are moved to another agent.
+ for(const r of h.kv)if(r.key==='dispatch-agent-a')r.key='dispatch-agent-b';
+ for(const e of h.events)e.agent_id='b';
+ vi.stubEnv('SHOW_PATTERNS_AGENTS','a,b');h.actor.mockResolvedValue({agentId:'b',role:'agent'});
+ expect((await post({agent:'b'})).json.saved).toBe(true);
  expect(h.send).toHaveBeenCalledTimes(1);
 });
 it('never retries a refused request, a stopped review or an answer it cannot use',async()=>{
@@ -224,6 +271,8 @@ it('never retries a refused request, a stopped review or an answer it cannot use
    expect(r.status).toBe(502);expect(JSON.stringify(r.json)).not.toContain('private content');
    expect(h.send).toHaveBeenCalledTimes(1);
    expect(saved()[0].value).toMatchObject({state:'failed'});
+   // refused outright costs nothing; anything else might have
+   expect(!!(saved()[0].value as {open?:true}).open).toBe(!(e instanceof APIError&&!!e.status));
  }
  const used={type:'tool_use',name:'record_observations',input:{usable:false}};
  for(const [answer,reason] of [[{content:[]},'no_tool'],[{content:[used,used]},'multiple'],[{content:[used]},'unusable'],[{content:[],stop_reason:'max_tokens'},'truncated'],[tool({usable:true}),'invalid']] as const){
@@ -232,38 +281,42 @@ it('never retries a refused request, a stopped review or an answer it cannot use
    expect(h.send).toHaveBeenCalledTimes(1);
  }
 });
-it('takes over a claim whose owner is gone, and ignores that owner if it comes back',async()=>{
+it('does not resend a call whose server died, and ignores the old owner once someone takes over',async()=>{
  let release=(_:unknown)=>{};
  h.send.mockReturnValueOnce(new Promise(r=>{release=r}));
  const slow=post();await vi.waitFor(()=>expect(h.send).toHaveBeenCalledTimes(1));
- expect((await post()).json).toEqual({skipped:true,reason:'busy'});
- (saved()[0].value as {at:number}).at-=200000;                          // three minutes later
+ expect((await post({again:true})).json).toEqual({skipped:true,reason:'busy'});
+ older();                                                              // three minutes later
+ expect((await post()).json).toEqual({skipped:true,reason:'unanswered'});
  h.send.mockResolvedValueOnce(tool({usable:true,findings:[]}));
- expect((await post()).json.reading.findings).toEqual([]);
+ expect((await post({again:true})).json.reading.findings).toEqual([]);
  const kept=structuredClone(saved()[0].value);
  release(good);await slow;
  expect(saved()[0].value).toEqual(kept);
- expect((await post()).json.reading.findings).toEqual([]);
  expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
 });
-it('shows a paid answer even when it could not be saved, and still caps the call at two requests',async()=>{
+it('shows a paid answer even when it could not be saved, and does not pay for it again on its own',async()=>{
  h.failWhen=(t,_c,p)=>t==='kv'&&(p as {value?:{state?:string}}|null)?.value?.state==='done';
  expect((await post()).json.reading).toBeTruthy();
- expect((await post()).json.reason).toBe('busy');
- (saved()[0].value as {at:number}).at-=200000;
- expect((await post()).json.reading).toBeTruthy();
- (saved()[0].value as {at:number}).at-=200000;
- expect((await post()).json.reason).toBe('attempts');
- expect(h.send).toHaveBeenCalledTimes(2);
+ older();
+ expect((await post()).json.reason).toBe('unanswered');
+ expect(h.send).toHaveBeenCalledTimes(1);
+ wipe();h.send.mockResolvedValue(good);let misses=3;
+ h.failWhen=(t,_c,p)=>t==='kv'&&(p as {value?:{state?:string}}|null)?.value?.state==='done'&&misses-->0;
+ await post();                                                         // a short outage is waited out
+ expect((await post()).json.saved).toBe(true);expect(h.send).toHaveBeenCalledTimes(1);
 });
-it('asks again when the model or instructions change, inside the same per-call limit',async()=>{
+it('does not pay again for a new model, new instructions or an unusable answer unless asked',async()=>{
+ h.send.mockResolvedValueOnce({content:[]});
  await post();
+ (saved()[0].value as {results:Record<string,{at:number}>}).results=Object.fromEntries(Object.entries((saved()[0].value as {results:Record<string,{at:number}>}).results).map(([k,v])=>[k,{...v,at:1}]));
+ expect((await post()).json).toMatchObject({saved:true,reason:'no_tool'});
  vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
- expect((await post()).json.saved).toBeUndefined();
- vi.stubEnv('SHOW_PATTERNS_MODEL','third-model');
- expect((await post()).json.reason).toBe('attempts');
- vi.stubEnv('SHOW_PATTERNS_MODEL','');
+ expect((await post()).json).toEqual({skipped:true,reason:'older'});
+ expect((await post({again:true})).json.reading).toBeTruthy();
  expect((await post()).json.saved).toBe(true);
+ vi.stubEnv('SHOW_PATTERNS_MODEL','');
+ expect((await post()).json).toMatchObject({saved:true,reason:'no_tool'});
  expect(h.send).toHaveBeenCalledTimes(2);
 });
 it('holds the daily limit exactly when many calls arrive at once, counting requests rather than calls',async()=>{

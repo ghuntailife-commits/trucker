@@ -45,7 +45,8 @@ export const skipLabels={
   no_tool:'No tool call', multiple:'Multiple tool calls', truncated:'Response cut short',
   unusable:'Marked unusable', invalid:'Invalid response', citation:'No valid citations',
   incomplete:'Transcript incomplete', coverage:'Too few words for the call length to judge', unmatched:'Could not match one call to this booking',
-  moved:'Contact or number no longer on this agent’s Truckers list', changed:'Transcript changed since it was reviewed', timeout:'Timed out', provider:'AI service unavailable', busy:'Already being reviewed', attempts:'Try again tomorrow'
+  moved:'Contact or number no longer on this agent’s Truckers list', changed:'Transcript changed since it was reviewed', older:'Already reviewed under earlier instructions',
+  unanswered:'No answer came back, may have been charged', timeout:'Timed out', provider:'AI service unavailable', busy:'Already being reviewed', attempts:'Try again tomorrow'
 };
 export type SkipReason=keyof typeof skipLabels;
 export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number;/** times the speaker changed */exchanges?:number;/** no call length to check the transcript against */unmeasured?:true};

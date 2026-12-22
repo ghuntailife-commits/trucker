@@ -2,7 +2,7 @@ import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } fro
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
 import { daysConflict,saidTimes,sameClock,sameSlot,type Said } from './spokenTime';
-import { accepts,commits,notesDown,refuses,unsure } from './reply';
+import { accepts,commits,notesDown,ownPlans,refuses,ruledOut,unsure,withoutRuledOut } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -86,7 +86,7 @@ export const skip=(reason:SkipReason)=>({skipped:true as const,reason});
 
 const BARE=/^(?:(?:yes|yeah|yep|yup|ok|okay|sure|alright|all right|right|correct|good|great|perfect|fine|cool|thanks|thank you|bye|bye bye|goodbye|got it|sounds good|sounds great|that works|mm-?hmm|uh-?huh|no problem|you too|sir|ma'am)[\s,.!]*)+$/i;
 type Cited={n:number;agent:boolean;text:string;said:Said};
-const cite=(lines:string[],n:number):Cited=>({n,agent:lines[n-1].startsWith('Agent:'),text:lines[n-1].replace(/^\w+:\s*/,'').trim(),said:saidTimes(lines[n-1])});
+const cite=(lines:string[],n:number):Cited=>({n,agent:lines[n-1].startsWith('Agent:'),text:lines[n-1].replace(/^\w+:\s*/,'').trim(),said:saidTimes(withoutRuledOut(lines[n-1]))});
 const timed=(t:Cited)=>t.said.clock.some(c=>!c.loose);
 const dated=(t:Cited)=>timed(t)||t.said.days.length>0;
 const bare=(t:Cited)=>BARE.test(t.text);
@@ -107,6 +107,20 @@ const partsOf=(t:Cited)=>[...new Set(t.text.toLowerCase().match(PART)??[])].map(
 const options=(t:Cited)=>/\b(?:or|either|between)\b/i.test(t.text)?Math.max(slots(t).length,t.said.days.length,partsOf(t).length):Math.min(1,slots(t).length+t.said.days.length);
 /** Names a day or hour that isn't the one on offer. */
 const elsewhere=(t:Cited,offer:Cited)=>daysConflict(t.said.days,offer.said.days)||(timed(t)&&timed(offer)&&!slots(t).some(x=>slots(offer).some(y=>sameClock(x,y))));
+/** The client rules this very slot out: "Six is fine, just not Tuesday." Ruling out some other day is fine. */
+const rulesOut=(t:Cited,slot:Said)=>ruledOut(t.text).some(x=>{
+  if(/^(?:then|that )/.test(x))return true;
+  const no=saidTimes(x);   // on its own, so a bare hour reads as a time
+  if(no.days.length&&slot.days.length&&daysConflict(no.days,slot.days))return false;
+  return no.days.some(d=>slot.days.includes(d))||no.clock.some(a=>slot.clock.some(b=>sameClock(a,b)))||(no.days.length>0&&!slot.days.length);
+});
+/** Talks about their own plans at the time on offer, without saying it suits them. */
+const plansThen=(t:Cited,slot:Said)=>ownPlans(t.text).some(x=>{
+  const at=saidTimes(x);
+  return /\b(?:then|that (?:day|night|evening|morning|afternoon|time))\b/.test(x)||at.days.some(d=>slot.days.includes(d))||at.clock.some(a=>slot.clock.some(b=>a.at===b.at));
+});
+/** "Six is okay but seven is better": points at something other than the offer. */
+const prefersOther=(t:Cited,offer:Cited)=>/\b(?:better|prefer)\b/i.test(t.text)&&(t.said.days.some(d=>!offer.said.days.includes(d))||slots(t).some(x=>!slots(offer).some(y=>sameClock(x,y))));
 /** The slot on the table before turn n: the last earlier turn that names a clock time, with the day filled in from before it. */
 function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|undefined{
   const before=all.filter(t=>t.n<n&&who(t)),last=lastOf(before,timed);
@@ -131,7 +145,7 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
   },
   agree:(ts,all)=>{
     const yes=lastOf(ts,C),offer=yes&&lastOf(ts,t=>A(t)&&t.n<yes.n&&dated(t));
-    if(!yes||!offer||elsewhere(yes,offer))return false;
+    if(!yes||!offer||elsewhere(yes,offer)||rulesOut(yes,offer.said)||plansThen(yes,offer.said)||prefersOther(yes,offer))return false;
     if(options(offer)>1)return false;   // a yes to "six or seven?" settles neither
     const between=all.filter(t=>t.n>offer.n&&t.n<yes.n);
     if(between.some(t=>C(t)?refuses(t.text):dated(t)))return false;   // turned down, or the offer changed, in between
@@ -152,7 +166,14 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
   recap:ts=>ts.some(t=>A(t)&&timed(t)),
   fallback:ts=>ts.some(dated)&&!ts.some(t=>C(t)&&refuses(t.text)),
   duration:ts=>ts.some(t=>A(t)&&/\b(?:minutes?|mins?|hours?)\b/i.test(t.text)),
-  promise:ts=>commits(lastOf(ts,C)?.text??''),
+  promise:(ts,all)=>{
+    const said=lastOf(ts,C);
+    if(!said||!commits(said.text))return false;
+    // A promise for some other time is not a promise to keep this appointment.
+    const agent=all.filter(t=>A(t)&&t.n<said.n&&dated(t));
+    if(ruledOut(said.text).length&&(!agent.length||agent.some(t=>rulesOut(said,t.said))))return false;
+    return !dated(said)||!agent.length||agent.some(t=>!elsewhere(said,t));
+  },
   hold:ts=>ts.some(t=>C(t)&&notesDown(t.text)),
   hesitant:ts=>ts.some(t=>C(t)&&!bare(t)&&(unsure(t.text)||(!refuses(t.text)&&!commits(t.text)))),
   conflict:clientSays,question:clientSays,reason:clientSays,

@@ -131,7 +131,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
-      </div><p>A timeout can trigger a second billable request. Start with 20 to check transcript quality. This view clears when you leave or change dates. Saved results can be reused for the same transcript and review version. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
+      </div><p>One billable request per call. A call that gets no answer may still be charged and is not sent again. Start with 20 to check transcript quality. This view clears when you leave or change dates. Saved results can be reused for the same transcript and review version. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
       {skipGroups(skipped).map(([label,calls])=><p key={label}>

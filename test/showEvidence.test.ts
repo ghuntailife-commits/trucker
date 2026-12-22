@@ -75,10 +75,20 @@ it.each(["I'll be there if I can.", "I'll be there, unless I'm still driving."])
 it.each(["I'll be there for sure.", "I promise I'll be there.", 'You can count on me.'])('recognizes the promise in "%s"',s=>{
  expect(holds('promise',[2],[Q,C(s)])).toBe(true);
 });
-// Known false positives at c1ab049. Remove .fails as the evidence rules are corrected.
-it.fails.each(['Six is fine, just not Tuesday.', "Yeah, I'm stuck at work then."])('rejects the offered slot for "%s"',s=>{
+it.each(['Six is fine, just not Tuesday.', "Yeah, I'm stuck at work then."])('rejects the offered slot for "%s"',s=>{
  expect(holds('agree',[1,2],[Q,C(s)])).toBe(false);
 });
-it.fails('rejects a promise that excludes the offered time',()=>{
+it('rejects a promise that excludes the offered time',()=>{
  expect(holds('promise',[2],[Q,C('I will be there, just not at six.')])).toBe(false);
+});
+
+it.each(['Six is fine, but not Tuesday.','Any day but Tuesday.','Yeah, anything except Tuesday.','Tuesday is fine, just not at six.','Okay, not then though.','Sure, not Tuesday at six though.','Yeah, I’ll be stuck at work.','Yeah, my daughter has ballet then.','Yeah, I pick up the kids then.','Yeah, my wife works then.',
+ 'Okay, I’m usually driving then.','Yeah, Tuesday’s bad.','Yeah, Tuesday is tough for me.','Six is okay but seven is better.','Yeah, but...','Of course not.','Sure, only if my wife can.','Yeah, I never know my schedule.','Okay, I don’t know.','Yeah, I get off at six.'])('does not take "%s" as agreeing to Tuesday at six',s=>expect(holds('agree',[1,2],[Q,C(s)])).toBe(false));
+it.each(['Not Monday, but Tuesday works.','Yeah, just not Wednesday.','Tuesday’s good, I’m not working then.','I’m stuck at work right now, but yes, Tuesday works.','I’m driving right now but that works.','Yeah, I’m off then.','Okay, I’ll see you then.','Okay then.','Yes, I can talk then.','Yeah, my wife will be home then.','I’m at work until five, so six is fine.','Sure, not a problem.','Yes, I’ll put it down for Tuesday.','Six is better for me, yeah.','Not bad, that works.','Yeah, I’m done working by then, that’s good.'])('still takes "%s" as agreeing to Tuesday at six',s=>expect(holds('agree',[1,2],[Q,C(s)])).toBe(true));
+it.each(['I’ll be there, but not Tuesday.','I will be there, any day but Tuesday.','I’ll be there at seven.','I’ll be there Wednesday.','I’m definitely not coming.','Absolutely not.','I’ll be there, just not then.','I never said I’ll be there.','I’d love to be there for sure, but'])('does not take "%s" as a commitment to Tuesday at six',s=>expect(holds('promise',[2],[Q,C(s)])).toBe(false));
+it.each(['I’ll be there Tuesday.','I’ll be there at six.','I’ll be there, not Monday, Tuesday.','I’ll be there. I get off at five.','I’m not working then, I’ll be there.','I never miss, I’ll be there.','I’ll be there. If something comes up I’ll text you.'])('still takes "%s" as a commitment to Tuesday at six',s=>expect(holds('promise',[2],[Q,C(s)])).toBe(true));
+it('leaves out a day that was ruled out when reading a pick or a read-back',()=>{
+ expect(holds('choice',[1,2],[A('Wednesday or Thursday?'),C('Thursday, not Wednesday.')])).toBe(true);
+ expect(holds('repeat',[1,2],[A('You’re booked for Tuesday at six.'),C('Tuesday at six, not Wednesday.')])).toBe(true);
+ expect(holds('repeat',[1,2],[A('You’re booked for Tuesday at six.'),C('Not Tuesday at six.')])).toBe(false);
 });

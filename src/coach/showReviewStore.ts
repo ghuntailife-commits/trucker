@@ -96,12 +96,13 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
 export type Outcome={reading:Reading}|{skipped:true;reason:SkipReason};
 type Saved={/** revisionOf the lines the turn numbers point into */rev:string;at:number;outcome:Outcome};
 type Row={state:'running'|'done'|'failed';/** who holds it: every write must name the token it read */token:string;at:number;
-  /** when each request left, answered or not */sent:number[];/** by review version, newest three */results:Record<string,Saved>};
+  /** when each request left, answered or not */sent:number[];
+  /** a request left and we never learned how it ended, so it may have been charged */open?:true;/** by review version, newest three */results:Record<string,Saved>};
 type Budget={token:string;sent:number[]};
-const KEY='dispatch-show-ai-',BUDGET='dispatch-show-ai-budget',DAY=86_400_000;
+const KEY='dispatch-show-ai-calls',BUDGET='dispatch-show-ai-budget',DAY=86_400_000;
 /** Longer than the route may run, so a claim is only taken over once its owner can no longer be alive. */
 const STALE=180_000;
-/** Requests for one call in 24 hours, whatever happened to them. A timeout may have been billed, so it counts. */
+/** Requests for one call in 24 hours, whatever happened to them, even when someone asks for it again. */
 export const PER_CALL=2;
 const recent=(xs:number[]|undefined,now:number)=>(xs??[]).filter(t=>now-t<DAY);
 export const callKey=(callId:string)=>createHash('sha256').update(callId).digest('hex').slice(0,32);
@@ -131,43 +132,58 @@ export async function reserve(db:SupabaseClient,agent:string,now=Date.now()):Pro
 }
 export type Held={claimed:true;
   /** Call before every request. Anything but ok means don't send. */attempt:(now?:number)=>Promise<'ok'|'attempts'|'limit'|'lost'|'error'>;
+  /** The provider turned the request away without working on it, so it was not charged. */refused:()=>void;
   /** Saves the answer, or marks the try as failed. False when someone else holds the call now or the save failed. */finish:(o:Outcome|null)=>Promise<boolean>};
-export type Claim={saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'error'}|Held;
-/** Takes one phone call for review, or says why not. The claim is on the call itself, so two transcript events, a repeated
- *  webhook or a second tab all meet here. A finished call comes back for free. Rows hold turn numbers and behavior names,
- *  never what was said, and belong to the admin so agents can't edit them. */
-export async function claim(db:SupabaseClient,agent:string,callId:string,version:string,rev:string,now=Date.now()):Promise<Claim>{
-  const key=KEY+agent,part=callKey(callId);
-  const got=await db.from('kv').select('value').eq('key',key).eq('part',part).maybeSingle();
-  if(got.error)return {blocked:'error'};
-  const old=got.data?.value as Row|undefined,saved=old?.results?.[version];
-  if(saved&&('reading' in saved.outcome||now-saved.at<DAY)){
-    // Same call, different words: the saved turn numbers point somewhere else now, and it was already paid for once.
-    return saved.rev===rev?{saved:saved.outcome}:{blocked:'changed'};
-  }
+export type Claim={saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'older'|'unanswered'|'error'}|Held;
+/** Takes one phone call for review, or says why not. The claim is on the call itself, across the whole team, so two
+ *  transcript events, a repeated webhook, a second tab or a call that changed agents all meet here. ids = every id the
+ *  phone companies gave this call, the main one first.
+ *  A call that was already paid for, or may have been, is never sent again unless again is set, which only a person
+ *  who was told it can cost again should do. Rows hold turn numbers and behavior names, never what was said, and belong
+ *  to the admin so agents can't edit them. */
+export async function claim(db:SupabaseClient,agent:string,ids:string[],version:string,rev:string,again=false,now=Date.now()):Promise<Claim>{
+  const keys=ids.map(callKey);
+  const got=await db.from('kv').select('part,value').eq('key',KEY).in('part',keys);
+  if(got.error||!got.data||got.data.length>1)return {blocked:'error'};
+  const hit=got.data[0] as {part:string;value:Row}|undefined,part=hit?.part??keys[0],old=hit?.value;
   if(old?.state==='running'&&now-old.at<STALE)return {blocked:'busy'};
+  if(!again&&old){
+    const saved=old.results[version];
+    // Same call, different words: the saved turn numbers point somewhere else now.
+    if(saved)return saved.rev===rev?{saved:saved.outcome}:{blocked:'changed'};
+    if(old.open)return {blocked:'unanswered'};
+    if(Object.keys(old.results).length)return {blocked:'older'};
+  }
   if(recent(old?.sent,now).length>=PER_CALL)return {blocked:'attempts'};
   const token=randomUUID();
-  let row:Row={state:'running',token,at:now,sent:recent(old?.sent,now),results:old?.results??{}};
-  const took=await swap(db,key,part,old?.token??null,row,now);
+  let row:Row={state:'running',token,at:now,sent:recent(old?.sent,now),...(old?.open?{open:true}:{}),results:old?.results??{}};
+  // Asked for again: an earlier request may still be unanswered, and turning this one away doesn't change that.
+  const before=row.open;
+  const took=await swap(db,KEY,part,old?.token??null,row,now);
   if(took!=='ok')return {blocked:took==='lost'?'busy':'error'};
   return {claimed:true,
     attempt:async(at=Date.now())=>{
       if(recent(row.sent,at).length>=PER_CALL)return 'attempts';
       const room=await reserve(db,agent,at);
       if(room!=='ok')return room;
-      const next:Row={...row,sent:[...row.sent,at]},wrote=await swap(db,key,part,token,next,at);
+      // Written before the request leaves. If this server dies now, the row still says a request may be out there.
+      const next:Row={...row,open:true,sent:[...row.sent,at]},wrote=await swap(db,KEY,part,token,next,at);
       if(wrote==='ok')row=next;
       return wrote;
     },
+    refused:()=>{const {open:_,...rest}=row;row=before?{...rest,open:true}:rest},
     finish:async outcome=>{
-      const at=Date.now(),results=outcome?Object.fromEntries([...Object.entries(row.results).filter(([v])=>v!==version).slice(-2),[version,{rev,at,outcome}]]):row.results;
-      for(let i=0;i<3;i++){
-        const wrote=await swap(db,key,part,token,{...row,state:outcome?'done':'failed',results},at);
+      const at=Date.now(),{open:_,...rest}=row;
+      const value:Row=outcome?{...rest,state:'done',results:Object.fromEntries([...Object.entries(row.results).filter(([v])=>v!==version).slice(-2),[version,{rev,at,outcome}]])}
+        :{...row,state:'failed'};
+      for(let i=0;i<5;i++){
+        const wrote=await swap(db,KEY,part,token,value,at);
         if(wrote!=='error')return wrote==='ok';
-        await new Promise(r=>setTimeout(r,150*(i+1)));
+        await new Promise(r=>setTimeout(r,SAVE_WAIT*2**i));
       }
       console.error('show review: could not save the result');
       return false;
     }};
 }
+/** Five tries over about three seconds before a paid answer is left unsaved. */
+const SAVE_WAIT=process.env.VITEST?1:200;

@@ -17,9 +17,10 @@ export function callSeconds(r:CallRow):number|undefined{
 /** The one call behind this transcript, or null when that can't be shown. calls = finished calls with the transcript's
  *  call id, plus every finished call of this agent's around the booking. When a finished call is on file its own time
  *  decides. A transcript that merely arrived near the booking never overrides it. */
-export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],number:string,booked:number):{callId:string;seconds?:number}|null{
+export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],number:string,booked:number):{/** every id this call goes by, the main one first */ids:string[];seconds?:number}|null{
   const names=(r:CallRow)=>[r.call_id,rec(r.payload).id].filter(Boolean).map(String);
   const key=(r:CallRow)=>r.call_id||String(rec(r.payload).id??r.id??'');
+  const found=(rs:CallRow[],r:CallRow)=>({ids:[...new Set([key(r),...rs.filter(x=>key(x)===key(r)).flatMap(names),...(tx.call_id?[tx.call_id]:[])])],seconds:callSeconds(r)});
   const mine=tx.call_id?calls.filter(r=>names(r).includes(tx.call_id!)):[];
   const around=calls.filter(r=>digits10(r.phone??'')===number&&callSeconds(r)!==0&&nearBooking(callEnd(r),booked));
   const ids=new Set(around.map(key));
@@ -28,12 +29,12 @@ export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],num
     if(mine.some(r=>digits10(r.phone??'')!==number))return null;
     const call=mine.reduce((a,b)=>(callSeconds(b)??0)>(callSeconds(a)??0)?b:a);
     if(callSeconds(call)===0||!nearBooking(callEnd(call),booked)||(ids.size===1&&!ids.has(key(call))))return null;
-    return {callId:key(call),seconds:callSeconds(call)};
+    return found(calls,call);
   }
   if(!nearBooking(Date.parse(tx.at),booked))return null;
-  if(tx.call_id)return ids.size?null:{callId:tx.call_id};
+  if(tx.call_id)return ids.size?null:{ids:[tx.call_id]};
   // No call id on the transcript: only safe when exactly one call fits. With none there is nothing to tie it to.
-  return around.length?{callId:key(around[0]),seconds:callSeconds(around[0])}:null;
+  return around.length?found(calls,around[0]):null;
 }
 
 /** Whether the transcript covers the call.
