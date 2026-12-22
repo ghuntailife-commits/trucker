@@ -329,5 +329,20 @@
     "WLSUN",
     "WLSUS"
   ],
-  "approved": []
+  "approved": [
+    "SRGWLFN",
+    "SRGWLFS",
+    "SRGWLMN",
+    "SRGWLMS",
+    "SRGWLUN",
+    "SRGWLUS",
+    "SRWLFN",
+    "SRWLFNWA",
+    "SRWLFS",
+    "SRWLFSWA",
+    "SRWLMN",
+    "SRWLMNWA",
+    "SRWLMS",
+    "SRWLMSWA"
+  ]
 }

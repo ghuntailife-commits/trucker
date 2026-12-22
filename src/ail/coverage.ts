@@ -20,6 +20,12 @@ const RIDER_NONE = /TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/;
  *  counts in calculations (Proposed, 2026-12-22). */
 export const SOURCE_EXACT_APPROVED = false;
 
+// George approved only these page 53 whole-life codes on 2026-12-22. No prefix or OCR matches.
+const SENIOR_APPROVED = new Set([
+  'SRGWLFN', 'SRGWLFS', 'SRGWLMN', 'SRGWLMS', 'SRGWLUN', 'SRGWLUS',
+  'SRWLFN', 'SRWLFNWA', 'SRWLFS', 'SRWLFSWA', 'SRWLMN', 'SRWLMNWA', 'SRWLMS', 'SRWLMSWA',
+]);
+
 const KIND_OF: Partial<Record<ProductType, CoverageKind>> = { whole_life: 'wl', term: 'term', accident: 'acc' };
 
 export function classifyCoverage(plan: string): Classification {
@@ -37,7 +43,7 @@ export function classifyCoverage(plan: string): Classification {
   if (held) return { code, kind: null, basis: 'held', reviewed: false, why: held.why };
   if (e && l.match === 'exact' && e.kind === 'plan') {
     const kind = sourceKind(e);
-    if (kind) return { code, kind, basis: 'source_exact', reviewed: SOURCE_EXACT_APPROVED, why: `AIL's plan list: ${e.definition ?? e.name ?? e.code}${e.planCodes[0] ? ` (plan code ${e.planCodes[0]})` : ''}.` };
+    if (kind) return { code, kind, basis: 'source_exact', reviewed: SOURCE_EXACT_APPROVED || (kind === 'wl' && SENIOR_APPROVED.has(code)), why: `AIL's plan list: ${e.definition ?? e.name ?? e.code}${e.planCodes[0] ? ` (plan code ${e.planCodes[0]})` : ''}.` };
   }
   return { code, kind: null, basis: 'unknown', reviewed: false, why: e ? `On AIL's list as ${e.category.toLowerCase()}; not a whole life, term or accidental line.` : l.family ? l.family.note : 'Not on AIL\'s list and not confirmed.' };
 }

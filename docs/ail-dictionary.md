@@ -55,7 +55,7 @@ match never sets a product type or a coverage kind.
 
 `calculationKind(code)` returns a kind only for reviewed rules: George's confirmations and Dispatch's existing rider
 rules (ADB accidental; WP, GIO, TERM ILL, PWR, ABR, AIR, CHR, SPR no death benefit). Codes AIL's list documents
-(`basis: 'source_exact'`) are proposals until George approves `SOURCE_EXACT_APPROVED`. Unknown codes return null:
+(`basis: 'source_exact'`) remain proposals except for the 14 exact senior whole-life codes on page 53 approved by George on 2026-12-22 (see SENIOR_APPROVED). Count in-force face amounts as whole life and retain graded designations. Face amount alone does not establish the amount payable during a graded period. Keep SOURCE_EXACT_APPROVED false. Unknown codes return null:
 left out of totals and flagged, never defaulted to whole life. POS totals still use `coverageKind` in
 `src/pos/policy.ts` (PR #35); nothing here changes them.
 

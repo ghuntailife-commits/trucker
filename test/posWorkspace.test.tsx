@@ -114,17 +114,17 @@ it('counts STRC10FN as 10-year renewable and convertible term only while in forc
 
 import ail from '../src/pos/ailIndex.json';
 it('uses exact AIL proposals without enabling the unreviewed classification switch',()=>{
-  expect(ail.approved).toEqual([]);
+  expect(ail.approved).toEqual(["SRGWLFN","SRGWLFS","SRGWLMN","SRGWLMS","SRGWLUN","SRGWLUS","SRWLFN","SRWLFNWA","SRWLFS","SRWLFSWA","SRWLMN","SRWLMNWA","SRWLMS","SRWLMSWA"]);
+  expect(planToVerify('TRC10FN')).toContain('term, pending approval');
   for(const code of ['TRC10FN','NTRC10MN','LTLRMN','TC20FN','TSR10MN','RTC65MN']){
     expect(proposedCoverage(code)).toBe('term');
     expect(coverageKind(code)).toBeNull();
   }
-  for(const code of ['SRWLMS','SRWLFNWA','SRGWLMN','SRGWLFS']){
+  for(const code of ail.approved){
     expect(proposedCoverage(code)).toBe('wl');
-    expect(coverageKind(code)).toBeNull();
-    expect(planToVerify(code)).toContain('whole life, pending approval');
+    expect(coverageKind(code)).toBe('wl');
   }
-  for(const code of ['SRWLZZ','SRGWLZZ','TRC10ZZ'])expect(proposedCoverage(code)).toBeNull();
+  for(const code of ['SRWLZZ','SRGWLZZ','TRC10ZZ'])expect(coverageKind(code)).toBeNull();
   expect(ail.term).toHaveLength(290);
   expect(ail.senior).toHaveLength(14);
 });
