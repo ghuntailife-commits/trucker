@@ -68,5 +68,7 @@ George requested removing the separate Service review and the fixed Questions to
 ### Approved direction · Show Patterns · 2026-12-22
 Keep historical rates, evidence and comparisons in individual Results → Show Patterns. Surface personalized recommendations, examples and an action plan in Coaching using the same evidence and restrictions. This does not authorize live AI or broaden the Truckers cohort.
 
-### Proposed · Fortnightly Impact intake
+### Agency-approved automation direction · Fortnightly Impact intake · 2026-12-22
+George confirmed agency approval. Start each batch from the assigned agent’s signed-in inbox. The prototype stages text for review only. Native extension use, field parity and household matching still need verification before rollout.
+
 Prefer an authorized export with full policy details. If unavailable, evaluate an agency-approved, read-only capture in the agent’s existing signed-in session. Limit to assigned households. Reconcile every source entry and associated policy, flag conflicting repeats, partial records and weak household matches. Preview before save. Preserve history, edits and opt-outs. Never infer a lapse or delete a record because it is absent from a later batch. No credential sharing or AI inference of missing fields.

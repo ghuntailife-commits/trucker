@@ -19,14 +19,16 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | Area | Last evidence | Next action |
 | --- | --- | --- |
 | [#33 Results](https://github.com/ghuntailife-commits/trucker/pull/33) | Merged into main as **1190d83**. George reports shipped. | Do not merge again. Check live version if needed. |
-| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | **HOLD** review/pos-workspace at c776f77 includes #33, desktop fix, inline flags and readability changes. | Claude passed c776f77 on 1190d83. Recheck against newer main. George decides release. |
+| [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
+| [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | Draft f1d1127. Simulated tests only. | Claude review, then controlled pilot. |
+| [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Draft 75bca8e. | George visual review and Claude regression checks. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
-| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 00e87df includes main ac38157 and #33. Preview passed. | Claude to review proposed text coverage guard and early outcome handling. No approval implied. |
+| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Draft 2aeb179 on 88bc15c. | Claude re-review late outcomes, timing coverage and filter notice. |
 | [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | **HOLD** 0359508 stacked on #23. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
 | [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
 | #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |
 
-## POS review first
+## POS regression checks
 
 Servicing starts with the main policy. An agent needs to understand an individual's existing coverage, update records and explore additional coverage. Other household members may have separate service opportunities. Keep the selected person, policy, owner, payer and dial target unambiguous. Retain original policy evidence and the main policy's priority. Keep phone-only language out of the product.
 
@@ -65,4 +67,4 @@ Goal is to learn which observable booking behaviors correlate with attendance. I
 #26 needs a server-side agent allowlist beyond the global switch. Only Austin and Gracie for any future pilot after George's test, subject to explicit authorization. Proposed 20–30 labeled calls each. Keep any rerun local to the authorized environment. Never paste raw records or API keys into a handoff. See CURRENT_WORK for the detailed review and DEVELOPMENT_LOG for earlier tests.
 
 ## 2026-12-22 · Product direction
-George approved Show Patterns analytics in Results and personalized guidance in Coaching. The next POS discovery item is biweekly assigned policy import from Impact. See BUSINESS_RULES and DEVELOPMENT_LOG for proposed controls and test findings. No release approval.
+George approved Show Patterns analytics in Results and personalized guidance in Coaching. George approved agency automation. Review the biweekly Impact helper separately from the POS list. See BUSINESS_RULES and DEVELOPMENT_LOG for proposed controls and test findings. No release approval.
