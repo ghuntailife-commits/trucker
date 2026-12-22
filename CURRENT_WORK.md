@@ -348,3 +348,6 @@ George approved. Main had moved to 6e719c0 (#37 Spotter fix), so 2aeb179 was ret
 
 ## 2026-12-22 · Codex · #35 plan correction
 George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Reserve src/pos/policy.ts and test/posWorkspace.test.tsx. No merge or release.
+
+## 2026-12-22 · POS #35 acbb08c · Claude re-review
+George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Implemented at acbb08c06aca0f4b2dda7a3dbb8c77a0f4916cdb. 51 focused workspace tests passed, including inactive policy exclusions and unknown variants. Recheck against main f3740d8, where #23 has shipped. #26 stays disabled. No release authorization.

@@ -24,9 +24,9 @@ Snapshot checked against GitHub. Refresh before editing. [All reviews](https://g
 | [#32 POS](https://github.com/ghuntailife-commits/trucker/pull/32) | Released 88bc15c per Claude. No migration. | Rollback ac38157. |
 | [#36 Spotter](https://github.com/ghuntailife-commits/trucker/pull/36) | Merged 906282b. READING ICM linked, 6 of 12 sources verified at last check. | Recheck remaining IDs after sync. Claude to review failed-read handling. |
 | [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) | HOLD 56b8adf. Pending dates and reciprocal pages revised. | Claude review, then controlled pilot. |
-| [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | HOLD 2f7f7b9. Whole-life and payer corrections awaiting re-review. STRC10FN excluded pending AIL documentation. | George visual review and Claude regression checks. |
+| [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) | Review acbb08c. STRC10FN confirmed by George as 10-year renewable and convertible term. | George visual review and Claude regression checks. |
 | [#29 Calendar](https://github.com/ghuntailife-commits/trucker/pull/29) | Released cf02171 per Claude. Earlier hold cleared. | Regression checks below. |
-| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | 2aeb179 passed Claude review on 906282b. | Await George’s approval. |
+| [#23 Show Patterns](https://github.com/ghuntailife-commits/trucker/pull/23) | Shipped f3740d8. | Keep #26 disabled. |
 | [#26 AI](https://github.com/ghuntailife-commits/trucker/pull/26) | Development a746116 stacked on #23. Production disabled. | Resolve validation gaps below before enabling. Recheck base after #23 moves. |
 | [#4 registry](https://github.com/ghuntailife-commits/trucker/pull/4) | Parked draft fd1d8fe. | Separate owner-approved migration and release only. |
 | #17, #24, #27, #30, #31 | Fictional sample viewers | Never merge or promote demos. |
