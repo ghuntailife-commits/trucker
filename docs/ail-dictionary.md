@@ -59,6 +59,8 @@ rules (ADB accidental; WP, GIO, TERM ILL, PWR, ABR, AIR, CHR, SPR no death benef
 left out of totals and flagged, never defaulted to whole life. POS totals still use `coverageKind` in
 `src/pos/policy.ts` (PR #35); nothing here changes them.
 
+Lookups say `exact` only for the code as typed; a match that needs a letter O read as zero is `ocr` and never counts. Select Life (plan series 1 227 / 1 627) is `held`: the list calls it "Select Life", not whole life, and the comment column is never used for a type.
+
 `compareWithDispatch(coverageKind)` lists every listed code where a Dispatch classifier and the list disagree.
 
 ## Source limits

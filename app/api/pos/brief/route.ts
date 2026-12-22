@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     const text = r.content.filter(x => x.type === 'text').map(x => (x as { text: string }).text).join('\n');
     const brief = parsePosBrief(text);
     // the dictionary's own meaning wins for any code it knows exactly; codes Claude skipped are added
-    const known = new Map(codes.map(c => [c.toUpperCase(), explainCode(c)] as const).filter(([, x]) => x && x.status !== 'family' && x.status !== 'needs_review'));
+    const known = new Map(codes.map(c => [c.toUpperCase(), explainCode(c)] as const).filter(([, x]) => x && x.status !== 'family' && x.status !== 'ocr' && x.status !== 'needs_review'));
     brief.codes = brief.codes.map(c => { const x = known.get(c.code.toUpperCase()); return x ? { code: c.code, meaning: `${x.meaning} (${x.cite})` } : c; });
     for (const [c, x] of known) if (x && !brief.codes.some(b => b.code.toUpperCase() === c)) brief.codes.unshift({ code: c, meaning: `${x.meaning} (${x.cite})` });
     const cited = new Set([...text.matchAll(/\[(\d+)\]/g)].map(m => +m[1]));
