@@ -104,6 +104,14 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await inbox.evaluate(()=>{const r=document.getElementById('range');r.textContent=r.textContent.replace('of 4','of 5')});
  await click('resume');await p.waitForSelector('#scan:enabled');assert.match(await status(),/inbox changed since this batch started/);
  assert.equal(await p.isVisible('#resume'),false);
- console.log('Passed inbox guard, cancellation, mixed paging, preview and no-save checks.');
+ // a box behind another Dispatch window (inert or aria-hidden) is never filled
+ const {preview}=await import('./page.mjs');
+ for(const wrap of ['inert','aria-hidden="true"']){
+   await dispatch.evaluate(w=>{document.body.innerHTML=`<div ${w}><div role="dialog" aria-label="Import POS policies"><textarea aria-label="Policy text"></textarea></div></div>`},wrap);
+   assert.equal(await dispatch.evaluate(preview,'POLICY'),'locked');assert.equal(await dispatch.inputValue('textarea'),'');
+ }
+ await dispatch.evaluate(()=>{document.body.innerHTML='<div role="dialog" aria-label="Import POS policies"><textarea aria-label="Policy text"></textarea></div>'});
+ assert.equal(await dispatch.evaluate(preview,'POLICY'),'filled');
+ console.log('Passed inbox guard, cancellation, mixed paging, preview and no-save, inert and hidden box checks.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -77,6 +77,8 @@ export function preview(text){
   const boxes=[...document.querySelectorAll('[role="dialog"][aria-label="Import POS policies"]')].filter(seen);
   if(!boxes.length)return 'none';
   if(boxes.length>1)return 'several';
+  // a box behind another window in Dispatch (inert or hidden from assistive tech) is not the one being used right now
+  if(boxes[0].closest('[inert],[aria-hidden="true"]'))return 'locked';
   const fields=[...boxes[0].querySelectorAll('textarea[aria-label="Policy text"]')].filter(seen);
   if(fields.length>1)return 'several';
   const field=fields[0];

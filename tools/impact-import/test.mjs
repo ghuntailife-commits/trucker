@@ -119,11 +119,14 @@ function chromeWith(tabs,{between}={}){
   const log={sent:[],asked:0,front:null,window:null};
   return {log,
     tabs:{query:async({url})=>{log.sites=url;return tabs.map((t,i)=>({id:i+1,windowId:t.window||1,discarded:t.asleep}))},
+      get:async id=>{const t=tabs[id-1];if(t.state==='closed')throw Error('No tab with id: '+id);return {id,url:t.state==='left'?'https://example.com/':'https://dispatchdialer.com/'}},
       update:async id=>{log.front=id;return {id,windowId:tabs[id-1].movedTo||tabs[id-1].window||1}}},
     windows:{update:async(id,o)=>{if(o.focused)log.window=id}},
     scripting:{executeScript:async({target,args})=>{
       const t=tabs[target.tabId-1];
       if(t.state==='error page')throw Error('Frame with ID 0 is showing error page');
+      if(t.state==='closed')throw Error('No tab with id: '+target.tabId);
+      if(t.state==='left'||t.state==='denied')throw Error('Cannot access contents of the page');
       if(t.state==='hangs')return new Promise(()=>{});
       if(!args.length){log.asked++;assert.equal(target.documentIds,undefined);const r=[{result:t.state,documentId:t.page||'page'+target.tabId}];if(log.asked===tabs.filter(x=>!x.asleep).length)between?.(tabs);return r}
       if(target.documentIds[0]!==(t.page||'page'+target.tabId))throw Error('No document with id');
@@ -133,7 +136,7 @@ function chromeWith(tabs,{between}={}){
 }
 const refused=async(tabs,why,options)=>{const c=chromeWith(tabs,options);await assert.rejects(fill(c,'POLICY',30),error=>error.why===why&&error.message===SAY[why]);assert.deepEqual(c.log.sent,[]);assert.equal(c.log.front,null)};
 test('several Dispatch tabs and windows: only the one with the open, empty box gets the text, and it comes to the front',async()=>{
-  const c=chromeWith([{state:'none'},{state:'none',window:2},{state:'empty',window:3},{state:'none',window:3},{state:'error page'},{state:'none',asleep:true}]);
+  const c=chromeWith([{state:'none'},{state:'none',window:2},{state:'empty',window:3},{state:'none',window:3},{state:'closed'},{state:'left'},{state:'none',asleep:true}]);
   await fill(c,'POLICY',30);
   assert.deepEqual(c.log.sent,[[3,'POLICY']]);assert.deepEqual([c.log.front,c.log.window],[3,3]);
   assert.deepEqual(c.log.sites,['https://dispatchdialer.com/*','https://www.dispatchdialer.com/*']);assert.equal(SITES.length,2);
@@ -147,6 +150,12 @@ test('nothing is sent when the right box is not certain',async()=>{
   await refused([{state:'empty'},{state:'preview'}],'several');
   await refused([{state:'several'}],'several');
   await refused([{state:'empty'},{state:'hangs'}],'silent');
+});
+test('a Dispatch tab that cannot be checked stops the fill unless Chrome confirms it closed or left Dispatch',async()=>{
+  await refused([{state:'empty'},{state:'denied'}],'blocked');
+  await refused([{state:'empty'},{state:'error page'}],'blocked');
+  await refused([{state:'denied'},{state:'empty',window:2}],'blocked');
+  for(const away of ['closed','left']){const c=chromeWith([{state:'empty'},{state:away}]);await fill(c,'POLICY',30);assert.deepEqual(c.log.sent,[[1,'POLICY']])}
 });
 test('text that is already there, a preview, or a busy box is left alone, each with its own message',async()=>{
   for(const state of ['text','preview','locked'])await refused([{state:'none'},{state}],state);
