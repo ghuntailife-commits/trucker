@@ -20,7 +20,7 @@ export function inbox(action){
       return {error:'Unexpected inbox layout or detail link.'};
     const type=row.cells[3].innerText.trim();
     if(!type)return {error:'Missing lead type.'};
-    rows.push({pos:type==='POS',url:url.href});
+    rows.push({pos:type==='POS',url:url.href,name:link.innerText.trim().slice(0,60)});
   }
   if(action){
     const page=[...document.querySelectorAll('li.paginate_button:not(.disabled) a')].find(a=>a.innerText.trim()===action);

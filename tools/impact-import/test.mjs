@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
-process.chdir(fileURLToPath(new URL('.',import.meta.url)));
-const compiled=await build({entryPoints:['batch.mjs'],bundle:true,format:'esm',write:false,platform:'node'});
+const here=fileURLToPath(new URL('.',import.meta.url));
+process.chdir(here);
+const compiled=await build({absWorkingDir:here,entryPoints:['batch.mjs'],bundle:true,format:'esm',write:false,platform:'node'});
 const {checkPage,reconcile}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 const fixture=(id,plan='WLEX4FN')=>`Policy Details
 LANE, AVERY 40 Female
@@ -103,4 +104,10 @@ test('a third associated member can appear under either reciprocal primary',()=>
  const result=reconcile([page(a,second),page(second,a)]);
  assert.equal(result.count,3);
  assert.equal(result.held.length,0);
+});
+
+test('an entry that could not be read is held and the rest carry on',()=>{
+  const result=reconcile([{error:'Impact would not open it'},a]);
+  assert.equal(result.count,1);
+  assert.deepEqual(result.held,[{position:1,reason:'Impact would not open it'}]);
 });

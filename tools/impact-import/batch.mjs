@@ -66,6 +66,8 @@ export function checkPage(page){return inspect(page).policies}
 export function reconcile(pages) {
   const held=new Map(),byNumber=new Map(),versions=new Map();
   const records=pages.map((page,i)=>{
+    // The entry could not be read. Keep its position so the held list stays right.
+    if(page.error){held.set(i,page.error);return null}
     const raw=typeof page==='string'?page:page.text;
     const chunks=splitChunks(raw);
     for(const chunk of chunks){

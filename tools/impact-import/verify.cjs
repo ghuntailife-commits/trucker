@@ -8,9 +8,11 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  let fixture=fs.readFileSync('test.mjs','utf8').split('`')[1].replace('${plan}','WLEX4FN');
  const tabs=new Map([[1,inbox],[2,dispatch]]);
  const calls=[];
- let scenario='normal';
+ let scenario='normal',mark=0;
  await ctx.route('**/*',async r=>{
    const {pathname,search}=new URL(r.request().url());
+   if(pathname==='/Account/Login')return r.fulfill({contentType:'text/html',body:'Sign in'});
+   if(pathname==='/Lead/Inbox'&&scenario==='expireAfterOne'&&calls.length>mark)return r.fulfill({status:302,headers:{location:host+'/Account/Login'}});
    if(pathname==='/Lead/Inbox')return r.fulfill({contentType:'text/html',body:`
      <select id="ddlUserId"><option>Me</option><option>Other</option></select>
      <select id="ddlBankTypeId"><option>All</option></select>
@@ -47,17 +49,24 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  const click=id=>p.click('#'+id), status=()=>p.innerText('#status');
  await inbox.selectOption('#ddlUserId','Other');await click('scan');await p.waitForSelector('#scan:enabled');assert.match(await status(),/Select Me/);
  await inbox.selectOption('#ddlUserId','Me');
- await click('sample');await p.waitForSelector('#sample:enabled');
+ await click('sample');await p.waitForSelector('#review:not([hidden])');
  assert.match(await status(),/Test only.*Entries checked · 1.*Unique policies · 1.*Plan rows including repeats · 1/);
- assert.equal(await p.isVisible('#routing'),true);assert.equal(calls.length,1);assert.equal(await p.isVisible('#review'),false);
+ assert.equal(await p.isVisible('#routing'),true);assert.equal(calls.length,1);assert.equal(await p.isVisible('#testnote'),true);
+ assert.equal(await p.isEnabled('#send'),false);
  assert.equal(await dispatch.inputValue('textarea'),'existing notes');
+ // the test fills an empty preview, says to cancel, and still never presses anything in Dispatch
+ await dispatch.fill('textarea','');await click('confirm');await click('send');
+ await p.waitForFunction(()=>/press Cancel\. This was a test/.test(document.querySelector('#status').textContent));
+ assert.match(await dispatch.inputValue('textarea'),/1234567/);assert.equal(await dispatch.title(),'');
+ await dispatch.fill('textarea','existing notes');await click('stop');
  scenario='redirect';
  await click('sample');await p.waitForSelector('#sample:enabled');
- assert.match(await status(),/Impact redirected the detail page/);
+ assert.match(await status(),/All entries held/);assert.match(await p.innerText('#held'),/1\. Example \(Impact would not open it\)/);
  scenario='pending';
- await click('sample');await p.waitForSelector('#sample:enabled');
+ await click('sample');await p.waitForSelector('#review:not([hidden])');
  assert.match(await status(),/Unique policies · 1.*repeats · 2/);
- assert.match(await p.innerText('#routing'),/Pending copies ignored/);
+ assert.match(await p.innerText('#routing'),/Pending copies ignored/);await click('stop');
+ assert.equal(await p.innerText('#held'),'');
  scenario='normal';
  await click('scan');await click('capture');await click('stop');await p.waitForTimeout(650);assert.match(await status(),/discarded/);
  await click('scan');await click('capture');
@@ -66,16 +75,35 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  assert.ok(calls.every(url=>/[02]$/.test(url)));assert.equal(await p.innerText('#pos'),'2');
  await click('confirm');await click('send');await p.waitForSelector('#issues:not(:empty)');
  assert.equal(await dispatch.inputValue('textarea'),'existing notes');await dispatch.fill('textarea','');
- await click('confirm');await click('send');await p.waitForSelector('#scan:enabled');
- assert.match(await dispatch.inputValue('textarea'),/1234567[\s\S]+1234568/);assert.equal(await dispatch.title(),'');
+ await click('confirm');await click('send');await p.waitForFunction(()=>/Text transferred/.test(document.querySelector('#status').textContent));
+ assert.match(await dispatch.inputValue('textarea'),/1234567[\s\S]+1234568/);await click('stop');assert.equal(await dispatch.title(),'');
  scenario='rider';
  await dispatch.fill('textarea','');
- await click('scan');await click('capture');await p.waitForSelector('#review');
- assert.match(await p.innerText('#routing'),/1 \(Plan row mismatch\)/);
- await click('confirm');await click('send');await p.waitForSelector('#scan:enabled');
+ await click('scan');await click('capture');
+ await p.waitForSelector('#review:not([hidden])');assert.match(await p.innerText('#held'),/1\. Example \(Plan row mismatch\)/);
+ await click('confirm');await click('send');await p.waitForFunction(()=>/Text transferred/.test(document.querySelector('#status').textContent));
  const filtered=await dispatch.inputValue('textarea');
  assert.doesNotMatch(filtered,/1234567/);assert.match(filtered,/1234568/);
  assert.equal(await dispatch.title(),'');
- console.log(await status());console.log('Passed inbox guard, cancellation, mixed paging, preview and no-save checks.');
+ await click('stop');
+ // sign-in lost after the first entry: what was read is kept, and Resume reads only the rest
+ scenario='normal';await dispatch.fill('textarea','');
+ await click('scan');await p.waitForSelector('#capture:not([hidden])');
+ const before=calls.length;scenario='expireAfterOne';mark=calls.length;await click('capture');
+ await p.waitForSelector('#resume:not([hidden])');
+ assert.match(await status(),/Paused after 1 of 2.*Sign in to Impact again/);assert.equal(await p.isVisible('#review'),false);
+ await inbox.goto(host+'/Account/Login');await click('resume');
+ await p.waitForFunction(()=>/Paused after 1 of 2/.test(document.querySelector('#status').textContent)&&!document.querySelector('#resume').hidden);
+ scenario='normal';await inbox.goto(host+'/Lead/Inbox');await click('resume');
+ await p.waitForSelector('#review:not([hidden])');
+ assert.equal(await p.innerText('#unique'),'2');assert.equal(calls.length-before,2);
+ await click('stop');
+ // the inbox is not the same one any more: start again, never mix two batches
+ await click('scan');await p.waitForSelector('#capture:not([hidden])');scenario='expireAfterOne';mark=calls.length;await click('capture');
+ await p.waitForSelector('#resume:not([hidden])');scenario='normal';
+ await inbox.evaluate(()=>{const r=document.getElementById('range');r.textContent=r.textContent.replace('of 4','of 5')});
+ await click('resume');await p.waitForSelector('#scan:enabled');assert.match(await status(),/inbox changed since this batch started/);
+ assert.equal(await p.isVisible('#resume'),false);
+ console.log('Passed inbox guard, cancellation, mixed paging, preview and no-save checks.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
