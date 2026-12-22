@@ -27,10 +27,19 @@ export function numbersOf(c:Contact){
     ...(c.pos?.service?.referrals??[]).map(r=>r.phone)];
   return [...new Set(all.map(x=>digits10(x??'')).filter(x=>x.length===10))];
 }
-const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
+export const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
+const PHONE=/(?<!\d)(?:\+?1[\s.-]{0,2})?\(?(\d{3})\)?[\s.-]{0,2}(\d{3})[\s.-]{0,2}(\d{4})(?!\d)/g;
+const traces=new WeakMap<Contact,string[]>();
+/** Every phone number written anywhere in a contact's record: numbers it had before, notes, referrals, and fields added
+ *  later. Used for contacts that must stay out, where one number too many is safe and one too few is not. */
+export function traceNumbers(c:Contact){
+  let all=traces.get(c);
+  if(!all)traces.set(c,all=[...new Set([...numbersOf(c),...[...(JSON.stringify(c)??'').matchAll(PHONE)].map(m=>m[1]+m[2]+m[3])])]);
+  return all;
+}
 /** Who holds each number, across every list. A number is safe only when one Truckers contact holds it.
  *  The browser report and the AI review route both use this, so they can't drift apart. The server also passes in the
- *  team's other POS and Hardcards contacts, which an agent's own screen can't see. */
+ *  team's other contacts outside Truckers lists, which an agent's own screen can't see. */
 export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[]=[]){
   const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(),excludedContacts=new Set<string>(),now=new Map<string,Set<string>>();
   function mark(n:string,id:string,allowed:boolean){
@@ -40,12 +49,12 @@ export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[
     owners.get(n)!.add(id);
   }
   for(const c of contacts){
-    const allowed=truckerContact(c),numbers=numbersOf(c);
+    const allowed=truckerContact(c),numbers=allowed?numbersOf(c):traceNumbers(c);
     if(!allowed)excludedContacts.add(c.id);
     else now.set(c.id,new Set(numbers));
     for(const n of numbers)mark(n,c.id,allowed);
   }
-  for(const c of elsewhere)if(!truckerContact(c))for(const n of numbersOf(c))excludedNumbers.add(n);
+  for(const c of elsewhere)if(!truckerContact(c))for(const n of traceNumbers(c))excludedNumbers.add(n);
   for(const e of log)mark(digits10(e.phone??''),e.contactId,truckerList(e.list));
   return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1,
     /** This agent still has the contact, on a Truckers list, with this number. */

@@ -52,7 +52,7 @@ function sentence(text:string):Clock[]{
   take(new RegExp('\\b('+HOUR+')\\s+or\\s+('+HOUR+')\\b'+NOT_COUNT,'g'),m=>{add(H(m[1]));add(H(m[2]))});
   take(new RegExp('\\b(?:'+DAY+')(?:\\s+(?:evening|morning|afternoon|night))?[, ]+('+HOUR+')\\b'+NOT_COUNT,'g'),m=>add(H(m[1])));
   take(new RegExp('\\b('+HOUR+')\\s+(?:on\\s+)?(?:'+DAY+')\\b','g'),m=>add(H(m[1])));
-  take(new RegExp('\\b('+HOUR+')\\s+(?:in the (?:evening|morning|afternoon)|at night|works?|is (?:good|fine|better|perfect)|sounds good|would (?:work|be))\\b','g'),(m,l)=>add(H(m[1]),0,undefined,l));
+  take(new RegExp('\\b('+HOUR+')\\s+(?:in the (?:evening|morning|afternoon)|at night|on the dot|sharp|works?|is (?:good|fine|better|perfect)|sounds good|would (?:work|be))\\b','g'),(m,l)=>add(H(m[1]),0,undefined,l));
   // A sentence that is only an hour: "Seven."
   take(new RegExp('^\\s*('+HOUR+')\\s*$','g'),m=>add(H(m[1])));
   // "Six in the morning", "tonight at six": the part of the day belongs to the time when the sentence has one of each.

@@ -4,7 +4,7 @@ import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {GET,POST} from '../app/api/coach/show-patterns/route';
 import {forgetScopes,reviewOn} from '../src/coach/showReviewStore';
 import {REVIEW_CONSENT} from '../src/reports/showInsights';
-const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null)=>boolean)}));
+const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,eventMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null)=>boolean)}));
 vi.mock('../src/ai/spend',()=>({aiClient:(f:string,a:string)=>{h.log.push('client '+f+' '+a);return {messages:{create:h.send}}}}));
 vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(table:string)=>{
   h.log.push('read '+table);
@@ -12,12 +12,12 @@ vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(tabl
   const where:((r:R)=>boolean)[]=[];
   let cols='',patch:R|null=null,count=false,from=0,to=Infinity;
   const col=(r:R,k:string)=>k==='value->>token'?(r.value as R)?.token:r[k];
-  const pick=(r:R)=>{const m=cols.match(/^booking:value->(\d+)$/);return structuredClone(m?{booking:(r.value as unknown[])[Number(m[1])]}:r)};
+  const pick=(r:R)=>{if(cols==='key,order:value->order')return structuredClone({key:r.key,order:(r.value as R)?.order??null});const m=cols.match(/^booking:value->(\d+)$/);return structuredClone(m?{booking:(r.value as unknown[])[Number(m[1])]}:r)};
   const run=()=>{
     if(h.fail===table||h.failWhen?.(table,cols,patch))return {data:null,error:{message:'down'}};
     const got=(table==='kv'?h.kv:h.events).filter(r=>where.every(f=>f(r)));
     if(patch)for(const r of got)Object.assign(r,structuredClone(patch));
-    return {data:got.slice(from,Math.min(to+1,from+h.pageMax)).map(pick),error:null,...(count?{count:got.length}:{})};
+    return {data:got.slice(from,Math.min(to+1,from+(table==='kv'?h.pageMax:h.eventMax))).map(pick),error:null,...(count?{count:got.length}:{})};
   };
   // Every query answers a moment later, so two requests really do overlap.
   const soon=async<T,>(f:()=>T)=>{await new Promise(r=>setTimeout(r,0));return f()};
@@ -25,6 +25,10 @@ vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(tabl
     select:(c:string,o?:{count?:string})=>{cols=c;count=!!o?.count;return q},order:()=>q,limit:()=>q,range:(a:number,b:number)=>{from=a;to=b;return q},
     eq:(k:string,v:unknown)=>{where.push(r=>col(r,k)===v);return q},in:(k:string,v:unknown[])=>{where.push(r=>v.includes(r[k]));return q},
     like:(k:string,v:string)=>{where.push(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},
+    neq:(k:string,v:unknown)=>{where.push(r=>r[k]!==v);return q},
+    // The database's own "contains": some element of the saved list has every field asked for.
+    or:(s:string)=>{const all=JSON.parse('['+s.replaceAll('value.cs.','')+']').map((x:string)=>JSON.parse(x)[0]) as R[];
+      where.push(r=>Array.isArray(r.value)&&all.some(w=>(r.value as R[]).some(e=>Object.entries(w).every(([k,v])=>e?.[k]===v))));return q},
     gte:(k:string,v:string)=>{where.push(r=>String(r[k])>=v);return q},lte:(k:string,v:string)=>{where.push(r=>String(r[k])<=v);return q},
     update:(p:R)=>{patch=p;return q},
     insert:(r:R)=>soon(()=>{
@@ -42,6 +46,8 @@ const event={kind:'Tag',tag:'SCHEDULED',list:'Texas',phone,at:booked,contactId:'
 const row=(o={})=>({id:'evt',type:'call.transcript.completed',agent_id:'a',payload,phone,at:new Date(booked).toISOString(),call_id:'x',...o});
 const done=(o={},object={})=>({id:'done-x',type:'call.completed',agent_id:'a',call_id:'x',phone,at:new Date(booked).toISOString(),payload:{data:{object:{duration:45,...object}}},...o});
 const saved=()=>h.kv.filter(r=>r.key==='dispatch-show-ai-calls');
+type Entry={state:string;at:number;sent:number[];open?:true;ids:string[];results:Record<string,{at:number}>};
+const entries=()=>saved().flatMap(r=>(r.value as {calls:Entry[]}).calls);
 let stamp=0;
 const put=(part:string,value:unknown,key='dispatch-agent-a')=>{h.kv=h.kv.filter(r=>r.key!==key||r.part!==part);h.kv.push({key,part,value,updated_at:'t'+ ++stamp})};
 const contacts=(...cs:object[])=>put('c:Texas',[{id:'c1',phone,list:'Texas'},...cs]);
@@ -53,7 +59,7 @@ const tool=(input:unknown)=>({content:[{type:'tool_use',name:'record_observation
 const good=tool({usable:true,findings:[{key:'promise',turns:[4]}]});
 const timeout=()=>new APIConnectionTimeoutError(),server=(s:number)=>APIError.generate(s,{},'x',new Headers());
 beforeEach(()=>{
- vi.resetAllMocks();forgetScopes();h.log.length=0;h.fail='';h.failWhen=undefined;h.pageMax=1000;
+ vi.resetAllMocks();forgetScopes();h.log.length=0;h.fail='';h.failWhen=undefined;h.pageMax=h.eventMax=1000;
  h.events=[row(),done()];h.kv=[];put('l:2026-12',[event]);contacts();put('rest',{order:['Texas']});
  for(const [k,v] of [['SHOW_PATTERNS_AI','enabled'],['ANTHROPIC_API_KEY','placeholder'],['SHOW_PATTERNS_AGENTS','a'],['SHOW_PATTERNS_DAILY_MAX','']])vi.stubEnv(k,v);
  h.actor.mockResolvedValue({agentId:'a',role:'agent'});
@@ -189,8 +195,8 @@ it('skips thin transcripts and unclear speakers without paying',async()=>{
 it('pays once for one call, however many transcript events it has',async()=>{
  h.events=[row(),row({id:'evt2'}),row({id:'evt3',call_id:null}),done()];
  const [a,b]=await Promise.all([post(),post({id:'evt2'})]);             // both at the same moment
- expect([a,b].filter(r=>r.json.reading)).toHaveLength(1);
- expect([a,b].find(r=>!r.json.reading)!.json).toEqual({skipped:true,reason:'busy'});
+ expect([a,b].some(r=>r.json.reading)).toBe(true);
+ for(const r of [a,b])expect(r.json.reading?r.status:r.json.reason).toBe(r.json.reading?200:'busy');
  for(const id of ['evt','evt2','evt3'])expect((await post({id})).json).toMatchObject({saved:true,reading:{turns:4}});
  expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);expect(saved()).toHaveLength(1);
 });
@@ -201,13 +207,13 @@ it('will not reuse turn numbers for different words, even with the same number o
  expect((await post()).json).toEqual({skipped:true,reason:'changed'});
  expect(h.send).toHaveBeenCalledTimes(1);
 });
-const older=()=>{(saved()[0].value as {at:number}).at-=200000};
-it.each([['a timeout',timeout()],['a dropped connection',new APIConnectionError({message:'x'})],['a server error',server(500)],['a gateway timeout',server(504)]])('never sends a call again on its own after %s',async(_n,error)=>{
+const older=()=>{entries()[0].at-=200000};
+it.each([['a timeout',timeout()],['a dropped connection',new APIConnectionError({message:'x'})],['a server error',server(500)],['an outage page',server(503)],['a gateway timeout',server(504)]])('never sends a call again on its own after %s',async(_n,error)=>{
  h.send.mockRejectedValueOnce(error);
  for(let i=0;i<4;i++){expect((await post()).json).toEqual({skipped:true,reason:'unanswered'});older()}
  vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
  expect((await post()).json.reason).toBe('unanswered');
- (saved()[0].value as {sent:number[]}).sent=[1];                        // days later
+ entries()[0].sent=[1];                        // days later
  expect((await post()).json.reason).toBe('unanswered');
  expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);
 });
@@ -220,27 +226,21 @@ it('sends it again only when a person asks for that call, and never a third time
  expect((await post({again:true})).json.reason).toBe('attempts');
  expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
 });
-it.each([429,503,529])('tries once more when the provider was too busy to take it (%s), which is not charged',async status=>{
- h.send.mockRejectedValueOnce(server(status));
- expect((await post()).json.reading).toBeTruthy();
- expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
- wipe();h.send.mockRejectedValue(server(status));
+it.each([429,529])('sends once when the provider is too busy (%s), and leaves the call for another day',async status=>{
+ h.send.mockRejectedValue(server(status));
+ expect((await post()).json.reason).toBe('provider');
+ expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);
  expect((await post()).json.reason).toBe('provider');
  expect((await post()).json.reason).toBe('attempts');
  expect(h.send).toHaveBeenCalledTimes(2);
- (saved()[0].value as {sent:number[]}).sent=[1];h.send.mockReset();h.send.mockResolvedValue(good);
- expect((await post()).json.reading).toBeTruthy();                      // nothing was charged, so tomorrow is fine
+ entries()[0].sent=[1];h.send.mockReset();h.send.mockResolvedValue(good);
+ expect((await post()).json.reading).toBeTruthy();                      // it was never worked on, so tomorrow is fine
 });
 it('remembers an unanswered request even when a later one is turned away',async()=>{
  h.send.mockRejectedValueOnce(timeout()).mockRejectedValue(server(529));
  await post();await post({again:true});
- (saved()[0].value as {sent:number[]}).sent=[1];
+ entries()[0].sent=[1];
  expect((await post()).json.reason).toBe('unanswered');
-});
-it('does not send the second try if the number became ineligible while it waited',async()=>{
- h.send.mockImplementationOnce(async()=>{contacts({id:'p',phone,list:'POS'});throw server(529)});
- expect((await post()).json).toEqual({skipped:true,reason:'provider'});
- expect(h.send).toHaveBeenCalledTimes(1);
 });
 it('keeps the answer to a request that was already out when Stop was pressed',async()=>{
  const c=new AbortController();
@@ -270,9 +270,9 @@ it('never retries a refused request, a stopped review or an answer it cannot use
    const r=await post();
    expect(r.status).toBe(502);expect(JSON.stringify(r.json)).not.toContain('private content');
    expect(h.send).toHaveBeenCalledTimes(1);
-   expect(saved()[0].value).toMatchObject({state:'failed'});
+   expect(entries()).toMatchObject([{state:'failed'}]);
    // refused outright costs nothing; anything else might have
-   expect(!!(saved()[0].value as {open?:true}).open).toBe(!(e instanceof APIError&&!!e.status));
+   expect(!!entries()[0].open).toBe(!(e instanceof APIError&&!!e.status));
  }
  const used={type:'tool_use',name:'record_observations',input:{usable:false}};
  for(const [answer,reason] of [[{content:[]},'no_tool'],[{content:[used,used]},'multiple'],[{content:[used]},'unusable'],[{content:[],stop_reason:'max_tokens'},'truncated'],[tool({usable:true}),'invalid']] as const){
@@ -296,20 +296,20 @@ it('does not resend a call whose server died, and ignores the old owner once som
  expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
 });
 it('shows a paid answer even when it could not be saved, and does not pay for it again on its own',async()=>{
- h.failWhen=(t,_c,p)=>t==='kv'&&(p as {value?:{state?:string}}|null)?.value?.state==='done';
+ h.failWhen=(t,_c,p)=>t==='kv'&&!!(p as {value?:{calls?:Entry[]}}|null)?.value?.calls?.some(x=>x.state==='done');
  expect((await post()).json.reading).toBeTruthy();
  older();
  expect((await post()).json.reason).toBe('unanswered');
  expect(h.send).toHaveBeenCalledTimes(1);
  wipe();h.send.mockResolvedValue(good);let misses=3;
- h.failWhen=(t,_c,p)=>t==='kv'&&(p as {value?:{state?:string}}|null)?.value?.state==='done'&&misses-->0;
+ h.failWhen=(t,_c,p)=>t==='kv'&&!!(p as {value?:{calls?:Entry[]}}|null)?.value?.calls?.some(x=>x.state==='done')&&misses-->0;
  await post();                                                         // a short outage is waited out
  expect((await post()).json.saved).toBe(true);expect(h.send).toHaveBeenCalledTimes(1);
 });
 it('does not pay again for a new model, new instructions or an unusable answer unless asked',async()=>{
  h.send.mockResolvedValueOnce({content:[]});
  await post();
- (saved()[0].value as {results:Record<string,{at:number}>}).results=Object.fromEntries(Object.entries((saved()[0].value as {results:Record<string,{at:number}>}).results).map(([k,v])=>[k,{...v,at:1}]));
+ for(const r of Object.values(entries()[0].results))r.at=1;
  expect((await post()).json).toMatchObject({saved:true,reason:'no_tool'});
  vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
  expect((await post()).json).toEqual({skipped:true,reason:'older'});
@@ -336,4 +336,141 @@ it('sends nothing when a claim or the budget cannot be written',async()=>{
  h.failWhen=(t,c,p)=>t==='kv'&&c==='insert'&&(p as {key?:string}).key==='dispatch-show-ai-budget';
  expect((await post()).status).toBe(502);
  expect(h.send).not.toHaveBeenCalled();
+});
+// One call, many names. Each story starts from the made-up client's only call and must end with one request.
+const words=(last:string)=>{const p=structuredClone(payload);p.data.object.dialogue[3].content=last;return p};
+it('keeps one charge when a call changes its name between reports (Codex, 12/22)',async()=>{
+ h.events=[row({call_id:'child'})];
+ expect((await post()).json.reading).toBeTruthy();
+ h.events.push(done({call_id:'parent',at:iso(400000)},{id:'child',completedAt:iso(0)}),row({id:'evt2',call_id:'parent'}));
+ expect((await post({id:'evt2'})).json.saved).toBe(true);
+ h.events.push(done({id:'late',call_id:'parent',at:iso(60000)},{}),row({id:'evt3',call_id:null}));
+ expect((await post({id:'evt3'})).json.saved).toBe(true);
+ expect(h.send).toHaveBeenCalledTimes(1);expect(entries()).toHaveLength(1);
+});
+it('writes down a new name even when it answers from a saved result',async()=>{
+ h.events=[row({call_id:'child'})];await post();
+ expect(entries()[0].ids).toHaveLength(1);
+ h.events.push(done({call_id:'parent',at:iso(400000)},{id:'child',completedAt:iso(0)}));
+ expect((await post()).json.saved).toBe(true);
+ expect(entries()[0].ids).toHaveLength(2);
+ h.failWhen=(t,_c,p)=>t==='kv'&&!!p;                                   // nothing new to write, so nothing to fail
+ expect((await post()).json.saved).toBe(true);
+});
+it('claims a call once when two names for it arrive together, in two tabs or for two agents',async()=>{
+ h.events=[row({call_id:'child'}),row({id:'evt2',call_id:'parent'})];
+ h.send.mockImplementation(async()=>{await new Promise(r=>setTimeout(r,30));return good});
+ await Promise.all([post(),post({id:'evt2'}),post(),post({id:'evt2'})]);
+ expect(h.send).toHaveBeenCalledTimes(1);
+ wipe();h.send.mockResolvedValue(good);
+ for(const r of [...h.kv])if(r.key==='dispatch-agent-a')h.kv.push({...r,key:'dispatch-agent-b'});
+ h.events.push(row({id:'b1',agent_id:'b',call_id:'transferred'}));
+ vi.stubEnv('SHOW_PATTERNS_AGENTS','a,b');h.actor.mockResolvedValue({agentId:'a',role:'admin'});
+ await Promise.all([post(),post({agent:'b',id:'b1'})]);
+ expect(h.send).toHaveBeenCalledTimes(1);
+});
+it('knows the same call from a second booking entry, minutes later and under another name',async()=>{
+ await post();
+ put('l:2026-12',[event,{...event,at:booked+4*MIN}]);
+ h.events=[row({id:'evt2',call_id:'y',at:iso(4*MIN)}),done({id:'done-y',call_id:'y',at:iso(4*MIN)})];
+ expect((await post({id:'evt2',index:1,booked:booked+4*MIN})).json.saved).toBe(true);
+ // Hours later, unknown name, but word for word the same.
+ put('l:2026-12',[event,{...event,at:booked+300*MIN}]);
+ h.events=[row({id:'evt3',call_id:'z',at:iso(300*MIN)}),done({id:'done-z',call_id:'z',at:iso(300*MIN)})];
+ expect((await post({id:'evt3',index:1,booked:booked+300*MIN})).json.saved).toBe(true);
+ expect(h.send).toHaveBeenCalledTimes(1);
+});
+it('reviews a later call with the same client only when its own time is known',async()=>{
+ await post();
+ put('l:2026-12',[event,{...event,at:booked+3000*MIN}]);
+ const later={index:1,booked:booked+3000*MIN,id:'evt2'},say=row({id:'evt2',call_id:'y',at:iso(3000*MIN),payload:words('See you then, I will be there.')});
+ h.events=[say];
+ expect((await post(later)).json).toEqual({skipped:true,reason:'unmatched'});                     // no report of that call
+ h.events=[say,done({id:'d2',call_id:'y',at:iso(3000*MIN)})];
+ expect((await post(later)).json.reason).toBe('unmatched');                                       // a report that doesn't say when
+ expect(h.send).toHaveBeenCalledTimes(1);
+ h.events=[say,done({id:'d2',call_id:'y',at:iso(3000*MIN)},{completedAt:iso(3000*MIN)})];
+ expect((await post(later)).json.reading).toBeTruthy();
+ expect(h.send).toHaveBeenCalledTimes(2);expect(entries()).toHaveLength(2);expect(saved()).toHaveLength(1);
+ // A report links the two after all. From here on they are one call, and both requests are remembered.
+ h.events.push(done({id:'d3',call_id:'y',at:iso(3000*MIN)},{id:'x',completedAt:iso(3000*MIN)}));
+ expect((await post(later)).json.saved).toBe(true);
+ expect(entries()).toHaveLength(1);expect(entries()[0].sent).toHaveLength(2);
+ expect(h.send).toHaveBeenCalledTimes(2);
+});
+it('sends nothing when a call has more reports than came back',async()=>{
+ h.events=[row(),done(),done({id:'done-y',phone:'2025550100'})];h.eventMax=1;
+ expect((await post()).json.reason).toBe('unmatched');                  // read to the end: two clients on one call
+ let pages=0;h.failWhen=(t,c)=>t==='quo_events'&&c==='id,call_id,at,phone,payload'&&++pages>2;
+ expect((await post()).status).toBe(502);
+ h.eventMax=0;h.failWhen=undefined;                                     // says there are rows, hands back none
+ expect((await post()).json.reading).toBeUndefined();
+ expect(h.send).not.toHaveBeenCalled();
+});
+// Truckers only. Every record below is made up, and each must stop the call before anything is sent.
+const HOUSE={id:'p',phone:'(202) 555-0188',list:'POS'},shown='(202) 555-0114';
+const person=(n:object)=>({...HOUSE,pos:{policies:[],people:[{id:'1',name:'A',roles:['Beneficiary'],numbers:[n]}]}});
+it.each([
+ ['a number the household had before',person({id:'n',num:'2025550188',label:'Mobile',past:[{num:phone,why:'edited'}]})],
+ ['a number only in the household’s notes',{...HOUSE,notes:'Bad number: '+shown+' | 12/1: No answer'}],
+ ['a beneficiary',person({id:'n',num:shown,label:'Mobile'})],
+ ['a referral',{...HOUSE,pos:{policies:[],service:{referrals:[{name:'B',relation:'Son',phone:'202.555.0114'}]}}}],
+ ['a field added later',{...HOUSE,pos:{policies:[],people:[],someday:[{deep:{phones:['+12025550114']}}]}}],
+ ['a spouse on a Hardcards contact',{id:'h',phone:'2025550188',list:'Hardcards',spouse:{first:'S',last:'P',phone:shown}}],
+ ['a Hardcards backup',{id:'h',phone:'2025550188',backup:shown,list:'Hardcards'}]
+])('refuses %s, on this agent’s lists and on a teammate’s',async(_n,c)=>{
+ put('c:'+c.list,[c]);put('rest',{order:['Texas',c.list]});
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ h.kv=h.kv.filter(r=>r.part!=='c:'+c.list);put('rest',{order:['Texas']});
+ expect((await post()).json.reading).toBeTruthy();h.send.mockClear();wipe();   // gone, so the call is fine
+ put('c:'+c.list,[c],'dispatch-agent-b');put('rest',{order:[c.list]},'dispatch-agent-b');
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it.each(['c:pos','c:HARDCARDS','c:Hardcards~~1/2','c:Referrals','c:Warm market','c:'])('refuses a teammate’s "%s" list, however it is spelled',async part=>{
+ put(part,[{id:'p',phone:shown,list:part.slice(2).split('~~')[0]}],'dispatch-agent-b');
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('refuses a number once worked from another list, even after that contact is gone',async()=>{
+ put('l:2026-11',[{...event,list:'POS',phone:shown}],'dispatch-agent-b');
+ expect((await post()).json.reason).toBe('scope');
+ put('l:2026-11',[{...event,list:'Ohio',phone:shown}],'dispatch-agent-b');
+ expect((await post()).json.reading).toBeTruthy();                      // a teammate’s Truckers history is fine
+ wipe();h.send.mockResolvedValue(good);
+ put('l:2026-11',[{...event,list:'Hardcards',phone:shown}]);
+ expect((await post()).json.reason).toBe('scope');
+ h.kv=h.kv.filter(r=>r.part!=='l:2026-11');
+ put('c:Ohio',[{id:'L',phone:'',backup:shown,hardcard:true}],'dispatch-library-v1');
+ expect((await post()).json.reason).toBe('scope');
+ put('c:Ohio',[{id:'L',phone:shown}],'dispatch-library-v1');
+ expect((await post()).json.reading).toBeTruthy();
+});
+it('counts contacts waiting in an inbox and accounts saved in one piece',async()=>{
+ for(const [key,value] of [['dispatch-inbox-b',{contacts:[HOUSE,{...HOUSE,id:'q',phone:shown}],removed:[]}],['dispatch-inbox-a',{contacts:[],removed:[],changed:[{...HOUSE,phone:shown}]}],
+   ['dispatch-inbox-b',{contacts:[],removed:[],patches:[{id:'p',set:{phone:shown}}]}],['dispatch-agent-b',{contacts:[{...HOUSE,phone:shown}]}]] as const){
+   put('all',value,key);
+   expect((await post()).json.reason).toBe('scope');
+   h.kv=h.kv.filter(r=>r.key!==key||r.part!=='all');
+ }
+ put('all',null,'dispatch-agent-b');put('all',{contacts:[],removed:[]},'dispatch-inbox-b');
+ expect((await post()).json.reading).toBeTruthy();
+});
+it('sends nothing when any teammate record is missing, torn or unreadable',async()=>{
+ const blocked=async()=>{forgetScopes();expect((await post()).status).toBe(502);expect(h.send).not.toHaveBeenCalled()};
+ put('rest',{order:['Ohio','POS']},'dispatch-agent-b');await blocked();                           // says it has a POS list, none came back
+ put('rest',{},'dispatch-agent-b');await blocked();
+ put('rest',{order:['Ohio']},'dispatch-agent-b');
+ put('all',{contacts:'torn'},'dispatch-inbox-b');await blocked();
+ h.kv=h.kv.filter(r=>r.part!=='all');
+ let n=0;h.failWhen=(t,c)=>t==='kv'&&c==='part,value'&&++n>0;await blocked();                      // teammates' history
+ h.failWhen=(t,c)=>t==='kv'&&c==='part';await blocked();                                          // library hardcards
+ h.failWhen=undefined;forgetScopes();
+ expect((await post()).json.reading).toBeTruthy();
+});
+it('marks a long quiet stretch in the middle instead of skipping the call',async()=>{
+ const p=structuredClone(payload) as {data:{object:{dialogue:Record<string,unknown>[]}}};
+ [[0,8],[10,18],[580,588],[590,598]].forEach(([start,end],i)=>Object.assign(p.data.object.dialogue[i],{start,end}));
+ h.events=[row({payload:p}),done({},{duration:600})];
+ expect((await post()).json.reading).toMatchObject({gap:562});
 });

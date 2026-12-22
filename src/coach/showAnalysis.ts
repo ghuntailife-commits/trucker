@@ -2,7 +2,7 @@ import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } fro
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
 import { daysConflict,saidTimes,sameClock,sameSlot,type Said } from './spokenTime';
-import { accepts,commits,notesDown,ownPlans,refuses,ruledOut,unsure,withoutRuledOut } from './reply';
+import { accepts,asksFor,commits,moves,notesDown,ownPlans,refuses,ruledOut,unsure,withoutRuledOut } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -81,6 +81,10 @@ export function prompt(lines:string[],names:string[]=[]){
   return JSON.stringify({turns:lines.map((l,i)=>[i+1,redact(l,names)]),
     timeTurns:lines.flatMap((l,i)=>{const t=saidTimes(l);return t.times.length||t.days.length?[i+1]:[]})});
 }
+/** The exact request for one call. The route and the private validation run both use it, so what is tested is what would run. */
+export const reviewRequest=(model:string,content:string)=>({model,max_tokens:2600,
+  system:[{type:'text' as const,text:system,cache_control:{type:'ephemeral' as const}}],tools:[observationTool],tool_choice:{type:'auto' as const},
+  messages:[{role:'user' as const,content}]});
 type Result={reading:Reading}|{skipped:true;reason:SkipReason};
 export const skip=(reason:SkipReason)=>({skipped:true as const,reason});
 
@@ -117,10 +121,20 @@ const rulesOut=(t:Cited,slot:Said)=>ruledOut(t.text).some(x=>{
 /** Talks about their own plans at the time on offer, without saying it suits them. */
 const plansThen=(t:Cited,slot:Said)=>ownPlans(t.text).some(x=>{
   const at=saidTimes(x);
-  return /\b(?:then|that (?:day|night|evening|morning|afternoon|time))\b/.test(x)||at.days.some(d=>slot.days.includes(d))||at.clock.some(a=>slot.clock.some(b=>a.at===b.at));
+  return /\b(?:then|(?:that|this) week|that (?:day|night|evening|morning|afternoon|time))\b/.test(x)||at.days.some(d=>slot.days.includes(d))||at.clock.some(a=>slot.clock.some(b=>a.at===b.at));
 });
 /** "Six is okay but seven is better": points at something other than the offer. */
 const prefersOther=(t:Cited,offer:Cited)=>/\b(?:better|prefer)\b/i.test(t.text)&&(t.said.days.some(d=>!offer.said.days.includes(d))||slots(t).some(x=>!slots(offer).some(y=>sameClock(x,y))));
+/** Asks for another time, however warmly: "Tuesday is good, but I need seven." A counteroffer, not a yes to this slot. */
+const counters=(t:Cited,offer:Cited)=>{
+  if(moves(t.text))return true;
+  const slot=slots(offer);
+  if(!slot.length||slots(t).some(x=>slot.some(y=>sameClock(x,y))))return false;
+  const {wants,freeAt,starts}=asksFor(withoutRuledOut(t.text)),at=(h:string)=>saidTimes('at '+h).clock[0]?.at;
+  const any=(hs:string[],clash:(h:number,offered:number)=>boolean)=>hs.some(h=>{const x=at(h);return x!=null&&slot.every(y=>clash(x,y.at))});
+  // Off at four suits six. Not home till seven doesn't, and neither does starting at five.
+  return any(wants,(h,o)=>h!==o)||any(freeAt,(h,o)=>h>o)||any(starts,(h,o)=>h<=o);
+};
 /** The slot on the table before turn n: the last earlier turn that names a clock time, with the day filled in from before it. */
 function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|undefined{
   const before=all.filter(t=>t.n<n&&who(t)),last=lastOf(before,timed);
@@ -128,7 +142,7 @@ function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|unde
   return last.said.days.length?last.said:{...last.said,days:lastOf(before.filter(t=>t.n<last.n),t=>t.said.days.length>0)?.said.days??[]};
 }
 // "Tuesday at six." on its own is a yes. "My daughter has practice Monday" names the day and is not.
-const JUST_THE_SLOT=/^(?:(?:so|then|let's say|make it|at|on|in|the|this|next|o'clock|[ap]\.?m\.?|morning|afternoon|evening|night|tonight|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|half|quarter|past|to|oh|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|it is|\d{1,2}(?::\d\d)?)[\s,.!-]*)+$/i;
+const JUST_THE_SLOT=/^(?:(?:so|then|let's say|make it|at|on|in|the|this|next|o'clock|[ap]\.?m\.?|morning|afternoon|evening|night|tonight|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|half|quarter|past|to|oh|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|it is|on the dot|sharp|\d{1,2}(?::\d\d)?)[\s,.!-]*)+$/i;
 /** What the cited words must show, beyond the right speakers. ts is what was cited, all is the whole call.
  *  These only refuse evidence, which makes that behavior unknown for the call. They never add a finding. */
 const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
@@ -145,7 +159,7 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
   },
   agree:(ts,all)=>{
     const yes=lastOf(ts,C),offer=yes&&lastOf(ts,t=>A(t)&&t.n<yes.n&&dated(t));
-    if(!yes||!offer||elsewhere(yes,offer)||rulesOut(yes,offer.said)||plansThen(yes,offer.said)||prefersOther(yes,offer))return false;
+    if(!yes||!offer||elsewhere(yes,offer)||rulesOut(yes,offer.said)||plansThen(yes,offer.said)||prefersOther(yes,offer)||counters(yes,offer))return false;
     if(options(offer)>1)return false;   // a yes to "six or seven?" settles neither
     const between=all.filter(t=>t.n>offer.n&&t.n<yes.n);
     if(between.some(t=>C(t)?refuses(t.text):dated(t)))return false;   // turned down, or the offer changed, in between

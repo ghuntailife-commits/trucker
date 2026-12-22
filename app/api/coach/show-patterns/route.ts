@@ -4,10 +4,11 @@ import {REVIEW_CONSENT,revisionOf} from '../../../../src/reports/showInsights';
 import {digits10} from '../../../../src/contacts/phones';
 import {tagKind} from '../../../../src/rules/tags';
 import {adminDb,whoIsCalling} from '../../../../src/live/server';
+import {phoneForms} from '../../../../src/twilio/server';
 import {aiClient} from '../../../../src/ai/spend';
-import {linesOf,observationTool,prompt,readResponse,skip,speakerProblem,system} from '../../../../src/coach/showAnalysis';
-import {claim,reviewModel,reviewOn,reviewVersion,savedScope,type Held} from '../../../../src/coach/showReviewStore';
-import {AFTER,BEFORE,coverage,matchCall,type CallRow} from '../../../../src/coach/showCall';
+import {linesOf,prompt,readResponse,reviewRequest,skip,speakerProblem} from '../../../../src/coach/showAnalysis';
+import {claim,every,reviewModel,reviewOn,reviewVersion,savedScope,workedElsewhere,type Held} from '../../../../src/coach/showReviewStore';
+import {coverage,longestGap,matchCall,type CallRow} from '../../../../src/coach/showCall';
 import type {LogEvent} from '../../../../src/rules/types';
 // One long wait for an answer, plus the lookups.
 export const maxDuration=120;
@@ -62,16 +63,20 @@ export async function POST(req:Request){
     const eligible=async()=>{
       // A list saved between the two reads makes the first look inconclusive. Look once more, then give up.
       const scope=await savedScope(db,agent)??await savedScope(db,agent);
-      return scope&&(scope.excludedContacts.has(event.contactId)||!scope.unique(number)?'scope' as const:scope.holds(event.contactId,number)?'ok' as const:'moved' as const);
+      const elsewhere=scope&&await workedElsewhere(db,agent,number);
+      if(!scope||elsewhere==null)return null;
+      return elsewhere||scope.excludedContacts.has(event.contactId)||!scope.unique(number)?'scope' as const:scope.holds(event.contactId,number)?'ok' as const:'moved' as const;
     };
     const may=await eligible();
     if(!may)return reply({error:'Could not verify who has this number.'},502);
     if(may!=='ok')return reply(skip(may));
-    const calls=()=>db.from('quo_events').select('id,call_id,at,phone,payload').eq('agent_id',agent).eq('type','call.completed');
-    const around=await calls().gte('at',new Date(booked-BEFORE).toISOString()).lte('at',new Date(booked+AFTER).toISOString()).limit(1000);
-    const own=data.call_id?await calls().eq('call_id',data.call_id).limit(1000):{data:[],error:null};
-    if(around.error||own.error||(around.data?.length??1000)>=1000)return reply({error:'Could not verify call timing.'},502);
-    const call=matchCall(data,[...new Map([...around.data??[],...own.data??[]].map(r=>[r.id,r as CallRow])).values()],number,booked);
+    // Read to the last row. A short answer could hide a second call, or another name for this one.
+    // Every report of a call with this client counts, whenever it came in: a late one can carry the name that ties two together.
+    const calls=(col:string,values:string[])=>every<CallRow>((from,to)=>db.from('quo_events').select('id,call_id,at,phone,payload',{count:'exact'})
+      .eq('agent_id',agent).eq('type','call.completed').in(col,values).order('id').range(from,to));
+    const [around,own]=await Promise.all([calls('phone',[...phoneForms(number),data.phone??'']),data.call_id?calls('call_id',[data.call_id]):[]]);
+    if(!around||!own)return reply({error:'Could not verify call timing.'},502);
+    const call=matchCall(data,[...new Map([...around,...own].map(r=>[r.id,r])).values()],number,booked);
     if(!call)return reply(skip('unmatched'));
     const lines=linesOf(data.payload);
     if(lines.length<4)return reply(skip('short'));
@@ -80,45 +85,36 @@ export async function POST(req:Request){
     const covers=coverage(data.payload,lines,call.seconds);
     if(covers==='incomplete')return reply(skip('incomplete'));
     if(covers==='unclear')return reply(skip('coverage'));
+    const gap=longestGap(data.payload,call.seconds);
     const content=prompt(lines,[event.first??'',event.last??'']);
     if(content.length>26000)return reply(skip('long'));
 
-    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,call.ids,reviewVersion(model),rev,body.again===true);
+    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,{number,ids:call.ids,booked,rev,timed:call.timed},reviewVersion(model),body.again===true);
     if('saved' in held)return reply({...held.saved,rev,saved:true});
     if('blocked' in held)return held.blocked==='error'?reply({error:'Could not start this review.'},502):reply(skip(held.blocked));
     finish=held.finish;
-    const until=Date.now()+WAIT+5000,client=aiClient('Coaching',agent);
-    const ask=()=>client.messages.create({
-      model,max_tokens:2600,
-      system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}],tools:[observationTool],tool_choice:{type:'auto'},
-      messages:[{role:'user',content}]
-    },{timeout:Math.min(WAIT,until-Date.now()),maxRetries:0});
-    // Pressing Stop doesn't cut off a request that already left: it is charged either way, so its answer is saved for later.
-    // Sent again only when the provider said it was too busy to take it, which isn't charged. A timeout, a dropped
-    // connection or a server error may have been charged, so the call stops there until a person asks for it again.
-    let response:Awaited<ReturnType<typeof ask>>|undefined;
-    for(let tries=0;!response;tries++){
-      if(tries&&(until-Date.now()<30_000||await eligible()!=='ok')){await finish(null);return reply(skip('provider'))}
-      if(req.signal.aborted)throw Error('stopped');
-      const go=await held.attempt();
-      if(go!=='ok'){
-        await finish(null);
-        if(tries)return reply(skip('provider'));
-        if(go==='limit')return reply({error:'Daily AI review limit reached. Continue tomorrow.'},429);
-        return go==='error'?reply({error:'Could not start this review.'},502):reply(skip(go==='lost'?'busy':go));
-      }
-      try{response=await ask()}
-      catch(e){
-        const status=e instanceof APIError?e.status:undefined,busy=status===429||status===503||status===529;
-        if(busy||(status&&status>=400&&status<500&&status!==408))held.refused();
-        if(busy)continue;
-        if(!(e instanceof APIConnectionError)&&!(status&&(status>=500||status===408)))throw e;
-        await finish(null);
-        return reply(skip('unanswered'));
-      }
+    if(req.signal.aborted)throw Error('stopped');
+    const go=await held.attempt();
+    if(go!=='ok'){
+      await finish(null);
+      if(go==='limit')return reply({error:'Daily AI review limit reached. Continue tomorrow.'},429);
+      return go==='error'?reply({error:'Could not start this review.'},502):reply(skip(go==='lost'?'busy':go));
+    }
+    // One request, never repeated here. Pressing Stop doesn't cut off a request that already left: it is charged either
+    // way, so its answer is saved for later. A timeout, a dropped connection or a server error may have been charged, so
+    // the call stops there until a person asks for it again. Only a plain "too busy" (429 or 529) counts as not charged.
+    let response;
+    try{
+      response=await aiClient('Coaching',agent).messages.create(reviewRequest(model,content),{timeout:WAIT,maxRetries:0});
+    }catch(e){
+      const status=e instanceof APIError?e.status:undefined,busy=status===429||status===529;
+      if(busy||(status&&status>=400&&status<500&&status!==408))held.refused();
+      if(!busy&&!(e instanceof APIConnectionError)&&!(status&&(status>=500||status===408)))throw e;
+      await finish(null);
+      return reply(skip(busy?'provider':'unanswered'));
     }
     const read=readResponse(response,lines);
-    const outcome='reading' in read&&covers==='unmeasured'?{reading:{...read.reading,unmeasured:true as const}}:read;
+    const outcome='reading' in read?{reading:{...read.reading,...(covers==='unmeasured'?{unmeasured:true as const}:{}),...(gap?{gap}:{})}}:read;
     await finish(outcome);
     return reply({...outcome,rev});
   }catch{

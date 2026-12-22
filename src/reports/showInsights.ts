@@ -49,7 +49,7 @@ export const skipLabels={
   unanswered:'No answer came back, may have been charged', timeout:'Timed out', provider:'AI service unavailable', busy:'Already being reviewed', attempts:'Try again tomorrow'
 };
 export type SkipReason=keyof typeof skipLabels;
-export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number;/** times the speaker changed */exchanges?:number;/** no call length to check the transcript against */unmeasured?:true};
+export type Reading={dropped?:number;unknown?:Cue[];findings:Finding[];clientShare:number;turns:number;longestAgentRun:number;/** times the speaker changed */exchanges?:number;/** no call length to check the transcript against */unmeasured?:true;/** seconds in the longest long stretch with no words: a hold or silence, or words that were never written down */gap?:number};
 /** A fingerprint of the exact lines. Turn numbers saved for one set of lines are only good for the same set. */
 export function revisionOf(lines:string[]){
   let a=0xdeadbeef,b=0x41c6ce57;

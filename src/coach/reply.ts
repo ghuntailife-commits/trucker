@@ -3,13 +3,13 @@
 const plain=(s:string)=>s.replace(/^(?:Agent|Contact):\s*/,'').toLowerCase().replace(/’/g,"'").replace(/\s+/g,' ').trim();
 // Words that look like a no and aren't.
 const FRIENDLY=[
-  /\bno (?:problem|worries|doubt)\b/g,/\bnot a problem\b/g,/\bdon'?t worry\b/g,/\b(?:can'?t|cannot) wait\b/g,/\bwon'?t (?:forget|miss)\b/g,/\bwouldn'?t miss\b/g,/\bnever miss(?:ed)?\b/g,
+  /\bdon'?t see why not\b/g,/\bno (?:problem|worries|doubt)\b/g,/\bnot a problem\b/g,/\bdon'?t worry\b/g,/\b(?:can'?t|cannot) wait\b/g,/\bwon'?t (?:forget|miss)\b/g,/\bwouldn'?t miss\b/g,/\bnever miss(?:ed)?\b/g,
   /\bwhy not\b/g,/\b(?:can'?t|cannot) talk (?:right now|now|long)\b/g,/\bnot (?:doing|going) anything\b/g,
   /\bnothing(?:'s| is| will)? ?(?:going to |gonna )?(?:stop|keep|come up)\b/g,
-  /(?:^|(?<=[.?!,] ))(?:(?:yes|yeah|oh|okay|sure),? )?no,? (?=(?:that(?:'s| is| should be| would be| will be|'ll be) (?:fine|good|okay|ok|perfect|great)|that works|it'?s (?:fine|good|okay|ok)|i'?m (?:off|free|open|available|good|home)|i am (?:off|free|open|available)|nothing|i don'?t (?:have anything|work))\b)/g
+  /(?:^|(?<=[.?!,] ))(?:(?:yes|yeah|oh|okay|sure),? )?no,? (?=(?:that(?:'s| is| should be| would be| will be|'ll be) (?:fine|good|okay|ok|perfect|great)|that works|it'?s (?:fine|good|okay|ok)|i'?m (?:off|free|open|available|good|home)|i am (?:off|free|open|available)|nothing|i don'?t (?:have anything|work)|yeah|yes|yep|you'?re (?:fine|good))\b)/g
 ];
 // The first few are a yes in their own right. The rest say nothing either way.
-const clear=(s:string)=>FRIENDLY.reduce((t,re,i)=>t.replace(re,i<4?' okay ':' '),plain(s));
+const clear=(s:string)=>FRIENDLY.reduce((t,re,i)=>t.replace(re,i<5?' okay ':' '),plain(s));
 const REFUSES=[
   /(?:^|[.?!] )(?:(?:uh|um|well|oh|sorry|actually|yeah|ah|hmm|hey)[,. ]+)*(?:no|nope|nah)\b/,
   /\b(?:can'?t|cannot|can not|couldn'?t|won'?t|will not|wouldn'?t|don'?t think|doesn'?t|does not|isn'?t going|not (?:going to|gonna|able|available|free|good|interested|really)|unable|no good|too (?:early|late)|instead|rather|another (?:time|day)|some other|have to cancel|need to cancel|reschedule)\b/,
@@ -18,13 +18,22 @@ const REFUSES=[
   // Tied up, unless they mean right now or until some earlier time. "I'm not working then" and "I'm done working" are fine.
   /\b(?:i|we)(?:'m| am|'re| are|'ll be| will be)(?! (?:not|never|done|finished|off)\b)(?: \w+){0,2} (?:stuck|tied up|swamped|slammed|booked|busy|working|driving|asleep|sleeping|travell?ing|on the road|at work|at church|in class|in school|in a meeting|on shift|on duty|on call|out of town|away|gone)\b(?![^,.;!?]*\b(?:now|till|til|until|at the moment)\b)/,
   /\b(?:is|'s|are|would be|looks) (?:(?:kind of|kinda|a|pretty|really|too|just) )*(?:bad|out|tough|rough|hard|terrible|tight|full|booked|taken|impossible)\b(?! of (?:the way|work))/,
+  /\balready (?:have|got|had)\b(?! (?:it|that) (?:down|written|on))/,
+  // "Good, except the kids have soccer". Leaving out some other day is fine and is read by ruledOut.
+  /\b(?:except|(?:only|the) (?:thing|problem) is)\b(?! (?:for |on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)/,
   /\bbut\W*$/,   // "Yeah, but..." and then nothing
   /\b(?:i|i've|we|we've) (?:have|got|already have) (?:a |an |my |another |something )?(?:shift|appointment|meeting|practice|class|game|going on)\b/
 ];
 export const refuses=(s:string)=>{const t=clear(s);return REFUSES.some(re=>re.test(t))};
-export const unsure=(s:string)=>/\b(?:i think|maybe|probably|perhaps|possibly|might|i guess|not sure|depends|depending|unless|hopefully|should be|i'?ll try|try to|try and|let me (?:check|see|look|ask)|(?:have|need) to (?:check|ask|see)|we'?ll see|only if|if (?:i|my|we|he|she|they|nothing)|could be|supposed to)\b/.test(plain(s));
-const YES=/\b(?:yes|yeah|yep|yup|ok|okay|sure|alright|all right|right(?! now)|correct|perfect|great|good|fine|cool|absolutely|definitely|of course|works|(?:will|would|can|'ll|should) work|let'?s do|i can do|do that|i'?ll take|i(?:'m| am) (?:off|free|open|available|home)|mm-?hmm|uh-?huh|will do|deal)\b/;
-const statements=(s:string)=>(clear(s).match(/[^.?!]+[.?!]*/g)??[]).filter(x=>!x.includes('?'));
+// Agrees in form and may well mean the opposite: "Yeah, right.", "Fine, whatever." Nobody can tell from the words.
+const DRY=/\b(?:yeah|sure|oh|okay),? right\b(?=\s*(?:[.!]|$))|\bwhatever\b(?! (?:works|time|day|you|is|the))|\b(?:oh )?(?:great|joy|wonderful|perfect|lucky me),? (?:another|just what|just great|just perfect)\b|\b(?:like|as if) i (?:have|got|had) (?:a choice|nothing better)\b/;
+// Thinking out loud before the answer, and "that should be fine", which is how people say yes.
+const settled=(s:string)=>plain(s).replace(/\blet me (?:see|look|check|think)(?: (?:here|real quick|my calendar))?[.,!]+ (?=\w)/g,'').replace(/\b(?:that|it|six|which) should be (?=(?:fine|good|okay|ok|great|perfect|all right|alright)\b)/g,'is ');
+export const unsure=(s:string)=>/\b(?:i think|maybe|probably|perhaps|possibly|might|i guess|not sure|depends|depending|unless|hopefully|should be|i'?ll try|try to|try and|let me (?:check|see|look|ask)|(?:have|need) to (?:check|ask|see)|we'?ll see|only if|if (?:i|my|we|he|she|they|nothing)|could be|supposed to|as long as|provided|assuming|once i|i suppose|(?:i )?(?:don'?t|dunno) know|dunno|play it by ear|if you say so|tentative(?:ly)?|(?:most|more than) likely|not positive|can'?t promise|no promises|have to see|gotta (?:check|ask|see))\b/.test(settled(s))||DRY.test(plain(s));
+const YES=/\b(?:yes|yeah|yep|yup|ok|okay|sure|alright|all right|right(?! now)|correct|perfect|great|good|fine|cool|absolutely|definitely|of course|works|(?:will|would|can|'ll|should) work|let'?s do|i can do|do that|i'?ll take|i(?:'m| am) (?:off|free|open|available|home)|mm-?hmm|mhm+|make (?:that|it|this) work|uh-?huh|will do|deal|count (?:me|us) in|you got it(?! (?:wrong|backwards?|all|mixed))|you bet|bet|let'?s (?:do|go with|plan on|make it)|go ahead|(?:i|we)(?:'m| am|'re| are) (?:down|in|game|on board|good to go)(?! (?:the|a|my|bed|town|here))|(?:put|sign|pencil|book|lock|mark) (?:me|us|it|that) (?:down|up|in|for)|book it|sounds like a plan|by all means|certainly|affirmative|roger|copy that|ten[ -]four|10-4|ya|yea|yes ?sir|yessir|yes ?ma'?am|alrighty|okie dokie|okey dokey|it'?s a (?:date|deal|plan)|for sure|(?:one )?hundred percent|100 ?(?:%|percent)|that'?(?:ll| will) (?:do|be))(?![\w'])/;
+// "Yeah, I hear you" and "Okay, I'm listening" follow the conversation. They don't agree to anything.
+const FOLLOWS=/\b(?:(?:yes|yeah|yep|okay|ok|sure|fine|right),? )?(?:but )?(?:i hear (?:you|ya)|i'?m listening|i remember|make it quick|i (?:got|get|saw|received) (?:your|the|that|a) (?:letter|card|message|text|voicemail|call|mail))\b[^.?!]*/g;
+const statements=(s:string)=>(clear(s).replace(FOLLOWS,' ').match(/[^.?!]+[.?!]*/g)??[]).filter(x=>!x.includes('?'));
 /** Plainly a yes. A question ("Okay, what's this about?") is not. */
 export const accepts=(s:string)=>!refuses(s)&&!unsure(s)&&statements(s).some(x=>YES.test(x));
 const ATTENDS=/\b(?:(?:i|we)(?:'ll| will)(?: both| all| definitely| for sure)? be (?:there|on|ready|here|available|home|waiting|online)|(?:i|we) will(?! (?:reply|text|call|write|let|get back|think|check|see|look|have to))|(?:i|we) can (?:make it|be there|commit)|count on (?:me|us)|(?:i|we)(?:'m| am|'re| are) (?:committed|in|coming)\b|you have my word|i promise|absolutely|definitely|for sure|won'?t miss|wouldn'?t miss|make sure (?:i'm|i am|to be) (?:there|on)|(?:i|we)(?:'ll| will) make it|stop me|keep me from)/;
@@ -47,3 +56,15 @@ export const notesDown=(s:string)=>{
   return !/\b(?:can'?t|cannot|won'?t|don'?t|didn'?t|haven'?t|not|never|no)\b/.test(t)
     &&/\b(?:writ|wrote|calendar|remind|alarm|block|put|sav|note|pencil|mark|phone|jot|fridge|schedule|planner|got it down|set aside|book)/.test(t);
 };
+// Taking the day or the idea while asking for something else: "Tuesday is good, but I need seven", "Sure, a little later though".
+const HOURS='(?:1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::[0-5]\\d| (?:thirty|fifteen|forty[ -]five|o.?clock))?';
+const COUNTED='(?! ?(?:%|percent|dollars?|bucks|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|kids?|children|people|times|more|other|questions?|things?|of (?:us|them|you)|or two))';
+const WANTS=new RegExp("\\b(?:need|want|prefer|rather|like|do|make|say|take|try|than|to) (?:it |that |to be |to do |it to |to make it |more like |closer to |at |for |around |about )*("+HOURS+")\\b"+COUNTED+"|\\b("+HOURS+")\\b (?:instead|is better|works better|would be better|be better|(?:is |would be )?(?:easier|best))",'g');
+const BUSY_TILL=new RegExp("\\b(?:till|until|after|off at|off around|home at|home around|home by|back at|back around|there at|by|around|about) ("+HOURS+")\\b"+COUNTED,'g');
+const STARTS=new RegExp("\\b(?:start|starts|go in|leave|leave for work|clock in|be at work|have to be there) (?:work )?(?:at|around|by) ("+HOURS+")\\b",'g');
+const hours=(re:RegExp,s:string)=>[...plain(s).matchAll(re)].map(m=>m[1]??m[2]).filter(h=>h!=='one');
+/** Hours a client names without quite proposing a slot: ones they ask for, when they get free, and when work starts. */
+export const asksFor=(s:string)=>({wants:hours(WANTS,s),freeAt:hours(BUSY_TILL,s),starts:hours(STARTS,s)});
+const MOVES=/\bnot (?:until|till|before) |\b(?:(?:a )?(?:little|bit|hour|half hour|tad|couple hours|few hours|day|week) (?:bit )?(?:later|earlier|sooner|after|before)|(?:later|earlier|sooner) (?:is|would be|works|than that|in the (?:day|week|evening|morning|afternoon)|that (?:day|week|night)|if|though|on)|(?:can|could|would|do|have|got|need|want|make) (?:\w+ ){0,4}(?:later|earlier|sooner)(?! (?:on )?(?:today )?to )|(?:next|the following) week|week after|(?:different|other|another) (?:day|time|night)|push (?:it|that)|move (?:it|that)|switch (?:it|that)|change (?:it|that|the time|the day)|weekend(?:s)? (?:is|are|would be|works?) better)\b/;
+/** Wants the time moved. "See you later" and "I'll call you later" are goodbyes. */
+export const moves=(s:string)=>MOVES.test(plain(s).replace(/\b(?:see|talk to|call|text|catch|speak to) (?:you|ya|me|y'all) (?:a (?:little|bit) )?later\b|\b(?:text|send|call|email|remind) [^.?!]{0,30}later\b/g,' '));

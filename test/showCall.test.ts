@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {coverage} from '../src/coach/showCall';
+import {coverage,longestGap} from '../src/coach/showCall';
 import {revisionOf} from '../src/reports/showInsights';
 const say=(words:number,turns=6)=>Array.from({length:turns},(_,i)=>(i%2?'Contact: ':'Agent: ')+Array(Math.round(words/turns)).fill('word').join(' '));
 const timed=(spans:[number,number][],o={})=>({data:{object:{dialogue:spans.map(([start,end])=>({content:'x',start,end})),...o}}});
@@ -29,4 +29,11 @@ it('fingerprints the words, not the number of turns',()=>{
  const a=['Agent: Six?','Contact: Yes.'];
  expect(revisionOf(a)).toBe(revisionOf([...a]));
  for(const b of [['Agent: Six?','Contact: No.'],['Agent: Six?'],['Contact: Six?','Agent: Yes.'],['Contact: Yes.','Agent: Six?']])expect(revisionOf(b)).not.toBe(revisionOf(a));
+});
+it('marks a long quiet middle without calling it missing',()=>{
+ const thin=timed([[0,8],[10,18],[580,588],[590,598]]),held=timed([[0,60],[61,120],[420,480],[481,560]]);
+ expect(coverage(thin,say(40,4),600)).toBe('ok');expect(longestGap(thin,600)).toBe(562);      // could be a hold or lost words
+ expect(coverage(held,say(400,4),565)).toBe('ok');expect(longestGap(held,565)).toBe(300);
+ expect(longestGap(timed([[0,30],[60,90],[100,200]]),210)).toBeUndefined();                    // ordinary pauses
+ expect(longestGap({},600)).toBeUndefined();                                                   // no turn times, nothing to say
 });

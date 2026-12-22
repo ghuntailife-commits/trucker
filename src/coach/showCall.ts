@@ -15,12 +15,12 @@ export function callSeconds(r:CallRow):number|undefined{
   return Number.isFinite(s)?s:undefined;
 }
 /** The one call behind this transcript, or null when that can't be shown. calls = finished calls with the transcript's
- *  call id, plus every finished call of this agent's around the booking. When a finished call is on file its own time
+ *  call id, plus every finished call this agent had with the client. When a finished call is on file its own time
  *  decides. A transcript that merely arrived near the booking never overrides it. */
-export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],number:string,booked:number):{/** every id this call goes by, the main one first */ids:string[];seconds?:number}|null{
+export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],number:string,booked:number):{/** every id this call goes by, the main one first */ids:string[];seconds?:number;/** we can trust when it ended: the phone company's own end time is on file, or Dispatch's own dialer reported it as it ended */timed:boolean}|null{
   const names=(r:CallRow)=>[r.call_id,rec(r.payload).id].filter(Boolean).map(String);
   const key=(r:CallRow)=>r.call_id||String(rec(r.payload).id??r.id??'');
-  const found=(rs:CallRow[],r:CallRow)=>({ids:[...new Set([key(r),...rs.filter(x=>key(x)===key(r)).flatMap(names),...(tx.call_id?[tx.call_id]:[])])],seconds:callSeconds(r)});
+  const found=(rs:CallRow[],r:CallRow)=>({ids:[...new Set([key(r),...rs.filter(x=>key(x)===key(r)).flatMap(names),...(tx.call_id?[tx.call_id]:[])])],seconds:callSeconds(r),timed:rs.some(x=>key(x)===key(r)&&(Number.isFinite(Date.parse(rec(x.payload).completedAt??''))||(x.payload as {source?:string}|null)?.source==='twilio'))});
   const mine=tx.call_id?calls.filter(r=>names(r).includes(tx.call_id!)):[];
   const around=calls.filter(r=>digits10(r.phone??'')===number&&callSeconds(r)!==0&&nearBooking(callEnd(r),booked));
   const ids=new Set(around.map(key));
@@ -32,9 +32,27 @@ export function matchCall(tx:{call_id:string|null;at:string},calls:CallRow[],num
     return found(calls,call);
   }
   if(!nearBooking(Date.parse(tx.at),booked))return null;
-  if(tx.call_id)return ids.size?null:{ids:[tx.call_id]};
+  if(tx.call_id)return ids.size?null:{ids:[tx.call_id],timed:false};
   // No call id on the transcript: only safe when exactly one call fits. With none there is nothing to tie it to.
   return around.length?found(calls,around[0]):null;
+}
+
+/** When each turn was said, or null unless most turns carry times. */
+function spansOf(o:Rec):number[][]|null{
+  const turns=(Array.isArray(o.dialogue)?o.dialogue:[]).filter(Boolean) as {start?:unknown;end?:unknown}[];
+  const spans=turns.flatMap(t=>{const a=t.start==null?NaN:Number(t.start),b=t.end==null?NaN:Number(t.end);return Number.isFinite(a)&&b>a?[[a,b]]:[]});
+  return turns.length&&spans.length>=turns.length*.8?spans:null;
+}
+const longQuiet=(total:number)=>Math.max(90,total*.4);
+/** The longest stretch in the middle of a call with nobody talking, in seconds, when it is long enough to wonder about.
+ *  It can be a hold, so the call is still reviewed. It is only marked, and measured in validation. */
+export function longestGap(payload:unknown,seconds?:number):number|undefined{
+  const o=rec(payload),spans=spansOf(o)?.sort((a,b)=>a[0]-b[0]);
+  if(!spans)return;
+  let end=spans[0][1],gap=0;
+  for(const [a,b] of spans){gap=Math.max(gap,a-end);end=Math.max(end,b)}
+  const total=seconds&&seconds>0?seconds:Number(o.duration)>0?Number(o.duration):end;
+  return gap>longQuiet(total)?Math.round(gap):undefined;
 }
 
 /** Whether the transcript covers the call.
@@ -48,14 +66,13 @@ export function coverage(payload:unknown,lines:string[],seconds?:number):'ok'|'i
   // The transcript's own audio length counts silence too, so a big shortfall is audio nobody transcribed.
   const audio=o.dialogue&&typeof o.duration==='number'&&o.duration>0?o.duration:undefined;
   if(call&&audio&&call-audio>Math.max(60,call*.25))return 'incomplete';
-  const turns=(Array.isArray(o.dialogue)?o.dialogue:[]).filter(Boolean) as {start?:unknown;end?:unknown}[];
-  const spans=turns.flatMap(t=>{const a=t.start==null?NaN:Number(t.start),b=t.end==null?NaN:Number(t.end);return Number.isFinite(a)&&b>a?[[a,b]]:[]});
-  if(turns.length&&spans.length>=turns.length*.8){
+  const spans=spansOf(o);
+  if(spans){
     const talk=spans.reduce((n,[a,b])=>n+b-a,0);
     if(talk>=60&&words/(talk/60)<40)return 'incomplete';
     const total=call??audio;
     if(!total)return 'ok';
-    const quiet=Math.max(90,total*.4),start=Math.min(...spans.map(x=>x[0])),end=Math.max(...spans.map(x=>x[1]));
+    const quiet=longQuiet(total),start=Math.min(...spans.map(x=>x[0])),end=Math.max(...spans.map(x=>x[1]));
     return start>quiet||total-end>quiet?'unclear':'ok';
   }
   if(!call)return 'unmeasured';
