@@ -42,3 +42,20 @@ describe('linked folders read PDFs and Office files (2026-12-22)', () => {
     expect(fileTitle('ICM Advance Reporting PPT.pdf')).toBe('ICM Advance Reporting PPT');
   });
 });
+
+import { folderStep } from '../src/arc/folders';
+describe('linked folders retry failed reads (2026-12-22)', () => {
+  const x = { id: 'a', modifiedTime: 't1' };
+  it('skips read and empty files until they change', () => {
+    expect(folderStep({ files: { a: 't1' } }, x)).toBe('skip');
+    expect(folderStep({ files: { a: 't0' } }, x)).toBe('read');
+    expect(folderStep({ files: {}, empty: { a: 't1' } }, x)).toBe('skip');
+  });
+  it('tries a failed file again, up to 3 runs, and always on Check now', () => {
+    const fail = (tries: number, mt = 't1') => ({ files: {}, failed: { a: { name: 'A.pdf', why: 'timeout', tries, mt, at: 0 } } });
+    expect(folderStep(fail(1), x)).toBe('read');
+    expect(folderStep(fail(3), x)).toBe('skip');
+    expect(folderStep(fail(3), x, true)).toBe('read');
+    expect(folderStep(fail(3, 't0'), x)).toBe('read');
+  });
+});
