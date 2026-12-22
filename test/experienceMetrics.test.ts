@@ -29,3 +29,15 @@ it('matches list and local-hour totals, with exclusive upper bounds and distinct
   expect(matchingContacts(log,range,{list:'A'},tz)).toMatchObject([{dials:2,reached:1}]);
   expect(matchingContacts(log,range,{slot:'Mon|8'},tz)).toEqual([]);
 });
+
+it('separates local weekdays, midnight, retries and the two dial caps',()=>{
+  const event={at,kind:'Dial' as const,count:1,list:'A',first:'Test',last:'Account',contactId:'a:1'};
+  const range={from:at,to:at+86400000};
+  const log=[1,2,5,10,11,15].map(dials=>({...event,dials}));
+  for(const [cap,expected] of [[2,5],[5,4],[11,2]]){
+    expect(matchingContacts(log,range,{attempt:cap,cap},tz)[0].dials).toBe(expected);
+  }
+  expect(matchingContacts(log,range,{weekday:'Mon',hour:'0'},tz)[0].dials).toBe(6);
+  expect(matchingContacts(log,range,{weekday:'Sun'},tz)).toHaveLength(0);
+  expect(matchingContacts(log,range,{hour:'1'},tz)).toHaveLength(0);
+});

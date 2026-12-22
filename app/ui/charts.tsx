@@ -20,8 +20,8 @@ export function Panel({ title, meta, children, foot, span = 1, className = '' }:
   );
 }
 
-export function Kpi({ label, value, sub, tone = '' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) {
-  return <div className="kpi"><span>{label}</span><b className={tone}>{value}</b>{sub && <small>{sub}</small>}</div>;
+export function Kpi({ onPick, label, value, sub, tone = '' }: { onPick?:()=>void; label: string; value: ReactNode; sub?: ReactNode; tone?: string }) {
+  return <div className="kpi" {...pickable(onPick)}><span>{label}</span><b className={tone}>{value}</b>{sub && <small>{sub}</small>}</div>;
 }
 
 export function Legend({ items }: { items: [Hue, string][] }) {
