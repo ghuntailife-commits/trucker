@@ -10,7 +10,7 @@ const labels={confirmed:['✓','Confirmed'],pending:['○','Unconfirmed'],moved:
 export function status(it:CalItem,ctx?:Context):keyof typeof labels|undefined{
   if(it.kind==='followup')return 'follow';
   if(it.kind==='callback')return 'callback';
-  if(it.kind!=='appt'||it.label==='Did they show?')return;
+  if(it.kind!=='appt'||!['Booked','Confirm','Confirmed'].includes(it.label))return;
   return it.label==='Confirmed'?'confirmed':ctx?.moved?'moved':'pending';
 }
 export const badge=(key:ReturnType<typeof status>)=>key?labels[key]:undefined;
