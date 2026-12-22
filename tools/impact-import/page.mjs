@@ -86,6 +86,7 @@ export function preview(text){
   if(field.value)return 'text';
   if(field.disabled||field.readOnly)return 'locked';
   if(typeof text!=='string')return 'empty';
+  if(/AD&D|A70M-1YR/i.test(text) && field.dataset.impactParser!=='add-v1')return 'outdated';
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,text);
   field.dispatchEvent(new Event('input',{bubbles:true}));
   return field.value===text?'filled':'failed';

@@ -105,7 +105,7 @@ const labelOf = (m: string) => m.replace(/\s*:\s*$/, '').trim();
 
 /** The banner line: "REID, WENDY  50  Female". */
 const HEAD_RE = /^\s*([A-Z][A-Za-z'.\- ]*,\s*[A-Za-z][A-Za-z'.\- ]*?)\s+(\d{1,3})\s+(Male|Female|M|F)(?:\s{2,}Owner\(s\)\s*:.*)?\s*$/im;
-const PLAN_ROW = /^\s*([A-Z0-9]{1,10}(?: [A-Z][A-Z0-9]{1,9})?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
+const PLAN_ROW = /^\s*(AD&D|A70M-1YR|[A-Z0-9]{1,10}(?: [A-Z][A-Z0-9]{1,9})?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d{1,2}\/\d{2,4})\s+(\d{1,3})\s*$/;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const clean = (s: string) => s.replace(/[ \t]+/g, ' ').trim();
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'\-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase());
@@ -166,7 +166,7 @@ export function parsePolicy(text: string, now: number): PosPolicy | null {
       continue;
     }
     // grid lines on the left often share a line with a plan row on the right
-    const tail = ln.match(/^(.*?)\s{2,}([A-Z0-9]{1,10}\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+\d{1,2}\/\d{2,4}\s+\d{1,3})\s*$/);
+    const tail = ln.match(/^(.*?)\s{2,}((?:AD&D|A70M-1YR|[A-Z0-9]{1,10})\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+\d{1,2}\/\d{2,4}\s+\d{1,3})\s*$/);
     const row = (tail ? tail[2] : ln).match(PLAN_ROW);
     if (row && (inPlans || tail)) {
       plans.push({ plan: row[1], coverage: num(row[2]), annPrem: num(row[3]), cease: row[4], age: row[5] });
@@ -778,11 +778,19 @@ export function planToVerify(plan: string) {
   return proposed ? plan + (proposed === 'term' ? ' (term, pending approval)' : ' (whole life, pending approval)') : plan;
 }
 
+// Exact Impact codes only. No benefit multipliers or inferred face amounts.
+const dismembermentCodes = new Set(['AD&D', 'A70000', 'A70M', 'A70M-1YR', 'A70MA', 'WA70M', 'A1000', 'AIM', 'HBB', 'HBBI', 'HBBF', 'KHBB']);
+function accidentType(code: string) {
+  if (dismembermentCodes.has(code)) return 'adAndD';
+  if (code.startsWith('ADB') || code === 'B2000') return 'adb';
+  if (code === 'ADD' || code === 'AD') return 'otherAccident';
+  return null;
+}
 /** What kind of coverage a plan line is (George 12/21 9:38 PM: totals split whole life / term / accidental).
  *  TERM ILL (terminal illness), WP, GIO and similar riders carry no death benefit of their own. */
 export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   const p = plan.toUpperCase().trim();
-  if (/^(ADB|ADD|AD&D|AD)$/.test(p) || /^ADB/.test(p)) return 'acc';
+  if (accidentType(p)) return 'acc';
   if (/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(p)) return null;
   if (heldCodes.has(p)) return null;
   if (approvedCodes.has(p)) return proposedCoverage(p);
@@ -808,6 +816,7 @@ export interface InsuredBrief {
   name: string; age: string; dob: string; owners: string[]; payers: string[]; active: number; lapsed: number; pending: number;
   /** Declined applications, kept out of lapsed: a decline was never in force. */
   declined?: number;
+  adAndD?: number; adb?: number; otherAccident?: number;
   wl: number; term: number; acc: number; monthly: number; since: number | null;
   gender: string; benes: string[]; spouse: string;
 }
@@ -826,7 +835,14 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
     if (isWithdrawn(p)) continue;
     if (isPending(p)) { b.pending++; continue; }
     b.active++;
-    for (const x of p.plans) { const k = coverageKind(x.plan); if (k) b[k] += x.coverage; }
+    for (const x of p.plans) {
+      const k = coverageKind(x.plan);
+      if (k) b[k] += x.coverage;
+      if (k === 'acc') {
+        const type = accidentType(x.plan.trim().toUpperCase());
+        if (type) b[type] = (b[type] ?? 0) + x.coverage;
+      }
+    }
     b.monthly += monthlyOf(p);
     for (const o of splitNames(recordedOwner(p)).map(ownerDisplay))
       if (o && !b.owners.some(z => samePerson(z, o))) b.owners.push(o);

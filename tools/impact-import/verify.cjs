@@ -21,13 +21,14 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
      <p id="range"></p><table></table>
      <li class="paginate_button"><a onclick="show(0)">1</a></li>
      <li class="paginate_button next"><a onclick="show(1)">Next</a></li>
-     <script>function show(n){document.querySelector('table').innerHTML='<tr><th>Name</th><th>City</th><th>Zip</th><th>Type</th><th></th></tr>'+['POS','List Lead','POS','Vendor'].slice(2*n,2*n+2).map((type,i)=>'<tr><td><a href="/Lead/InboxDetail?item='+(n*2+i)+'">Example</a></td><td></td><td></td><td>'+type+'</td><td></td></tr>').join('');document.getElementById('range').textContent='Showing '+(2*n+1)+' to '+(2*n+2)+' of 4 entries'}show(0)</script>`});
+     <script>function show(n){document.querySelector('table').innerHTML='<tr><th>Name</th><th>City</th><th>Zip</th><th>Type</th><th></th></tr>'+['POS','List Lead','POS','Vendor'].slice(2*n,2*n+2).map((type,i)=>'<tr><td><a href="/Lead/InboxDetail?item='+(n*2+i)+'">Example '+(n*2+i)+'</a></td><td></td><td></td><td>'+type+'</td><td></td></tr>').join('');document.getElementById('range').textContent='Showing '+(2*n+1)+' to '+(2*n+2)+' of 4 entries'}show(0)</script>`});
    if(pathname==='/Lead/InboxDetail'){
      calls.push(r.request().url());
      if(scenario==='redirect'||r.request().headers().referer!==host+'/Lead/Inbox')return r.fulfill({status:302,headers:{location:host+'/Lead/Inbox'}});
      const text=fixture.replace('${id}',search.endsWith('0')?'1234567':'1234568');
      let body=text.replace(/Plan Coverage.*\n([^\n]+)/,
        '</pre><table><tr><th>Plan Coverage AnnPrem Cease Age</th></tr><tr><td>$1</td></tr></table><pre>');
+     if(scenario==='broken'&&search.endsWith('0'))body=body.replace('</table>','<tr><td>AD&D 500.00 1.00 01/50</td></tr></table>');
      if(scenario==='rider'&&search.endsWith('0'))body=body.replace('</table>','<tr><td>AD&D 500.00 1.00 01/50 40</td></tr></table>');
      if(scenario==='pending')body+='\nPolicy Pending data\n'+body.slice(body.indexOf('Insured'),body.indexOf('Comments:')).replace('Stage Active','StatusCode Submitted');
      return r.fulfill({contentType:'text/html',body:'<pre>'+body+'\nThis household has additional policies routing to a different office.</pre>'});
@@ -61,7 +62,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await dispatch.fill('textarea','existing notes');await click('stop');
  scenario='redirect';
  await click('sample');await p.waitForSelector('#sample:enabled');
- assert.match(await status(),/All entries held/);assert.match(await p.innerText('#held'),/1\. Example \(Impact would not open it\)/);
+ assert.match(await status(),/All entries held/);assert.match(await p.innerText('#held'),/1\. Example 0 \(Impact would not open it\)/);
  scenario='pending';
  await click('sample');await p.waitForSelector('#review:not([hidden])');
  assert.match(await status(),/Unique policies · 1.*repeats · 2/);
@@ -79,8 +80,24 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  assert.match(await dispatch.inputValue('textarea'),/1234567[\s\S]+1234568/);await click('stop');assert.equal(await dispatch.title(),'');
  scenario='rider';
  await dispatch.fill('textarea','');
+ await p.click('summary');
+ await p.fill('#retryList','1. Example 0 (Plan row mismatch)');
+ mark=calls.length;
+ await click('retry');await p.waitForSelector('#capture:not([hidden])');
+ assert.match(await status(),/Matched 1 held entries out of 2/);
+ await click('capture');await p.waitForSelector('#review:not([hidden])');
+ assert.equal(calls.length-mark,1);assert.match(calls.at(-1),/item=0$/);
+ assert.equal(await p.innerText('#held'),'');
+ await click('confirm');await click('send');await p.waitForSelector('#issues:not(:empty)');
+ assert.match(await p.innerText('#issues'),/AD&D update/);assert.equal(await dispatch.inputValue('textarea'),'');
+ await dispatch.locator('textarea').evaluate(el=>el.dataset.impactParser='add-v1');
+ await click('confirm');await click('send');await p.waitForFunction(()=>/Text transferred/.test(document.querySelector('#status').textContent));
+ assert.match(await dispatch.inputValue('textarea'),/AD&D 500.00/);assert.equal(await dispatch.title(),'');
+ await click('stop');
+ scenario='broken';
+ await dispatch.fill('textarea','');
  await click('scan');await click('capture');
- await p.waitForSelector('#review:not([hidden])');assert.match(await p.innerText('#held'),/1\. Example \(Plan row mismatch\)/);
+ await p.waitForSelector('#review:not([hidden])');assert.match(await p.innerText('#held'),/1\. Example 0 \(Plan row mismatch\)/);
  await click('confirm');await click('send');await p.waitForFunction(()=>/Text transferred/.test(document.querySelector('#status').textContent));
  const filtered=await dispatch.inputValue('textarea');
  assert.doesNotMatch(filtered,/1234567/);assert.match(filtered,/1234568/);

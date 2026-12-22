@@ -105,3 +105,18 @@ describe('Impact pages → extension → Dispatch import preview (fictional)', (
     expect(line.action === 'new' || line.action === 'review').toBe(true);
   });
 });
+
+it('keeps literal AD&D alongside ADB without increasing life coverage or inventing premiums', async () => {
+  const { reconcile } = await extension();
+  const text = page({id:'7320011', plans:[['LWLRMN',25000,120],['AD&D',50000,0],['ADB',30000,12],['STRC10FN',75000,120]]});
+  for (const raw of [text, text.replace('AD&D ', 'SemiBilling  10.00    AD&D ')]) {
+    const result = reconcile([{text:raw,rows:[4]}]);
+    expect(result.held).toEqual([]);
+    const policies = parsePolicies(result.text, 1);
+    expect(policies[0].plans.map(x=>x.plan)).toEqual(['LWLRMN','AD&D','ADB','STRC10FN']);
+    const [contact] = posImportChanges(planPosImport(policies, [], { now:1,nextId })).added;
+    expect(insuredBriefs(contact,1)[0]).toMatchObject({adAndD:50000,adb:30000,monthly:21,wl:25000,term:75000});
+    expect(houseFacts(contact,1).coverage).toBe(100000);
+  }
+  expect(reconcile([{text,rows:[5]}]).held).toHaveLength(1);
+});

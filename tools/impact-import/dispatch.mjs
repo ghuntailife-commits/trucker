@@ -3,6 +3,7 @@ import {preview} from './page.mjs';
 export const SITES=['https://dispatchdialer.com','https://www.dispatchdialer.com'];
 const OPEN='In Dispatch, go to POS and press Import policies. Then press Fill Dispatch preview again.';
 export const SAY={
+  outdated:'This Dispatch tab needs the AD&D update. Nothing was filled. After the update is live, refresh Dispatch and reopen Import policies.',
   permission:'Chrome needs your permission to reach Dispatch. Press Fill Dispatch preview again and choose Allow.',
   notab:'Dispatch is not open in this Chrome. Open it and sign in. '+OPEN,
   none:'Dispatch is open, but the Import policies box is not. '+OPEN,

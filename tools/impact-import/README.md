@@ -45,3 +45,11 @@ With the assigned Me inbox on page one, click the extension and choose **Test fi
 ## Limits
 
 A batch lives only in the open review tab. Nothing is written to disk, so it does not survive closing Chrome or a restart. Chrome has to stay open while it reads. Every new cycle reads the whole assigned inbox again. Dispatch matches by policy number, so records already saved come back as updates and not duplicates. The extension never removes a policy that is missing from the inbox. Do not put raw policy text, detail URLs, tokens or customer screenshots in logs or Git.
+
+## 0.3.3 · Retry held entries only
+
+Keep the original review open. Loading a different unpacked folder alongside it allows the old in-memory batch to remain available. Do not reload, disable or remove the original until that batch has been accounted for. Open the new assistant from page one with the same agent, filters and order. Expand **Retry held entries only** and paste just the numbered held lines from the old assistant, including each reason. Use a private, unsynced clipboard and clear it afterwards. Do not paste policy text or send names to support.
+
+**Check held entries** scans the inbox index. Only unique, exact normalized display names at the expected POS positions qualify. Missing, repeated, truncated or moved names stop the retry. These checks help detect changed assignments but cannot prove identity across sessions. Verify the count before reading and each household before saving. The retry is a separate preview covering only those entries. It does not re-check the previous batch for conflicts. Do not combine or save overlapping or ambiguous records. A fresh full scan is the fallback if the inbox changed or the original batch was lost.
+
+The website needs the shared parser update before transferring AD&D or A70M-1YR. A stale tab refuses these transfers. Malformed rows, conflicting copies and linked holds remain under review. No new permissions.

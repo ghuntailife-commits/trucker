@@ -65,7 +65,7 @@ test('keep issued policy over its marked pending copy, including a copy without 
  assert.equal(reconcile([text.replace('LANE AVERY\n20','OTHER NAME\n20').replace('Submitted','Active'),b]).held.length,1);
 });
 test('exclude malformed riders in any policy without discarding unrelated pages',()=>{
- for(const rider of ['ADB 100 1.00 01/50 40','ADB 100.00 1.00','AD&D 100.00 1.00 01/50 40',
+ for(const rider of ['ADB 100 1.00 01/50 40','ADB 100.00 1.00','AD&D 100.00 1.00 01/50','BAD&D 100.00 1.00 01/50 40',
     'ABCDEFGHIJK 100.00 1.00 01/50 40','ADB $100.00 1.00 01/50 40']){
    const text=a.replace('Comments:',rider+'\nComments:');
    const result=reconcile([{text,rows:[2]},b]);
@@ -196,4 +196,26 @@ test('the page is checked again right before the text goes in',async()=>{
 test('a large batch keeps every policy',()=>{
   const n=1500,result=reconcile(Array.from({length:n},(_,i)=>fixture(String(2000000+i)).replace('20 TEST',i+' TEST')));
   assert.equal(result.count,n);assert.equal(new Set(result.text.match(/PolicyNumber \d+/g)).size,n);
+});
+
+import {parseHeld,selectHeld} from './held.mjs';
+test('retry reads only requested, verified positions even with Combined names',()=>{
+ const names=Array.from({length:175},(_,i)=>'TEST, PERSON '+(i+1)+' Combined (1)');
+ const urls=names.map((_,i)=>'url-'+i);
+ const indexes=Array.from({length:26},(_,i)=>i*6+2);
+ const list=indexes.map(i=>(i+1)+'. '+names[i]+' (Plan row mismatch)').join('\r\n');
+ const requested=parseHeld(list);
+ const result=selectHeld(requested,names,urls);
+ assert.deepEqual(result.urls,indexes.map(i=>urls[i]));
+ assert.deepEqual(result.positions,indexes.map(i=>i+1));
+ assert.throws(()=>selectHeld(requested,names.slice(1),urls));
+ assert.throws(()=>selectHeld(requested,[...names,names[2]],urls));
+ assert.throws(()=>parseHeld(list+'\n'+list));
+ assert.throws(()=>parseHeld('3, 9, 15'));
+ assert.throws(()=>parseHeld(''));
+});
+test('AD&D rows preserve the original code, amount and zero premium',()=>{
+ const text=a.replace('Comments:', 'AD&D 50000.00 0.00 01/50 40\nComments:');
+ assert.equal(reconcile([{text,rows:[2]}]).count,1);
+ assert.deepEqual(checkPage({text,rows:[2]})[0].plans[1],{plan:'AD&D',coverage:50000,annPrem:0,cease:'01/50',age:'40'});
 });

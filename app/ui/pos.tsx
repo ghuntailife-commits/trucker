@@ -160,6 +160,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
                 const partialPayer=history.inForce.some(p=>!p.payer?.trim());
                 const sameRoles=!partialPayer&&owners.length===1 && payers.length===1 && owners.every(o=>payers.some(p=>samePerson(p,o)));
                 const wl=briefs.reduce((s,b)=>s+b.wl,0), term=briefs.reduce((s,b)=>s+b.term,0), acc=briefs.reduce((s,b)=>s+b.acc,0);
+                const otherAccident=briefs.reduce((s,b)=>s+(b.otherAccident??0),0);
+                const adAndD=briefs.reduce((s,b)=>s+(b.adAndD??0),0), adb=briefs.reduce((s,b)=>s+(b.adb??0),0);
                 const kind=tagKind(c.tag);
                 const missing=!hasNum(c)&&kind==='none'&&!c.dials;
                 const unknown=unclassifiedPlans(history.inForce);
@@ -188,7 +190,9 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
                   <td><span className={list.mobile}>Coverage &amp; premium</span>
                     {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
                     {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
-                    {acc>0&&<small className={list.accident}>Accidental {money(acc)}</small>}
+                    {!!adAndD&&<small className={list.accident}>AD&amp;D {money(adAndD)}</small>}
+                    {!!adb&&<small className={list.accident}>ADB rider {money(adb)}</small>}
+                    {otherAccident>0&&<small className={list.accident}>Accidental {money(otherAccident)}</small>}
                     {!!unknown.length&&<small className={list.warn}>Excluded · verify {unknown.map(planToVerify).join(', ')}</small>}
                     {!unknown.length&&!wl&&!term&&!acc&&<small>No active amount</small>}
                     <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
@@ -346,7 +350,9 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
             {b.active>0&&<div className="brnums">
               <div><span>Whole life</span><b>{b.wl ? money(b.wl) : '—'}</b></div>
               <div><span>Term</span><b>{b.term ? money(b.term) : '—'}</b></div>
-              <div><span>Accidental</span><b>{b.acc ? money(b.acc) : '—'}</b></div>
+              {!!b.adAndD&&<div><span>AD&amp;D</span><b>{money(b.adAndD)}</b></div>}
+              {!!b.adb&&<div><span>ADB rider</span><b>{money(b.adb)}</b></div>}
+              {(!b.acc || !!b.otherAccident)&&<div><span>Accidental</span><b>{b.otherAccident ? money(b.otherAccident) : '—'}</b></div>}
             </div>}
             <div className="brfoot muted">{b.active} active polic{b.active === 1 ? 'y' : 'ies'}{b.pending ? ` · ${b.pending} pending` : ''}{b.lapsed ? ` · ${b.lapsed} lapsed` : ''}{b.declined ? ` · ${b.declined} declined` : ''}{b.since ? ` · client since ${new Date(b.since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : ''}</div>
             {b.inForce.length>0&&<details className={w.billing}>
@@ -792,7 +798,7 @@ function PosImport({ d, onClose, dnc = [], check }: { d: D; onClose: () => void;
   return <Dialog title="Import POS policies" onClose={onClose} wide="x">
     {!plan ? <>
       <p className="hint">Paste the policy text from Impact. A whole household page (with its Associated Household Policies) or many pages in a row is fine. Policies for the same household go together, and every person on them keeps their own numbers. A phone that says DO NOT CALL was a wrong number: it shows as needing a new one. Nothing saves until you check the list on the next step.</p>
-      <textarea className="posta" value={text} onChange={e => setText(e.target.value)} placeholder="Paste policy text here" aria-label="Policy text" autoFocus />
+      <textarea className="posta" value={text} onChange={e => setText(e.target.value)} placeholder="Paste policy text here" aria-label="Policy text" data-impact-parser="add-v1" autoFocus />
       {asked && <p className={review.notice} role="alert">{asked}</p>}
       <div className="row2 dlfoot">
         <label className="btn">Add .txt files<input type="file" accept=".txt,text/plain" multiple hidden onChange={e => { void pick(e.target.files); e.target.value = ''; }} /></label>
