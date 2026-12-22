@@ -77,3 +77,16 @@ Copy this section for each handoff. Do not paste private customer details.
 - Reclaimed empty panel width. Added list picker, persistent filters between work views, removable chips, empty recovery, clearer selection contrast, overview day counts, weekday labels, resize feedback and focus return.
 - Synthetic Daylight and Night checks at 779 × 535 moved the table header from y=1110 to 561 in the isolated screen. Confirmed row focus after closing details. Five Vitest checks passed for contact signals and dialing list. Temporary mocked component checks passed for saved views, search reset, appointment confirmation, density, Hung up visibility and lost deals + Today.
 - [Vercel preview](https://dispatch-git-review-contacts-polish-ghunt.vercel.app). Claude to review desktop and phone layouts, board, filter scope and column sizing in the authenticated app. George owns release.
+
+## 2026-12-21 · Codex · Interface review from 9fe78cf
+
+Each link opens an independent Vercel preview. Claude reviews before George deploys. No database migration, production writes, changes to src/rules, src/library or useDialer, or production deployment.
+
+- [#8](https://github.com/ghuntailife-commits/trucker/pull/8) · [calendar preview](https://dispatch-git-review-calendar-experience-ghunt.vercel.app) · 1841799 · Booking previews, conflict intervals, contact time and nearby slots. Contact bookings remain 30 minutes.
+- [#9](https://github.com/ghuntailife-commits/trucker/pull/9) · [today preview](https://dispatch-git-review-today-experience-ghunt.vercel.app) · aea067c · Progress in the selected queue, active number, collapsible call brief and Enter key handling.
+- [#10](https://github.com/ghuntailife-commits/trucker/pull/10) · [analytics preview](https://dispatch-git-review-analytics-experience-ghunt.vercel.app) · fd5d9af · Monthly ALP by assigned day, prior-period cutoff, split, projections and drill-down.
+- [#11](https://github.com/ghuntailife-commits/trucker/pull/11) · [polish preview](https://dispatch-git-review-polish-experience-ghunt.vercel.app) · 534e6f9 · Draft · focus, dialogs, active navigation, feedback and reduced motion.
+- [#12](https://github.com/ghuntailife-commits/trucker/pull/12) · [commands preview](https://dispatch-git-review-commands-experience-ghunt.vercel.app) · 30a8888 · Draft · page and contact search. No dial, booking or data write shortcut.
+- [#13](https://github.com/ghuntailife-commits/trucker/pull/13) · [inventory preview](https://dispatch-git-review-inventory-experience-ghunt.vercel.app) · 1b401de · Draft · admin inventory review, shared phone flags and hidden selections. Reconcile with #4 before merge.
+
+Six Vitest grid and production-period checks passed. Temporary synthetic checks covered calendar conflicts and alternatives, queue progress, ALP cutoffs, reassigned sales, DST, shared numbers and DNC exclusions. Command keyboard test used simulated dialog methods in jsdom. Local three-way merge of #9 and #12 now applies cleanly and the merged page transpiles. Review combined app behavior, phone layouts, native keyboard focus, provider states, theme contrast and admin boundaries with synthetic accounts before release. No authenticated end-to-end review or full suite in this session.
