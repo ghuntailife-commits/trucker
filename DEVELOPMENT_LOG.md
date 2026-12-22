@@ -321,3 +321,7 @@ Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, ta
 
 ## 2026-12-22 · Claude · Today #40 review + #43 line move
 #43 4879b86: exact move of the dialing line into src/today/line.ts, same order and objects as f3740d8 on 18,000 random cases. #40 6cd964d with #39 and #43: 921 tests, build pass, auto-dial follows Up next in the demo. No blockers, 3 nits. Nothing merged or deployed.
+
+## 2026-12-22 · Codex · Today round two #40 96cea89
+Draft against f3740d8. Appointment countdown using Dispatch clock, callback times, grouped queue tools, selected contact, History jump, paired Call and Text, clearer numbered results. Auto-dial order, line memo, shortcuts and backend unchanged. Fictional 100% and 67% screenshots for George. No release approval.
+Five focused tests passed, helpers typechecked. Isolated Chromium sample with simulated header and list controls at eight widths (360–2250), light layout and dark interactions, History and schedule focus, table toggle, sorting and selection passed. Narrow tables scroll internally. Claude to verify full app with actual list controls, active and backup calls, auto-advance and #39 parity before any release.
