@@ -325,3 +325,6 @@ Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, ta
 ## 2026-12-22 · Codex · Today round two #40 96cea89
 Draft against f3740d8. Appointment countdown using Dispatch clock, callback times, grouped queue tools, selected contact, History jump, paired Call and Text, clearer numbered results. Auto-dial order, line memo, shortcuts and backend unchanged. Fictional 100% and 67% screenshots for George. No release approval.
 Five focused tests passed, helpers typechecked. Isolated Chromium sample with simulated header and list controls at eight widths (360–2250), light layout and dark interactions, History and schedule focus, table toggle, sorting and selection passed. Narrow tables scroll internally. Claude to verify full app with actual list controls, active and backup calls, auto-advance and #39 parity before any release.
+
+## 2026-12-22 · Claude · #26 fixes after Codex review
+c1ab049: one claim per phone call, requests counted before sending, every household number checked, call time over delivery time, contradictory evidence refused, coverage check without a cliff. 1,112 tests, build pass. Off in production, no live model run, nothing merged or deployed.

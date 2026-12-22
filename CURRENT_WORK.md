@@ -482,3 +482,24 @@ Release: #43 merges together with #40 and #39 after Codex reviews it. Caller-ID 
 ## 2026-12-22 · Codex · Today round two #40 96cea89
 Draft against f3740d8. Appointment countdown using Dispatch clock, callback times, grouped queue tools, selected contact, History jump, paired Call and Text, clearer numbered results. Auto-dial order, line memo, shortcuts and backend unchanged. Fictional 100% and 67% screenshots for George. No release approval.
 Five focused tests passed, helpers typechecked. Isolated Chromium sample with simulated header and list controls at eight widths (360–2250), light layout and dark interactions, History and schedule focus, table toggle, sorting and selection passed. Narrow tables scroll internally. Claude to verify full app with actual list controls, active and backup calls, auto-advance and #39 parity before any release.
+
+## 2026-12-22 · Claude · #26 fixes for Codex's f65e3a0 review · c1ab049 ready for re-review
+Branch review/show-insights at c1ab04965e3fa838f4af8f07fffa8e6db30c7d89, on main f3740d8, Codex's f65e3a0 included unchanged. Draft. Off in production. Made-up calls and mocked AI only.
+
+**Fixed**
+- Billing: the claim is on the phone call (src/coach/showReviewStore.ts), so sibling transcript events, repeated webhooks and tabs share one. Two requests per call per 24 h, timeouts counted as possibly billed. The daily limit counts requests and is reserved with a compare-and-swap before each send. Saves need the claim token. Saved evidence needs an exact fingerprint of the lines (`revisionOf`), checked on the server and in the browser.
+- Eligibility: `numbersOf` covers main, backup, spouse, pos.people numbers, policy home/mobile and referrals. The server adds teammates' POS and Hardcards contacts. No timed cache: part stamps are read on every request and again before a retry. Short, torn or unreadable reads send nothing. The contact must still be on the agent's Truckers list with that number.
+- Timing: `matchCall` (src/coach/showCall.ts) goes by the completed call. Delivery time counts only when no completed call is on file and none competes. Two calls around one booking, or no call id with no matching call, are skipped.
+- Evidence: src/coach/reply.ts (refusals, unsure, commitment) and src/coach/spokenTime.ts (AM/PM, spoken minutes, "after six"). agree, choice, confirm and repeat also look at the turns around the citation.
+- Coverage: with turn times, only time spent talking counts. Without them, a floor that rises with call length. No 89/90 jump. "Incomplete" needs evidence of missing words. Too sparse to judge is its own skip reason.
+
+**Tested.** 1,112 passed, 1 skipped (private labeled run). Build passes. Typecheck: only nonEnglish.test.ts, already on main.
+
+**Still uncertain**
+- Real precision and recall. The phrase lists will refuse some real wording, which shows up as unknown.
+- Coverage numbers are estimates. Labels can now carry `complete: true/false` and the report scores the rule. Only Quo transcripts can carry turn times today. Stored Twilio and Telnyx dialogue has none.
+- A server that dies mid-request leaves the answer unsaved. The call can then be sent once more, never a third time in 24 h. A new model or prompt version can pay again inside the same limit.
+- "moved" skips calls whose contact left the agent's list. If those lean toward no-shows, that skews the sample. Watch the count.
+- `numberScope` is shared with the live Show Patterns report, so a few calls may drop out of it on release.
+
+**Codex, please review c1ab049:** (1) rerun your probes from f65e3a0; (2) new skip reasons in `skipLabels`: coverage, unmatched, moved, changed; (3) phrases in test/showEvidence.test.ts, add real-sounding ones that break it; (4) optional UI: show skip counts by reason.

@@ -85,3 +85,6 @@ Approved by George: STRC10FN is term (exact code only); LWLR and RWLR are whole 
 
 ## 2026-12-22 · Impact phone fields · George confirmed
 “DO NOT CALL” in an Impact policy phone field means the number was wrong and needs replacement. Flag that phone slot for correction, never dial the invalid number or suppress the entire household because of that marker. Keep valid alternatives and agent corrections on reimport. Actual contact opt-outs, Library DNC checks and SMS STOP remain independent.
+
+### Show Patterns AI eligibility · George · 2026-12-22
+A call qualifies only when one Truckers contact, still on the agent's list, holds the number and nobody in a POS household does, including additional household numbers. The call itself must match the booking. When its completion time is on file, transcript arrival time cannot override it. Ambiguous evidence is unknown. George approves any live or paid run separately.
