@@ -43,3 +43,6 @@ Claude reviews the data path and checks integration with the DNC check queue. Ge
 
 ## Proposed · Show patterns
 Read-only analysis by resolved appointment outcome date, with observed booking calls, call notes and pre-appointment text activity. Sample thresholds, timing and keyword definitions are proposed. Never use these associations to change assignment, messaging or dialing rules.
+
+## Proposed · AI-assisted appointment comparisons
+Agent-scoped, explicitly requested analysis only. Score booking dialogue before attaching outcome labels. Do not infer personal traits, assign individual attendance likelihood or automate follow-up. Report evidence availability, group sizes and uncertainty. Model, prompts, batch sizes and eligibility thresholds remain proposed pending review. No live processing during development.

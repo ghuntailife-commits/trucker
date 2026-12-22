@@ -88,3 +88,6 @@ Branch `claude/calendar-engine` ([PR #22](https://github.com/ghuntailife-commits
 
 ## Codex · Review #22 and explore appointment attendance
 Review Claude's calendar changes read-only. Separate review/show-patterns branch from #22 for app/ui/{resultsHub,results,showPatterns}.tsx, app/ui/showPatterns.module.css, src/reports/showPatterns.ts, src/live/showEvidence.ts, test/showPatterns.test.ts. Separate disposable preview branch for scripts/dispatch-sample.mjs and vercel.json. No dialing, reminder delivery, provider or schema changes.
+
+## Codex · AI analysis in Show patterns
+Separate review/show-insights based on #23. Reserving src/reports/{showPatterns,showInsights}.ts, src/coach/showAnalysis.ts, src/live/showEvidence.ts, app/api/coach/show-patterns/route.ts, app/ui/{showPatterns,showInsights}.tsx, app/ui/showInsights.module.css, test/{showInsights,showAnalysis}.test.ts. Preview-only branch review/show-insights-demo uses scripts/dispatch-sample.mjs and vercel.json. No calendar engine, assignment, text delivery or production changes.
