@@ -48,3 +48,15 @@ describe('POS insured briefs (made-up people)', () => {
     expect(ownerPayerOf(c, 'Nicholas Tester')).toEqual({ owner: 2, payer: 3 });
   });
 });
+
+import { relationGuess, type InsuredBrief } from '../src/pos/policy';
+describe('POS relationship guesses (made-up people)', () => {
+  const br = (o: Partial<InsuredBrief>): InsuredBrief => ({ name: '', age: '', dob: '', owners: [], payers: [], active: 1, lapsed: 0, pending: 0, wl: 0, term: 0, acc: 0, monthly: 0, since: null, gender: '', benes: [], spouse: '', ...o });
+  const dad = br({ name: 'Nicholas Tester', age: '40', gender: 'Male', benes: ['JANE TESTER'] });
+  it('guesses wife, son and mother', () => {
+    expect(relationGuess(dad, br({ name: 'Jane Tester', age: '39', gender: 'Female', benes: ['NICK'] }))).toBe('Wife');
+    expect(relationGuess(dad, br({ name: 'Kid Tester', age: '13', gender: 'Male', owners: ['Nicholas Tester'] }))).toBe('Son');
+    expect(relationGuess(dad, br({ name: 'Ann Tester', age: '68', gender: 'Female' }))).toBe('');
+    expect(relationGuess(br({ name: 'Kid Tester', age: '20', gender: 'Male', owners: ['Ann Tester'] }), br({ name: 'Ann Tester', age: '50', gender: 'Female' }))).toBe('Mother');
+  });
+});

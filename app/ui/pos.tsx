@@ -18,7 +18,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, houseFacts, insuredBriefs, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -216,7 +216,11 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const ordered = main ? [main, ...pols.filter(p => p !== main)] : pols;
   const f = houseFacts(c, d.now);
   const insured = peopleOf(c).filter(x => x.roles.includes('Insured'));
-  const briefs = insuredBriefs(c, d.now);
+  // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
+  const briefs0 = insuredBriefs(c, d.now);
+  const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
+  const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
+  const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
   // keyboard: up/down (or K/J) move between households, Esc to the list, when not typing
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -259,8 +263,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
             </div>
           </div>
           {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people insured in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
-          <div className="briefs">{briefs.map(b => <div key={b.name} className="brief">
-            <div className="brtop"><b>{b.name}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
+          <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
+            <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy · focus here</span> : null}{(() => { const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
             <div className="brwho"><span><small>Owner</small> {b.owners.join(', ') || '—'}</span><span><small>Payer</small> {b.payers.join(', ') || '—'}</span></div>
             <div className="brnums">
               <div><span>Whole life</span><b>{b.wl ? money(b.wl) : '—'}</b></div>

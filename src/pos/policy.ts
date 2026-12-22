@@ -598,6 +598,7 @@ export const ownerDisplay = (raw: string) => { const n = raw.trim(); if (!n) ret
 export interface InsuredBrief {
   name: string; age: string; dob: string; owners: string[]; payers: string[]; active: number; lapsed: number; pending: number;
   wl: number; term: number; acc: number; monthly: number; since: number | null;
+  gender: string; benes: string[]; spouse: string;
 }
 /** One brief per insured person: their in-force coverage split by kind, total premium, owners and payers. */
 export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
@@ -605,7 +606,9 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
   for (const p of c.pos?.policies ?? []) {
     const nm = p.name || `${p.last}, ${p.first}`;
     let b = out.find(x => samePerson(x.key, nm));
-    if (!b) { b = { key: nm, name: displayName(nm), age: p.age, dob: p.dob, owners: [], payers: [], active: 0, lapsed: 0, pending: 0, wl: 0, term: 0, acc: 0, monthly: 0, since: null }; out.push(b); }
+    if (!b) { b = { key: nm, name: displayName(nm), age: p.age, dob: p.dob, owners: [], payers: [], active: 0, lapsed: 0, pending: 0, wl: 0, term: 0, acc: 0, monthly: 0, since: null, gender: p.gender, benes: [], spouse: '' }; out.push(b); }
+    for (const x of splitNames(p.beneficiary)) if (!b.benes.some(z => samePerson(z, x))) b.benes.push(x);
+    if (p.spouseName && !b.spouse) b.spouse = p.spouseName;
     const t = impactDate(p.fields.IssueDate, now);
     if (t != null && !isWithdrawn(p) && (b.since == null || t < b.since)) b.since = t;
     if (isLapsed(p)) { b.lapsed++; continue; }
@@ -629,4 +632,25 @@ export function ownerPayerOf(c: Contact, name: string): { owner: number; payer: 
     if (samePerson(ownerDisplay(payerName(p)), name)) payer++;
   }
   return { owner, payer };
+}
+
+/** A best guess at how someone in the house is related to the main insured (George 12/21 9:45 PM: "if you can figure out
+ *  their relationships"): ages, gender, last names, who owns/pays whose policy and who names whom as beneficiary. Shown as
+ *  a guess; agents read the policy to be sure. */
+export function relationGuess(main: InsuredBrief, o: InsuredBrief): string {
+  const a = parseInt(main.age, 10), b = parseInt(o.age, 10);
+  const female = /^f/i.test(o.gender), male = /^m/i.test(o.gender);
+  const named = (list: string[], who: string) => list.some(x => samePerson(x, who) || (!/\s/.test(x.trim()) && nameParts(who).first === x.trim().toUpperCase()));
+  const linked = named(main.benes, o.name) || named(o.benes, main.name) || named(o.owners, main.name) || named(o.payers, main.name)
+    || named(main.owners, o.name) || named(main.payers, o.name);
+  const spouseField = (main.spouse && samePerson(main.spouse, o.name)) || (o.spouse && samePerson(o.spouse, main.name));
+  if (spouseField) return female ? 'Wife' : male ? 'Husband' : 'Spouse';
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    const gap = a - b;
+    if (gap >= 15 && (b < 26 || named(o.owners, main.name) || named(o.payers, main.name))) return female ? 'Daughter' : male ? 'Son' : 'Child';
+    if (gap <= -15 && (named(main.owners, o.name) || named(main.payers, o.name) || a < 26)) return female ? 'Mother' : male ? 'Father' : 'Parent';
+    if (Math.abs(gap) <= 15 && b >= 18 && linked && main.gender && o.gender && main.gender[0] !== o.gender[0]) return female ? 'Wife' : male ? 'Husband' : 'Spouse';
+    if (gap >= 40) return 'Grandchild';
+  }
+  return linked ? 'Family' : '';
 }
