@@ -39,3 +39,11 @@ it('scripts all behaviors with valid turns and both comparison groups for the ne
     expect(counts.get(k)).toBeLessThanOrEqual(86);
   }
 });
+
+import {skipGroups} from '../app/ui/showInsights';
+import {skipLabels} from '../src/reports/showInsights';
+it('counts each skip reason and keeps original call numbers',()=>{
+  const rows=(['coverage','unmatched','moved','changed','moved'] as const).map((key,i)=>({label:skipLabels[key],number:2*i+1}));
+  expect(skipGroups(rows)).toEqual([[skipLabels.moved,[5,9]],[skipLabels.coverage,[1]],[skipLabels.unmatched,[3]],[skipLabels.changed,[7]]]);
+  expect(skipGroups([])).toEqual([]);
+});

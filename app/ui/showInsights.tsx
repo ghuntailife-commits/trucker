@@ -75,6 +75,15 @@ function demoRead(rows:Case[]):Reviewed[]{
   return rows.map(row=>({...row,...wordStats(row.lines),findings:exampleDialogue(Number(row.id.slice(1))).findings}));
 }
 
+export function skipGroups(rows:{number:number;label:string}[]){
+  const groups=new Map<string,number[]>();
+  for(const {label,number} of rows){
+    const calls=groups.get(label)??[];
+    calls.push(number);
+    groups.set(label,calls);
+  }
+  return [...groups].sort((a,b)=>b[1].length-a[1].length);
+}
 export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
   const all=useMemo(()=>candidates(samples),[samples]);
   const [limit,setLimit]=useState(20);
@@ -125,7 +134,10 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
       </div><p>A timeout can trigger a second billable request. Start with 20 to check transcript quality. This view clears when you leave or change dates. Saved results can be reused for the same transcript and review version. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
-      {skipped.map(r=><p key={r.number}>Call {r.number} · {r.label}</p>)}
+      {skipGroups(skipped).map(([label,calls])=><p key={label}>
+        <strong>{calls.length} · {label}</strong><br/>
+        {calls.length===1?'Call':'Calls'} {calls.join(', ')}
+      </p>)}
     </details>}
     {!!dropped&&<p>{dropped} invalid or duplicate findings discarded. Unverified behaviors are excluded from their comparison.</p>}
     {reviewed.length>0&&<Explore reviewed={reviewed} chosen={chosen}/>}

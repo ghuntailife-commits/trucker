@@ -62,3 +62,23 @@ it('does not read lengths, heights and ranges as clock times',()=>{
  for(const s of ['It takes five ten minutes.','I have six twenty dollar bills.','I’m on for six hours.'])expect(saidTimes(s).times,s).toEqual([]);
  expect(sameSlot(saidTimes('I get off at six Tuesday'),saidTimes('Tuesday at six'))).toBe(false);
 });
+
+it.each(['Yeah, but I cannot do six.', 'Sure, if I get off in time.', 'Yes, I can do seven instead.', 'Yes, but only on Friday.', 'Sure, but I might be driving.'])('withholds agreement for "%s"',s=>{
+ expect(holds('agree',[1,2],[Q,C(s)])).toBe(false);
+});
+it.each(['Six works for me.', 'I can do that.', 'That works for me, put me down.', "I'm good with that."])('recognizes agreement in "%s"',s=>{
+ expect(holds('agree',[1,2],[Q,C(s)])).toBe(true);
+});
+it.each(["I'll be there if I can.", "I'll be there, unless I'm still driving."])('withholds a conditional promise for "%s"',s=>{
+ expect(holds('promise',[2],[Q,C(s)])).toBe(false);
+});
+it.each(["I'll be there for sure.", "I promise I'll be there.", 'You can count on me.'])('recognizes the promise in "%s"',s=>{
+ expect(holds('promise',[2],[Q,C(s)])).toBe(true);
+});
+// Known false positives at c1ab049. Remove .fails as the evidence rules are corrected.
+it.fails.each(['Six is fine, just not Tuesday.', "Yeah, I'm stuck at work then."])('rejects the offered slot for "%s"',s=>{
+ expect(holds('agree',[1,2],[Q,C(s)])).toBe(false);
+});
+it.fails('rejects a promise that excludes the offered time',()=>{
+ expect(holds('promise',[2],[Q,C('I will be there, just not at six.')])).toBe(false);
+});
