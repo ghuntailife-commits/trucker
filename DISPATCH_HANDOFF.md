@@ -79,3 +79,6 @@ Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/to
 
 ## 2026-12-22 · Codex cross-review
 Main f3740d8. #35 5c0a44d (28 tests), #26 f65e3a0 (111 passed, 1 skipped), #40 6cd964d (3 tests). Automatic preview checks green. #26 stays disabled. #38 HOLD for DNC and ambiguous matching. #34 no-save two-entry pilot pending. #41 historical baseline test conflicts with #35, Select Life pending. See CURRENT_WORK.md for Claude reproductions and extraction timing, docs/ail-reference-ui.md for the proposed UI. No production action.
+
+## 2026-12-22 · Codex · AIL reference #42 af647ef and Impact phone clarification
+Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, tap for source, local code/form search, Spotter rail and drawer, import preview. Source-only, no calculation, AI or save changes. 16 focused tests, strict component typecheck, isolated Chromium fictional POS desktop 100%/67% and 390px, day and night, synthetic import preview exited without saving. Full Spotter and joint #35/#38 integration still due. No release authorization.
