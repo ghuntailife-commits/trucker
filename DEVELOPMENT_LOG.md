@@ -207,3 +207,8 @@ HOLD #29 for recheck. 14940a1 limits confirmation marks to Booked, Confirm and C
 
 ## 2026-12-22 · Claude · Calendar refinements released
 #29 (14940a1) squash merged to main as cf02171 and deployed to production by Vercel (dpl_9BRjDMLP1gAfGEQKwMGgwcxFEe2c), authorized by George. 871 tests passed, production build passed, type check shows only the known test/nonEnglish.test.ts error. In the demo, Eastern in daylight and Central at night: move, conflict warning with nearby openings, cancel, resize, Undo, confirmation cleared by a move and restored by Undo, reminder times following the move. Team blocks are read only in code; the demo has none to exercise. On www.dispatchdialer.com, read only: /api/version returned the new deployment, week, day, month and list opened with existing appointments, both themes rendered, Google Calendar showed synced at 9:40 AM, no page errors. No appointments changed and no reminders triggered by hand.
+
+## 2026-12-22 · Codex · POS integration
+- PR #32 77f79a1 synced with cf02171. Primary policy and household navigation, per-person totals across years, separate accidental benefits, billing detail, decline vs lapse in cards and brief, mobile and keyboard protections, all-source ALP today. #31 a6c8c84 is fictional preview only. Never merge it.
+- George confirmed equal production credit across Truckers, Hardcards and POS. #33 0df7046 applies all-source defaults and reconciles Results drill-downs. Standard and Trial eligibility unchanged. No phone script terminology in POS labels.
+- 31 POS tests, focused type checks and simulated Chromium interactions in both themes. Six board and reporting tests passed. Full repository verification and review pending with Claude. No live calls, data changes or production release.
