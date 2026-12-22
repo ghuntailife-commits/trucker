@@ -34,6 +34,7 @@ import { pace as productionPace } from '../src/home/exec';
 import { prodMonth } from '../src/rules/prodMonth';
 import { weekKey, weekStandard, monthStandard } from '../src/team/board';
 import { QueueProgress, QueueHint } from './ui/queueProgress';
+import { upcomingContacts } from '../src/today/queuePreview';
 import desk from './ui/todayDesk.module.css';
 import queueStyle from './ui/queueProgress.module.css';
 import { AllSearch } from './ui/allSearch';
@@ -982,7 +983,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
   const homeAppts = apptLines.filter(a => a.at != null && sameDay(a.at, d.now, TZ)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const nextMeeting = homeAppts.find(a => a.open && !a.ci && a.at != null && a.at >= d.now);
-  const queuePreview = line.find(r => r.contact.id !== current?.id);
+  const upcomingRows = upcomingContacts(line, current?.id);
+  const queuePreview = upcomingRows[0];
   // nothing left to run today: show the next day that has appointments, so the card always says what's coming
   const apptsLeftToday = homeAppts.filter(a => a.open && (a.at ?? 0) >= d.now - 30 * 60_000).length;
   const upcoming = d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && c.callAt > d.now && !sameDay(c.callAt, d.now, TZ)).sort((a, b) => a.callAt! - b.callAt!);
@@ -1169,7 +1171,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
             ['Called into', calledInto, ''], ['Presented', s.presented, ''], ['Sold', s.sold, 'green'], ['ALP today', money(alp), 'green'],
           ] as [string, string | number, string][]).map(([l, v, tone]) => (
             <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}{(() => {
-              const target = l === 'Dials' ? me.dialGoal : l === 'Booked' ? me.bookGoal : l === 'Presented' ? me.presGoal : null;
+              const target = l === 'Dials' ? (me.dialGoal ?? 100) : l === 'Booked' ? (me.bookGoal ?? 3) : l === 'Presented' ? me.presGoal : null;
               return target && target > 0 ? <small title="Daily goal"> / {target}</small> : null;
             })()}</b></div>
           ))}
@@ -1498,13 +1500,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
 
           <section className="panel next">
             <div className="eyebrow">Up next</div>
-            {line.filter(r => r.contact.id !== current?.id).slice(0, 4).map(r => (
+            {(sortState || filter !== 'All') && <p className="hint">Sorting or filtering changes the dialing order. Due callbacks can move ahead.</p>}
+            {upcomingRows.map(r => (
               <button className="nl" key={r.contact.id} onClick={() => setPicked(r.contact.id)}>
                 <span>{r.contact.first} {r.contact.last}</span>
                 <span className={`tx ${chipClass(r.why) || 'Retry'}`}>{r.why}</span>
               </button>
             ))}
-            {!line.some(r=>r.contact.id!==current?.id) && <p className="hint">Nobody else is due right now.</p>}
+            {!upcomingRows.length && <p className="hint">Nobody else is due right now.</p>}
             {!LIVE && <button className="linkish reset" onClick={d.resetDemo}>Reset demo data</button>}
           </section>
         </aside>
