@@ -36,9 +36,11 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   useEffect(() => { sent.current = null; setElsewhere(NONE); }, [agent]);
   useEffect(() => {
     if (!on) return;
-    void sync().catch(() => {});
+    // a first try that fails (offline, or the server is still preparing its list) goes again in two minutes
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void sync().catch(() => { retry = setTimeout(() => void sync().catch(() => {}), 2 * 60_000); });
     const id = setInterval(() => { if (!document.hidden) void sync().catch(() => {}); }, AGAIN_MS);
-    return () => clearInterval(id);
+    return () => { clearInterval(id); clearTimeout(retry); };
   }, [on, sync]);
   // a new Do Not Call result, or one taken back
   const count = on ? contacts.reduce((n, c) => n + (c.optOut || c.tag.startsWith('EXPLICITLY') ? 1 : 0), 0) : 0;

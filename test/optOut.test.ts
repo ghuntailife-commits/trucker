@@ -97,8 +97,13 @@ describe('the server’s check', () => {
     expect(await isOptedOut(db, `+1${A}`)).toBe(true);
     expect(await isOptedOut(db, B)).toBe(false);
     const kept = rows.filter(r => r.key === OPTOUT_KEY);
-    expect(kept.map(r => r.owner)).toEqual(['george', 'george']);
+    expect(kept.map(r => r.part).sort()).toEqual([A, 'building', 'built']);
+    expect(kept.every(r => r.owner === 'george')).toBe(true);
     expect(JSON.stringify(kept)).not.toMatch(/Avery|Lane/);
+  });
+  it('only one request fills it; an import that arrives meanwhile is told to try again', async () => {
+    const other = seed(); other.rows.push({ key: OPTOUT_KEY, part: 'building', value: { at: Date.now() } });
+    await expect(blockedAmong(other.db, [A])).rejects.toThrow(/being prepared/);
   });
   it('a number marked now is blocked for every agent at once', async () => {
     const { db } = seed();
