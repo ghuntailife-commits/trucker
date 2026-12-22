@@ -164,3 +164,6 @@ Owner Codex on docs/dispatch-shared-context. Files CURRENT_WORK.md, DISPATCH_HAN
 - George to decide on #32: keep or remove "Service review" and "Questions to ask" (he dropped the service call on 12/21).
 - Optional: import preview says "Lapsed" for a policy whose status is Declined; use policyStatus().
 - Next for Codex: merge main 1190d83 into #32, apply the fix, send the new SHA for re-review. Never merge #31.
+
+## 2026-12-22 · Codex · [Dispatch restart guide](DISPATCH_HANDOFF.md)
+George reports #33 shipped. GitHub confirms merge 1190d83 on main. #32 held at 77f79a1. Claude found the desktop household column collapsing at 100% and 67%. Reproduce in the real shell and coordinate the CSS fix before recheck. Optional policy flags and AI questions are an open decision. See the guide for the latest review, sample expectations, #23 vs #26 evidence and parked #4. Added approved POS and ALP rules and linked the guide from PROJECT_CONTEXT. Docs only, no app edits, production operations or live customer tests.
