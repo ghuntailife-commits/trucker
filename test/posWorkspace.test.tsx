@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {reviewItems,PolicyFlags,sections} from '../app/ui/posWorkspace';
-import {coverageKind,ownerPayerOf,unclassifiedPlans,insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
+import {proposedCoverage,planToVerify,coverageKind,ownerPayerOf,unclassifiedPlans,insuredBriefs,lifeTotal,lifeOnPolicy,policiesFor,policyHistory,type PosPolicy} from '../src/pos/policy';
 import type {Contact} from '../src/rules/types';
 function record(name:string,stage='Active'){
   return {name,fields:{Stage:stage},beneficiary:'Parker Lane',requirements:'',alerts:[],plans:[],owner:'',payer:'',owners:''} as unknown as PosPolicy;
@@ -100,7 +100,7 @@ it('recognizes documented L and R whole life variants without classifying unknow
 });
 
 it('counts STRC10FN as 10-year renewable and convertible term only while in force',()=>{
- const policies=['Active','Pending','Lapsed','Withdrawn','Declined'].map((stage,i)=>({
+ const policies:PosPolicy[]=['Active','Pending','Lapsed','Withdrawn','Declined'].map((stage,i)=>({
    ...record('LANE, AVERY',stage),policyNumber:String(i),fields:{Stage:stage,StatusCode:stage},
    plans:[{plan:'STRC10FN',coverage:50000,age:'',cease:'',annPrem:0}]
  }));
@@ -110,4 +110,26 @@ it('counts STRC10FN as 10-year renewable and convertible term only while in forc
  expect(brief).toMatchObject({term:50000,wl:0,acc:0});
  expect(lifeTotal(brief)).toBe(50000);
  expect(unclassifiedPlans(policies)).toEqual([]);
+});
+
+import ail from '../src/pos/ailIndex.json';
+it('uses exact AIL proposals without enabling the unreviewed classification switch',()=>{
+  expect(ail.approved).toEqual([]);
+  for(const code of ['TRC10FN','NTRC10MN','LTLRMN','TC20FN','TSR10MN','RTC65MN']){
+    expect(proposedCoverage(code)).toBe('term');
+    expect(coverageKind(code)).toBeNull();
+  }
+  for(const code of ['SRWLMS','SRWLFNWA','SRGWLMN','SRGWLFS']){
+    expect(proposedCoverage(code)).toBe('wl');
+    expect(coverageKind(code)).toBeNull();
+    expect(planToVerify(code)).toContain('whole life, pending approval');
+  }
+  for(const code of ['SRWLZZ','SRGWLZZ','TRC10ZZ'])expect(proposedCoverage(code)).toBeNull();
+  expect(ail.term).toHaveLength(292);
+  expect(ail.senior).toHaveLength(14);
+});
+it('holds Select Life and ambiguous WLS entries independently of older whole life',()=>{
+  for(const code of ['WLSMS','RWLSMN',...ail.hold])expect(coverageKind(code)).toBeNull();
+  expect(coverageKind('WLS18M')).toBe('wl');
+  expect(coverageKind('STRC10FN')).toBe('term');
 });

@@ -22,7 +22,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, policyHistory, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { planImport } from '../../src/contacts/importer';
@@ -183,7 +183,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened }: 
                     {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
                     {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
                     {acc>0&&<small className={list.accident}>Accidental {money(acc)}</small>}
-                    {!!unknown.length&&<small className={list.warn}>Excluded · verify {unknown.join(', ')}</small>}
+                    {!!unknown.length&&<small className={list.warn}>Excluded · verify {unknown.map(planToVerify).join(', ')}</small>}
                     {!unknown.length&&!wl&&!term&&!acc&&<small>No active amount</small>}
                     <small className={list.premium}>{f.monthly?pct(f.monthly)+'/mo':'No premium shown'}</small>
                   </td>
@@ -321,7 +321,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
-          {!!unknown.length&&<div className="phmulti">Excluded from coverage totals · verify {unknown.join(', ')}</div>}
+          {!!unknown.length&&<div className="phmulti">Excluded from coverage totals · verify {unknown.map(planToVerify).join(', ')}</div>}
           {insured.length > 1 && <div className="phmulti"><b>{briefs.length} people with policy records in this household</b>, each with their own policies. Review every policy on the call, not just {c.first}&rsquo;s.</div>}
           {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
