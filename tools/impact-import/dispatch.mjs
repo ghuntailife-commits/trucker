@@ -11,6 +11,7 @@ export const SAY={
   preview:'The Import policies box already shows policies to review, so nothing was changed. Finish or cancel that one first, then try again.',
   locked:'The Import policies box is busy. Wait a moment, then try again.',
   silent:'A Dispatch tab did not answer, so the right one could not be confirmed. Reload or close that tab, then try again.',
+  blocked:'A Dispatch tab could not be checked (it may be showing an error page), so nothing was filled. Reload or close that tab, then try again.',
   changed:'The Dispatch page changed before the text was sent, so nothing was filled. '+OPEN,
   failed:'Dispatch did not take the whole text. Press Cancel in Dispatch, open Import policies again, then try again.',
 };
@@ -20,6 +21,14 @@ const within=(ms,work)=>new Promise((resolve,reject)=>{
   work.then(resolve,reject).finally(()=>clearTimeout(timer));
 });
 
+/** A tab that could not be read counts as out of the way only when Chrome confirms it closed or left Dispatch.
+ *  Anything else (an error page, a page Chrome won't let us read) could still hold an open box, so the fill stops. */
+async function gone(api,tab){
+  try{
+    const now=await api.tabs.get(tab.id);
+    return !now||!SITES.some(site=>(now.url||now.pendingUrl||'').startsWith(site+'/'));
+  }catch{return true}   // no such tab: closed
+}
 /** Asks each Dispatch tab what its import box looks like. No policy text is sent. */
 export async function findBox(api,ms=4000){
   // a tab Chrome put to sleep has no page in it, so it can have no box open either
@@ -30,11 +39,12 @@ export async function findBox(api,ms=4000){
       const got=await within(ms,api.scripting.executeScript({target:{tabId:tab.id},func:preview,args:[]}));
       if(got==='silent')return {tab,state:'silent'};
       return {tab,state:got?.[0]?.result||'silent',page:got?.[0]?.documentId};
-    }catch{return {tab,state:'gone'}}   // closed meanwhile, or an error page instead of Dispatch
+    }catch{return {tab,state:await gone(api,tab)?'gone':'blocked'}}
   }));
-  const open=found.filter(x=>!['none','gone','silent'].includes(x.state));
+  const open=found.filter(x=>!['none','gone','silent','blocked'].includes(x.state));
   if(open.length>1)throw new Refused('several');
   if(open.length&&open[0].state!=='empty')throw new Refused(open[0].state);
+  if(found.some(x=>x.state==='blocked'))throw new Refused('blocked');
   if(found.some(x=>x.state==='silent'))throw new Refused('silent');
   if(!open.length)throw new Refused('none');
   if(!open[0].page)throw new Refused('silent');
