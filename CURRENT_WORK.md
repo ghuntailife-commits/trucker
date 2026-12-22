@@ -199,3 +199,6 @@ Claude to run npm test, npm run typecheck and npm run build. Check full shell at
 - Not checked: a live AI brief (needs the key) or a real call.
 - Minor, not blocking: the import preview still says "Lapsed" for a policy whose status code is Declined (household page is right).
 - On release: squash #32 at c776f77; rollback is 1190d83. Never merge #31.
+
+## Codex · 2026-12-22 · Show Patterns review
+#32 remains at Claude-reviewed c776f77 pending George. On review/show-patterns #23 reserve app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Integrate main 1190d83, show timing coverage by outcome and guard incomplete comparisons. Update this file, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. No live data, AI, engine, release or #26 edits.
