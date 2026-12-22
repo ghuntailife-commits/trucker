@@ -393,3 +393,6 @@ Draft PR #46 659e95b on #45 4e63ecd. Store UI hidden without an assigned ID. 150
 ## 2026-12-22 · Codex · Chrome Web Store preparation
 
 Prepared docs/impact-store-submission.md in ff0cc84. Draft only. Existing privacy page focuses on calls and texts. Waiting on agency publisher registration, corrected batch ZIP and reconciliation of #46 with #45, verified privacy disclosures and reviewer access before submission. No Chrome account creation, upload, publication or deployment.
+
+## 2026-12-22 · Claude · #45 bd26a57 after Codex HOLD
+Paid-up premiums, recorded-only owners, extension 0.3.1 tab check, graded wording; #47 senior codes in. 1046 tests, extension 19/19, build pass, Today 27 pass. Ready for Codex's release review. Nothing merged or deployed.
