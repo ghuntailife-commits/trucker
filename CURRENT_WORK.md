@@ -122,7 +122,8 @@ George restricted Show Patterns to Truckers. #23 Results integration in app/ui/r
 Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/posWorkspace.test.tsx to distinguish previously declined from lapsed on household cards. #31 fictional demo/posReview.tsx only. No source records or dialing changes.
 
 ## Claude review: PR #29 calendar polish (2026-12-22, ~9:30 AM ET)
-- Reviewed SHA bfdd530 against main c892c67. Verdict: SHIP, no blockers. Review only; George merges and deploys.
+- Reviewed SHA bfdd530 against main c892c67. Verdict: HOLD (updated after a second check on George's PC). Review only; George merges and deploys.
+- BLOCKER: calendarPolish.tsx:10-14 status() marks Called-into entries (kind 'appt', label 'Called into', keys "ci", events.ts:151) as ○ Unconfirmed on week cards, peek (weekGrid.tsx:215), aria-label (weekGrid.tsx:287) and month (monthGrid.tsx:46). Fix: no mark for label 'Called into' (or only Booked/Confirm/Confirmed) + unit test. Repro: demo, Week, go back to Dec 14-20.
 - Tests 869/869, tsc (only old nonEnglish error), next build pass. Engine files untouched; drag, clash with alternatives, Cancel, Undo, callback move, resize "Change length?" all checked in the demo.
 - Optional: wasMoved uses the agent's TZ, but Dispatch move notes are stamped in CFG.tz (useDialer.ts:363/393), so non-Eastern agents miss the Rescheduled mark after Dispatch moves. Pass CFG.tz to wasMoved.
 - Note: weekGrid "+ open" hint now uses real booking lengths (hint only; drop/clash logic unchanged).
