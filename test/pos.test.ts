@@ -283,3 +283,68 @@ describe('POS household joining', () => {
     expect(added).toHaveLength(2);
   });
 });
+
+// Made-up household shaped like real Impact Mobile pages seen on 12/22: a two-word rider ("TERM ILL"), an associated
+// insured with no banner, "Not Available" in a phone field, owner/payer written LAST FIRST, and a "Policy Pending data"
+// repeat of a policy number.
+const MOBILE_2 = `Policy Details
+DOE, ANN 39 Female
+ROE, KIM 20 Female
+Insured
+DOE ANN
+5 ELM ST RIVERVIEW FL 33579
+Home: 8135550101
+Mobile: Not Available
+Payer:
+Owner:
+Beneficiary: SAM DOE
+PolicyNumber 7770001
+Stage Active
+Plan Coverage AnnPrem Cease Age
+WLEX4FN 75001.00 717.76 10/19 26
+TERM ILL 75001.00 0.00 10/19 26
+Comments:
+Requirements:
+Associated Household Policies
+Insured
+ROE KIM
+5 ELM ST RIVERVIEW FL 33579
+Home: 8135550101
+Mobile:
+Payer: DOE ANN
+Owner: DOE ANN
+Beneficiary: ANN DOE
+PolicyNumber 7770002
+StatusCode Declined
+Plan Cov. AnnPrem Cease Age
+NWLPFS 25021.00 103.84 10/26 6
+Comments:
+Requirements:
+Policy Pending data
+Insured
+ROE KIM
+5 ELM ST RIVERVIEW FL 33579
+Home: 8135550101
+PolicyNumber 7770002
+StatusCode Submitted
+Plan Coverage AnnPrem Cease Age
+NWLPFS 25021.00 103.84 10/26 6
+Type POS`;
+
+describe('Impact Mobile page details (12/22 pilot)', () => {
+  it('reads two-word riders, LAST FIRST names, Not Available phones and skips the pending repeat', () => {
+    const ps = parsePolicies(MOBILE_2, 1);
+    expect(ps.map(p => p.policyNumber)).toEqual(['7770001', '7770002']);
+    expect(ps[0].plans.map(p => p.plan)).toEqual(['WLEX4FN', 'TERM ILL']);
+    expect(ps[0].fix).toEqual([]);
+    expect(ps[1].fields.StatusCode).toBe('Declined');
+    expect(ps[1].first).toBe('Kim');
+    const c = { id: 'x', pos: { policies: ps } } as unknown as Contact;
+    const people = peopleOf(c).map(p => [p.name, p.roles.join('+'), p.numbers.map(n => n.num).join(',')]);
+    expect(people).toEqual([
+      ['Ann Doe', 'Insured+Owner+Payer+Beneficiary', '8135550101'],
+      ['Kim Roe', 'Insured', ''],
+      ['Sam Doe', 'Beneficiary', ''],
+    ]);
+  });
+});
