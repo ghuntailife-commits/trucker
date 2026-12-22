@@ -304,3 +304,12 @@ Main 906282b includes #36. George's screenshot reports the release and Vercel sh
 - Claude to re-review #34 55c61f8 instead of bfa62ed, #35 56115fb instead of 701d703 and #23 2aeb179 instead of 00e87df. See prior test notes. #34 remains on hold for native Chrome testing. No live transfer or save. #26 stays disabled.
 - READING ICM is already linked. Read-only check matched 6 of 12 Drive IDs to stored Spotter sources with usable text. Six pending, no reported sync error. Recheck after Check now or the morning sync. Confirm actual stored IDs before relying on answers.
 - Claude backend follow-up for #36 in src/arc/folders.ts · syncFolder currently catches readText failure as empty text, then records the modified time for results shorter than 40 characters. A failed read can therefore stop retrying until the file changes. Separate transient errors from confirmed empty files, leave failures retryable and surface them. No evidence of this failure in the six pending guides. No production changes by Codex.
+
+## Claude review: #23 at 2aeb179 on main 906282b: READY, waiting on George (2026-12-22 ~2:50 PM ET)
+- No blockers. Not merged or deployed. #26 stays disabled. Supersedes the 00e87df review.
+- Merged 2aeb179 with 906282b locally with no conflicts: 898/898 tests, production build passes, typecheck only the known nonEnglish error. Seven files differ from main. No migration, no AI calls.
+- All three requested fixes confirmed: (1) a documented start is kept from 1 hour early through 72 hours late, and moved, duplicate or multi-time notes still have no start; the text cutoff does not move. (2) Text comparisons need 80% coverage in each group and a gap of 10 points or less, tested at the exact boundaries. (3) The contact-list notice and buttons appear only on Overview, Presentations and When & where to dial.
+- Real app: 1440 and 390px in both themes, 2150px in daylight. No page errors or sideways scroll. A POS filter returns after visiting the tab. ALP unchanged; a $600 POS sale still counts once.
+- Not checked: live call and text history, and how often real data meets the 80% rule. The demo's text section is visible, so the hidden message was not seen in the full app (Codex checked it in isolation).
+- On release: squash 2aeb179 onto main; rollback is the main commit before it. If main moves again, retest the combination.
+- When refreshing #26: keep both the new start guard and logIndex.
