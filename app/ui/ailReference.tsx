@@ -10,7 +10,7 @@ function Definition({info,code,pick}:{info:Info;code:string;pick:(code:string)=>
   const fields=e?[
     ['Form',e.forms.join(', ')],['Plan number',e.planCodes.join(', ')],
     ['Source heading',e.series===e.name?null:e.series],['Variant',Object.values(e.variant).filter(Boolean).join(' · ')],
-    ['Limitations',e.limitations],['Also printed as',e.aliases.join(', ')]
+    ['List comments',e.printedComments?.join(' · ')],['Limitations',e.limitations],['Also printed as',e.aliases.join(', ')]
   ].filter(([,value])=>value):[];
   return <article className={s.definition}>
     <div className={s.row}><h3>{code}</h3><span className={trusted?s.ok:s.warn}>{status}</span></div>
@@ -35,6 +35,8 @@ function Reference({db,initial,retry,close}:{db:Lookup|null|undefined;initial:st
   const [query,setQuery]=useState(''),[choice,setChoice]=useState(initial);
   const id=useId();
   const entries=useMemo(()=>db?.findEntries(query)??[],[db,query]);
+  const extra=db?.extraCodes(query).filter(c=>!entries.some(e=>e.code===c))??[];
+  const count=entries.length+extra.length;
   const pick=(code:string)=>{setChoice(code);setQuery('');dialog.current?.scrollTo(0,0);search.current?.focus({preventScroll:true})};
   useEffect(()=>{
     const d=dialog.current!;
@@ -53,15 +55,15 @@ function Reference({db,initial,retry,close}:{db:Lookup|null|undefined;initial:st
           onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&query.trim()&&db){
             e.preventDefault();
             const match=db.describe(query.trim());
-            if(match.entry||match.family||!entries.length)pick(query.trim());
+            if(extra.includes(query.trim().toUpperCase())||match.entry||match.family||!entries.length)pick(query.trim());
             else pick(entries[0].code);
           }}}/></label>
       {initial&&!!(query||choice!==initial)&&<button className={s.related} type="button" onClick={()=>pick(initial)}>← Original code · {initial}</button>}
       {db===null?<p role="alert">Couldn’t load the reference. <button type="button" className={s.related} onClick={retry}>Try again</button></p>:
        !db?<p role="status">Loading AIL reference…</p>:query.trim()?<>
-        <p role="status">{entries.length?entries.length+' matches shown':'No matches. Check the spelling or try a shorter term.'}</p>
+        <p role="status">{count?count+' matches shown':'No matches. Check the spelling or try a shorter term.'}</p>
          {db.describe(query.trim()).normalized&&<p>Possible spelling match. Check the code on the policy.</p>}
-        <div className={s.results}>{entries.map(e=>{
+        <div className={s.results}>{extra.map(code=><button key={code} type="button" onClick={()=>pick(code)}><b>{code}</b><span>{db.describe(code).meaning}</span><small>{db.describe(code).status}</small></button>)}{entries.map(e=>{
           const info=db.describe(e.code);
           return <button key={e.key} type="button" onClick={()=>pick(e.code)}><b>{e.code}</b><span>{info.meaning}</span><small>{info.status}</small></button>
         })}</div>
@@ -71,6 +73,15 @@ function Reference({db,initial,retry,close}:{db:Lookup|null|undefined;initial:st
        </>}
     </div>
   </dialog>,document.body);
+}
+
+export function CodeReviewNote({code}:{code:string}){
+  const [db,setDb]=useState<Lookup|null>();
+  useEffect(()=>{void import('./ailLookup').then(m=>setDb(m),()=>setDb(null))},[]);
+  if(!db)return <div>{db===null?'Reference unavailable · check form':'Loading reference…'}</div>;
+  const info=db.describe(code);
+  return <div>{info.meaning}<small>{info.status}</small>
+    {info.details&&<small>{info.details}</small>}{info.cite&&<small>{info.cite}</small>}</div>;
 }
 
 export function AilReference({code='',className}:{code?:string;className?:string}){
@@ -96,7 +107,7 @@ export function AilReference({code='',className}:{code?:string;className?:string
     {anchor&&createPortal(<div className={s.tip} id={id} role="tooltip" style={{
       left:Math.max(10,Math.min(anchor.left,window.innerWidth-362)),
       ...(anchor.bottom<window.innerHeight/2?{top:anchor.bottom+6}:{bottom:window.innerHeight-anchor.top+6})}}>
-      {info?<><strong>{code} · {info.status}</strong><span>{info.meaning}</span>{info.cite&&<small>{info.cite}</small>}</>:db===null?'Reference unavailable':'Loading…'}
+      {info?<><strong>{code} · {info.status}</strong><span>{info.meaning}</span>{info.details&&<small>{info.details}</small>}{info.cite&&<small>{info.cite}</small>}</>:db===null?'Reference unavailable':'Loading…'}
     </div>,document.body)}
     {open&&<Reference db={db} initial={code} retry={load} close={()=>{
       restoring.current=true;setOpen(false);requestAnimationFrame(()=>{trigger.current?.focus({preventScroll:true});restoring.current=false});

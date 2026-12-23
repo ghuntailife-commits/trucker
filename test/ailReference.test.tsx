@@ -28,3 +28,29 @@ it('uses dictionary match kinds and classification holds',()=>{
   for(const code of ['WLSMS','RWLSMS','WLSLMS'])expect(describeCode(code)).toMatchObject({select:true,trusted:false});
   for(const code of ['WLS18M','WLSPL'])expect(describeCode(code).select).toBe(false);
 });
+
+it('distinguishes paid-up schedule, uncertain variants and unresolved codes',()=>{
+ expect(describeCode('LLPU65MS').meaning).toMatch(/65 · male smoker/);
+ expect(describeCode('LLPU65MS').cite).toContain('1 223 30');
+ expect(describeCode('SRWL3MN').status).toMatch(/Family only/);
+ expect(describeCode('RECOUP').status).toBe('Unconfirmed');
+ expect(describeCode('WA70M').meaning).toContain('AD&D');
+});
+
+it('preserves dictionary fields alongside the ARC note and keeps Select Life pending',()=>{
+ const ref=describeCode('LLPU65MS');
+ expect(ref.entry?.forms).toContain('22000');
+ expect(ref.details).toContain('Form 22000');
+ expect(ref.details).toContain('L6 Effective 1/1/2016');
+ expect(ref.status).not.toBe('ARC reference');
+ const held=describeCode('WLSMS');
+ expect(held.details).toContain('Select Life series');
+ expect(held.status).toContain('pending review');
+});
+it('keeps weak matches and agency guidance out of exact source rows',()=>{
+ for(const code of ['MLPU65M','LPU80','WA70M','B2000']){
+   expect(describeCode(code).status).toContain('check form');
+   expect(describeCode(code).trusted).toBe(false);
+ }
+ expect(describeCode('B2000').cite).toContain('no AIL list row');
+});
