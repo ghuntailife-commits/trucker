@@ -9,7 +9,7 @@ const result=await build({absWorkingDir:resolve(root),stdin:{resolveDir:resolve(
   "export {allEntries,isAccidentHospital} from './src/ail/dictionary'; export {classifyCoverage,calculationKind} from './src/ail/coverage'"},
   platform:'node',format:'esm',bundle:true,write:false});
 const {allEntries,isAccidentHospital,classifyCoverage,calculationKind}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
-const rows={term:[],senior:[],hold:[],approved:[],hospital:[]};
+const rows={term:[],senior:[],whole:[],hold:[],approved:[],hospital:[]};
 for(const entry of allEntries()){
   if(entry.kind!=='plan')continue;
   const code=entry.code.toUpperCase().trim();
@@ -19,6 +19,12 @@ for(const entry of allEntries()){
   // Hold all ambiguous WLS variants, including WLSMS which has a WL comment on a Select Life form.
   if(/^[LNRX]?WLS/.test(code) && (c.kind!=='wl'||entry.sources.some(s=>/Select Life|\b21000\b/i.test(s.text)))){
     rows.hold.push(code);continue;
+  }
+  if(c.basis==='george' && c.reviewed && !entry.conflicts.length){
+    if(c.kind==='wl')rows.whole.push(code);
+    else if(c.kind==='term')rows.term.push(code);
+    else continue;
+    rows.approved.push(code);continue;
   }
   if(c.basis!=='source_exact'||entry.conflicts.length)continue;
   if(c.kind==='term')rows.term.push(code);

@@ -115,13 +115,14 @@ it('counts STRC10FN as 10-year renewable and convertible term only while in forc
 
 import ail from '../src/pos/ailIndex.json';
 it('uses exact AIL proposals without enabling the unreviewed classification switch',()=>{
-  expect(ail.approved).toEqual(["SRGWLFN","SRGWLFS","SRGWLMN","SRGWLMS","SRGWLUN","SRGWLUS","SRWLFN","SRWLFNWA","SRWLFS","SRWLFSWA","SRWLMN","SRWLMNWA","SRWLMS","SRWLMSWA"]);
+  expect(ail.approved.filter(code=>ail.senior.includes(code))).toEqual(["SRGWLFN","SRGWLFS","SRGWLMN","SRGWLMS","SRGWLUN","SRGWLUS","SRWLFN","SRWLFNWA","SRWLFS","SRWLFSWA","SRWLMN","SRWLMNWA","SRWLMS","SRWLMSWA"]);
   expect(planToVerify('TRC10FN')).toContain('term, pending approval');
-  for(const code of ['TRC10FN','NTRC10MN','LTLRMN','TC20FN','TSR10MN','RTC65MN']){
+  for(const code of ['TRC10FN','LTLRMN','TC20FN','TSR10MN','RTC65MN']){
     expect(proposedCoverage(code)).toBe('term');
     expect(coverageKind(code)).toBeNull();
   }
-  for(const code of ail.approved){
+  expect(ail.approved).toHaveLength(26);
+  for(const code of ail.senior){
     expect(proposedCoverage(code)).toBe('wl');
     expect(coverageKind(code)).toBe('wl');
   }
@@ -177,4 +178,32 @@ it('shows only an owner Impact recorded; call priority still assumes the insured
   expect(ownerPayerOf(c, 'Morgan Lane')).toEqual({ owner: 1, payer: 1 });
   expect(insuredBriefs(c, 1)[0]).toMatchObject({ owners: [], payers: [] });
   expect(houseFacts(c, 1).owner).toBe('');
+});
+
+import {calculationKind,SOURCE_EXACT_APPROVED} from '../src/ail/coverage';
+it('counts only the twelve newly approved exact spellings in both classifiers',()=>{
+  expect(SOURCE_EXACT_APPROVED).toBe(false);
+  for(const [kind,codes] of Object.entries({
+    wl:['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF'],
+    term:['NTRC4FN','NTRC4MN','NTRC10MN','MTRC10Y']
+  })) for(const code of codes){
+    expect(coverageKind(code)).toBe(kind);
+    expect(calculationKind(code)).toBe(kind);
+    expect(coverageKind(' '+code.toLowerCase()+' ')).toBe(kind);
+    expect(planToVerify(code)).toBe(code);
+  }
+  for(const code of ['LLPU65MN','LLPU65M5','MTRC1OY','NTRC4FS','SRWL4FN','3LPU65MN','MLPU65M','LPU80','WLSFN','TLCH','STRC10MS']){
+    expect(coverageKind(code),code).toBeNull();
+    expect(calculationKind(code),code).toBeNull();
+  }
+});
+it('adds insured term and life once while preserving premiums, accident riders and inactive history',()=>{
+  const p=record('LANE, AVERY');
+  p.fields.MonthlyBilling='33.50';
+  p.plans=[['WP',10000],['MWLRM',10000],['MTRC10Y',25000],['ADB',10000],['TERM ILL',10000],['TLCH',5000]].map(([plan,coverage])=>({plan:String(plan),coverage:Number(coverage),age:'',cease:'',annPrem:0}));
+  const policies=[p,...['Lapsed','Pending','Declined','Withdrawn'].map(status=>({...p,fields:{Stage:status,StatusCode:status}}))];
+  const [b]=insuredBriefs({pos:{policies}} as Contact,Date.now());
+  expect(b).toMatchObject({wl:10000,term:25000,acc:10000,monthly:33.5});
+  expect(lifeOnPolicy(p)).toBe(35000);
+  expect(unclassifiedPlans([p])).toEqual(['TLCH']);
 });

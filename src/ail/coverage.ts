@@ -1,3 +1,10 @@
+// George's 2026-12-22 approval table. Exact plan codes only, no OCR aliases or family expansion.
+// LPU65 describes a premium schedule. It does not indicate current paid-up status.
+const whole = new Set(['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF']);
+const term = new Set(['NTRC4FN','NTRC4MN','NTRC10MN','MTRC10Y']);
+function approvedLife(code:string) {
+  return whole.has(code) ? 'wl' : term.has(code) ? 'term' : null;
+}
 // Which AIL codes may count in coverage calculations (George, 2026-12-22): kept apart from the dictionary on purpose.
 // A definition on AIL's list does not by itself change a total. Only classifications marked reviewed are for
 // calculations; the rest are proposals shown for George's review.
@@ -30,6 +37,8 @@ const KIND_OF: Partial<Record<ProductType, CoverageKind>> = { whole_life: 'wl', 
 
 export function classifyCoverage(plan: string): Classification {
   const code = String(plan ?? '').toUpperCase().trim();
+  const approved = approvedLife(code);
+  if (approved) return { code, kind: approved, basis: 'george', reviewed: true, why: 'Exact code approved by the agency owner on 2026-12-22.' };
   const k = plainKey(code); // literal only: an OCR look-alike (STRC1OFN) is not a confirmed code
   if (RIDER_ACC.test(code)) return { code, kind: 'acc', basis: 'dispatch_rule', reviewed: true, why: 'Accidental benefit (existing Dispatch rule).' };
   if (RIDER_NONE.test(code)) return { code, kind: 'none', basis: 'dispatch_rule', reviewed: true, why: 'Rider with no death benefit of its own (existing Dispatch rule).' };

@@ -777,9 +777,10 @@ export function hospitalBenefits(policies: PosPolicy[]) {
 }
 export function proposedCoverage(plan: string) {
   const p = plan.toUpperCase().trim();
-  return termCodes.has(p) ? 'term' : seniorCodes.has(p) ? 'wl' : null;
+  return termCodes.has(p) ? 'term' : seniorCodes.has(p) || ail.whole.includes(p) ? 'wl' : null;
 }
 export function planToVerify(plan: string) {
+  if (approvedCodes.has(plan.trim().toUpperCase())) return plan;
   const proposed = proposedCoverage(plan);
   return proposed ? plan + (proposed === 'term' ? ' (term, pending approval)' : ' (whole life, pending approval)') : plan;
 }

@@ -307,6 +307,16 @@
     "SRWLMS",
     "SRWLMSWA"
   ],
+  "whole": [
+    "LLPU65FS",
+    "LLPU65MS",
+    "LPU65MS",
+    "MWLEMS",
+    "MWLPF",
+    "MWLRF",
+    "MWLRM",
+    "YWLRF"
+  ],
   "hold": [
     "RWLSFN",
     "RWLSFS",
@@ -330,6 +340,17 @@
     "WLSUS"
   ],
   "approved": [
+    "LLPU65FS",
+    "LLPU65MS",
+    "LPU65MS",
+    "MTRC10Y",
+    "MWLEMS",
+    "MWLPF",
+    "MWLRF",
+    "MWLRM",
+    "NTRC10MN",
+    "NTRC4FN",
+    "NTRC4MN",
     "SRGWLFN",
     "SRGWLFS",
     "SRGWLMN",
@@ -343,7 +364,8 @@
     "SRWLMN",
     "SRWLMNWA",
     "SRWLMS",
-    "SRWLMSWA"
+    "SRWLMSWA",
+    "YWLRF"
   ],
   "hospital": [
     "A71E1A",
