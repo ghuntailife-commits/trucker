@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { rebuttalsFor, type Playbook, type Rebuttal } from '../../src/quo/playbook';
 import { demoPlaybook } from '../../src/quo/coachDemo';
 import { LIVE } from '../../src/live/supabase';
+import { reserve } from '../../src/quo/learnBudget';
 import { loadPlaybook, loadTeach, saveTeach, learnNow, askTheCoach, type TeachItem } from '../../src/live/coachClient';
 import { Panel } from './charts';
 import { TZ } from './shared';
@@ -109,7 +110,13 @@ export function PlaybookView({ agent, admin, now, noAsk }: { agent: string; admi
 
   return <div className="rgrid">
     <Panel span={4} title="Team Playbook" meta={book?.updatedAt ? `Learned from ${book.callsStudied.toLocaleString('en-US')} tagged records · checked ${when.format(book.updatedAt)} · hourly` : 'Learns hourly from the team’s calls'}
-      foot={admin && LIVE && <><button className="btn sm" disabled={busy} onClick={learn}>{busy ? 'Learning…' : 'Learn one batch · uses AI'}</button>{msg && <span className="muted">{msg}</span>}</>}>
+      foot={admin && LIVE && <><button className="btn sm" disabled={busy || reserve(book?.learningMicros) === null} onClick={learn}>{busy ? 'Learning…' : 'Learn one batch · uses AI'}</button>{msg && <span className="muted">{msg}</span>}</>}>
+      {admin && LIVE && book && <p className="hint pad16">
+        Playbook learning · ${((book.learningMicros ?? 0) / 1e6).toFixed(2)} of $25 used or reserved.
+        {reserve(book.learningMicros) === null && <strong> Paused at the spending limit.</strong>}
+        {book.cronConfigured === false && <strong> Automatic learning needs CRON_SECRET.</strong>}
+        {book.lastScheduled ? ' Last scheduled batch ' + when.format(book.lastScheduled) : ''}
+      </p>}
       {!!book?.updatedAt && <p className="hint pad16">
         {(book.attempts ?? 0) >= 3 && <strong>Learning paused after repeated failures. Check the batch before retrying. </strong>}
         {book.checkpoint?.more ? 'Catching up · ' : ''}{book.checkpoint && book.checkpoint.stamp !== new Date(0).toISOString() ?

@@ -45,6 +45,9 @@ export interface Playbook {
   leaseUntil?: number;
   batchLimit?: number;
   attempts?: number;
+  learningMicros?: number;
+  cronConfigured?: boolean;
+  lastScheduled?: number;
   updatedAt: number; callsStudied: number; watermark: number;
   summary: string;
   objections: { label: string; heard: number; saved: number; theySay: string[] }[];

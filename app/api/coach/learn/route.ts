@@ -1,4 +1,5 @@
 // Hourly and admin-initiated Playbook learning from existing tags only.
+import { reserve, settle, MAX_OUTPUT, MAX_BYTES } from '../../../../src/quo/learnBudget';
 import { relevantBook, planBatch, completeFiling, type EventRow } from '../../../../src/quo/learnBatch';
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
@@ -41,35 +42,46 @@ async function learn(manual = false): Promise<Record<string, unknown>> {
     return { ok: true, queued: units };
 
   // Claim this revision before spending. A crashed job releases automatically after maxDuration.
+  if (units && !process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is missing.');
+  const held = units ? reserve(pb.learningMicros) : pb.learningMicros ?? 0;
+  if (held === null) return { error: 'Playbook paused. The next request could exceed the $25 limit.' };
   const attempts = (pb.attempts ?? 0) + 1;
-  const claim = { value: { ...pb, attempts, leaseUntil: now + 6 * 60_000 }, updated_at: new Date(now).toISOString() };
+  const state = { ...pb, attempts, learningMicros: held, cronConfigured: !!process.env.CRON_SECRET,
+    lastScheduled: manual ? pb.lastScheduled : now };
+  const stamp = Math.max(now, saved ? Date.parse(saved.updated_at) + 1 : 0);
+  const claim = { value: { ...state, leaseUntil: now + 6 * 60_000 }, updated_at: new Date(stamp).toISOString() };
   const write = saved ? db.from('kv').update(claim).eq('key', key).eq('part', 'all').eq('updated_at', saved.updated_at)
     : db.from('kv').insert({ key, part: 'all', owner: 'shared', ...claim });
   const { data: lease, error: lockError } = await write.select('updated_at').maybeSingle();
   if (lockError || !lease) return { error: 'Could not claim this batch. Reload the Playbook.' };
   const commit = async (value: Playbook) => {
     const { data: done, error: e } = await db.from('kv').update({ value: { ...value, leaseUntil: 0 },
-      updated_at: new Date(Math.max(now+1, Date.now())).toISOString() }).eq('key', key).eq('part', 'all')
+      updated_at: new Date(Math.max(stamp+1, Date.now())).toISOString() }).eq('key', key).eq('part', 'all')
       .eq('updated_at', lease.updated_at).select('updated_at').maybeSingle();
     if (e || !done) throw new Error('Playbook changed or save failed. Refresh to check progress.');
   };
-  let next = { ...pb };
+  let next: Playbook = { ...state };
   if (units) {
-    if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is missing.');
     const { data: t, error: te } = await db.from('kv').select('value').eq('key', 'dispatch-team-teach').eq('part', 'all').maybeSingle();
-    if (te) throw te;
+    if (te) { await commit({ ...state, learningMicros: pb.learningMicros ?? 0 }); throw te; }
     const input = learnInput(relevantBook(pb, talk), talk, (t?.value?.items ?? []).slice(0, 8));
-    const msg = await aiClient('Team Playbook').messages.stream({ model: 'claude-sonnet-5-5', max_tokens: 16000,
-      output_config: { effort: 'medium' }, system: LEARN_PROMPT + '\nCall update_playbook once. Include every x and c ID exactly once, even for unused lines. This batch can include historical data.',
-      tools: [LEARN_TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: input.text }]
-    }, { maxRetries: 0, timeout: 220000 }).finalMessage();
+    const request = { model: 'claude-sonnet-5-5', max_tokens: MAX_OUTPUT,
+      output_config: { effort: 'medium' as const }, system: LEARN_PROMPT + '\nCall update_playbook once. Include every x and c ID exactly once, even for unused lines. This batch can include historical data.',
+      tools: [LEARN_TOOL], tool_choice: { type: 'auto' as const }, messages: [{ role: 'user' as const, content: input.text }]
+    };
+    if (Buffer.byteLength(JSON.stringify(request)) > MAX_BYTES) {
+      await commit({ ...state, learningMicros: pb.learningMicros ?? 0, batchLimit: Math.max(10, Math.floor((pb.batchLimit ?? 80) / 2)) });
+      return { error: 'Input too large. No AI request sent.' };
+    }
+    const msg = await aiClient('Team Playbook').messages.stream(request, { maxRetries: 0, timeout: 220000 }).finalMessage();
+    state.learningMicros = settle(held, msg.usage);
     const results = msg.content.filter(b => b.type === 'tool_use' && b.name === LEARN_TOOL.name);
     const out = (results[0] as { input: unknown } | undefined)?.input;
     if (msg.stop_reason === 'max_tokens' || results.length !== 1 || !completeFiling(input, out)) {
-      await commit({ ...pb, attempts, batchLimit: Math.max(10, Math.floor((pb.batchLimit ?? 80) / 2)) });
+      await commit({ ...state, batchLimit: Math.max(10, Math.floor((pb.batchLimit ?? 80) / 2)) });
       return { error: 'Incomplete filing. Progress preserved. Next attempt uses a smaller batch.' };
     }
-    next = applyLearn(pb, talk, input, out, Date.now());
+    next = applyLearn(state, talk, input, out, Date.now());
   }
   next.callsStudied = pb.callsStudied + calls.length;
   next.watermark = Math.max(pb.watermark, ...calls.map(c => c.at));

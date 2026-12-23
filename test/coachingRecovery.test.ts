@@ -76,3 +76,24 @@ test('omitted or ambiguous moments retain original notes across multiple reruns'
     expect(second.earlier).toMatchObject([{ at:1, notes }]);
   }
 });
+
+import { reserve, settle, CAP, HOLD } from '../src/quo/learnBudget';
+test('one shared limit, including the final affordable reservation', () => {
+  expect(reserve(CAP-HOLD)).toBe(CAP);
+  expect(reserve(CAP-HOLD+1)).toBeNull();
+  expect(reserve(-1)).toBeNull();
+  expect(reserve(NaN)).toBeNull();
+  expect(settle(CAP)).toBe(CAP);
+  expect(settle(CAP,{input_tokens:30000,output_tokens:4000})).toBe(CAP-HOLD+100000);
+});
+test('running many batches stops before overdraft even with timeouts', () => {
+  let spent = 0;
+  for(let i=0;i<500;i++) {
+    const held = reserve(spent);
+    if(held === null) break;
+    expect(held).toBeLessThanOrEqual(CAP);
+    spent = settle(held,i%10 ? {input_tokens:30000,output_tokens:4000} : undefined);
+  }
+  expect(reserve(spent)).toBeNull();
+  expect(spent).toBeLessThanOrEqual(CAP);
+});
