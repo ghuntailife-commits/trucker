@@ -77,7 +77,7 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
     const t = note.trim();
     if (!t || !row || !film) return;
     if (!LIVE) { setFilm({ ...film, notes: { ...(film.notes ?? {}), [mi]: [...(film.notes?.[mi] ?? []), { by: me.id, at: Date.now(), text: t }] } }); setNote(''); return; }
-    const r = await loadFilm(row.agentId, row.id, 'note', mi, t);
+    const r = await loadFilm(row.agentId, row.id, 'note', mi, t, film.madeAt);
     if (r.error) return setErr(r.error);
     if (r.film) setFilm(r.film); setNote('');
   };
@@ -153,6 +153,11 @@ export function GameFilm({ me, who, agents, contacts, now, days, pick, cal }: { 
               <span className="muted">{clockTxt(x.at)}</span><i className={`filmdot k-${x.kind} key`} /><span>{x.title}</span></button>)}
           </section>
         </div>
+        {!!film.earlier?.length && <section className="filmnotes">
+          <h4>Notes from earlier moments</h4>
+          {film.earlier.map((m,i) => <div key={i}><b>{clockTxt(m.at)} · {m.title}</b> {m.quote}
+            {m.notes.map((n,j) => <p key={j}><b>{name(n.by)}:</b> {n.text}</p>)}</div>)}
+        </section>}
         {t?.v === 2 && <section className="filmkpis">
           <div><b>{t.score ?? '—'}/10</b><span>overall</span></div>
           <div><b>{t.talkShare != null ? `${100 - t.talkShare}%` : '—'}</b><span>client talking</span></div>

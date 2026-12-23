@@ -8,20 +8,35 @@ import { PRES_TYPE, type PresRow, type PresTags } from '../meet/present';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-/** Transcribed calls since a time, for one agent or (admin) everyone, with each call's recording link when there is one. */
-export async function loadCoachCalls(agent: string | null, since: number): Promise<CoachCall[]> {
-  let q = db().from('quo_events').select('id,agent_id,call_id,at,phone,ai_note,ai_tags').eq('type', 'call.transcript.completed')
-    .gte('at', new Date(since).toISOString()).order('at', { ascending: false }).limit(1000);
-  if (agent) q = q.eq('agent_id', agent);
-  let { data, error } = await q;
-  if (error && /ai_tags/.test(error.message)) {     // the coaching column isn't added yet: show the calls without tags
-    let q2 = db().from('quo_events').select('id,agent_id,call_id,at,phone,ai_note').eq('type', 'call.transcript.completed').gte('at', new Date(since).toISOString()).order('at', { ascending: false }).limit(1000);
-    if (agent) q2 = q2.eq('agent_id', agent);
-    ({ data, error } = await q2 as Any);
+/** Keep RLS on every page. Freeze the window and fail closed on a partial read. */
+export async function loadCoachCalls(agent: string | null, since: number, signal?: AbortSignal): Promise<CoachCall[]> {
+  const end = new Date().toISOString();
+  const rows: CoachCall[] = [];
+  let tagged = true, total = Infinity;
+  while (rows.length < total) {
+    const fields = 'id,agent_id,call_id,at,phone,ai_note';
+    let q = db().from('quo_events').select(fields + (tagged ? ',outcome:ai_tags->>outcome,objections:ai_tags->objections,went:ai_tags->>wentWell,tip:ai_tags->>tryNext' : ''),
+      rows.length ? {} : { count: 'exact' }).eq('type', 'call.transcript.completed')
+      .gte('at', new Date(since).toISOString()).lte('at', end).lte('created_at', end)
+      .order('at', { ascending: false }).order('id', { ascending: false });
+    if (agent) q = q.eq('agent_id', agent);
+    if (signal) q = q.abortSignal(signal);
+    const { data, count, error } = await q.range(rows.length, rows.length + 999);
+    if (error && !rows.length && tagged && /ai_tags/.test(error.message)) { tagged = false; continue; }
+    if (error) throw new Error(error.message);
+    if (!rows.length) total = count ?? Infinity;
+    if (!data?.length && rows.length < total) throw new Error('Incomplete call report. Refresh to try again.');
+    for (const r of (data ?? []) as Any[]) rows.push({ id: r.id, agentId: r.agent_id ?? '', callId: r.call_id,
+      at: Date.parse(r.at), phone: r.phone ?? '', note: r.ai_note ?? '', tags: !r.outcome ? null :
+        { outcome: r.outcome, objections: r.objections ?? [], wentWell: r.went ?? '', tryNext: r.tip ?? '' } });
   }
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Any[];
-  const ids = rows.map(r => r.call_id).filter(Boolean);
+  if (rows.length !== total || new Set(rows.map(r => r.id)).size !== total) throw new Error('Calls changed during loading. Refresh to try again.');
+  return rows;
+}
+
+/** Resolve recordings only for visible rows. */
+export async function recordingsFor(rows: CoachCall[]) {
+  const ids = rows.map(r => r.callId).filter((id): id is string => !!id);
   const rec = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 100) {
     const { data: rs } = await db().from('quo_events').select('call_id,payload').eq('type', 'call.recording.completed').in('call_id', ids.slice(i, i + 100));
@@ -31,8 +46,7 @@ export async function loadCoachCalls(agent: string | null, since: number): Promi
       if (url) rec.set(r.call_id, url);
     }
   }
-  return rows.map(r => ({ id: r.id, agentId: r.agent_id ?? '', callId: r.call_id, at: Date.parse(r.at), phone: r.phone ?? '', note: r.ai_note ?? '',
-    tags: (r.ai_tags as CallTags | null) ?? null, recording: r.call_id ? rec.get(r.call_id) : undefined }));
+  return rec;
 }
 
 /** Google Meet presentations Claude has read (George, 2026-11-27), for one agent or (admin) everyone. */
@@ -118,8 +132,8 @@ export interface AskResult {
 /** Ask your calls: a plain question about a contact, answered from their transcripts (George, 2026-12-02). */
 export const askCalls = (agent: string, q: string, contactId?: string) => post('/api/coach/ask', { agent, q, contactId }) as Promise<AskResult>;
 /** Game film for one presentation: the moments, and a link that plays the Meet recording when there is one. */
-export const loadFilm = (agent: string, id: string, action: 'load' | 'redo' | 'note' = 'load', i?: number, text?: string) =>
-  post('/api/coach/film', { agent, id, action, i, text }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null; pace?: PaceRow['pace'] | null }>;
+export const loadFilm = (agent: string, id: string, action: 'load' | 'redo' | 'note' = 'load', i?: number, text?: string, madeAt?: number) =>
+  post('/api/coach/film', { agent, id, action, i, text, madeAt }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null; pace?: PaceRow['pace'] | null }>;
 /** Talking speed per presentation (George, 2026-12-03). agent 'all' = everyone (admin). */
 export interface PaceRow { id: string; agentId: string; at: number; pace: import('../coach/pace').Pace & { stages?: { stage: string; wpm: number; minutes: number }[] } }
 export const loadPace = (agent: string, days: number) => post('/api/coach/pace', { agent, days }) as Promise<{ error?: string; rows?: PaceRow[]; missing?: number }>;
