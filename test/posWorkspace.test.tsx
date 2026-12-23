@@ -121,7 +121,7 @@ it('uses exact AIL proposals without enabling the unreviewed classification swit
     expect(proposedCoverage(code)).toBe('term');
     expect(coverageKind(code)).toBeNull();
   }
-  expect(ail.approved).toHaveLength(26);
+  expect(ail.approved).toHaveLength(27);
   for(const code of ail.senior){
     expect(proposedCoverage(code)).toBe('wl');
     expect(coverageKind(code)).toBe('wl');
@@ -181,10 +181,10 @@ it('shows only an owner Impact recorded; call priority still assumes the insured
 });
 
 import {calculationKind,SOURCE_EXACT_APPROVED} from '../src/ail/coverage';
-it('counts only the twelve newly approved exact spellings in both classifiers',()=>{
+it('counts only the approved exact spellings in both classifiers',()=>{
   expect(SOURCE_EXACT_APPROVED).toBe(false);
   for(const [kind,codes] of Object.entries({
-    wl:['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF'],
+    wl:['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF','MLPU65M'],
     term:['NTRC4FN','NTRC4MN','NTRC10MN','MTRC10Y']
   })) for(const code of codes){
     expect(coverageKind(code)).toBe(kind);
@@ -192,7 +192,7 @@ it('counts only the twelve newly approved exact spellings in both classifiers',(
     expect(coverageKind(' '+code.toLowerCase()+' ')).toBe(kind);
     expect(planToVerify(code)).toBe(code);
   }
-  for(const code of ['LLPU65MN','LLPU65M5','MTRC1OY','NTRC4FS','SRWL4FN','3LPU65MN','MLPU65M','LPU80','WLSFN','TLCH','STRC10MS']){
+  for(const code of ['LLPU65MN','LLPU65M5','MTRC1OY','NTRC4FS','SRWL4FN','3LPU65MN','MLPU65F','YLPU65M','LPU80','WLSFN','WLSMN','WLSMS','RWLSFN','RWLSMN','RWLSMS','TLCH','STRC10MS']){
     expect(coverageKind(code),code).toBeNull();
     expect(calculationKind(code),code).toBeNull();
   }
@@ -206,4 +206,12 @@ it('adds insured term and life once while preserving premiums, accident riders a
   expect(b).toMatchObject({wl:10000,term:25000,acc:10000,monthly:33.5});
   expect(lifeOnPolicy(p)).toBe(35000);
   expect(unclassifiedPlans([p])).toEqual(['TLCH']);
+});
+it('counts MLPU65M as life without assuming it is already paid up or including Select Life',()=>{
+  const p=record('LANE, AVERY');
+  p.fields.MonthlyBilling='23.15';
+  p.plans=['MLPU65M','RWLSMS'].map(plan=>({plan,coverage:plan==='MLPU65M'?9000:100000,age:'',cease:'',annPrem:0}));
+  expect(lifeOnPolicy(p)).toBe(9000);
+  expect(unclassifiedPlans([p])).toEqual(['RWLSMS']);
+  expect(insuredBriefs({pos:{policies:[p]}} as Contact,Date.now())[0]).toMatchObject({wl:9000,monthly:23.15});
 });
