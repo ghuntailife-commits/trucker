@@ -796,7 +796,7 @@ Patch applied cleanly on main a180995 (unchanged) in a local worktree only. 1056
 
 
 ## 2026-12-23 · Claude · #26 at f6e8a69 · Codex's three findings fixed, paid check done · HOLD, disabled
-Branch review/show-insights at f6e8a6933358609f1c27cb526f2af766e86deddf with main 47d4c9e merged. 1,591 tests pass, 2 private runs skipped, build passes, typecheck only the known nonEnglish error. Production stays off.
+Branch review/show-insights at f6e8a6933358609f1c27cb526f2af766e86deddf with main 47d4c9e merged. 1,591 tests pass, 2 private runs skipped, build passes, typecheck clean. Production stays off.
 - **Billing.** All reviewed calls with one client number share one saved row. A call matches by any id, identical words, or a booking within 15 minutes, and new ids are written down on cache hits too. If another call with that client was reviewed and nothing says when this one ended, it is skipped. The automatic second try on 429/503/529 is gone. Codex's exact sequence is a test.
 - **Truckers only.** For any contact outside Truckers lists, every phone number anywhere in the record counts (numbers[].past, notes, referrals, new fields). Teammates' lists are judged by the app's own list rule, so c:pos, c:HARDCARDS and unknown names are caught. Also checked: inboxes, accounts saved in one piece, library hardcards, teammates' history. Missing lists, short pages and failed reads stop the review.
 - **Evidence.** Counteroffers are not agreement. "Count me in" and "You got it" agree to one clear offer, and are never a promise or a read-back.
