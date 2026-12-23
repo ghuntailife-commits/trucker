@@ -3701,6 +3701,8 @@ p.err { color: var(--red); font-size: 13px; }
 .posnotes { padding: 12px 16px; font-size: 13px; }
 .posnotes form { display: flex; gap: 8px; align-items: center; }
 .posnotes form input { flex: 1; }
+.rt tr.posmoved td { background: rgba(214,150,30,.14); }
+.pospick { display: block; margin-top: 6px; max-width: 320px; font-size: 13px; }
 .poscmt { color: var(--link); font-weight: 600; white-space: nowrap; }
 .posnotes ul { margin: 8px 0 4px; padding-left: 18px; color: var(--muted); }
 .posdetails { padding: 0 0 14px; overflow: hidden; }
@@ -4106,3 +4108,5 @@ p.err { color: var(--red); font-size: 13px; }
 .posdetail .hhp { font-size: 14.5px; } .posdetail .hhnum { font-size: 14.5px; } .posdetail .hhname .ppname { font-size: 16px; }
 .posdetail .posgrid2 { grid-template-columns: minmax(0, 1fr) 380px; }
 .posdetail { max-width: 1700px; }
+/* a call that was not placed because Do Not Call could not be checked: readable in day and night */
+.toast.unplaced {width:max-content;background:var(--amber-bg);color:var(--text);border:1px solid var(--amber)}

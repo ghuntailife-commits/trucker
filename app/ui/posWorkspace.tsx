@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {policyStatus,type PosPolicy} from '../../src/pos/policy';
 import s from './posWorkspace.module.css';
 
-export const sections=['Overview','Brief','Policies','Household','Notes','Referrals'] as const;
+export const sections=['Overview','Policies','Brief','AI','Household','Notes','Referrals'] as const;
 type Section=typeof sections[number];
 export function jump(section:Section){
   const target=document.getElementById('pos-'+section);
@@ -30,7 +30,7 @@ export function Navigation({close}:{close:()=>void}){
     return ()=>{cancelAnimationFrame(frame);window.removeEventListener('focusin',request);window.removeEventListener('scroll',request,true);window.removeEventListener('resize',request)};
   },[]);
   return <nav className={s.jump} aria-label="Household sections">{sections.map(x=>
-    <button type="button" key={x} aria-current={x===active?'location':undefined} onClick={()=>{close();jump(x)}}>{x}</button>)}</nav>;
+    <button type="button" key={x} aria-current={x===active?'location':undefined} onClick={()=>{close();jump(x)}}>{x==='AI'?'AI brief':x}</button>)}</nav>;
 }
 export function reviewItems(policies:PosPolicy[]){
   return policies.flatMap(p=>{

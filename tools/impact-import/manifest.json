@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Dispatch · Impact Import Assistant",
+  "version": "0.3.3",
+  "minimum_chrome_version": "115",
+  "description": "Review assigned POS records locally before sending a batch to the Dispatch preview.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://mobile.impact.ailife.com/*"],
+  "optional_host_permissions": ["https://dispatchdialer.com/*","https://www.dispatchdialer.com/*"],
+  "action": {"default_title": "Review Impact POS"},
+  "background": {"service_worker": "launch.js"}
+}

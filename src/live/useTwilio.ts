@@ -141,7 +141,7 @@ export function useTwilio(on: boolean, onEnded: (end?: CallEnd) => void, cell = 
         const { data } = await db().auth.getSession();
         const r = await fetch('/api/twilio/bridge', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify({ to, name }) });
         const j = await r.json().catch(() => ({})) as { sid?: string; error?: string };
-        if (!r.ok || !j.sid) { setSt(s => ({ ...s, error: j.error ?? `Could not ring your cell (${r.status})` })); return false; }
+        if (!r.ok || !j.sid) { setSt(s => ({ ...s, error: j.error ?? `Could not ring your cell (${r.status})` })); return null; }
         bridge.current = j.sid;
         setSt(s => ({ ...s, error: '', live: { phone: to, state: 'ringing', muted: false, incoming: false, cell: true } }));
         return true;

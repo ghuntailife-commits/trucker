@@ -132,7 +132,7 @@ export function buildToday(contacts: Contact[], ctx: TodayContext, cfg: Config =
     if (cbTimed && c.callAt! > now && !(wkd && inord)) return;
     const cbDue = cbTimed && c.callAt! <= now && !(c.lastDialed != null && c.lastDialed >= c.callAt!);
     const due = nxtd || frsh || (wkd && inord) || pmr || ctc || fu;
-    const callable = (tagKind(c.tag) !== 'scheduled' && callOrder(c, cfg) != null || fu) && phoneToCall(c) !== '';
+    const callable = (tagKind(c.tag) !== 'scheduled' && callOrder(c, cfg) != null || fu) && phoneToCall(c) !== '' && !c.optOut;
     // George (2026-12-07): "always bring back callable leads any time someone re-sorts". Anyone callable who isn't due
     // (a no-answer from earlier today, a retry days out) still goes on the list, after everyone who is due.
     const extra = !due && callable && (untagged || (k0 === 'callback' && (c.callAt ?? 0) <= now))

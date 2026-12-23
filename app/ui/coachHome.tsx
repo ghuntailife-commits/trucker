@@ -1,4 +1,5 @@
 'use client';
+import {Assignment} from './assignment';
 // Coaching > My Coach (George, 2026-12-02 overhaul): the page an agent opens every day. Ask anything about a contact or
 // call; the brief for the next appointment; one thing to work on this week (from their presentations); this week's
 // numbers; the latest presentation as game film; the team's best answers; progress over time; the coach's weekly note.
@@ -31,21 +32,22 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
   const agent = agents.find(a => a.id === agentId) ?? me;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [pb, setPb] = useState<Playbook | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [weekly, setWeekly] = useState<WeeklyNote | null>(null);
   useEffect(() => {
     let alive = true;
     if (!LIVE) { setRows(demoPresentations(agentId, now)); setPb(demoPlaybook(now)); setWeekly({ at: now, text: DEMO_WEEKLY, calls: 12 }); return; }
-    setRows(null);
-    loadPresentations(agentId, now - 8 * WEEK).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
-    loadPlaybook().then(p => { if (alive) setPb(p); });
-    loadWeekly(agentId).then(w => { if (alive) setWeekly(w); });
+    setRows(null); setWeekly(null); setLoadError(false); setSelected('');
+    loadPresentations(agentId, now - 8 * WEEK).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setLoadError(true); });
+    loadPlaybook().then(p => { if (alive) setPb(p); }).catch(() => {});
+    loadWeekly(agentId).then(w => { if (alive) setWeekly(w); }).catch(() => {});
     return () => { alive = false; };
   }, [agentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const week = (rows ?? []).filter(r => r.at >= now - WEEK);
   const month = (rows ?? []).filter(r => r.at >= now - 30 * DAY);
   const sm = useMemo(() => scoreSums(month.map(r => r.tags!).filter(Boolean)), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
-  const focus = sm.weakest[0];
+  const focus = sm.weakest.find(x => x.covered >= 3 && x.avg != null && x.avg < 4);
   const focusHits = focus ? week.filter(r => (r.tags?.stages?.find(s => s.stage === focus.stage)?.score ?? 0) >= 4).length : 0;
   const sold = week.filter(r => r.tags?.presOutcome === 'Sold').length;
   const talk = week.map(r => r.tags?.talkShare).filter((n): n is number => n != null);
@@ -59,46 +61,64 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
     return { label: md.format(to - DAY).replace(/^\w+, /, ''), avg: s.length ? s.reduce((a, b) => a + b, 0) / s.length : null, n: s.length };
   }), [rows, now]);
   const best = (pb?.objections ?? []).slice(0, 3).map(o => ({ label: o.label, r: pb ? rebuttalsFor(pb, o.label).find(x => x.tried ? x.saved > 0 : true) : undefined })).filter(x => x.r);
-  const h = hourET(now), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-
-  return <div className="ch">
-    <div className="chhello"><h2>{hello}, {agent.name.split(' ')[0]}</h2>
-      <span className="muted">{rows ? `Your coach has read ${rows.length} presentation${rows.length === 1 ? '' : 's'} from the last 8 weeks` : 'Loading…'}</span></div>
-    <TranscriptSearch me={me} who={agentId} agents={agents} contacts={contacts} />
-    <div className="chgrid3">
-      <NextUp c={next} agent={agent.name} now={now} />
-      <section className="chcard">
-        <div className="cheye c-blue">Your one thing this week</div>
-        {focus ? <>
-          <h3>{focus.stage}</h3>
-          <p className="muted">Your weakest part lately ({focus.avg!.toFixed(1)} of 5). {focus.notes[0] ? `Claude noticed: ${focus.notes[0]}.` : ''}</p>
-          <div className="chbar"><i style={{ width: `${Math.min(100, (focusHits / 3) * 100)}%` }} /></div>
-          <div className="chrow"><span className="muted">{focusHits} of 3 strong this week</span>
-            {latest && <button className="linkish" onClick={() => onFilm(latest.id)}>See it on game film</button>}</div>
-        </> : <p className="muted">After a few presentations with Meet transcripts, your coach picks one thing for you to work on each week.</p>}
-      </section>
-      <section className="chcard">
-        <div className="cheye c-green">This week</div>
-        <div className="chstats">
-          <div><b>{week.length}</b><span>presentations</span></div>
-          <div><b className="c-sold">{sold}</b><span>sold</span></div>
-          <div><b>{talk.length ? `${Math.round(100 - talk.reduce((a, b) => a + b, 0) / talk.length)}%` : '—'}</b><span>client talking</span></div>
-          <div><b>{week.reduce((a, r) => a + (r.tags?.referrals ?? 0), 0)}</b><span>referrals</span></div>
-        </div>
-      </section>
+  const example = focus && month.find(r => r.tags?.stages?.some(x => x.stage === focus.stage && x.covered && x.score < 4));
+  const evidence = example?.tags?.stages?.find(x => x.stage === focus?.stage);
+  const [search,setSearch] = useState(false);
+  const [selected,setSelected] = useState('');
+  const stage = latest?.tags?.stages?.find(x => x.stage === selected);
+  if (loadError) return <p className="warnline coachdemo">The presentation report did not load. Refresh to try again.</p>;
+  return <div className="ch coachDesk">
+    {agentId===me.id&&<Assignment key={agentId} agent={agentId} now={now} rows={rows??[]}/> }
+    <div className="chrow coachTop">
+      <span>{agent.name} · {rows ? rows.length + ' Meet presentations in 8 weeks' : 'Loading presentations…'}</span>
+      <button className="btn sm" aria-expanded={search} onClick={() => setSearch(!search)}>{search ? 'Close search' : 'Search transcripts'}</button>
     </div>
-    <PaceWeek who={agentId} now={now} meId={me.id} />
+    <div hidden={!search}><TranscriptSearch me={me} who={agentId} agents={agents} contacts={contacts} /></div>
+    <div className="deskGrid">
+      <section className="chcard training">
+        <div className="chrow"><div className="cheye">Practice this week</div>
+          {focus && <span className="rating">{focus.avg!.toFixed(1)} / 5 avg</span>}</div>
+        {focus ? <>
+          <h2>{focus.stage}</h2>
+          {evidence?.note && <p>{evidence.note}</p>}
+          {focus.stage === 'Whole life vs term' && <div className="coachExample"><b>Practice question · sample wording</b> “Which expenses would your family still have after the term ends?”</div>}
+          <div className="chrow"><span className="sourceLabel">AI score · {focus.covered} {focus.covered === 1 ? 'presentation' : 'presentations'} · last 30 days</span>
+            <span className="sourceLabel">{focusHits} scored 4+ this week · goal 3</span></div>
+          <div className="chbar"><i style={{ width: Math.min(100, focusHits / 3 * 100) + '%' }} /></div>
+          <div className="deskButtons">
+            {example && <button className="btn primary" onClick={() => onFilm(example.id)}>Review film · {md.format(example.at)}</button>}
+            <button className="btn" onClick={() => onTab('chat')}>Open Coach chat</button>
+          </div>
+        </> : <p>{rows ? 'Once enough stages are scored, a practice suggestion will appear here.' : 'Loading your scorecards…'}</p>}
+      </section>
+      <aside className="chcard pulse">
+        <div className="chrow"><div className="cheye">Last 7 days</div><button className="linkish" onClick={() => onTab('numbers')}>All numbers →</button></div>
+        <div className="chstats">
+          <div><b>{rows ? week.length : '—'}</b><span>Presentations</span></div>
+          <div><b className="c-sold">{rows ? sold : '—'}</b><span>Sold</span></div>
+          <div><b>{talk.length ? Math.round(100 - talk.reduce((a,b) => a+b,0) / talk.length) + '%' : '—'}</b><span>Client talk time</span></div>
+          <div><b>{rows ? week.reduce((a,r) => a + (r.tags?.referrals ?? 0),0) : '—'}</b><span>Referrals</span></div>
+        </div>
+        {agentId === me.id && <NextUp c={next} agent={agent.name} now={now} />}
+      </aside>
+    </div>
     {latest && <section className="chcard">
-      <div className="chrow"><h3>Latest presentation: {latest.title.replace(/^Presentation:\s*/i, '') || 'Presentation'} · {md.format(latest.at)}{latest.tags?.minutes ? ` · ${latest.tags.minutes} min` : ''} · {latest.tags?.presOutcome}</h3>
-        <button className="btn sm primary" onClick={() => onFilm(latest.id)}>Watch the game film</button></div>
-      {latest.tags?.stages && <div className="chstages">{latest.tags.stages.map(s => <span key={s.stage} className={`chst ${!s.covered ? 'skip' : s.score >= 4 ? 'good' : s.score >= 3 ? 'ok' : 'low'}`} title={`${s.stage}: ${s.covered ? `${s.score} of 5. ${s.note}` : 'skipped'}`}>{s.stage}</span>)}</div>}
+      <div className="chrow"><div><div className="cheye">Latest presentation · {md.format(latest.at)}</div>
+        <h3>{latest.title.replace(/^Presentation:\s*/i, '') || 'Presentation'} · {latest.tags?.presOutcome}</h3></div>
+        <button className="btn sm" onClick={() => onFilm(latest.id)}>Open Game Film</button></div>
+      {latest.tags?.stages && <div className="deskStages">{latest.tags.stages.map(x => <button key={x.stage}
+        aria-pressed={stage === x} onClick={() => setSelected(stage === x ? '' : x.stage)}>
+        <i className={!x.covered ? '' : x.score >= 4 ? 'high' : x.score >= 3 ? 'mid' : 'low'} />
+        <span>{x.stage}</span><b>{x.covered ? x.score + '/5' : '—'}</b></button>)}</div>}
+      {stage && <p className="chans"><b>{stage.stage}</b>{stage.note || (stage.covered ? 'No extra notes.' : 'Stage skipped.')}</p>}
       {(latest.tags?.wentWell || latest.tags?.tryNext) && <p className="muted">{latest.tags?.wentWell && <><b className="c-sold">Went well:</b> {latest.tags.wentWell} </>}{latest.tags?.tryNext && <><b className="c-pres">Try next:</b> {latest.tags.tryNext}</>}</p>}
     </section>}
+    <PaceWeek who={agentId} now={now} meId={me.id} />
     <div className="chgrid2">
       <section className="chcard">
-        <div className="chrow"><h3>Best answers for what the team hears most</h3><button className="linkish" onClick={() => onTab('library')}>Open the library</button></div>
+        <div className="chrow"><h3>Team Playbook</h3><button className="linkish" onClick={() => onTab('library')}>Open the library</button></div>
         {best.length ? best.map(b => <div key={b.label} className="chans"><b>{b.label}</b><span>&ldquo;{b.r!.line}&rdquo;</span>
-          <small className="muted">{b.r!.tried ? `Saved ${b.r!.saved} of ${b.r!.tried} calls` : b.r!.from === 'george' ? 'From George' : 'Idea'}</small></div>)
+          <small className="muted">{b.r!.tried ? `Conversation continued in ${b.r!.saved} of ${b.r!.tried} attempts` : b.r!.from === 'george' ? 'From George' : 'Idea'}</small></div>)
           : <p className="muted">The Team Playbook fills this in as calls come in.</p>}
       </section>
       <section className="chcard">

@@ -9,7 +9,9 @@ import { coachSums, type CoachCall } from '../../src/quo/coach';
 import { demoCoachCalls, DEMO_WEEKLY } from '../../src/quo/coachDemo';
 import { matchContact } from '../../src/quo/quo';
 import { LIVE } from '../../src/live/supabase';
-import { loadCoachCalls, loadWeekly, askCoach, type WeeklyNote } from '../../src/live/coachClient';
+import './coachDesk.css';
+import { ManagerCoach } from './managerCoach';
+import { recordingsFor, loadCoachCalls, loadWeekly, askCoach, type WeeklyNote } from '../../src/live/coachClient';
 import { Panel, Kpi, Rows, pctTxt } from './charts';
 import { TZ } from './shared';
 import { useSort } from './sort';
@@ -39,23 +41,27 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const [err, setErr] = useState(''); const [busy, setBusy] = useState<'' | 'week' | 'tag'>('');
   const [reload, setReload] = useState(0);
   // the overhaul (George, 2026-12-02): My Coach, Game film, Coach chat, Library, and the old tables under Numbers
-  type Main = 'home' | 'film' | 'chat' | 'library' | 'numbers';
+  type Main = 'team' | 'home' | 'film' | 'chat' | 'library' | 'numbers';
   const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return (['home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
   const setMain = (m: Main) => { setMainRaw(m); try { localStorage.setItem('dispatch-coach-tab', m); } catch { /* */ } };
   const [sub, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
-  const tab: 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
+  const tab: 'team' | 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
   const setTab = (t: 'film') => setMain(t);
   const [filmPick, setFilmPick] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const since = now - days * DAY;
 
   useEffect(() => {
     let alive = true; setErr('');
+    if (tab !== 'calls') return;
+    setPage(0);
+    const controller = new AbortController();
     if (!LIVE) { setCalls(demoCoachCalls(me.id, now).filter(c => c.at >= since)); setWeekly({ at: now, text: DEMO_WEEKLY, calls: 12 }); return; }
     setCalls(null);
-    loadCoachCalls(who === 'all' ? null : who, since).then(c => { if (alive) setCalls(c); }).catch(e => { if (alive) { setErr(e.message); setCalls([]); } });
+    loadCoachCalls(who === 'all' ? null : who, since, controller.signal).then(c => { if (alive) setCalls(c); }).catch(e => { if (alive) { setErr(e.message); setCalls(null); } });
     if (who !== 'all') loadWeekly(who).then(w => { if (alive) setWeekly(w); }); else setWeekly(null);
-    return () => { alive = false; };
-  }, [who, days, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { alive = false; controller.abort(); };
+  }, [who, days, reload, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = useMemo(() => coachSums(calls ?? []), [calls]);
   const untagged = (calls ?? []).filter(c => !c.tags && c.note).length;
@@ -64,6 +70,17 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const { sorted, th } = useSort(calls ?? [], {
     at: c => c.at, agent: c => name(c.agentId), who: c => { const x = contactOf(c); return x ? `${x.last} ${x.first}` : c.phone; },
     outcome: c => c.tags?.outcome ?? '', obj: c => c.tags?.objections.join(', ') ?? '', note: c => c.note }, { key: 'at', dir: -1 });
+
+  const visible = useMemo(() => sorted.slice(page * 75, page * 75 + 75), [sorted, page]);
+  const [links, setLinks] = useState(new Map<string, string>());
+  const ids = JSON.stringify(visible.map(c => c.id));
+  useEffect(() => {
+    if (!LIVE || tab !== 'calls' || !visible.length) return;
+    let active = true;
+    setLinks(new Map());
+    recordingsFor(visible).then(m => { if (active) setLinks(m); }).catch(() => {});
+    return () => { active = false; };
+  }, [ids, tab, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (action: 'week' | 'tag') => {
     if (!LIVE) return;
@@ -78,19 +95,19 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const top = s.objections[0];
 
   return (
-    <div className="respage">
+    <div className="respage coachPage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{main === 'home' ? 'Your coach has watched your calls and presentations' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
-          {admin && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
+          {admin && main !== 'team' && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
             {(main === 'numbers' && sub === 'calls' ? quoAgents : agents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             {main !== 'home' && <option value="all">Everyone</option>}
           </select>}
           <div className="seg coachtabs" role="tablist" aria-label="Coaching">
-            {([['home', 'My Coach'], ['film', 'Game film'], ['chat', 'Coach chat'], ['library', 'Library'], ['numbers', 'Numbers']] as [Main, string][]).map(([k, l]) =>
+            {([['home', 'My Coach'], ...(admin ? [['team','Team']] : []), ['film', 'Game film'], ['chat', 'Coach chat'], ['library', 'Library'], ['numbers', 'Numbers']] as [Main, string][]).map(([k, l]) =>
               <button key={k} role="tab" aria-selected={main === k} className={main === k ? 'on' : ''} onClick={() => setMain(k)}>{l}</button>)}
           </div>
         </div>
@@ -108,15 +125,15 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
       {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
-      {tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
+      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
         : tab === 'chat' ? <CoachChat me={me} who={who} />
         : tab === 'book' ? <><ObjectionLibrary /><LibraryView agent={me.id} admin={admin} now={now} /></>
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
         : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} cal={cal} />
-        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">Loading calls…</div> : (
+        : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">{err ? <button className="btn" onClick={() => setReload(x => x + 1)}>Retry call report</button> : 'Loading calls…'}</div> : (
         <div className="rgrid">
           <div className="span4 kgrid k4">
-            <Kpi label="Calls analyzed" value={s.calls} sub={`${calls.length - s.calls ? `${calls.length - s.calls} not tagged yet · ` : ''}last ${days} days`} />
+            <Kpi label="Calls analyzed" value={s.calls} sub={`${calls.length - s.calls ? `${calls.length - s.calls} without tags · ` : ''}last ${days} days`} />
             <Kpi label="Real conversations" value={s.talked} sub="Not voicemail or no answer" />
             <Kpi label="Ended well" value={pctTxt(s.good, s.talked)} sub={`${s.good} booked, callback, presented or sold`} tone="c-sold" />
             <Kpi label="Top objection" value={<span className="kpitxt">{top ? top.label : '—'}</span>} sub={top ? `${top.count} calls · saved ${pctTxt(top.savedAnyway, top.count)}` : 'None heard yet'} tone="c-pres" />
@@ -144,15 +161,20 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
 
           <Panel span={4} title="Calls" meta={`${calls.length} in the last ${days} days`}
             foot={LIVE && untagged > 0 && <button className="btn sm" disabled={!!busy} onClick={() => run('tag')}>{busy === 'tag' ? 'Tagging…' : `Tag ${Math.min(untagged, 15)} older call${untagged === 1 ? '' : 's'}`}</button>}>
+            {calls.length > 75 && <div className="pad16">
+              <button className="btn sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+              {' '}Page {page + 1} of {Math.ceil(calls.length / 75)}{' '}
+              <button className="btn sm" disabled={(page + 1) * 75 >= calls.length} onClick={() => setPage(page + 1)}>Next</button>
+            </div>}
             <div className="tscroll"><table className="rt coacht">
               <thead><tr>{th('at', 'Date', '', -1)}{who === 'all' && th('agent', 'Agent')}{th('who', 'Contact')}{th('outcome', 'Outcome')}{th('obj', 'Objections')}{th('note', 'Notes')}<th>Recording</th></tr></thead>
-              <tbody>{sorted.map(c => { const x = contactOf(c); return (
+              <tbody>{visible.map(c => { const x = contactOf(c); const url = c.recording ?? links.get(c.callId ?? ''); return (
                 <tr key={c.id}><td className="c-dials">{md.format(c.at)}</td>{who === 'all' && <td>{name(c.agentId)}</td>}
                   <td><b>{x ? `${x.first} ${x.last}` : phoneTxt(c.phone)}</b></td>
                   <td>{c.tags ? <span className={`spill mini ${['Booked', 'Sold', 'Presented', 'Callback set'].includes(c.tags.outcome) ? 'green' : ['Voicemail', 'No answer', 'Wrong number'].includes(c.tags.outcome) ? 'grey' : 'red'}`}>{c.tags.outcome}</span> : <span className="muted">Not tagged</span>}</td>
                   <td className="c-pres">{c.tags?.objections.join(', ')}</td>
                   <td className="muted">{c.note}</td>
-                  <td>{c.recording ? <a href={c.recording} target="_blank" rel="noreferrer">Listen</a> : ''}</td></tr>); })}</tbody>
+                  <td>{url ? <a href={url} target="_blank" rel="noreferrer">Listen</a> : ''}</td></tr>); })}</tbody>
             </table>{!calls.length && <p className="hint pad16">No transcribed Quo calls in this range yet. Calls need Quo call transcription turned on.</p>}</div>
           </Panel>
         </div>

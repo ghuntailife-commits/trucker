@@ -1,4 +1,5 @@
 'use client';
+import { AilReference } from './ailReference';
 // Ask ARC (George, 2026-12-12): the team's underwriting bot inside Dispatch. Answers come from ARC's sources (the
 // ARCbot notebook: underwriting guides, trial list, policy and agent guidelines, bonus and commission reports) with the
 // source named under each answer; sales and rebuttal questions also use the team's coaching cards.
@@ -240,6 +241,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       <div className="arcbrand"><span className="arclogo" aria-hidden>S</span>{BOT}</div>
       {tabs.map(([k, l]) => <button key={k} className={`arctab${tab === k ? ' on' : ''}`} aria-current={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       {onHealth && <button className="arctab" onClick={onHealth}>Health check</button>}
+      <AilReference className="arctab" />
       <div className="arcrailh">About this client</div>
       {clientBox}
       <QuestionsFold admin={admin} waiting={waiting} has={asks.length > 0}><Asks asks={asks} admin={admin} onChange={loadAsks} /></QuestionsFold>
@@ -251,7 +253,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       <p className="muted small">Always double-check anything you put on an application.</p>
     </nav>}
     <main className="cchatmain">
-      {compact && <div className="arctabs"><span className="seg mini" role="tablist">
+      {compact && <div className="arctabs"><AilReference className="btn sm" /> <span className="seg mini" role="tablist">
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</span>
       </div>}
       {tab === 'cv' ? <div className="arccv"><CashValueCalc key={client?.id ?? "none"} prefill={client ? { name: `${client.first} ${client.last}`.trim() } : undefined} /></div> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>

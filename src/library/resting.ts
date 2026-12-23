@@ -7,6 +7,7 @@
 import type { Contact } from '../rules/types';
 import { saidNotInterested, tagKind } from '../rules/tags';
 import { DAY_MS } from '../rules/time';
+import { optedOut } from '../optout/optOut';
 
 export const REST_RULES = { worn: true, days: 75, wornDials: 14, idleDials: 9, idleDays: 14, noShowTries: 5 };   // George 2026-12-04: worn out after 14 dials
 /** Wait this long after the last dial, so Undo on the agent's screen still works before it leaves. */
@@ -23,7 +24,7 @@ export function restWhy(c: Contact, now: number, rules = REST_RULES): RestWhy | 
   // George 2026-12-21: Not interested leaves (Hung up stays), and Do not call goes back for a DNC check (not blocked for
   // good: it may be a wrong number or a mix-up; George clears it in the library before anyone gets it again).
   if (saidNotInterested(c.tag)) return 'notint';
-  if (tagKind(c.tag) === 'dnc') return 'dnc';
+  if (optedOut(c)) return 'dnc';
   if (c.holdKind === 'rest' && c.holdUntil != null && c.holdUntil > now) return 'rested';
   if (c.holdKind === 'pause' && c.holdUntil != null && c.holdUntil > now) return null;
   const k = tagKind(c.tag);

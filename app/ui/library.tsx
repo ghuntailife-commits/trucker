@@ -40,7 +40,7 @@ const newId = () => `c-${Date.now().toString(36)}-l${(seq++).toString(36)}`;
 const hasNumber = (c: { phone?: string; backup?: string }) => !!(c.phone?.trim() || c.backup?.trim());
 const md = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' }).format(ms);
 
-export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Team; lib: Library; now: number; say: (s: string, k?: 'ok' | 'warn') => void; onLicenses: () => void; mine?: Contact[] }) {
+export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared }: { t: Team; lib: Library; now: number; say: (s: string, k?: 'ok' | 'warn') => void; onLicenses: () => void; mine?: Contact[]; onCleared?: (nums: string[]) => void }) {
   const agents = t.team.agents.filter(a => a.active);
   const [state, setState] = useState<string>('all');
   // contacts agents sent back from their lists show up as soon as the library opens
@@ -121,6 +121,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
 
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
+  const assignedCount=given.reduce((n,x)=>n+x.n,0);
   const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now)).length, [lib.lib, now]);
   const noNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && !hasNumber(c)).length, [lib.lib]);
   const agedNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c) && isAged(c, now)).length, [lib.lib, now]);
@@ -301,7 +302,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
           </div>
         </div>
         <div className="strip s4">
-          {([['In the library', lib.lib.length, ''], ['Not given out', open, 'green'], ['Given out', lib.lib.length - open, 'blue'], ['Picked', picked.size, picked.size ? 'amber' : '']] as [string, number, string][])
+          {([['In the library', lib.lib.length, ''], ['Not given out', lib.lib.length - assignedCount, 'green'], ['Given out', assignedCount, 'blue'], ['Picked', picked.size, picked.size ? 'amber' : '']] as [string, number, string][])
             .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{v.toLocaleString('en-US')}</b></div>)}
         </div>
       </section>
@@ -319,9 +320,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
           </ul>
           <h3>States</h3>
           <div className="stlist">
-            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>All states</span><em>{open}</em></button>
+            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>Fresh · all states</span><em>{open}</em></button>
             {counts.map(s => <button key={s.state} className={state === s.state ? 'on' : ''} onClick={() => setState(s.state)}>
-              <span>{s.name}</span><em title={`${s.open} not given out of ${s.total}`}>{s.open}<small>/{s.total}</small></em></button>)}
+              <span>{s.name}</span><em title={`${s.open} fresh and unassigned out of ${s.total}`}>{s.open}<small>/{s.total}</small></em></button>)}
           </div>
           <h3>Given out</h3>
           <ul className="lic">
@@ -356,7 +357,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                 <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
             </div>}
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
-              <option value="all">All states</option>
+              <option value="all">Fresh · all states</option>
               {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
             </select>
             <input className="libq" placeholder="Search name, phone, last 4, company, job, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
@@ -397,7 +398,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [] }: { t: Te
                   return <tr key={c.id} ref={i === 0 ? firstRow : undefined} className={`${picked.has(c.id) ? 'typed' : ''} ${noLic ? 'nolic' : ''} ${!c.givenTo ? 'draggable' : ''}`}
                     draggable={!c.givenTo} onDragStart={e => { e.dataTransfer.setData('text/plain', dragIds(c.id).join(',')); e.dataTransfer.effectAllowed = 'copy'; }}>
                     <td className="pickc"><input type="checkbox" disabled={!ok} aria-label={`Pick ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={e => pick(c.id, e.target.checked, e)} /></td>
-                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{show !== 'numbers' && isAged(c, now) && <> <KindPill c={c} now={now} /></>}{needsDncCheck(c) && <> <span className="spill mini red" title={`Marked Do not call by ${c.history?.returnedBy ?? 'an agent'}. Nobody gets it until you clear it (wrong number or a mix-up). A real Do not call: delete it.`}>DNC check</span> <button className="linkish small" title="It was a wrong number or a mix-up: let it be handed out again" onClick={() => { lib.editContact(c.id, { dncCheck: false }); say(`${c.first} ${c.last} cleared: it can be handed out again.`); }}>Clear</button></>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
+                    <td className="strong" onDoubleClick={() => edit(c, 'first')}><button className="linkish libname" title="Edit or delete (or double-click any cell)" onClick={() => edit(c)}>{c.first} {c.last}</button>{(c.hardcard || photoIds.has(c.id)) && <button className={`libhcb${photoIds.has(c.id) ? ' has' : ''}`} onClick={() => setPhotoFor(c)} title={photoIds.has(c.id) ? 'Hardcard: see the photo' : 'Hardcard: no photo yet, click to add one'}>{photoIds.has(c.id) ? '📷' : 'HC'}</button>}{show !== 'numbers' && isAged(c, now) && <> <KindPill c={c} now={now} /></>}{needsDncCheck(c) && <> <span className="spill mini red" title={`Marked Do not call by ${c.history?.returnedBy ?? 'an agent'}. Nobody gets it until you clear it (wrong number or a mix-up). A real Do not call: delete it.`}>DNC check</span> <button className="linkish small" title="It was a wrong number or a mix-up: let it be handed out again" onClick={() => { lib.editContact(c.id, { dncCheck: false }); onCleared?.([c.phone, c.backup]); say(`${c.first} ${c.last} cleared: it can be handed out again.`); }}>Clear</button></>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
                     {show === 'numbers' ? <td className="libkindc"><KindPill c={c} now={now} /></td> : <td onDoubleClick={() => edit(c, 'addedAt')} className="libup" title={uploadedAt(c) ? `Uploaded ${new Date(uploadedAt(c)!).toLocaleString('en-US', { timeZone: TZ })}` : 'No upload date on record'}>{uploadedAt(c) ? md(uploadedAt(c)!) : '—'}</td>}
                     <td onDoubleClick={() => edit(c, 'company')}>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
                     <td onDoubleClick={() => edit(c, 'state')} className="strong">{c.state}{noLic && <span className="spill grey mini">Not licensed</span>}</td>

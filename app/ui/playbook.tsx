@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { rebuttalsFor, type Playbook, type Rebuttal } from '../../src/quo/playbook';
 import { demoPlaybook } from '../../src/quo/coachDemo';
 import { LIVE } from '../../src/live/supabase';
+import { reserve } from '../../src/quo/learnBudget';
 import { loadPlaybook, loadTeach, saveTeach, learnNow, askTheCoach, type TeachItem } from '../../src/live/coachClient';
 import { Panel } from './charts';
 import { TZ } from './shared';
@@ -94,14 +95,8 @@ export function PlaybookView({ agent, admin, now, noAsk }: { agent: string; admi
 
   const learn = async () => {
     setBusy(true); setMsg('');
-    let total = 0;
-    for (let i = 0; i < 8; i++) {               // keep going while there's a backlog, a batch at a time
-      const r = await learnNow();
-      if (r.error) { setMsg(r.error); break; }
-      total += r.studied ?? 0;
-      setMsg(`Studied ${total} call${total === 1 ? '' : 's'}${r.more ? ', still going…' : '.'}${!total && r.message ? ` ${r.message}` : ''}`);
-      if (!r.more) break;
-    }
+    const r = await learnNow();
+    setMsg(r.error || r.message || `Studied ${r.studied ?? 0} tagged records.${r.more ? ' More queued for the next hourly run.' : ''}`);
     setPb(await loadPlaybook().catch(() => pb ?? null));
     setBusy(false);
   };
@@ -114,10 +109,23 @@ export function PlaybookView({ agent, admin, now, noAsk }: { agent: string; admi
   const others = book ? [...new Set(book.rebuttals.map(r => r.objection))].filter(o => !objs.some(x => x.label === o)) : [];
 
   return <div className="rgrid">
-    <Panel span={4} title="Team Playbook" meta={book?.updatedAt ? `Learned from ${book.callsStudied.toLocaleString('en-US')} calls · updated ${when.format(book.updatedAt)} · learns every morning` : 'Learns every morning from the team’s calls'}
-      foot={admin && LIVE && <><button className="btn sm" disabled={busy} onClick={learn}>{busy ? 'Learning…' : 'Learn now'}</button>{msg && <span className="muted">{msg}</span>}</>}>
+    <Panel span={4} title="Team Playbook" meta={book?.updatedAt ? `Learned from ${book.callsStudied.toLocaleString('en-US')} tagged records · checked ${when.format(book.updatedAt)} · hourly` : 'Learns hourly from the team’s calls'}
+      foot={admin && LIVE && <><button className="btn sm" disabled={busy || reserve(book?.learningMicros) === null} onClick={learn}>{busy ? 'Learning…' : 'Learn one batch · uses AI'}</button>{msg && <span className="muted">{msg}</span>}</>}>
+      {admin && LIVE && book && <p className="hint pad16">
+        Playbook learning · ${((book.learningMicros ?? 0) / 1e6).toFixed(2)} of $25 used or reserved.
+        {reserve(book.learningMicros) === null && <strong> Paused at the spending limit.</strong>}
+        {book.cronConfigured === false && <strong> Automatic learning needs CRON_SECRET.</strong>}
+        {book.lastScheduled ? ' Last scheduled batch ' + when.format(book.lastScheduled) : ''}
+      </p>}
+      {!!book?.updatedAt && <p className="hint pad16">
+        {(book.attempts ?? 0) >= 3 && <strong>Learning paused after repeated failures. Check the batch before retrying. </strong>}
+        {book.checkpoint?.more ? 'Catching up · ' : ''}{book.checkpoint && book.checkpoint.stamp !== new Date(0).toISOString() ?
+          'Last arrival checked ' + when.format(Date.parse(book.checkpoint.stamp)) : 'Last event studied ' + when.format(book.watermark)}.
+        {' '}New arrivals wait two hours for tags. Small batches run by morning. {book.checkpoint?.withoutTags || 0} skipped without complete tags since tracking began.
+        {now - book.updatedAt > 26 * 3600000 && <strong> Check the scheduled job if new calls are missing.</strong>}
+      </p>}
       {book?.summary ? <p className="coachnote">{book.summary}</p>
-        : <p className="hint pad16">Nothing learned yet. Each morning the coach studies the team’s transcribed Quo calls{admin ? ', or press Learn now' : ''}. It needs calls with Quo transcription on.</p>}
+        : <p className="hint pad16">Nothing learned yet. Each hour the coach studies the team’s transcribed Quo calls{admin ? ', or press Learn now' : ''}. It needs calls with Quo transcription on.</p>}
     </Panel>
 
     {objs.length > 0 && <Panel span={4} title="Objections and what works" meta="Saved = the call kept going toward a booking after the answer">
