@@ -1,6 +1,7 @@
 // George's 2026-12-22 approval table. Exact plan codes only, no OCR aliases or family expansion.
 // LPU65 describes a premium schedule. It does not indicate current paid-up status.
-const whole = new Set(['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF','MLPU65M']);
+export const approvedWholeCodes = ['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF','MLPU65M','SRGWL4FN'] as const;
+const whole = new Set<string>(approvedWholeCodes);
 const term = new Set(['NTRC4FN','NTRC4MN','NTRC10MN','MTRC10Y']);
 function approvedLife(code:string) {
   return whole.has(code) ? 'wl' : term.has(code) ? 'term' : null;

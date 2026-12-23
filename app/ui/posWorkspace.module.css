@@ -214,3 +214,12 @@
 @container(max-width:480px){
  .root :global(.pcard) :global(.posplans) :is(td,th){padding:5px 4px;font-size:12px}
 }
+.accTotal{color:var(--green-ink)}
+.changePerson{border:0;background:transparent;padding:3px 6px;color:var(--muted);cursor:pointer;letter-spacing:1px}
+.changePerson:hover,.changePerson:focus-visible{background:var(--wash);color:var(--ink)}
+.assign{margin:auto;border:1px solid var(--line);border-radius:16px;width:min(410px,94vw);background:var(--panel);color:var(--ink);padding:24px;box-shadow:0 16px 70px #10203030}
+.assign::backdrop{background:#10253566}
+.assign form,.assign label{display:grid;gap:14px}
+.assign label{gap:5px;font-weight:600}
+.assign input,.assign select{width:100%;min-width:0;padding:10px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.assign footer{display:flex;justify-content:flex-end;gap:10px}

@@ -60,7 +60,7 @@ export interface PosNumber { id: string; num: string; label: string; /** the for
   past?: { num: string; why: 'impact' | 'edited'; tries?: number; last?: { at: number; result: PosNumResult } }[] }
 /** Someone named on the household's policies (insured, owner, payer, spouse, beneficiary), with their own numbers. */
 /** aka = names Impact uses for someone the agent renamed, so the next import finds the same person. */
-export interface PosPerson { id: string; name: string; roles: string[]; numbers: PosNumber[]; aka?: string[] }
+export interface PosPerson { relationship?: string; id: string; name: string; roles: string[]; numbers: PosNumber[]; aka?: string[] }
 /** A POS household: its policies, newest import first, and everyone on them with their numbers (George, 2026-12-21).
  *  Kept on the contact so the dialer has it on the call. current = the number being dialed right now. */
 export interface PosRecord { policies: PosPolicy[]; people?: PosPerson[]; current?: string; service?: PosService;
@@ -892,4 +892,20 @@ export function relationGuess(main: InsuredBrief, o: InsuredBrief): string {
     if (gap >= 40) return 'Grandchild';
   }
   return linked ? 'Family' : '';
+}
+
+// Agent-entered relationship is independent of the roles printed on Impact.
+export function assignHouseholdNumber(c:Contact,id:string,destination:string,relationship:string,newName=''):Contact {
+  const people=peopleOf(c);
+  const source=people.find(p=>p.numbers.some(n=>n.id===id && n.num));
+  const line=source?.numbers.find(n=>n.id===id);
+  if(!source || !line) return c;
+  if(!destination && (!personKey(newName) || people.some(p=>samePerson(p.name,newName)))) return c;
+  const target=destination ? people.find(p=>p.id===destination) : {id:pid('pp'),name:newName.trim(),roles:['Household'],numbers:[]};
+  if(!target || target.numbers.some(n=>n.num===line.num && n.id!==id))return c;
+  const updated=(destination?people:[...people,target]).map(p=>{
+    if(p.id===target.id)return {...p,relationship:relationship.trim()||undefined,numbers:p===source?p.numbers:[...p.numbers,line]};
+    return p===source?{...p,numbers:p.numbers.filter(n=>n.id!==id)}:p;
+  });
+  return withPeople(c,updated);
 }
