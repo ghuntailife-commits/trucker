@@ -36,6 +36,7 @@ export function explainRow(row: Pick<TodayRow, 'why' | 'done' | 'reason' | 'cont
   if (row.done) return { headline: row.why.replace(/^DONE TODAY - /, 'Done today · '), details: [], source: 'done' };
   if (!row.reason) {
     if (row.why === 'Added by you') return { headline: 'Added to Today by you', details: [], source: 'added' };
+    if (row.why.endsWith(' · added by you')) return { headline: `${row.why.slice(0, -' · added by you'.length)} · added to Today by you`, details: [], source: 'added' };
     return { headline: `From your dialing list${row.why ? ` · ${row.why}` : ''}`, details: [], source: 'list' };
   }
   const r = row.reason;
