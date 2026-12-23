@@ -8,7 +8,7 @@ function note(code:string,meaning:string,ref:string,kind:'row'|'family'|'unresol
 note('LLPU65MS','Life paid up at 65 · male smoker. The leading L marks the 2016 rate schedule.','22000 · 1 223 30');
 note('LLPU65FS','Life paid up at 65 · female smoker. The leading L marks the 2016 rate schedule.','22000 · 1 223 70');
 note('LPU65MS','Life paid up at 65 · male smoker.','22000 · 1 223 00');
-note('MLPU65M','Life paid up at 65 · male. Check form.','1 616 00 · form missing','family');
+note('MLPU65M','Life paid up at 65 · male. Check form.','ARC plan list · 1 616 00 · 17000','family');
 note('LPU80','Life paid up at 80. Check form.','10002 · 1 660 03 · description missing','family');
 note('MWLRM','Regular whole life · male.','15000 · 1 620 15');
 note('MWLRF','Regular whole life · female.','15000 · 1 620 55');
