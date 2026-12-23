@@ -4,7 +4,7 @@ import { adminDb, whoIsCalling } from '../../../../src/live/server';
 import { backupNow, listBackups, readBackup, restore, summarize } from '../../../../src/backup/backup';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function admin(req: Request) {
   const db = adminDb();
