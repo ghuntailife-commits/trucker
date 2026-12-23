@@ -84,6 +84,7 @@ export interface DictEntry {
   /** Different meanings found for the same code. */
   conflicts: string[];
   notes: string[];
+  printedComments?: string[];
 }
 
 // ---- normalising ------------------------------------------------------------------------------------------------
@@ -239,6 +240,7 @@ function build(): Built {
       sources: rows.map(r => ({ doc: PLAN_SOURCE, page: r.page, ...(r.planCode ? { planCode: r.planCode } : {}), text: r.raw ?? [r.planCode, r.short, r.form, r.description, r.currently, r.comments].filter(Boolean).join(' '), parse: r.parse })),
       verification: clean && ownType !== 'unknown' ? 'documented' : clean || productType !== 'unknown' ? 'extracted' : 'needs_review',
       conflicts, notes,
+      printedComments: [...new Set(rows.flatMap(r=>r.comments?[r.comments]:[]))],
     };
     byKey.set(key, entry);
   }

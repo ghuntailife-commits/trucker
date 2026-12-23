@@ -191,3 +191,20 @@ describe('senior graded wording', () => {
     for (const code of ['SRWLMSWA', 'SRWLMS']) expect(lookupCode(code).entry?.agentDescription).toMatch(/^Senior whole life/);
   });
 });
+
+test('ARC meanings are shared with Spotter and keep variant warnings',()=>{
+  expect(dictionaryAnswer('LLPU65MS')?.answer).toContain('male smoker');
+  expect(dictionaryAnswer('what does LLPU65MS mean?')?.sources[0].title).toContain('1 223 30');
+  expect(dictionaryContext('Can a client buy WA70M?')).toContain('Worksite accidental');
+  expect(dictionaryAnswer('Explain SRWL3FN')?.answer).toContain('Variation unconfirmed');
+  expect(dictionaryAnswer('Explain INC AEJ')?.answer).toContain('No confirmed');
+  expect(dictionaryAnswer('Can this client qualify for LLPU65MS?')).toBeNull();
+});
+
+test('Spotter flags incomplete source rows in direct and contextual responses',()=>{
+ for(const code of ['MLPU65M','LPU80','WA70M','B2000']){
+   expect(dictionaryAnswer(code)?.answer).toContain('Check form');
+   expect(dictionaryContext(code)).toContain('Check form');
+ }
+ expect(dictionaryAnswer('B2000')?.sources[0].title).toContain('no AIL list row');
+});

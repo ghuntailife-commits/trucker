@@ -59,7 +59,7 @@ it('shows one total per insured across issue years, keeping accidental coverage 
 });
 
 it('ends navigation at Referrals and shows only extra flags beside a policy status',()=>{
-  expect(sections).toEqual(['Overview','Brief','Policies','Household','Notes','Referrals']);
+  expect(sections).toEqual(['Overview','Policies','Brief','AI','Household','Notes','Referrals']);
   const render=(policy:PosPolicy)=>renderToStaticMarkup(createElement(PolicyFlags,{policy}));
   expect(render(all[0])).toBe('');
   expect(render(all[2])).toBe('');
