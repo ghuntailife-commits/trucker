@@ -265,7 +265,8 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       const c = byId.get(p.id); if (!c || isHeld(c, now) || skips.has(c.id)) continue;
       if (deckOf(c) !== (s.prefs?.deck ?? 'truckers')) continue;   // a pin stays on its own deck
       const done = c.lastDialed != null && c.lastDialed >= p.at;
-      if (!done) pinned.push({ contact: c, why: 'Added by you', done: false, nextAction: c.callAt, category: 1 });
+      // the chip keeps the contact's own disposition (Callback, No-show, Retry...) so a hand-added row reads like the rest (Austin, 2026-12-23)
+      if (!done) pinned.push({ contact: c, why: `${listWhy(c, now, CFG)} · added by you`, done: false, nextAction: c.callAt, category: 1 });
     }
     const ids = new Set(pinned.map(r => r.contact.id));
     return [...pinned, ...rows.filter(r => !ids.has(r.contact.id))];

@@ -46,6 +46,7 @@ describe('explainRow', () => {
     expect(e.source).toBe('callbackDue');
     expect(e.details[0]).toMatch(/goes to the top/);
     expect(explainRow({ contact: cb, why: 'Added by you', done: false }).source).toBe('added');
+    expect(explainRow({ contact: cb, why: 'No-show · added by you', done: false })).toMatchObject({ source: 'added', headline: 'No-show · added to Today by you' });
   });
   it('done rows say so', () => {
     expect(explainRow({ contact: contact(), why: 'DONE TODAY - No answer', done: true }).headline).toBe('Done today · No answer');
