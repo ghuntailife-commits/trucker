@@ -9,6 +9,8 @@ import { coachSums, type CoachCall } from '../../src/quo/coach';
 import { demoCoachCalls, DEMO_WEEKLY } from '../../src/quo/coachDemo';
 import { matchContact } from '../../src/quo/quo';
 import { LIVE } from '../../src/live/supabase';
+import './coachDesk.css';
+import { ManagerCoach } from './managerCoach';
 import { recordingsFor, loadCoachCalls, loadWeekly, askCoach, type WeeklyNote } from '../../src/live/coachClient';
 import { Panel, Kpi, Rows, pctTxt } from './charts';
 import { TZ } from './shared';
@@ -39,11 +41,11 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const [err, setErr] = useState(''); const [busy, setBusy] = useState<'' | 'week' | 'tag'>('');
   const [reload, setReload] = useState(0);
   // the overhaul (George, 2026-12-02): My Coach, Game film, Coach chat, Library, and the old tables under Numbers
-  type Main = 'home' | 'film' | 'chat' | 'library' | 'numbers';
+  type Main = 'team' | 'home' | 'film' | 'chat' | 'library' | 'numbers';
   const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return (['home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
   const setMain = (m: Main) => { setMainRaw(m); try { localStorage.setItem('dispatch-coach-tab', m); } catch { /* */ } };
   const [sub, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
-  const tab: 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
+  const tab: 'team' | 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
   const setTab = (t: 'film') => setMain(t);
   const [filmPick, setFilmPick] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -93,19 +95,19 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const top = s.objections[0];
 
   return (
-    <div className="respage">
+    <div className="respage coachPage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{main === 'home' ? 'Your coach has watched your calls and presentations' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
-          {admin && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
+          {admin && main !== 'team' && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
             {(main === 'numbers' && sub === 'calls' ? quoAgents : agents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             {main !== 'home' && <option value="all">Everyone</option>}
           </select>}
           <div className="seg coachtabs" role="tablist" aria-label="Coaching">
-            {([['home', 'My Coach'], ['film', 'Game film'], ['chat', 'Coach chat'], ['library', 'Library'], ['numbers', 'Numbers']] as [Main, string][]).map(([k, l]) =>
+            {([['home', 'My Coach'], ...(admin ? [['team','Team']] : []), ['film', 'Game film'], ['chat', 'Coach chat'], ['library', 'Library'], ['numbers', 'Numbers']] as [Main, string][]).map(([k, l]) =>
               <button key={k} role="tab" aria-selected={main === k} className={main === k ? 'on' : ''} onClick={() => setMain(k)}>{l}</button>)}
           </div>
         </div>
@@ -123,7 +125,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
       {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
-      {tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
+      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
         : tab === 'chat' ? <CoachChat me={me} who={who} />
         : tab === 'book' ? <><ObjectionLibrary /><LibraryView agent={me.id} admin={admin} now={now} /></>
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
