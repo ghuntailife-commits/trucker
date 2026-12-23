@@ -1,7 +1,11 @@
 'use client';
 import { optedOut, optOutNote } from '../../src/optout/optOut';
 import review from './posReview.module.css';
-import { AilReference, CodeReviewNote } from './ailReference';
+import {useContext} from 'react';
+import {usePlanBook} from '../../src/live/usePlanBook';
+import {PlanReview} from './planReview';
+import type {Rules} from '../../src/pos/decisions';
+import { AilReference, PlanContext } from './ailReference';
 // POS (George, 2026-12-21): existing policyholders handed over on Impact. Worked the way Impact Mobile works them: an
 // inbox of households, and each household on its own detail page (‹ Inbox, "3 / 294", up/down to the previous or
 // next household). The page holds the household's people and every number (a number the form marked DO NOT CALL shows
@@ -67,10 +71,10 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dnc, checkDnc }: {
+export function PosPage({ d, api, onDialDeck, canReview, canImport, openFirst, onOpened, dnc, checkDnc }: {
   /** numbers on Do Not Call in the contact library, when this person can see it */ dnc?: string[];
   /** asks the server which of these numbers are on Do Not Call for anyone on the team; throws when it can't tell */ checkDnc?: (nums: string[]) => Promise<string[]>;
-  d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean;
+  d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean; canReview?:boolean;
   /** open this household (from Contacts) */ openFirst?: string | null; onOpened?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('all');
@@ -80,7 +84,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
   const [importing, setImporting] = useState(false);
   const all = useMemo(() => d.contacts.filter(isPos), [d.contacts]);
   const [reviewCodes,setReviewCodes]=useState(false);
-  const excluded=useMemo(()=>{
+  const registry=usePlanBook(),{rules}=registry;
+  const impacts=useMemo(()=>{
     const codes=new Map<string,{policies:Set<string>;amount:number}>();
     for(const c of all){
       for(const p of policyHistory(c.pos?.policies??[],d.now).inForce){
@@ -95,6 +100,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
     }
     return [...codes].sort(([a,x],[b,y])=>y.policies.size-x.policies.size||a.localeCompare(b));
   },[all,d.now]);
+  const excluded=impacts.filter(([code])=>!rules.has(code));
   const posIds = useMemo(() => new Set(all.map(c => c.id)), [all]);
   const leftToDial = all.filter(c => callable(c).length && !(c.lastDialed != null && sameDay(c.lastDialed, d.now, TZ))).length;
   const strip = <PosStrip d={d} ids={posIds} left={leftToDial} />;
@@ -126,36 +132,32 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
   useEffect(() => { if (!openFirst && view === 'page' && !openId && rows.length && !q) openHouse(rows[0].id); }, [view, openId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = openId ? d.byId.get(openId) : undefined;
 
+  const warning=registry.error?<div role="alert">{registry.error} <button className="btn" onClick={registry.refresh}>Retry</button></div>:null;
+  if(!registry.ready&&!registry.error)return <p role="status">Loading coverage decisions…</p>;
   if (cur) {
     const i = order.indexOf(cur.id);
-    return <>
+    return <PlanContext.Provider value={rules}>{warning}
       <section className={`hero poshero2 ${w.strip}`}>{strip}</section>
       <Household key={cur.id} c={cur} d={d} pos={i} total={order.length} api={api}
         onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
         extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
       {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
-    </>;
+    </PlanContext.Provider>;
   }
   return (
-    <main className={list.inbox}>
+    <PlanContext.Provider value={rules}>{warning}<main className={list.inbox}>
       <header className={list.header}>
         <div><div className="eyebrow">Policy servicing · Impact</div><h1>POS households</h1></div>
         <div className={list.actions}>
-          {!!excluded.length&&<button className="btn" onClick={()=>setReviewCodes(true)}>Review codes ({excluded.length})</button>}
+          {canReview&&<button className="btn" onClick={()=>setReviewCodes(true)}>Review codes ({excluded.length})</button>}
           {canImport && <button className="btn" onClick={() => setImporting(true)}>Import policies</button>}
           <button className="btn" disabled={!all.some(hasNum)} onClick={onDialDeck} title="Switch to your POS households in Today">Power dial in Today</button>
           <button className="btn primary" disabled={!rows.length} onClick={() => { setView('page'); openHouse(rows[0].id); }}>Page view →</button>
         </div>
       </header>
       {strip}
-      {reviewCodes&&<Dialog title="Excluded plan codes" wide onClose={()=>setReviewCodes(false)}>
-        <p className="hint">Across all in-force POS policies. Select a code for the source. Each amount is the sum printed on those lines and may represent a daily benefit or rider. Coverage totals are unchanged.</p>
-        <div className={w.codeReview}>{excluded.map(([code,x])=>{
-          return <div key={code}><div><AilReference code={code}/><small>{x.policies.size} {x.policies.size===1?'policy':'policies'}</small></div>
-            <CodeReviewNote code={code}/>
-            <div><strong>{money(x.amount)}</strong><small>Excluded</small></div></div>
-        })}</div>
-        <div className="row2 dlfoot"><button className="btn" onClick={()=>setReviewCodes(false)}>Close</button></div>
+      {canReview&&reviewCodes&&<Dialog title="Review codes" wide onClose={()=>setReviewCodes(false)}>
+        <PlanReview registry={registry} impacts={impacts} close={()=>setReviewCodes(false)}/>
       </Dialog>}
       <section className={list.panel} aria-label="POS household list">
         <div className={list.views} role="group" aria-label="Quick filters">
@@ -178,8 +180,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
             <table className={list.table} aria-label="Policy servicing households">
               <thead><tr><th>Household</th><th>Policies &amp; people</th><th>Coverage &amp; premium</th><th>Activity &amp; numbers</th><th>Latest note</th></tr></thead>
               <tbody>{rows.map(c=>{
-                const policies=c.pos?.policies??[], f=houseFacts(c,d.now), history=policyHistory(policies,d.now);
-                const people=peopleOf(c), briefs=insuredBriefs(c,d.now);
+                const policies=c.pos?.policies??[], f=houseFacts(c,d.now,rules), history=policyHistory(policies,d.now);
+                const people=peopleOf(c), briefs=insuredBriefs(c,d.now,rules);
                 const activeInsured=briefs.filter(b=>b.active>0);
                 const unique=(names:string[])=>names.filter((name,i)=>names.findIndex(other=>samePerson(name,other))===i);
                 const owners=unique(briefs.flatMap(b=>b.owners)), payers=unique(briefs.flatMap(b=>b.payers));
@@ -190,7 +192,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
                 const adAndD=briefs.reduce((s,b)=>s+(b.adAndD??0),0), adb=briefs.reduce((s,b)=>s+(b.adb??0),0);
                 const kind=tagKind(c.tag);
                 const missing=!hasNum(c)&&kind==='none'&&!c.dials;
-                const unknown=unclassifiedPlans(history.inForce);
+                const unknown=unclassifiedPlans(history.inForce,rules);
                 const accent=missing?list.warn:kind==='callback'?list.callback:kind==='scheduled'?list.appointment:kind==='none'&&!c.dials?list.untouched:'';
                 const nums=people.flatMap(p=>p.numbers), fresh=callable(c).filter(x=>!x.n.last).length;
                 const total=nums.filter(n=>n.num).length, fix=nums.length-total;
@@ -237,7 +239,7 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
           </div>}
       </section>
       {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
-    </main>
+    </main></PlanContext.Provider>
   );
 }
 
@@ -280,19 +282,20 @@ const pct = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits
 function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   c: Contact; d: D; pos: number; total: number; api: PosCallApi; onBack: () => void; onGo: (step: number) => void; extra?: ReactNode;
 }) {
+  const rules=useContext(PlanContext);
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
   const ordered = main ? [main, ...pols.filter(p => p !== main)] : pols;
-  const f = {...houseFacts(c, d.now),...policyHistory(pols,d.now)};
+  const f = {...houseFacts(c, d.now,rules),...policyHistory(pols,d.now)};
   // the main policy's insured comes first and is marked as the one to focus on (George 12/21 9:44 PM)
   const pal = 'sage';   // George picked Sage + cream as the team default (12/21 10:05 PM); navy/butter kept in CSS
-  const briefs0 = insuredBriefs(c, d.now).map(b=>({...b,...policyHistory(policiesFor(ordered,b.name),d.now)}));
+  const briefs0 = insuredBriefs(c, d.now,rules).map(b=>({...b,...policyHistory(policiesFor(ordered,b.name),d.now)}));
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
   const primary=briefs.find(b=>personKey(b.name)===personKey(c.first+' '+c.last)) ?? briefs.find(b=>samePerson(b.name,c.first+' '+c.last));
   const others=briefs.filter(b=>b!==primary);
-  const unknown=unclassifiedPlans(f.inForce);
+  const unknown=unclassifiedPlans(f.inForce,rules);
   const [person,filter]=useState('');
   const [folded,fold]=useState<Set<string>>(()=>new Set());
   const [drawer,setDrawer]=useState(false);
@@ -417,7 +420,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
               {b.inForce.map(p=><button type="button" key={p.policyNumber} onClick={()=>focusPolicy(b.name,p)}>
                 <strong>{p===main?'Main · ':''}#{p.policyNumber} · {p.fields.IssueDate||'Issue date unavailable'} →</strong>
-                <span>{policyBreakdown(p)} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
+                <span>{policyBreakdown(p,rules)} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
                 <span>Paid to {p.fields.Paidto||'—'} · {p.fields.BillingMode||'Billing mode unavailable'}{p.fields.DueDay?' · Due day '+p.fields.DueDay:''}</span>
                 {p.fields.LoanValue&&<span>Loan value · {p.fields.LoanValue}</span>}
               </button>)}
@@ -442,7 +445,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
 
 /** The AI policy brief: codes decoded from Spotter's AIL material, a snapshot, what to offer, and a plan for the call. */
 function PosAiBrief({ c }: { c: Contact }) {
-  const { b, busy, err, make } = usePosBrief(c);
+  const { b, busy, err, make } = usePosBrief(c,useContext(PlanContext));
   const [open, setOpen] = useState(true);
   return <section id="pos-AI" tabIndex={-1} className="panel posai">
     <div className="phead"><h3>AI policy brief</h3><small className="muted">Check against the policy before discussing coverage.</small>
@@ -500,8 +503,8 @@ function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle
     {open && <PolicyCard compact p={p} assoc={!isMain} onDial={onDial} />}
   </div>;
 }
-function policyBreakdown(p:PosPolicy){
-  const b=insuredBriefs({pos:{policies:[p]}} as Contact,Date.now())[0];
+function policyBreakdown(p:PosPolicy,rules:Rules){
+  const b=insuredBriefs({pos:{policies:[p]}} as Contact,Date.now(),rules)[0];
   return [b.wl&&money(b.wl)+' whole life',b.term&&money(b.term)+' term',b.adb&&money(b.adb)+' ADB rider',b.adAndD&&money(b.adAndD)+' AD&D',b.otherAccident&&money(b.otherAccident)+' other accidental'].filter(Boolean).join(' · ') || 'See plan details';
 }
 const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };

@@ -3,16 +3,17 @@
 // Spotter, and lay out a plan for the call (adding coverage, ADB match) from the workshop and 50 Mil God's Way POS
 // material. Only policy facts go to Claude: no address, email, phone or full date of birth.
 import type { Contact } from '../rules/types';
-import { insuredBriefs, ownerDisplay, lifeTotal, policiesFor, policyHistory, policyStatus, type PosPolicy } from './policy';
+import { recordedOwner, insuredBriefs, ownerDisplay, lifeTotal, policiesFor, policyHistory, policyStatus, type PosPolicy } from './policy';
 
 const first = (nm: string) => { const n = ownerDisplay(nm); return n.split(' ')[0] || ''; };
 
 /** The policies as plain lines for Claude: plans, status, billing, owner/payer by first name, comments and codes. */
-export function policyFacts(c: Contact, now = Date.now()): string {
+import type {Rules} from './decisions';
+export function policyFacts(c: Contact, now = Date.now(),rules?:Rules): string {
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
   const lines: string[] = [];
-  const briefs = insuredBriefs(c, now);
+  const briefs = insuredBriefs(c, now,rules);
   lines.push(`Household of ${c.first} (main policy: ${main ? `${first(main.name)}'s #${main.policyNumber}` : 'unknown'}), ${pols.length} policies, state ${c.state || main?.state || '?'}.`);
   for (const b of briefs) {
     const history=policyHistory(policiesFor(pols,b.name), now);
@@ -26,7 +27,7 @@ export function policyFacts(c: Contact, now = Date.now()): string {
       `status ${policyStatus(p)} (Stage ${f.Stage ?? ''}, StatusCode ${f.StatusCode ?? ''})`,
       `issued ${f.IssueDate ?? ''}, paid to ${f.Paidto ?? ''}, ${f.FormCode ?? ''} ${f.BillingMode ?? ''}, due day ${f.DueDay ?? ''}`,
       `monthly ${f.MonthlyBilling ?? ''}, annual ${f.AnnualBilling ?? ''}, loan value ${f.LoanValue ?? ''}, susp ${f.Susp ?? ''}, entry ${f.Entry ?? ''}`,
-      `owner ${first(p.owner || p.name)}, payer ${first(p.payer || p.owner || p.name)}, beneficiary ${p.beneficiary ? first(p.beneficiary.split(/[\/&]/)[0]) : 'none'}`,
+      `owner ${recordedOwner(p)?first(recordedOwner(p)):"unrecorded"}, payer ${p.payer?first(p.payer):"unrecorded"}, beneficiary ${p.beneficiary ? first(p.beneficiary.split(/[\/&]/)[0]) : 'none'}`,
       `affiliation ${f.AffiliationName ?? ''}, written by ${f.AgentName && !/not available/i.test(f.AgentName) ? 'another agent' : 'unknown'}`,
       `plans: ${plans || 'none'}`,
       `comments: ${p.comments || 'none'}`, `requirements: ${p.requirements || 'none'}`,

@@ -121,6 +121,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
 
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
+  const assignedCount=given.reduce((n,x)=>n+x.n,0);
   const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now)).length, [lib.lib, now]);
   const noNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && !hasNumber(c)).length, [lib.lib]);
   const agedNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c) && isAged(c, now)).length, [lib.lib, now]);
@@ -301,7 +302,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
           </div>
         </div>
         <div className="strip s4">
-          {([['In the library', lib.lib.length, ''], ['Not given out', open, 'green'], ['Given out', lib.lib.length - open, 'blue'], ['Picked', picked.size, picked.size ? 'amber' : '']] as [string, number, string][])
+          {([['In the library', lib.lib.length, ''], ['Not given out', lib.lib.length - assignedCount, 'green'], ['Given out', assignedCount, 'blue'], ['Picked', picked.size, picked.size ? 'amber' : '']] as [string, number, string][])
             .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{v.toLocaleString('en-US')}</b></div>)}
         </div>
       </section>
@@ -319,9 +320,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
           </ul>
           <h3>States</h3>
           <div className="stlist">
-            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>All states</span><em>{open}</em></button>
+            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>Fresh · all states</span><em>{open}</em></button>
             {counts.map(s => <button key={s.state} className={state === s.state ? 'on' : ''} onClick={() => setState(s.state)}>
-              <span>{s.name}</span><em title={`${s.open} not given out of ${s.total}`}>{s.open}<small>/{s.total}</small></em></button>)}
+              <span>{s.name}</span><em title={`${s.open} fresh and unassigned out of ${s.total}`}>{s.open}<small>/{s.total}</small></em></button>)}
           </div>
           <h3>Given out</h3>
           <ul className="lic">
@@ -356,7 +357,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
                 <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
             </div>}
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
-              <option value="all">All states</option>
+              <option value="all">Fresh · all states</option>
               {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
             </select>
             <input className="libq" placeholder="Search name, phone, last 4, company, job, city, notes…" value={q} onChange={e => setQ(e.target.value)} />

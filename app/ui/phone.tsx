@@ -77,7 +77,8 @@ const dayLabel = (at: number, tz: string) => new Intl.DateTimeFormat('en-US', { 
 function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | null; open: string | null; setOpen: (p: string | null) => void }) {
   const [q, setQ] = useState('');
   const [newTo, setNewTo] = useState<string | null>(null);
-  const list = p.convos.filter(c => !q || (c.who?.name ?? '').toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q.replace(/\D/g, '')));
+  const term=q.trim().toLowerCase(), digits=term.replace(/\D/g,'');
+  const list=p.convos.filter(c=>!term||(c.who?.name??'').toLowerCase().includes(term)||(!!digits&&c.phone.includes(digits)));
   const cur = p.open ? p.convos.find(c => c.phone === p.open) ?? { phone: p.open, who: p.who(p.open), msgs: [], last: null, unread: 0 } : null;
   // opening a conversation marks it read
   useEffect(() => {

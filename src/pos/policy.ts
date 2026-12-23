@@ -728,9 +728,11 @@ export function policyHistory(policies:PosPolicy[],now:number){
 /** Life coverage is whole life plus term. Accidental benefits are conditional
  * and must remain separate. Use the same line classifications as insuredBriefs. */
 export function lifeTotal(b:Pick<InsuredBrief,'wl'|'term'>){return b.wl+b.term}
-export function lifeOnPolicy(p:PosPolicy){
+import type {Rules} from './decisions';
+export const lifeOnPolicy=(p:PosPolicy)=>classifiedLife(p);
+function classifiedLife(p:PosPolicy,rules?:Rules){
   return p.plans.reduce((total,line)=>{
-    const kind=coverageKind(line.plan);
+    const kind=classifiedKind(line.plan,rules);
     return kind==='wl'||kind==='term'?total+line.coverage:total;
   },0);
 }
@@ -746,7 +748,7 @@ export interface HouseFacts {
   coverage: number; monthly: number; active: number; lapsed: number; policies: number; place: string; lastNote: string;
 }
 /** What the POS inbox shows for a household: the insured's age, the oldest policy, owner, in-force coverage and premium. */
-export function houseFacts(c: Contact, now: number): HouseFacts {
+export function houseFacts(c: Contact, now: number,rules?:Rules): HouseFacts {
   const pols = c.pos?.policies ?? [];
   const main = pols.find(p => !p.assocOf) ?? pols[0];
   const live = pols.filter(p => !isLapsed(p) && !isPending(p) && !isWithdrawn(p));
@@ -756,7 +758,7 @@ export function houseFacts(c: Contact, now: number): HouseFacts {
   return {
     age: main?.age ?? '', owner: main ? ownerDisplay(recordedOwner(main)) : '',
     oldestIssue: oldest, oldestYears: yearsSince(oldest, now),
-    coverage: live.reduce((s, p) => s + lifeOnPolicy(p), 0),
+    coverage: live.reduce((s, p) => s + classifiedLife(p,rules), 0),
     monthly: live.reduce((s, p) => s + monthlyOf(p), 0),
     active: live.length, lapsed: pols.filter(isLapsed).length, policies: pols.length,
     place: [c.city || (main?.city ?? ''), c.state || (main?.state ?? '')].filter(Boolean).map((x, i) => (i === 0 ? x.toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()) : x)).join(', '),
@@ -795,6 +797,12 @@ function accidentType(code: string) {
 }
 /** What kind of coverage a plan line is (George 12/21 9:38 PM: totals split whole life / term / accidental).
  *  TERM ILL (terminal illness), WP, GIO and similar riders carry no death benefit of their own. */
+export function classifiedKind(plan:string,rules?:Rules):'wl'|'term'|'acc'|null {
+  const fixed=coverageKind(plan);
+  if(fixed)return fixed;
+  const kind=rules?.get(plan.trim().toUpperCase())?.kind;
+  return !kind||kind==='exclude'?null:kind==='wl'||kind==='term'?kind:'acc';
+}
 export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   const p = plan.toUpperCase().trim();
   if (accidentType(p)) return 'acc';
@@ -806,11 +814,11 @@ export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   if (/^(?:WHOLE LIFE\b|[LNRX]?WL[A-Z0-9]*$)/.test(p)) return 'wl';
   return null;
 }
-export function unclassifiedPlans(policies: PosPolicy[]) {
+export function unclassifiedPlans(policies: PosPolicy[],rules?:Rules) {
   return [...new Set(policies.flatMap(p => p.plans.map(line => line.plan.trim().toUpperCase()))
-    .filter(code => !coverageKind(code) && !isAccidentHospital(code) && !/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(code)))];
+    .filter(code => !rules?.has(code) && !coverageKind(code) && !isAccidentHospital(code) && !/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(code)))];
 }
-function recordedOwner(p: PosPolicy) {
+export function recordedOwner(p: PosPolicy) {
   const banner = !p.assocOf && !/^Insured\b/i.test(p.owners?.trim()) ? p.owners?.trim() : '';
   return p.owner?.trim() || banner || '';
 }
@@ -828,7 +836,7 @@ export interface InsuredBrief {
   gender: string; benes: string[]; spouse: string;
 }
 /** One brief per insured person: their in-force coverage split by kind, total premium, owners and payers. */
-export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
+export function insuredBriefs(c: Contact, now: number,rules?:Rules): InsuredBrief[] {
   const out: (InsuredBrief & { key: string })[] = [];
   for (const p of c.pos?.policies ?? []) {
     const nm = p.name || `${p.last}, ${p.first}`;
@@ -843,10 +851,11 @@ export function insuredBriefs(c: Contact, now: number): InsuredBrief[] {
     if (isPending(p)) { b.pending++; continue; }
     b.active++;
     for (const x of p.plans) {
-      const k = coverageKind(x.plan);
+      const k = classifiedKind(x.plan,rules);
       if (k) b[k] += x.coverage;
       if (k === 'acc') {
-        const type = accidentType(x.plan.trim().toUpperCase());
+        const code=x.plan.trim().toUpperCase(), picked=rules?.get(code)?.kind;
+        const type=accidentType(code)??(picked==='adb'||picked==='adAndD'||picked==='otherAccident'?picked:null);
         if (type) b[type] = (b[type] ?? 0) + x.coverage;
       }
     }
