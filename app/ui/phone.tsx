@@ -1,5 +1,7 @@
 // The Phone tab (George, 2026-11-28): Messages like a texting app, Missed calls (after hours too) and a Keypad.
 'use client';
+import './phoneDesk.css';
+import { peopleOf } from '../../src/pos/policy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
@@ -29,8 +31,20 @@ export interface PhoneProps {
 /** Who a number belongs to, from the agent's contacts. */
 export function useWho(contacts: Contact[]) {
   return useMemo(() => {
-    const m = new Map<string, Who>();
-    for (const c of contacts) for (const p of [c.backup, c.phone]) { const d = digits10(p ?? ''); if (d.length === 10) m.set(d, { id: c.id, name: `${c.first} ${c.last}`.trim() || prettyPhone(d) }); }
+    const m = new Map<string, Who|null>();
+    function register(raw:string, id:string, name:string) {
+      const d=digits10(raw);
+      if(d.length!==10)return;
+      const old=m.get(d);
+      if(old===null || (old && (old.id!==id || old.name!==name)))m.set(d,null);
+      else m.set(d,{id,name:name||prettyPhone(d)});
+    }
+    for(const c of contacts){
+      const people=c.pos?peopleOf(c):[];
+      if(people.length){
+        for(const person of people)for(const line of person.numbers)register(line.num,c.id,person.name);
+      }else for(const n of [c.phone,c.backup])register(n??'',c.id,(c.first+' '+c.last).trim());
+    }
     return (p10: string) => m.get(p10) ?? null;
   }, [contacts]);
 }
@@ -51,15 +65,19 @@ export function PhonePage(p: PhoneProps) {
   const unread = convos.filter(c => c.unread > 0).length;
   const newMissed = missed.filter(m => m.at > p.st.missedSeen && !p.st.done.includes(m.id)).length;
   const [open, setOpen] = useState<string | null>(null);
-  const goText = (phone: string) => { setOpen(digits10(phone)); p.setTab('messages'); };
+  const [only,pick]=useState<QueueFilter>('Open'),[query,search]=useState('');
+  const [fromCalls,origin]=useState<string|null>(null);
+  const goText = (phone: string) => { origin(p.tab==='missed'?digits10(phone):null);setOpen(digits10(phone)); p.setTab('messages'); };
   return <div className="page phonepg">
+    <div className="pdTop"><h1>Phone</h1>
     <div className="phonetabs seg" role="tablist" aria-label="Phone">
       <button role="tab" aria-selected={p.tab === 'messages'} className={p.tab === 'messages' ? 'on' : ''} onClick={() => p.setTab('messages')}>Messages{unread > 0 && <em className="sbadge">{unread}</em>}</button>
-      <button role="tab" aria-selected={p.tab === 'missed'} className={p.tab === 'missed' ? 'on' : ''} onClick={() => p.setTab('missed')}>Missed calls{newMissed > 0 && <em className="sbadge red">{newMissed}</em>}</button>
+      <button role="tab" aria-selected={p.tab === 'missed'} className={p.tab === 'missed' ? 'on' : ''} onClick={() => p.setTab('missed')}>Missed calls{newMissed > 0 && <em className="sbadge red" title="New missed calls, including repeats">{newMissed}</em>}</button>
       <button role="tab" aria-selected={p.tab === 'keypad'} className={p.tab === 'keypad' ? 'on' : ''} onClick={() => p.setTab('keypad')}>Keypad</button>
     </div>
-    {p.tab === 'messages' && <Messages {...p} convos={convos} who={who} open={open} setOpen={setOpen} />}
-    {p.tab === 'missed' && <MissedList {...p} missed={missed} goText={goText} />}
+    <button className="pdReturn" title="Open callback numbers, including repeat callers once" onClick={()=>{pick('Open');search('');p.setTab('missed')}}>To call back <b>{new Set(missed.filter(x=>!p.st.done.includes(x.id)).map(x=>x.phone.length===10?x.phone:x.id)).size}</b></button></div>
+    {p.tab === 'messages' && <Messages {...p} fromCalls={fromCalls} convos={convos} who={who} open={open} setOpen={setOpen} />}
+    {p.tab === 'missed' && <MissedList {...p} {...{only,pick,query,search,convos}} missed={missed} goText={goText} />}
     {p.tab === 'keypad' && <Keypad {...p} who={who} goText={goText} />}
   </div>;
 }
@@ -74,11 +92,13 @@ function when(at: number, now: number, tz: string) {
 }
 const dayLabel = (at: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' }).format(at);
 
-function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | null; open: string | null; setOpen: (p: string | null) => void }) {
+function Messages(p: PhoneProps & { fromCalls:string|null; convos: Convo[]; who: (p: string) => Who | null; open: string | null; setOpen: (p: string | null) => void }) {
   const [q, setQ] = useState('');
   const [newTo, setNewTo] = useState<string | null>(null);
+  const [filter,setFilter]=useState<'All'|'Unread'|'They texted last'>('All');
   const term=q.trim().toLowerCase(), digits=term.replace(/\D/g,'');
-  const list=p.convos.filter(c=>!term||(c.who?.name??'').toLowerCase().includes(term)||(!!digits&&c.phone.includes(digits)));
+  const list=p.convos.filter(c=>filter==='All'||(filter==='Unread'?c.unread>0:!c.last.mine))
+    .filter(c=>!term||c.msgs.some(msg=>msg.text.toLowerCase().includes(term))||(c.who?.name??'').toLowerCase().includes(term)||(!!digits&&c.phone.includes(digits)));
   const cur = p.open ? p.convos.find(c => c.phone === p.open) ?? { phone: p.open, who: p.who(p.open), msgs: [], last: null, unread: 0 } : null;
   // opening a conversation marks it read
   useEffect(() => {
@@ -90,8 +110,8 @@ function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | n
   return <div className={`msgs ${cur ? 'has' : ''}`}>
     <aside className="mlist">
       <div className="mlhead">
-        <input placeholder="Search texts" value={q} onChange={e => setQ(e.target.value)} aria-label="Search texts" />
-        <button className="btn sm primary" onClick={() => { setNewTo(''); p.setOpen(null); }} disabled={!p.textVia} title={p.textVia ? 'New text' : 'Texting is not on for you'}>New</button>
+        <input placeholder="Name, number or message" value={q} onChange={e => setQ(e.target.value)} aria-label="Search texts" />
+        <button className="btn sm primary" onClick={() => { setNewTo(''); p.setOpen(null); }} disabled={!p.textVia} title={p.textVia ? 'New text' : 'Texting is not on for you'}>+ New</button>
       </div>
       {newTo != null && <div className="mnew">
         <input autoFocus placeholder="Name or number" value={newTo} onChange={e => setNewTo(e.target.value)} aria-label="Text who"
@@ -99,9 +119,11 @@ function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | n
         {matches.map(c => <button key={c.id} className="mpick" onClick={() => { p.setOpen(digits10(c.phone || c.backup)); setNewTo(null); }}><b>{c.first} {c.last}</b> <small>{prettyPhone(c.phone || c.backup)}</small></button>)}
         {digits10(newTo).length === 10 && !matches.length && <button className="mpick" onClick={() => { p.setOpen(digits10(newTo)); setNewTo(null); }}>Text {prettyPhone(newTo)}</button>}
       </div>}
+      <div className="pdFilters" role="group" aria-label="Conversation filters">{(['All','Unread','They texted last'] as const).map(f=>
+        <button key={f} aria-pressed={f===filter} onClick={()=>setFilter(f)}>{f}</button>)}</div>
       <div className="mitems">
         {!list.length && <p className="hint pad">{p.convos.length ? 'No texts match.' : 'No texts yet. Texts you send and get show up here.'}</p>}
-        {list.map(c => <button key={c.phone} className={`mitem ${p.open === c.phone ? 'on' : ''} ${c.unread ? 'unread' : ''}`} onClick={() => p.setOpen(c.phone)}>
+        {list.map(c => <button key={c.phone} className={`mitem ${p.open === c.phone ? 'on' : ''} ${c.unread ? 'unread' : ''}`} onClick={() => {setNewTo(null);p.setOpen(c.phone)}}>
           <span className="mav">{initials(c.who, c.phone)}</span>
           <span className="mmid"><b>{c.who?.name ?? prettyPhone(c.phone)}</b><small>{c.last.mine ? 'You: ' : ''}{c.last.text}</small></span>
           <span className="mend"><small>{when(c.last.at, p.now, p.tz)}</small>{c.unread > 0 && <i className="mdot" aria-label={`${c.unread} unread`} />}</span>
@@ -109,8 +131,8 @@ function Messages(p: PhoneProps & { convos: Convo[]; who: (p: string) => Who | n
       </div>
     </aside>
     <section className="mthread">
-      {!cur ? <div className="mempty"><p>Pick a conversation, or press <b>New</b> to text someone.</p></div>
-        : <Thread {...p} c={cur as Convo} onBack={() => p.setOpen(null)} />}
+      {!cur ? <div className="mempty"><p>Select a conversation to see messages and contact details.</p></div>
+        : <Thread extra={cur.phone===p.fromCalls?<button className="btn sm" onClick={()=>p.setTab('missed')}>← Missed calls</button>:null} key={p.me.id+':'+cur.phone} {...p} c={cur as Convo} onBack={() => p.setOpen(null)} />}
     </section>
   </div>;
 }
@@ -142,12 +164,13 @@ const drafts = new Map<string, string>();   // an unsent text stays with its con
 
 function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boolean; extra?: ReactNode }) {
   const { c } = p;
-  const [body, setBodyRaw] = useState(() => drafts.get(c.phone) ?? '');
-  const setBody = (v: string) => { setBodyRaw(v); if (v) drafts.set(c.phone, v); else drafts.delete(c.phone); };
+  const draftKey=p.me.id+':'+c.phone;
+  const [body, setBodyRaw] = useState(() => drafts.get(draftKey) ?? '');
+  const setBody = (v: string) => { setBodyRaw(v); if (v) drafts.set(draftKey, v); else drafts.delete(draftKey); };
   const [pic, setPic] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [tray, setTray] = useState<'' | 'emoji' | 'quick'>('');
+  const [tray, setTray] = useState<'' | 'emoji' | 'quick' | 'picture'>('');
   const [dropping, setDropping] = useState(false);
   // pictures go from the Dispatch number: shown whenever the agent can send them, and picking one switches to Dispatch
   // (George, 2026-12-02: "no attach image or business card or send hardcard option on the text tab")
@@ -157,21 +180,23 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
   const contact = c.who ? p.contacts.find(x => x.id === c.who!.id) : undefined;
   const [hcPics, setHcPics] = useState<string[]>([]);
   useEffect(() => { setHcPics([]); if (!mms || !contact) return; let live = true; loadHcPhotos(p.me.id, contact.id).then(x => { if (live) setHcPics(x); }).catch(() => {}); return () => { live = false; }; }, [mms, p.me.id, contact?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickPic = (v: string) => { setPic(v); if (v && p.textVia !== 'dispatch') p.onVia?.('dispatch'); };
+  const pickPic = (v: string) => { setPic(v); if(!v)setTray(''); if (v && p.textVia !== 'dispatch') p.onVia?.('dispatch'); };
   // contact info open by default (George, 2026-12-20: "a way to open more info about the contact being texted"); remembered
   const [hist, setHist0] = useState(false);
-  useEffect(() => { try { setHist0(localStorage.getItem('dispatch-text-info') !== '0'); } catch { setHist0(true); } }, []);
+  useEffect(() => { try { setHist0(window.innerWidth>=801 && localStorage.getItem('dispatch-text-info') !== '0'); } catch { setHist0(true); } }, []);
   const setHist = (v: boolean) => { setHist0(v); try { localStorage.setItem('dispatch-text-info', v ? '1' : '0'); } catch { /* */ } };
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [c.phone, c.msgs.length]);
-  useEffect(() => { setBodyRaw(drafts.get(c.phone) ?? ''); setPic(''); setErr(''); setTray(''); }, [c.phone]);
+  useEffect(() => { setBodyRaw(drafts.get(draftKey) ?? ''); setPic(''); setErr(''); setTray(''); }, [draftKey]);
   const send = async () => {
     if (busy || (!body.trim() && !pic)) return;
     setBusy(true); setErr('');
-    const e = await p.send(c.phone, body.trim(), pic);
+    let e:string|null;
+    try { e=await p.send(c.phone,body.trim(),pic); }
+    catch { e='Text status unknown. Check the conversation before retrying.'; }
     setBusy(false);
-    if (e) setErr(e); else { setBody(''); setPic(''); setTray(''); }
+    if (e) setErr(e); else { if(drafts.get(draftKey)===body)setBody(''); setPic(''); setTray(''); }
   };
   /** puts text where the cursor is */
   const insert = (t: string) => {
@@ -197,7 +222,7 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
       <span className="mtbtns">
         <button className="btn sm callgo" disabled={p.inCall} onClick={() => p.call(c.phone)}><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>Call</button>
         {contact && <button className={`btn sm ${hist ? 'on' : ''}`} onClick={() => setHist(!hist)} title="Their details, calls, no-shows and notes">{hist ? 'Hide info' : 'Contact info'}</button>}
-        {c.who && <button className="btn sm" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
+        {c.who && <button className="btn sm pdOpen" onClick={() => p.openContact(c.who!.id)}>Open contact</button>}
         {p.extra}
       </span>
     </header>
@@ -224,26 +249,29 @@ function Thread(p: PhoneProps & { c: Convo; onBack: () => void; inWindow?: boole
       })}
       {dropping && <div className="mdrop">Drop the picture to add it to your text</div>}
     </div>
-    {p.textVia ? <div className="mcompose">
-      {p.onVia && p.me.twilioText && <div className="qrow mvia"><span>Send from</span><div className="seg mini" role="group" aria-label="Send from">
+    {p.textVia ? <div className="mcompose pdCompose">
+      <div className="pdTools">
+      <div className="pdExtras">
+        {mms&&<button disabled={busy} aria-expanded={tray==='picture'} onClick={()=>setTray(tray==='picture'?'':'picture')}>＋ Picture</button>}
+        <button disabled={busy} aria-expanded={tray==='quick'} onClick={()=>setTray(tray==='quick'?'':'quick')}>Quick replies</button>
+        <button disabled={busy} aria-expanded={tray==='emoji'} onClick={()=>setTray(tray==='emoji'?'':'emoji')} aria-label="Emoji" title="Emoji">☺</button>
+      </div>
+      {p.onVia && p.me.twilioText ? <div className="qrow mvia"><div className="seg mini" role="group" aria-label="Send from">
         <button className={p.textVia === 'dispatch' ? 'on' : ''} onClick={() => p.onVia!('dispatch')}>Dispatch</button>
-        <button className={p.textVia === 'quo' ? 'on' : ''} onClick={() => { p.onVia!('quo'); setPic(''); }}>Quo</button></div>
-        {p.textVia === 'quo' && mms && <small className="muted">Pictures send from Dispatch</small>}</div>}
-      {mms && <PicturePick pic={pic} card={card.img} onPick={pickPic} onSaveCard={card.save} extra={hcPics} />}
+        <button className={p.textVia === 'quo' ? 'on' : ''} disabled={busy||!!pic} title={pic?"Remove the picture to use Quo":undefined} onClick={() => p.onVia!('quo')}>Quo</button></div>
+        {p.textVia === 'quo' && mms && <small className="muted">Pictures send from Dispatch</small>}</div>:<small>From {p.textVia==='dispatch'?'Dispatch':'Quo'}</small>}
+      </div>
+      {mms && (tray==="picture"||pic) && <PicturePick pic={pic} card={card.img} onPick={pickPic} onSaveCard={card.save} extra={hcPics} />}
       {tray === 'emoji' && <div className="mtray" aria-label="Emoji">{EMOJI_T.map(e => <button key={e} onClick={() => insert(e)} aria-label={`Add ${e}`}>{e}</button>)}</div>}
-      {tray === 'quick' && <div className="mtray quick" aria-label="Quick replies">{QUICK.map(t => <button key={t} onClick={() => { setBody(t); setTray(''); ta.current?.focus(); }}>{t}</button>)}</div>}
+      {tray === 'quick' && <div className="mtray quick" aria-label="Quick replies">{QUICK.map(t => <button key={t} onClick={() => { insert(t); setTray(''); }}>{t}</button>)}</div>}
       <div className="mcrow">
-        <span className="mtools">
-          <button className={`btn sm ${tray === 'emoji' ? 'on' : ''}`} onClick={() => setTray(tray === 'emoji' ? '' : 'emoji')} title="Emoji" aria-label="Emoji">😊</button>
-          <button className={`btn sm ${tray === 'quick' ? 'on' : ''}`} onClick={() => setTray(tray === 'quick' ? '' : 'quick')} title="Quick replies" aria-label="Quick replies">⚡</button>
-        </span>
-        <textarea ref={ta} rows={2} placeholder={`Text ${c.who ? c.who.name.split(' ')[0] : 'them'}…`} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message"
+        <textarea disabled={busy} ref={ta} rows={2} placeholder={`Text ${c.who ? c.who.name.split(' ')[0] : 'them'}…`} value={body} onChange={e => setBody(e.target.value)} aria-label="Text message"
           onPaste={e => { const f = [...e.clipboardData.items].find(i => i.type.startsWith('image/'))?.getAsFile(); if (f) { e.preventDefault(); void takeFile(f); } }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.innerWidth>800) { e.preventDefault(); void send(); } }} />
         <button className="btn primary" disabled={busy || (!body.trim() && !pic)} onClick={() => void send()}>{busy ? 'Sending…' : 'Send'}</button>
       </div>
       <div className="qmeta">{pic ? <span className="tcost">{body.length} characters · <b>picture text</b> (about 3¢)</span> : <TextCost text={body} onFix={setBody} />}
-        <small className="muted"> · from your {p.textVia === 'dispatch' ? 'Dispatch' : 'Quo'} number · Enter sends, Shift+Enter for a new line{mms ? ' · paste or drop a picture' : ''}</small></div>
+        <small className="muted">{p.inWindow?'Enter to send':'Enter to send · Shift + Enter for a new line'}</small></div>
       {err && <p className="warnline">{err}</p>}
     </div> : <p className="hint pad">Texting isn&rsquo;t turned on for you. Ask George to turn on Dispatch texting in Settings.</p>}
   </>;
@@ -255,9 +283,9 @@ function ContactHistory({ c, onClose, onCall, inCall, onOpen }: { c: Contact; on
   const fmtAt = (t: number | null) => (t ? new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t) : '');
   const facts: [string, string][] = ([['Result', c.tag || 'None yet'], ['Dials', String(c.dials)], ['Last dialed', fmtAt(c.lastDialed)], ['Next', c.callAt ? fmtAt(c.callAt) : ''],
     ['No-shows', c.noShowTries ? String(c.noShowTries) : ''], ['Company', c.company], ['Job', c.job], ['Where', [c.city, c.state].filter(Boolean).join(', ')], ['Email', c.email ?? '']] as [string, string][]).filter(([, v]) => v);
-  const phones = [c.phone, c.backup].filter(x => digits10(x ?? '').length === 10);
+  const phones = c.pos ? [] : [c.phone, c.backup].filter(x => digits10(x ?? '').length === 10);
   return <div className="mhist">
-    <div className="mhhead"><b>{c.first} {c.last}</b>{c.tag && <span className="mhtag">{c.tag}</span>}<span className="mhsp" />
+    <div className="mhhead"><b>{c.first} {c.last}{c.pos?" household":""}</b>{c.tag && <span className="mhtag">{c.tag}</span>}<span className="mhsp" />
       <button className="linkish" onClick={onOpen}>Open full record</button><button className="linkish" onClick={onClose}>Hide</button></div>
     {phones.length > 0 && <div className="mhphones">{phones.map((ph, i) => <button key={ph} className="mhph" disabled={inCall} onClick={() => onCall(ph)} title={`Call ${i ? 'backup' : 'main'} number`}>
       <i aria-hidden>☎</i>{prettyPhone(digits10(ph))}<small>{i ? 'backup' : 'main'}</small></button>)}
@@ -283,44 +311,67 @@ export function PhoneWindow(p: Omit<PhoneProps, 'tab' | 'setTab'> & { phone: str
   }, [c.phone, c.msgs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [p.onClose]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="phonewin msgs has" role="dialog" aria-label={`Texts with ${c.who?.name ?? prettyPhone(d)}`}>
-    <section className="mthread"><Thread {...p} tab="messages" setTab={() => {}} c={c} onBack={p.onClose} inWindow
+    <section className="mthread"><Thread key={p.me.id+':'+c.phone} {...p} tab="messages" setTab={() => {}} c={c} onBack={p.onClose} inWindow
       extra={p.onTemplates && p.textVia ? <button className="btn sm" onClick={p.onTemplates} title="Your saved texts, like appointment reminders">Saved texts</button> : null} /></section>
   </div>;
 }
 
 // ---------- Missed calls ----------
-function MissedList(p: PhoneProps & { missed: ReturnType<typeof missedCalls>; goText: (phone: string) => void }) {
-  const [only, setOnly] = useState<'all' | 'after' | 'open'>('open');
-  // looking at the list clears the badge (they stay listed until marked done)
-  useEffect(() => { const top = p.missed[0]?.at ?? 0; if (top > p.st.missedSeen) p.save(s => ({ ...s, missedSeen: top })); }, [p.missed[0]?.at]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const done = new Set(p.st.done);
-  const rows = p.missed.filter(m => only === 'all' || (only === 'after' ? m.afterHours : !done.has(m.id)));
-  const toggle = (id: string) => p.save(s => ({ ...s, done: done.has(id) ? s.done.filter(x => x !== id) : [...s.done, id].slice(-500) }));
-  const fmt = (at: number) => new Intl.DateTimeFormat('en-US', { timeZone: p.tz, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
-  return <div className="missed panel">
-    <div className="mhead">
-      <div className="seg mini" role="group" aria-label="Show">
-        <button className={only === 'open' ? 'on' : ''} onClick={() => setOnly('open')}>To call back ({p.missed.filter(m => !done.has(m.id)).length})</button>
-        <button className={only === 'after' ? 'on' : ''} onClick={() => setOnly('after')}>After hours ({p.missed.filter(m => m.afterHours).length})</button>
-        <button className={only === 'all' ? 'on' : ''} onClick={() => setOnly('all')}>All ({p.missed.length})</button>
-      </div>
-      <small className="muted">Every call nobody answered, logged even when Dispatch was closed. After hours = before 9 AM, after 9 PM, or Sunday (Eastern).</small>
-    </div>
-    {!rows.length && <p className="hint pad">{only === 'open' && p.missed.length ? 'All caught up. Nobody is waiting on a call back.' : 'No missed calls.'}</p>}
-    {rows.map(m => <div key={m.id} className={`mcall ${done.has(m.id) ? 'done' : ''}`}>
-      <span className="mav">{initials(m.who, m.phone)}</span>
-      <span className="mmid"><b>{m.who?.name ?? prettyPhone(m.phone)}</b>
-        <small>{m.who ? prettyPhone(m.phone) + ' · ' : 'Not in your contacts · '}{fmt(m.at)}{m.afterHours && <em className="ahchip">After hours</em>}{m.via === 'Quo' && <em className="ahchip q">Quo</em>}</small>
-        {m.voicemail ? <audio controls preload="none" src={m.voicemail} className="mvm" /> : null}
-        {!m.voicemail && <small className="muted">No voicemail</small>}
-      </span>
-      <span className="mcbtns">
-        <button className="btn sm primary" disabled={p.inCall} onClick={() => p.call(m.phone)}>Call back</button>
-        {p.textVia && <button className="btn sm" onClick={() => p.goText(m.phone)}>Text</button>}
-        {m.who && <button className="btn sm" onClick={() => p.openContact(m.who!.id)}>Open</button>}
-        <button className="btn sm" onClick={() => toggle(m.id)}>{done.has(m.id) ? 'Undo done' : 'Done'}</button>
-      </span>
-    </div>)}
+type Miss = ReturnType<typeof missedCalls>[number];
+type QueueFilter='Open'|'Voicemail'|'After hours'|'Done';
+function MissedList(p: PhoneProps & { missed: Miss[]; goText: (phone: string) => void; convos:Convo[]; only:QueueFilter; pick:(f:QueueFilter)=>void; query:string; search:(q:string)=>void }) {
+  const {only,pick,query,search}=p;
+  const [undo,setUndo]=useState<{ids:string[];reopened:boolean}|null>(null);
+  useEffect(() => { const top=p.missed[0]?.at??0; if(top>p.st.missedSeen)p.save(s=>({...s,missedSeen:Math.max(top,s.missedSeen)})); },[p.missed[0]?.at]);
+  const done=new Set(p.st.done);
+  const filters:QueueFilter[]=['Open','Voicemail','After hours','Done'];
+  const lists=filters.map(f=>p.missed.filter(m=>f==='Done'?done.has(m.id):!done.has(m.id)&&(f==='Open'||(f==='Voicemail'?!!m.voicemail:m.afterHours))));
+  const key=(m:Miss)=>m.phone.length===10?m.phone:'private-'+m.id;
+  const groups=new Map<string,Miss[]>(),q=query.trim().toLowerCase(),digits=q.replace(/\D/g,'');
+  for(const m of lists[filters.indexOf(only)]){
+    if(q&&!m.who?.name.toLowerCase().includes(q)&&!(digits&&m.phone.includes(digits)))continue;
+    const id=key(m),calls=groups.get(id)??[];
+    calls.push(m);groups.set(id,calls);
+  }
+  const last=new Map(p.convos.map(x=>[x.phone,x.last]));
+  const fmt=(at:number)=>stampLabel(at,p.now,p.tz);
+  function update(ids:string[],reopen:boolean){
+    p.save(s=>{
+      const next=new Set(s.done);
+      for(const id of ids)if(reopen)next.delete(id);else next.add(id);
+      // Retain every completion still in the loaded feed, including during undo.
+      const loaded=new Set(p.missed.map(m=>m.id));
+      const tail=[...next].filter(id=>!loaded.has(id)).slice(-500);
+      return {...s,done:[...tail,...[...next].filter(id=>loaded.has(id))]};
+    });
+  }
+  return <div className="cbDesk">
+    <div className="cbHeading"><div><h2>Callback queue</h2><p>{lists[0].length} open {lists[0].length===1?'call':'calls'} · Repeat calls are grouped by number. Mark done after following up.</p></div>
+      <input type="search" aria-label="Search missed calls" placeholder="Search name or number" value={query} onChange={e=>search(e.target.value)}/></div>
+    <div className="cbFilters" role="group" aria-label="Filter missed calls">{filters.map((f,i)=>
+      <button key={f} aria-pressed={f===only} onClick={()=>pick(f)}>{f} <b>{new Set(lists[i].map(key)).size}</b></button>)}</div>
+    {undo&&<div className="cbUndo" role="status">{undo.ids.length} {undo.ids.length===1?'call':'calls'} {undo.reopened?'reopened':'marked done'}
+      <button className="linkish" onClick={()=>{update(undo.ids,!undo.reopened);setUndo(null)}}>Undo</button></div>}
+    {!groups.size?<p className="cbEmpty">{q?'No matching calls.':only==='Open'?'All caught up. No open callbacks.':'No calls in this view.'}</p>:<>
+      <div className="cbGrid cbLabels"><span>Caller</span><span>Last missed call</span><span>Follow-up context</span><span>Actions</span></div>
+      {[...groups].map(([id,calls])=>{
+        const m=calls[0],msg=last.get(m.phone),vm=calls.find(x=>x.voicemail),valid=m.phone.length===10;
+        const label=m.who?.name||(valid?prettyPhone(m.phone):'Unknown caller');
+        const reopen=only==='Done';
+        return <article key={id} className="cbGrid cbEntry">
+          <div className="cbPerson"><span className="mav">{valid?initials(m.who,m.phone):'?'}</span><div>
+            {m.who?<button className="linkish" title="Open contact" onClick={()=>p.openContact(m.who!.id)}>{label}</button>:<b>{label}</b>}
+            <small>{m.who?prettyPhone(m.phone):valid?'No unique contact match':'Number unavailable'}</small></div></div>
+          <div><strong>{fmt(m.at)}</strong><small>{m.via}{m.afterHours&&<em>After hours</em>}</small>
+          {calls.length>1&&<details><summary>{calls.length} missed calls</summary>{calls.map(x=><div key={x.id}><small>{fmt(x.at)} · {x.via}</small>
+            {x!==vm&&x.voicemail&&<audio preload="none" controls src={x.voicemail}/>}</div>)}</details>}</div>
+          <div className="cbContext">{vm?<><b>Voicemail · {clockT(vm.at,p.tz)}</b><audio controls preload="none" src={vm.voicemail}/></>:msg?<><small>{msg.failed?'Text failed':msg.mine?'You texted':'They texted'} {msg.at>m.at?'after the call':'before the call'}</small><span>{msg.text}</span></>:<small>No voicemail or texts</small>}</div>
+          <div className="cbActions"><button className="btn sm primary" disabled={p.inCall||!valid} onClick={()=>p.call(m.phone)}>Call back</button>
+            {p.textVia&&<button className="btn sm" disabled={!valid} onClick={()=>p.goText(m.phone)}>Text</button>}
+            <button className="btn sm cbDone" onClick={()=>{const ids=calls.map(x=>x.id);update(ids,reopen);setUndo({ids,reopened:reopen})}}>{reopen?'Reopen':'Done'}{calls.length>1?' ('+calls.length+')':''}</button></div>
+        </article>
+      })}</>}
+    <footer>After hours includes Sundays and calls before 9 AM or from 9 PM Eastern. Voicemail and After hours show open calls only.</footer>
   </div>;
 }
 
@@ -352,7 +403,7 @@ function Keypad(p: PhoneProps & { who: (p: string) => Who | null; goText: (phone
       <input value={shown} onChange={e => setNum(e.target.value.replace(/[^\d*#]/g, ''))} placeholder="Enter a number" aria-label="Number to call" inputMode="tel" />
       {num && <button className="linkish" onClick={() => setNum(n => n.slice(0, -1))} aria-label="Delete">⌫</button>}
     </div>
-    <div className="kpwho">{w ? <button className="linkish" onClick={() => p.openContact(w.id)}>{w.name}</button> : d.length >= 10 ? 'Not in your contacts' : p.inCall ? 'On a call: keys send tones' : ' '}</div>
+    <div className="kpwho">{w ? <button className="linkish" onClick={() => p.openContact(w.id)}>{w.name}</button> : d.length >= 10 ? 'No unique match' : p.inCall ? 'On a call: keys send tones' : ' '}</div>
     {sugg.length > 0 && <div className="kpsugg">{sugg.map(c => <button key={c.id} className="chip" onClick={() => setNum(digits10(c.phone))}>{c.first} {c.last} · {prettyPhone(c.phone)}</button>)}</div>}
     <div className="kpgrid">{KEYS.map(([k, l]) => <button key={k} className="kpkey" onClick={() => press(k)}><b>{k}</b><small>{l}</small></button>)}</div>
     <div className="kpbar">
