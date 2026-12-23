@@ -12,7 +12,7 @@ describe('non-English contacts', () => {
     expect(nonEnglish('frenchtown')).toBeNull();
   });
   it('moves a hang-up with "spanish" in the note, and nothing else', () => {
-    const now = et(2026, 11, 27, 14, 0);
+    const now = et(27, 14, 0, 11);
     const c = contact({ list: 'Ohio' });
     const r = dialerAction(c, 'hungup', now, undefined, { note: 'spanish' });
     expect(r.contact.list).toBe(NON_ENGLISH);
