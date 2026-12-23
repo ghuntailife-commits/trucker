@@ -772,3 +772,7 @@ Draft #53 review/pos-impact-combined 90bf477 on main c248791 brings #51 1d13834 
 - Extension 0.3.3: test.mjs 22/22, verify.cjs passes (held retry, AD&D "outdated" guard), packaged ZIP 18/18 in the Chromium harness against this branch. ZIP /mnt/project-files/pos/Dispatch-Impact-Assistant-0.3.3.zip (sha256 a68b8c02…). Permissions unchanged. Release web first: 0.3.3 refuses AD&D text without `data-impact-parser="add-v1"`.
 - Follow-ups (not blockers): plan codes with @/& (LPU@65, MWL@65, X10YR&C…) don't parse → entry held as Plan row mismatch (needs parser + marker add-v2 + extension); B2000 not in the AIL list, ADB rider per agency owner's list, confirm; WA70M reference hover says Hospital indemnity (POS counts AD&D correctly); ADD/AD plan lines show "Accidental" not "AD&D". Live main drops AD&D rows on import (fixed by #53).
 - Fixture note: test names with digits don't match HEAD_RE and trip "Household boundaries changed"; use letters-only names and a Type POS/AssignDate footer.
+
+## 2026-12-22 · #53 live
+
+George approved. Merged 90bf477 to main a180995f45a3ecaa48c67fa0bc453b1f618e49b0, zero file differences. Vercel success, verified add-v1 on the live www.dispatchdialer.com POS import dialog, cancelled empty. Previous main c248791. No real policy writes by Codex. Keep 0.3.2 open until the 392 original numbers have been reconciled to the 0.3.3 full rescan and save verified. Local offline number checker tested with fictional batches. Real counts and holds pending.
