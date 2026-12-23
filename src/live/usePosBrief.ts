@@ -10,8 +10,9 @@ const LS = 'dispatch-pos-briefs';
 const read = (): Record<string, PosBrief> => { try { return JSON.parse(localStorage.getItem(LS) ?? '{}'); } catch { return {}; } };
 const keep = (k: string, b: PosBrief) => { try { const all = read(); all[k] = b; const ks = Object.keys(all); for (const x of ks.slice(0, Math.max(0, ks.length - 200))) delete all[x]; localStorage.setItem(LS, JSON.stringify(all)); } catch { /* */ } };
 
-export function usePosBrief(c: Contact) {
-  const k = posBriefKey(c);
+import type {Rules} from '../pos/decisions';
+export function usePosBrief(c: Contact,rules?:Rules) {
+  const k = posBriefKey(c)+':roles2:'+JSON.stringify(c.pos?.policies.flatMap(p=>p.plans.map(x=>rules?.get(x.plan.trim().toUpperCase())?.kind)));
   const [st, setSt] = useState<{ k: string; b: PosBrief | null; busy: boolean; err: string }>({ k, b: read()[k] ?? null, busy: false, err: '' });
   useEffect(() => { setSt({ k, b: read()[k] ?? null, busy: false, err: '' }); }, [k]);
   const make = useCallback(async () => {
@@ -21,11 +22,11 @@ export function usePosBrief(c: Contact) {
       const { data } = await db().auth.getSession();
       const token = data.session?.access_token;
       const r = await fetch('/api/pos/brief', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ facts: policyFacts(c), codes: policyCodes(c) }) });
+        body: JSON.stringify({ facts: policyFacts(c,Date.now(),rules), codes: policyCodes(c) }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.brief) { keep(k, j.brief); setSt({ k, b: j.brief, busy: false, err: '' }); }
       else setSt(s => ({ ...s, busy: false, err: j.error || 'No brief came back. Try again.' }));
     } catch (e) { setSt(s => ({ ...s, busy: false, err: (e as Error).message })); }
-  }, [c, k]);
+  }, [c, k, rules]);
   return { ...(st.k === k ? st : { k, b: null, busy: false, err: '' }), make };
 }

@@ -1,5 +1,8 @@
 'use client';
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {categories,type Rules} from '../../src/pos/decisions';
+export const PlanContext=createContext<Rules>(new Map());
+function useDecision(code:string){return useContext(PlanContext).get(code.trim().toUpperCase())}
+import {createContext,useContext,useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import s from './ailReference.module.css';
 type Lookup=typeof import('./ailLookup');
@@ -7,6 +10,7 @@ type Info=ReturnType<Lookup['describe']>;
 
 function Definition({info,code,pick}:{info:Info;code:string;pick:(code:string)=>void}){
   const {entry:e,family,status,meaning,cite,normalized,select,trusted}=info;
+  const rule=useDecision(code);
   const fields=e?[
     ['Form',e.forms.join(', ')],['Plan number',e.planCodes.join(', ')],
     ['Source heading',e.series===e.name?null:e.series],['Variant',Object.values(e.variant).filter(Boolean).join(' · ')],
@@ -14,6 +18,7 @@ function Definition({info,code,pick}:{info:Info;code:string;pick:(code:string)=>
   ].filter(([,value])=>value):[];
   return <article className={s.definition}>
     <div className={s.row}><h3>{code}</h3><span className={trusted?s.ok:s.warn}>{status}</span></div>
+    {rule&&<p><b>Agency · {categories[rule.kind]}</b><br/>{rule.meaning}<br/>Source · {rule.source}</p>}
     <p className={s.meaning}>{meaning}</p>
     {normalized&&e&&<button type="button" className={s.related} onClick={()=>pick(e.code)}>Compare with {e.code} →</button>}
     {!normalized&&e&&<>
@@ -85,6 +90,7 @@ export function CodeReviewNote({code}:{code:string}){
 }
 
 export function AilReference({code='',className}:{code?:string;className?:string}){
+  const rule=useDecision(code);
   const [db,setDb]=useState<Lookup|null>(),[open,setOpen]=useState(false);
   const [anchor,setAnchor]=useState<DOMRect|null>(null);
   const trigger=useRef<HTMLButtonElement>(null),restoring=useRef(false),id=useId();
@@ -107,7 +113,7 @@ export function AilReference({code='',className}:{code?:string;className?:string
     {anchor&&createPortal(<div className={s.tip} id={id} role="tooltip" style={{
       left:Math.max(10,Math.min(anchor.left,window.innerWidth-362)),
       ...(anchor.bottom<window.innerHeight/2?{top:anchor.bottom+6}:{bottom:window.innerHeight-anchor.top+6})}}>
-      {info?<><strong>{code} · {info.status}</strong><span>{info.meaning}</span>{info.details&&<small>{info.details}</small>}{info.cite&&<small>{info.cite}</small>}</>:db===null?'Reference unavailable':'Loading…'}
+      {rule?<><strong>{code} · {categories[rule.kind]}</strong><span>{rule.meaning}</span><small>Agency · {rule.source}</small></>:info?<><strong>{code} · {info.status}</strong><span>{info.meaning}</span>{info.details&&<small>{info.details}</small>}{info.cite&&<small>{info.cite}</small>}</>:db===null?'Reference unavailable':'Loading…'}
     </div>,document.body)}
     {open&&<Reference db={db} initial={code} retry={load} close={()=>{
       restoring.current=true;setOpen(false);requestAnimationFrame(()=>{trigger.current?.focus({preventScroll:true});restoring.current=false});
