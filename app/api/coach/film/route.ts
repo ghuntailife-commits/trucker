@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
 import { PRES_TYPE, docStart } from '../../../../src/meet/present';
 import { MEET_TEXT_KEY } from '../../../../src/coach/search';
-import { FILM_PROMPT, FILM_TOOL, pickRecording, readFilm, stageSpans, type Film } from '../../../../src/coach/film';
+import { FILM_PROMPT, FILM_TOOL, carryFilmNotes, pickRecording, readFilm, stageSpans, type Film } from '../../../../src/coach/film';
 import { googleToken, videoLink } from '../../../../src/coach/filmServer';
 import { aiClient } from '../../../../src/ai/spend';
 import { knowledgeBlock } from '../../../../src/coach/knowledgeServer';
@@ -21,18 +21,28 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const { agent, id, action = 'load', i, text: noteText } = await req.json() as { agent: string; id: string; action?: 'load' | 'redo' | 'note'; i?: number; text?: string };
+    const { agent, id, action = 'load', i, text: noteText, madeAt } = await req.json() as { agent: string; id: string; action?: 'load' | 'redo' | 'note'; i?: number; text?: string; madeAt?: number };
     if (!(await mayActFor(db, me, agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const { data: row } = await db.from('quo_events').select('id,at,payload').eq('id', id).eq('agent_id', agent).eq('type', PRES_TYPE).maybeSingle();
     if (!row) return NextResponse.json({ error: 'That presentation is gone.' }, { status: 404 });
     const at = Date.parse(row.at), title = String((row.payload as { title?: string } | null)?.title ?? '');
-    const { data: saved } = await db.from('kv').select('value').eq('key', FILM_KEY(agent)).eq('part', id).maybeSingle();
+    const { data: saved, error: readError } = await db.from('kv').select('value,updated_at').eq('key', FILM_KEY(agent)).eq('part', id).maybeSingle();
+    if (readError) throw readError;
     let film = (saved?.value as Film | undefined) ?? null;
-    const save = (f: Film) => db.from('kv').upsert({ key: FILM_KEY(agent), part: id, owner: agent, value: f, updated_at: new Date().toISOString() });
+    let revision = saved?.updated_at;
+    const save = async (value: Film) => {
+      const key = FILM_KEY(agent), updated_at = new Date(Math.max(Date.now(), revision ? Date.parse(revision) + 1 : 0)).toISOString();
+      const q = revision ? db.from('kv').update({ value, updated_at }).eq('key', key).eq('part', id).eq('updated_at', revision)
+        : db.from('kv').insert({ key, part: id, owner: agent, value, updated_at });
+      const { data, error } = await q.select('updated_at').maybeSingle();
+      if (error || !data) throw new Error('Film could not be saved. Reload before retrying to protect existing notes.');
+      revision = data.updated_at;
+    };
 
     if (action === 'note') {
       const t = String(noteText ?? '').trim().slice(0, 1000);
       if (!film || !t || !Number.isInteger(i) || !film.moments[i!]) return NextResponse.json({ error: 'Pick a moment and write a note.' }, { status: 400 });
+      if (madeAt !== film.madeAt) return NextResponse.json({ error: 'The moments changed. Reload and select the right moment.' }, { status: 409 });
       const by = me.agentId;   // shown by name on the page
       film.notes = { ...(film.notes ?? {}), [i!]: [...(film.notes?.[i!] ?? []), { by, at: Date.now(), text: t }] };
       await save(film);
@@ -49,7 +59,7 @@ export async function POST(req: Request) {
         messages: [{ role: 'user', content: `Presentation: ${title || '(no title)'}\n\n<transcript>\n${text.slice(0, 150_000)}\n</transcript>\n\nSave the moments with the save_film tool.` }] });
       const read = readFilm((msg.content.find(b => b.type === 'tool_use') as { input: unknown } | undefined)?.input, text);
       if (!read) return NextResponse.json({ error: 'Claude couldn’t mark the moments. Try again.' }, { status: 502 });
-      film = { ...read, rec: film?.rec, lookedAt: film?.lookedAt, notes: action === 'redo' ? undefined : film?.notes };
+      film = carryFilmNotes(film, read);
       await save(film);
     }
 

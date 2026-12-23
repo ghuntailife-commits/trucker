@@ -28,6 +28,7 @@ export interface Film {
   /** The Meet recording in the agent's Drive: f = file id, n = name; null = looked and found none (lookedAt says when). */
   rec?: { f: string; n: string } | null;
   lookedAt?: number;
+  earlier?: { at: number; title: string; quote: string; notes: FilmNote[] }[];
   notes?: Record<number, FilmNote[]>;   // manager notes by moment index
 }
 
@@ -154,4 +155,22 @@ export function stageSpans(film: Film): { stage: string; from: number; to: numbe
   firsts.sort((a, b) => a.at - b.at);
   const len = Math.max(1, film.seconds);
   return firsts.map((f, i) => ({ stage: f.stage, from: i ? f.at / len : 0, to: i + 1 < firsts.length ? firsts[i + 1].at / len : 1 }));
+}
+
+// A fresh analysis can reorder or omit moments. Never attach a note by index alone.
+export function carryFilmNotes(old: Film | null, fresh: Film): Film {
+  if (!old) return fresh;
+  const notes: Record<number, FilmNote[]> = {};
+  const earlier = [...(old.earlier ?? [])];
+  for (const [key, group] of Object.entries(old.notes ?? {})) {
+    if (!group.length) continue;
+    const m = old.moments[Number(key)];
+    const matches = fresh.moments.map((x,i) => ({ x,i })).filter(({ x }) =>
+      m?.quote?.trim() && x.quote === m.quote && x.at === m.at && x.who === m.who);
+    if (matches.length === 1) {
+      const i = matches[0].i;
+      notes[i] = [...(notes[i] ?? []), ...group];
+    } else earlier.push({ at: m?.at ?? 0, title: m?.title ?? 'Earlier note', quote: m?.quote ?? '', notes: group });
+  }
+  return { ...fresh, notes, earlier, rec: old.rec, lookedAt: old.lookedAt };
 }

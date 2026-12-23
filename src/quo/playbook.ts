@@ -41,6 +41,10 @@ export const readStage = (x: unknown): Stage | undefined => (STAGES as readonly 
 export interface Rebuttal { id: string; objection: string; line: string; why: string; tried: number; saved: number; examples: string[]; from: 'calls' | 'george' | 'idea' }
 export interface Opener { id: string; line: string; note: string; tried: number; good: number }
 export interface Playbook {
+  checkpoint?: import("./learnBatch").Checkpoint;
+  leaseUntil?: number;
+  batchLimit?: number;
+  attempts?: number;
   updatedAt: number; callsStudied: number; watermark: number;
   summary: string;
   objections: { label: string; heard: number; saved: number; theySay: string[] }[];
