@@ -39,7 +39,7 @@ const nextId = () => `h${++n}`;
 describe('Impact pages → extension → Dispatch import preview (fictional)', () => {
   it('keeps every policy and plan row, and totals follow the POS rules', async () => {
     const { reconcile } = await extension();
-    const senior = ail.approved as string[];
+    const senior = ail.senior.filter(code=>ail.approved.includes(code));
     expect(senior).toHaveLength(14);
     const pages = [
       // household 1: two insureds, owner and payer recorded, a paid-up policy with stale billing, a declined and a lapsed one
