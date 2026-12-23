@@ -120,3 +120,16 @@ it('keeps literal AD&D alongside ADB without increasing life coverage or inventi
   }
   expect(reconcile([{text,rows:[5]}]).held).toHaveLength(1);
 });
+import { hospitalBenefits } from '../src/pos/policy';
+it('raw hospital and embedded AD&D import once with a daily amount and one premium',async()=>{
+ const {reconcile}=await extension();
+ const raw=page({id:'9870001',age:50,plans:[['A71MRIFL',400,71.28],['AD&D',40000,0]]}).replaceAll('01/50','10/74');
+ const res=reconcile([{text:raw,rows:[2]}]);
+ expect(res.held).toEqual([]);expect(res.count).toBe(1);
+ const parsed=parsePolicies(res.text,1);expect(parsed[0].plans).toHaveLength(2);
+ const [c]=posImportChanges(planPosImport(parsed,[],{now:1,nextId})).added;
+ expect(houseFacts(c,1).coverage).toBe(0);expect(monthlyOf(parsed[0])).toBeCloseTo(5.94);
+ expect(insuredBriefs(c,1)[0]).toMatchObject({active:1,adAndD:40000,acc:40000,wl:0,term:0});
+ expect(hospitalBenefits(parsed)).toEqual([{plan:'A71MRIFL',perDay:400}]);expect(unclassifiedPlans(parsed)).toEqual([]);
+ expect(posImportChanges(planPosImport(parsed,[c],{now:2,nextId})).added).toHaveLength(0)
+})
