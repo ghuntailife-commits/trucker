@@ -25,7 +25,7 @@ import { realBookings } from '../../src/reports/results';
 import { saleAlp } from '../../src/rules/results';
 import {
   GRID_LEFT, GRID_RIGHT, isPos, parsePolicies, planPosImport, posImportChanges, policyLine, totalCoverage, peopleOf, callable, needsFixing,
-  fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, isAccidentHospital, hospitalBenefits, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, isPaidUp, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
+  assignHouseholdNumber, fixOf, personKey, addReferral, policyHistory, planToVerify, unclassifiedPlans, isAccidentHospital, hospitalBenefits, policiesFor, lifeTotal, lifeOnPolicy, houseFacts, insuredBriefs, samePerson, relationGuess, ownerPayerOf, basePlan, riders, policyStatus, impactDate, monthlyOf, isPaidUp, yearsSince, markNumber, setNumber, addNumber, removeNumber, addPerson, renamePerson, allNumbers, type PosImportLine, type PosPolicy, type PosNumResult, type PosNumber,
 } from '../../src/pos/policy';
 import { Dialog, TZ, NoteText, localTime, fmtSecs } from './shared';
 import { dialBlock, dncFromLog, isStopped, movedPolicies } from '../../src/pos/policy';
@@ -214,8 +214,8 @@ export function PosPage({ d, api, onDialDeck, canImport, openFirst, onOpened, dn
                     {!!flags.length&&<small className={list.warn}>{flags.join(' · ')}</small>}
                   </td>
                   <td><span className={list.mobile}>Coverage &amp; premium</span>
-                    {wl+term>0&&<strong className={list.amount}>{money(wl+term)} <span>{wl&&term?'life':wl?'whole life':'term'}</span></strong>}
-                    {wl>0&&term>0&&<small className={list.split}><span>Whole life {money(wl)}</span> <span>Term {money(term)}</span></small>}
+                    {wl>0&&<strong className={list.amount}>{money(wl)} <span>whole life</span></strong>}
+                    {term>0&&<strong className={list.amount}>{money(term)} <span>term</span></strong>}
                     {!!adAndD&&<small className={list.accident}>AD&amp;D {money(adAndD)}</small>}
                     {!!adb&&<small className={list.accident}>ADB rider {money(adb)}</small>}
                     {otherAccident>0&&<small className={list.accident}>Accidental {money(otherAccident)}</small>}
@@ -290,7 +290,8 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
   const mainName = main ? (main.name || `${main.last}, ${main.first}`) : '';
   const mainIdx = Math.max(0, briefs0.findIndex(b => mainName && samePerson(b.name, mainName)));
   const briefs = briefs0.length ? [briefs0[mainIdx], ...briefs0.filter((_, i) => i !== mainIdx)] : briefs0;
-  const householdLife=briefs.reduce((sum,b)=>sum+lifeTotal(b),0);
+  const primary=briefs.find(b=>personKey(b.name)===personKey(c.first+' '+c.last)) ?? briefs.find(b=>samePerson(b.name,c.first+' '+c.last));
+  const others=briefs.filter(b=>b!==primary);
   const unknown=unclassifiedPlans(f.inForce);
   const [person,filter]=useState('');
   const [folded,fold]=useState<Set<string>>(()=>new Set());
@@ -316,7 +317,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg,dialog[open]')) return;
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); onGo(1); }
       else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); onGo(-1); }
       else if (e.key === 'Escape') {if(drawer&&matchMedia('(max-width:1100px)').matches)setDrawer(false);else onBack();}
@@ -351,17 +352,25 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <div className="sub muted">{[f.place, main?.language].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="phstats">
-              <div><span>Household life coverage</span><b>{householdLife ? money(householdLife) : '—'}</b></div>
-              <div><span>Household premium</span><b>{f.monthly ? `${pct(f.monthly)}/mo` : '—'}</b></div>
+              <div><span>Whole life</span><b>{primary?.wl ? money(primary.wl) : '—'}</b></div>
+              {!!primary?.adb && <div><span>ADB rider</span><b className={w.accTotal}>{money(primary.adb)}</b></div>}
+              {!!primary?.adAndD && <div><span>AD&amp;D</span><b className={w.accTotal}>{money(primary.adAndD)}</b></div>}
+              {!!primary?.otherAccident && <div><span>Other accidental</span><b>{money(primary.otherAccident)}</b></div>}
+              {!!primary?.term && <div><span>Term</span><b>{money(primary.term)}</b></div>}
+              <div><span>Premium</span><b>{primary?.monthly ? pct(primary.monthly)+'/mo' : '—'}</b></div>
               <div><span>Client since</span><b>{f.oldestIssue ? new Date(f.oldestIssue).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '—'}</b>{f.oldestYears != null && <small>{f.oldestYears} yr{f.oldestYears === 1 ? '' : 's'}</small>}</div>
               <div><span>Dials</span><b>{c.dials}</b>{c.lastDialed ? <small>last {md(c.lastDialed, TZ)}</small> : null}</div>
             </div>
           </div>
           {briefs.length>1&&<div className="phmulti"><b>{briefs.length} people with policy records in this household</b> · review every policy</div>}
+          {others.map(b=><div className={w.primaryTotal} key={b.name}><strong>{b.name}</strong> · {[
+            b.wl && money(b.wl)+' whole life', b.adb && money(b.adb)+' ADB rider', b.adAndD && money(b.adAndD)+' AD&D', b.otherAccident && money(b.otherAccident)+' other accidental', b.term && money(b.term)+' term',
+            b.active ? b.active+' active '+(b.active===1?'policy':'policies') : 'No active policies'
+          ].filter(Boolean).join(' · ')}</div>)}
           {hospitalBenefits(f.inForce).map((h,i)=><div key={'h'+i} className="phmulti">Accident hospital {h.plan}: {money(h.perDay)}/day · excluded from life coverage. AD&amp;D is shown separately.</div>)}
           {!!unknown.length&&<div className="phmulti">Excluded from coverage totals · verify {unknown.map((code,i)=><Fragment key={code}>{i>0?', ':''}<AilReference code={code}/></Fragment>)}</div>}
           {latest && <div className={w.recent}><b>{latest}</b>{c.callAt && isOpen(c) && <span>{mdTime(c.callAt,TZ)}</span>}</div>}
-          {briefs.length>1 && main && samePerson(briefs[0].name,mainName) && <div className={w.primaryTotal}><strong>{briefs[0].name}</strong> · {money(lifeTotal(briefs[0]))} life across {briefs[0].active} active {briefs[0].active===1?'policy':'policies'}</div>}
+
         </section>
 
 
@@ -383,7 +392,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
         <section className="panel" tabIndex={-1} id="pos-Brief">
           <div className="phead"><h3>Brief by insured</h3></div>
           <div className="briefs">{briefs.map((b, i) => <div key={b.name} className={`brief ${i === 0 && briefs.length > 1 ? 'main' : ''}`}>
-            <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy</span> : null}{(() => { const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
+            <div className="brtop"><b>{b.name}{i === 0 && briefs.length > 1 ? <span className="brmain">Main policy</span> : null}{(() => { const manual=peopleOf(c).find(pp=>samePerson(pp.name,b.name))?.relationship; if(manual)return <span className="brrel">{manual}</span>; const r = i > 0 ? relationGuess(briefs[0], b) : ''; return r ? <span className="brrel" title={`Best guess from ages, gender and who owns, pays and is beneficiary on each policy. Check the policy.`}>{r} of {briefs[0].name.split(' ')[0]}?</span> : null; })()}</b><span className="muted">{[b.age && `Age ${b.age}`, b.dob && `DOB ${b.dob}`].filter(Boolean).join(' · ')}</span></div>
             {b.declines.length>0 && <button type="button" className={w.declined}
               aria-label={'Previously declined · View '+b.name+' policy history'}
               onClick={()=>focusPolicy(b.name,b.declines.length===1?b.declines[0]:undefined)}>
@@ -408,7 +417,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
               <p>Check payment dates against Impact. Accidental coverage is separate from the life total.</p>
               {b.inForce.map(p=><button type="button" key={p.policyNumber} onClick={()=>focusPolicy(b.name,p)}>
                 <strong>{p===main?'Main · ':''}#{p.policyNumber} · {p.fields.IssueDate||'Issue date unavailable'} →</strong>
-                <span>{lifeOnPolicy(p)?money(lifeOnPolicy(p))+' life':'Life amount unavailable'} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
+                <span>{policyBreakdown(p)} · {isPaidUp(p)?'Paid up · no premium due':monthlyOf(p)?pct(monthlyOf(p))+'/mo':'Premium unavailable'}</span>
                 <span>Paid to {p.fields.Paidto||'—'} · {p.fields.BillingMode||'Billing mode unavailable'}{p.fields.DueDay?' · Due day '+p.fields.DueDay:''}</span>
                 {p.fields.LoanValue&&<span>Loan value · {p.fields.LoanValue}</span>}
               </button>)}
@@ -491,6 +500,10 @@ function PolicySummary({ p, isMain, onDial,open,toggle }: { open:boolean; toggle
     {open && <PolicyCard compact p={p} assoc={!isMain} onDial={onDial} />}
   </div>;
 }
+function policyBreakdown(p:PosPolicy){
+  const b=insuredBriefs({pos:{policies:[p]}} as Contact,Date.now())[0];
+  return [b.wl&&money(b.wl)+' whole life',b.term&&money(b.term)+' term',b.adb&&money(b.adb)+' ADB rider',b.adAndD&&money(b.adAndD)+' AD&D',b.otherAccident&&money(b.otherAccident)+' other accidental'].filter(Boolean).join(' · ') || 'See plan details';
+}
 const money2s = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 
 /** The dialer for a household: every number with its own Call, Dial all (back to back), dialpad, result keys plus Sold. */
@@ -510,6 +523,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
   const [when, setWhen] = useState(''), [email, setEmail] = useState(''), [note, setNote] = useState('');
   const [pad, setPad] = useState(false);
   const [round, setRound] = useState<string[] | null>(null);   // Dial all: numbers already called this round
+  const [assign,setAssign]=useState('');
   const latest = useRef({c,api}); latest.current = {c,api};
   const queued = useRef<number | null>(null);
   function cancelQueued(){
@@ -553,7 +567,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg,dialog[open]')) return;
       if(e.repeat || e.defaultPrevented || !document.getElementById('pos-line')?.getClientRects().length)return;
       const k = KEYS.find(x => x[1] === e.key);
       if (k) { e.preventDefault(); press(k[0]); }
@@ -570,10 +584,11 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
       <span className="endcall">End</span></button>}
     {lastNote&&<button className={w.last} onClick={()=>{close();jump('Notes')}}><b>Latest note →</b><span>{lastNote}</span></button>}
     {deciders.length > 0 && <div className="pldeciders"><b>{(() => { const rs = deciders.map(pp => op.get(pp.id)!); const o = rs.some(r => r.owner), y = rs.some(r => r.payer); return o && y ? 'Owner & payer' : y ? 'Payer' : 'Owner'; })()}</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
+    {assign && <NumberOwner key={c.id+assign} id={assign} c={c} d={d} close={()=>setAssign('')}/>}
     <div className="plnums">
       {optedOut(c) && <p className="quietnote" role="note">{optOutNote(c)}</p>}
-      {nums.map(({ pp, n }) => <div key={n.id} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
-        <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{n.label} · {phone(n.num)}</small>
+      {nums.map(({ pp, n }) => <div key={n.id} onContextMenu={e=>{e.preventDefault();cancelQueued();setRound(null);setAssign(n.id)}} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
+        <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{pp.relationship && pp.relationship+' · '}{n.label} · {phone(n.num)} <button className={w.changePerson} aria-label={'Assign '+phone(n.num)} title="Change person or relationship" onClick={()=>{cancelQueued();setRound(null);setAssign(n.id)}}>•••</button></small>
           {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}
           <small className="muted">{isStopped(c, n.num) ? 'Opted out · calls blocked · ' : ''}{n.last ? `${RES_LABEL[n.last.result]} ${md(n.last.at, TZ)}` : 'Not tried'}{n.tries ? ` · ${n.tries} tr${n.tries === 1 ? 'y' : 'ies'}` : ''}</small></span>
         <button className="btn sm callbtn2" aria-label={`Call ${pp.name} · ${n.label} ${phone(n.num)}`} disabled={api.inCall || !!dialBlock(c, n.num)} onClick={() => manualCall(n.id)}><Ic d={IC.phone} /> Call</button>
@@ -612,6 +627,7 @@ const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'\-])([a-z])/g, 
 /** Everyone on the household's policies with their numbers. DO NOT CALL shows as written, in red, and can be edited. */
 export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
   const people = peopleOf(c);
+  const [assign,setAssign]=useState('');
   const [edit, setEdit] = useState<string | null>(null);      // number id being edited
   const [adding, setAdding] = useState<string | null>(null);  // person id getting a new number
   const [addOpen, setAddOpen] = useState(false);
@@ -619,15 +635,16 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
   const mark = (n: PosNumber, r: PosNumResult) => save('POS number', markNumber(c, n.id, r, Date.now()), `${phone(n.num)}: ${RES_LABEL[r]}.`);
   const initials = (nm: string) => nm.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   return <div className="hh">
+    {assign && <NumberOwner key={c.id+assign} id={assign} c={c} d={d} close={()=>setAssign('')}/>}
     <div className="hhgrid">
       {people.map(pp => <div key={pp.id} className="hhp">
         <div className="hhhead">
           <span className="hhav" aria-hidden>{initials(pp.name)}</span>
           <div className="hhname"><NameEdit name={pp.name} onSave={v => save('POS edit', renamePerson(c, pp.id, v), 'Name saved.')} />
-            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name, 'recorded'); const rs = [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
+            <div className="hhroles">{(() => { const op = ownerPayerOf(c, pp.name, 'recorded'); const rs = pp.relationship ? [pp.relationship,...pp.roles.filter(r=>!RELS.includes(r) && r!=="Household")] : [...pp.roles]; if (op.owner && !rs.includes('Owner')) rs.push('Owner'); if (op.payer && !rs.includes('Payer')) rs.push('Payer'); return rs; })().map(r => <span key={r} className={`hhrole ${r === 'Owner' || r === 'Payer' ? 'key' : ''}`}>{r}</span>)}</div></div>
         </div>
         <div className="hhnums">
-          {pp.numbers.map(n => <div key={n.id} className={`hhnum ${n.last?.result === 'wrong' ? 'wrong' : ''} ${!n.num ? 'fix' : ''}`}>
+          {pp.numbers.map(n => <div key={n.id} onContextMenu={e=>{if(n.num && edit!==n.id){e.preventDefault();setAssign(n.id)}}} className={`hhnum ${n.last?.result === 'wrong' ? 'wrong' : ''} ${!n.num ? 'fix' : ''}`}>
             {edit === n.id ? <NumEdit n={n} onCancel={() => setEdit(null)} onSave={(num, label) => { save('POS edit', setNumber(c, n.id, { num, label }), 'Number saved.'); setEdit(null); }}
               onRemove={() => { save('POS edit', removeNumber(c, n.id), 'Number removed.'); setEdit(null); }} /> : <>
               <span className="hhlbl">{n.label}</span>
@@ -638,6 +655,7 @@ export function PeoplePanel({ c, d }: { c: Contact; d: D }) {
                 <span className="hhact">
                   <select className="hhmark" value="" aria-label={`Mark ${phone(n.num)}`} onChange={e => { if (e.target.value) mark(n, e.target.value as PosNumResult); }}>
                     <option value="">Mark</option>{(Object.keys(RES_LABEL) as PosNumResult[]).map(r => <option key={r} value={r}>{RES_LABEL[r]}</option>)}</select>
+                  <button className="linkish" onClick={()=>setAssign(n.id)}>Assign</button>
                   <button className="linkish" onClick={() => setEdit(n.id)}>Edit</button>
                 </span>
               </>}
@@ -952,4 +970,45 @@ function ServicePanel({ c, d }: { c: Contact; d: D }) {
       </form>
     </div>
   </section>;
+}
+
+function NumberOwner({c,id,d,close}:{c:Contact;id:string;d:D;close:()=>void}){
+  const people=peopleOf(c);
+  const source=people.find(p=>p.numbers.some(n=>n.id===id));
+  const number=source?.numbers.find(n=>n.id===id)?.num;
+  const [original]=useState(number);
+  const [who,setWho]=useState(source?.id??'');
+  const [name,setName]=useState('');
+  const [relation,setRelation]=useState(source?.relationship??'');
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const el=dialog.current;el?.showModal();return ()=>el?.close()},[]);
+  const duplicate=!who && name.trim() && people.some(p=>samePerson(p.name,name));
+  const ok=!!number && number===original && !duplicate && (who?people.some(p=>p.id===who):!!personKey(name));
+  return <dialog className={w.assign} ref={dialog} aria-label="Assign household number" onCancel={close} onKeyDown={e=>e.stopPropagation()}>
+    <form onSubmit={e=>{
+      e.preventDefault();
+      if(!ok)return;
+      const x=assignHouseholdNumber(c,id,who,relation,name);
+      if(x===c){d.say('Check the person and number before saving.');return}
+      d.batch('POS number',{changed:[x]},'Household number updated.');
+      close();
+    }}>
+      <h3>Assign household number</h3>
+      <div>{phone(original??'')} · {source?.name}</div>
+      <label>Whose number is this?
+        <select value={who} onChange={e=>{setWho(e.target.value);setRelation(people.find(p=>p.id===e.target.value)?.relationship??'')}}>
+          {people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="">+ New household member</option>
+        </select>
+      </label>
+      {!who&&<label>Full name<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>}
+      {duplicate&&<small>Select the existing household member above.</small>}
+      <label>Relationship to {c.first} {c.last}
+        <input list="pos-relations" maxLength={40} placeholder="Choose or type a relationship" value={relation} onChange={e=>setRelation(e.target.value)}/>
+        <datalist id="pos-relations">{['Self',...RELS,'Partner','Friend','Caregiver'].map(r=><option key={r} value={r}/>)}</datalist>
+      </label>
+      <small className="muted">Relationship applies to this person. Call history and blocks stay with the number. Policy roles stay unchanged.</small>
+      <footer><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={!ok}>Save changes</button></footer>
+    </form>
+  </dialog>
 }

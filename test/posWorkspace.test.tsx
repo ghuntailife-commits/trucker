@@ -121,7 +121,7 @@ it('uses exact AIL proposals without enabling the unreviewed classification swit
     expect(proposedCoverage(code)).toBe('term');
     expect(coverageKind(code)).toBeNull();
   }
-  expect(ail.approved).toHaveLength(27);
+  expect(ail.approved).toHaveLength(28);
   for(const code of ail.senior){
     expect(proposedCoverage(code)).toBe('wl');
     expect(coverageKind(code)).toBe('wl');
@@ -184,7 +184,7 @@ import {calculationKind,SOURCE_EXACT_APPROVED} from '../src/ail/coverage';
 it('counts only the approved exact spellings in both classifiers',()=>{
   expect(SOURCE_EXACT_APPROVED).toBe(false);
   for(const [kind,codes] of Object.entries({
-    wl:['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF','MLPU65M'],
+    wl:['LLPU65MS','LLPU65FS','LPU65MS','MWLEMS','MWLPF','MWLRF','MWLRM','YWLRF','MLPU65M','SRGWL4FN'],
     term:['NTRC4FN','NTRC4MN','NTRC10MN','MTRC10Y']
   })) for(const code of codes){
     expect(coverageKind(code)).toBe(kind);
@@ -192,7 +192,7 @@ it('counts only the approved exact spellings in both classifiers',()=>{
     expect(coverageKind(' '+code.toLowerCase()+' ')).toBe(kind);
     expect(planToVerify(code)).toBe(code);
   }
-  for(const code of ['LLPU65MN','LLPU65M5','MTRC1OY','NTRC4FS','SRWL4FN','3LPU65MN','MLPU65F','YLPU65M','LPU80','WLSFN','WLSMN','WLSMS','RWLSFN','RWLSMN','RWLSMS','TLCH','STRC10MS']){
+  for(const code of ['LLPU65MN','LLPU65M5','MTRC1OY','NTRC4FS','SRWL4FN','SRGWL3MN','SRGWL4FS','3LPU65MN','MLPU65F','YLPU65M','LPU80','WLSFN','WLSMN','WLSMS','RWLSFN','RWLSMN','RWLSMS','TLCH','STRC10MS']){
     expect(coverageKind(code),code).toBeNull();
     expect(calculationKind(code),code).toBeNull();
   }
@@ -214,4 +214,20 @@ it('counts MLPU65M as life without assuming it is already paid up or including S
   expect(lifeOnPolicy(p)).toBe(9000);
   expect(unclassifiedPlans([p])).toEqual(['RWLSMS']);
   expect(insuredBriefs({pos:{policies:[p]}} as Contact,Date.now())[0]).toMatchObject({wl:9000,monthly:23.15});
+});
+
+import {assignHouseholdNumber,peopleFromPolicies,dialBlock} from '../src/pos/policy';
+it('keeps assignment, history, role and opt-out through a reimport',()=>{
+ const line={id:'n',num:'3055550123',label:'Mobile',tries:7,from:'P1',last:{at:5,result:'wrong' as const}};
+ const policy={...record('LANE, AVERY'),policyNumber:'P1',mobile:line.num,spouseName:'',home:'',beneficiary:''};
+ const c={pos:{policies:[policy],stop:[line.num],people:[{id:'a',name:'Avery Lane',roles:['Insured'],numbers:[line]},{id:'b',name:'Sam Lane',roles:['Payer'],numbers:[]}]}} as unknown as Contact;
+ const moved=assignHouseholdNumber(c,'n','b','Parent');
+ expect(dialBlock(moved,line.num)).toBeTruthy();
+ const people=peopleFromPolicies([policy],moved.pos!.people);
+ expect(people.find(p=>p.id==='a')!.numbers).toEqual([]);
+ expect(people.find(p=>p.id==='b')!).toMatchObject({relationship:'Parent',roles:['Payer'],numbers:[line]});
+ expect(people.flatMap(p=>p.numbers)).toEqual([line]);
+ expect(assignHouseholdNumber(c,'n','missing','Child')).toBe(c);
+ expect(assignHouseholdNumber(c,'n','','Parent','Sam Lane')).toBe(c);
+ expect(assignHouseholdNumber(c,'n','','Friend','Jo Green').pos!.people?.at(-1)).toMatchObject({name:'Jo Green',relationship:'Friend',numbers:[line]});
 });

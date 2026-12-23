@@ -30,6 +30,7 @@ function variants(codes:string,product:string,ref:string){
 }
 variants('3LPU65MN 4LPU65MN 3LPU65FN SLPU65FN','Life paid up at 65','22000');
 variants('SRWL3MN SRWL4MN SRWL7MN SRWL3MS SRWL7MS SRWL3FN SRWL4FN SRWL7FN SRWL3FS SRWL7FS','Senior whole life','21000');
-variants('SRGWL3MN SRGWL4FN','Senior graded whole life','28000');
+note('SRGWL4FN','Senior graded whole life · female non-smoker. Approved for whole life face totals. Check the issued schedule for the amount payable during grading.','Agency approval · 28000 family only','family');
+variants('SRGWL3MN','Senior graded whole life','28000');
 variants('STRC10MS STRC10MN STRC10FS','10-year renewable and convertible term','TRC10 · 61000');
 for(const code of ['INC AEJ','RECOUP'])note(code,'No confirmed plan meaning. Check the policy form.','no exact plan row found','unresolved');
