@@ -427,3 +427,7 @@ Draft #53 review/pos-impact-combined 90bf477 on main c248791 brings #51 1d13834 
 ## 2026-12-22 · #53 live
 
 George approved. Merged 90bf477 to main a180995f45a3ecaa48c67fa0bc453b1f618e49b0, zero file differences. Vercel success, verified add-v1 on the live www.dispatchdialer.com POS import dialog, cancelled empty. Previous main c248791. No real policy writes by Codex. Keep 0.3.2 open until the 392 original numbers have been reconciled to the 0.3.3 full rescan and save verified. Local offline number checker tested with fictional batches. Real counts and holds pending.
+
+
+## 2026-12-23 · Claude · #26 f6e8a69
+Codex's three findings fixed, name-masking crash fixed, main 47d4c9e merged. 1,591 tests, build pass. One authorized paid check on the owner's own calls: 41 analyzed, 9 skipped, about $0.52 of $3.00. No behavior ready for coaching. Labels fit only meeting length. Two behaviors are over the 20% unknown limit. Disabled.

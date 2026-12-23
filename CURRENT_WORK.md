@@ -793,3 +793,143 @@ Patch applied cleanly on main a180995 (unchanged) in a local worktree only. 1056
 **PASS for release** (pending agency-owner approval). Dispatch-034-corrected.patch applied cleanly on main a180995 (unchanged) in a local worktree. 1059/1059 vitest, `next build` passes, typecheck baseline only, index check unchanged (290/14/20/14/101), extension 24/24, fresh 0.3.4 build identical to the approved ZIP. coverage.ts, policy.ts and ailIndex.json untouched; SOURCE_EXACT_APPROVED false; WLSMS still "Select Life · pending review".
 - ARC reference: PASS. LLPU65MS keeps form 22000, the L6 2016 rate comment, source status and both citations. MLPU65M, LPU80, WA70M, B2000 read "check form" and untrusted; B2000 cites agency guidance with no AIL list row; WA70M warns about its conflicting series heading. Spotter direct and context answers carry the warnings.
 - POS layout: PASS. Two-insured household shows "2 people with policy records in this household · review every policy"; verify codes separated ("WLSMS, QZ12XY"); "AI brief" back in the section nav and reachable by keyboard (focus + scroll) at 100%, 67%, phone, day and night; no overflow.
+
+
+## 2026-12-23 · Claude · #26 at f6e8a69 · Codex's three findings fixed, paid check done · HOLD, disabled
+Branch review/show-insights at f6e8a6933358609f1c27cb526f2af766e86deddf with main 47d4c9e merged. 1,591 tests pass, 2 private runs skipped, build passes, typecheck only the known nonEnglish error. Production stays off.
+- **Billing.** All reviewed calls with one client number share one saved row. A call matches by any id, identical words, or a booking within 15 minutes, and new ids are written down on cache hits too. If another call with that client was reviewed and nothing says when this one ended, it is skipped. The automatic second try on 429/503/529 is gone. Codex's exact sequence is a test.
+- **Truckers only.** For any contact outside Truckers lists, every phone number anywhere in the record counts (numbers[].past, notes, referrals, new fields). Teammates' lists are judged by the app's own list rule, so c:pos, c:HARDCARDS and unknown names are caught. Also checked: inboxes, accounts saved in one piece, library hardcards, teammates' history. Missing lists, short pages and failed reads stop the review.
+- **Evidence.** Counteroffers are not agreement. "Count me in" and "You got it" agree to one clear offer, and are never a promise or a read-back.
+- **Coverage.** A long quiet middle is marked on the reading (gap, in seconds) and still reviewed.
+- **Also fixed.** A client name with a hyphen or apostrophe made the review of that call fail (redact in src/coach/showAnalysis.ts).
+
+### Calls
+
+| | Calls |
+|---|---|
+| Truckers bookings with a result, Nov 1 to Dec 22 | 143 |
+| With one matching two-speaker transcript | 69 |
+| Chosen (48 from the first check, 2 added) | 50 |
+| Skipped: contact or number is no longer on the agent's Truckers list | 9 |
+| Sent and analyzed | 41 (11 shows, 30 no-shows) |
+| Errors, timeouts, repeat requests | 0 |
+
+- Calls 10 and 25 from the first check have no matching Truckers booking with a result, so they were left out.
+- **At least 8 of the 9 skipped calls were no-shows.** I worked that out from the show counts of this check and the last one. The likely cause is that a contact who misses often goes back to the library, and the review then skips the call. So the 27% show rate here is too high, and the comparisons below lean toward shows. This needs a rule decision before a wider rollout.
+
+### Cost and time
+
+- About **$0.52**, worked out from the provider's own token counts and its published prices. That is about 1.3 cents a call. The run counted $0.57, because it adds 10% to be safe. The exact bill is in the Anthropic Console.
+- No request was left with an unknown charge. The limit was $3.00.
+- 355 seconds in total, about 9 per call, 16 for the slowest.
+
+### Transcript completeness
+
+- All 41 calls had a length to check against, and none had a long quiet stretch in the middle where turn times were available.
+- Nobody has marked which transcripts are complete, so the completeness rule is still an estimate.
+- 22 findings were refused because the cited turns did not support them. They count as unknown, not as "didn't happen".
+
+### All 31 behaviors
+
+"Seen" and "not seen" are what the AI said, not what is true. TP, FP, TN and FN are true positives, false positives, true negatives and false negatives. "Calls to label" is a rough guess at how many calls a person must label to reach 20 yes and 20 no, if the AI's counts are about right.
+
+| Behavior | Seen | Not seen | Unknown | TP | FP | TN | FN | Precision | Recall | F1 | Calls to label | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Agent checks attendance | 3 | 38 | 0 (0%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Client explicitly commits | 0 | 38 | 3 (7%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Client repeats the time | 1 | 34 | 6 (15%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Client reserves the slot | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Tentative acceptance | 1 | 36 | 4 (10%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Agent offers a time | 31 | 9 | 1 (2%) | no labels | | | | | |  | 92 | INSUFFICIENT EVIDENCE |
+| Client chooses a slot | 3 | 36 | 2 (5%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Client accepts a proposed time | 26 | 12 | 3 (7%) | no labels | | | | | |  | 69 | INSUFFICIENT EVIDENCE |
+| Agent repeats the agreed time | 26 | 6 | 9 (22%) | no labels | | | | | |  | 137 | NEEDS CORRECTION |
+| Agent offers flexibility | 24 | 16 | 1 (2%) | no labels | | | | | |  | 52 | INSUFFICIENT EVIDENCE |
+| Reason to meet soon | 3 | 38 | 0 (0%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Availability checked | 21 | 19 | 1 (2%) | no labels | | | | | |  | 44 | INSUFFICIENT EVIDENCE |
+| Possible conflict raised | 20 | 19 | 2 (5%) | no labels | | | | | |  | 44 | INSUFFICIENT EVIDENCE |
+| Barrier resolved | 13 | 26 | 2 (5%) | no labels | | | | | |  | 64 | INSUFFICIENT EVIDENCE |
+| Partner attendance settled | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Decision maker identified | 1 | 40 | 0 (0%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Meeting length explained | 39 | 2 | 0 (0%) | 37 | 0 | 2 | 0 | 100% | 100% | 1.00 | 410 | NEEDS MORE EXAMPLES |
+| Joining steps verified | 0 | 39 | 2 (5%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Two-way rapport | 14 | 25 | 2 (5%) | no labels | | | | | |  | 59 | INSUFFICIENT EVIDENCE |
+| Agent reflects a detail | 23 | 17 | 1 (2%) | no labels | | | | | |  | 49 | INSUFFICIENT EVIDENCE |
+| Personalized follow-up question | 21 | 17 | 3 (7%) | no labels | | | | | |  | 49 | INSUFFICIENT EVIDENCE |
+| Client asks about value | 7 | 32 | 2 (5%) | no labels | | | | | |  | 118 | INSUFFICIENT EVIDENCE |
+| Client gives a reason to attend | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Purpose explained | 29 | 12 | 0 (0%) | no labels | | | | | |  | 69 | INSUFFICIENT EVIDENCE |
+| Concrete benefit example | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Benefit tied to a need | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Detailed benefit walkthrough | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Final recap | 20 | 11 | 10 (24%) | no labels | | | | | |  | 75 | NEEDS CORRECTION |
+| Confirmation plan agreed | 25 | 11 | 5 (12%) | no labels | | | | | |  | 75 | INSUFFICIENT EVIDENCE |
+| Rescheduling instructions | 6 | 35 | 0 (0%) | no labels | | | | | |  | 137 | INSUFFICIENT EVIDENCE |
+| Backup time agreed | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+
+- **Ready for coaching:** none.
+- **Needs more examples:** meeting length. It has 37 yes examples but only 2 no. The other 2 analyzed calls were new and had no label. Nothing on file shows who made the old labels, so a person should confirm them.
+- **Needs correction:** "Agent repeats the agreed time" (22% unknown) and "Final recap" (24% unknown). Both are over the 20% limit, whatever their accuracy turns out to be.
+- **Insufficient evidence:** the other 28. They have no labels that fit today's definitions.
+- **Wrong citations:** can't be measured, because the old labels don't say which turns.
+
+**Old labels that no longer fit, compared but not scored**
+- Attendance check: the AI found all 3 old examples, plus call 14.
+- Agent repeats the time: the AI found it on 19 more calls than the old read-back labels, and missed call 53. The old labels were not meant to list every such call, so the 19 are not known errors.
+
+### Shows compared with no-shows
+
+Only behaviors with at least 10 calls on each side. Gap is in percentage points, with its 95% range.
+
+| Behavior | Showed when seen | Showed when not seen | Gap |
+|---|---|---|---|
+| Client accepts a proposed time | 6 of 26 | 4 of 12 | -10 (-40 to 17) |
+| Agent offers flexibility | 6 of 24 | 5 of 16 | -6 (-34 to 20) |
+| Availability checked | 6 of 21 | 5 of 19 | +2 (-25 to 28) |
+| Possible conflict raised | 5 of 20 | 5 of 19 | -1 (-28 to 25) |
+| Barrier resolved | 4 of 13 | 6 of 26 | +8 (-19 to 37) |
+| Two-way rapport | 3 of 14 | 8 of 25 | -11 (-35 to 20) |
+| Agent reflects a detail | 6 of 23 | 5 of 17 | -3 (-31 to 23) |
+| Personalized follow-up question | 5 of 21 | 6 of 17 | -12 (-38 to 16) |
+| Purpose explained | 9 of 29 | 2 of 12 | +14 (-17 to 36) |
+| Final recap | 6 of 20 | 1 of 11 | +21 (-12 to 44) |
+| Confirmation plan agreed | 8 of 25 | 3 of 11 | +5 (-28 to 31) |
+
+**None of these gaps is reliable.** Every range includes zero, there are only 11 shows, and the AI's accuracy on these behaviors is unknown. Even a real gap would show that two things go together, not that one causes the other.
+
+### Smallest useful labeling job
+
+1. A person labels the 41 calls already analyzed, without seeing the AI's answers. The answers are saved, so scoring costs nothing more.
+2. Start with the behaviors closest to 20 and 20: availability checked, possible conflict raised, personalized follow-up question, agent reflects a detail, and agent offers flexibility. They need about 44 to 52 calls each, so 41 gets most of the way.
+3. For each one: did it happen, yes, no or can't tell, and on which turns. Also mark whether the transcript holds the whole call.
+4. Behaviors seen on 7 calls or fewer need well over 100 calls each. Five were never seen. Leave them out of coaching for now.
+
+### Risks before turning it on
+
+- Accuracy is unknown for 30 of 31 behaviors.
+- Calls are skipped when the contact has left the list, which removes no-shows more than shows.
+- Name masking is partial. Names other than the client's can still reach the AI provider.
+- A second charge is still possible if someone deliberately asks for a call again, if the provider bills a "too busy" reply, or if a saved record is deleted by hand. A call that reaches Dispatch hours apart under new ids, with different words and a different end time, could also be charged twice.
+
+### Recommended rollout
+
+1. Codex reviews `f6e8a69`.
+2. Decide the rule for contacts who have left the list, and fix the two behaviors with too many unknowns.
+3. Label the 41 calls and score the saved answers. Any fix that changes the AI's instructions needs a new paid check, with a new OK from the owner.
+4. After the owner's separate approval, turn it on for George only, with a low daily limit. Coaching stays off until a behavior passes.
+5. Austin and Gracie later, each with a separate approval.
+
+Rollback: remove `SHOW_PATTERNS_AI` in Vercel and redeploy. There is no database migration.
+
+
+### Codex, final cross-review of f6e8a69
+Please check:
+1. Billing: src/coach/showReviewStore.ts claim. All of one client's reviewed calls share one row, matched by id, by words, or by a booking within 15 minutes. The route sends at most one request per POST. Try to get two sends for one call.
+2. Truckers only: savedScope and workedElsewhere in showReviewStore.ts, traceNumbers in src/reports/showPatterns.ts. Try to get an excluded number through, and try to get a legitimate Truckers booking wrongly refused.
+3. Evidence: src/coach/reply.ts, src/coach/spokenTime.ts and counters() in src/coach/showAnalysis.ts, with phrases not already in test/showEvidence.test.ts.
+4. Spending: src/coach/showSpendCap.ts and test/showPaidRun.test.ts. Can the run pass its limit, write to the live database, or print private data?
+5. Results: 41 of 50 calls analyzed, about $0.52. Nine calls were skipped as "moved" (contact or number no longer on the agent's list), at least 8 of them no-shows. That skews show and no-show comparisons. Recommend a rule that keeps these calls without letting excluded numbers in.
+6. "Agent repeats the agreed time" and "Final recap" came back unknown on 22% and 24% of calls, over the 20% limit. Suggest why from the rules in showAnalysis.ts. Do not loosen the limit.
+7. UI, yours: the billing sentence in app/ui/showInsights.tsx, and an optional "Long quiet stretch" note when a reading has gap.
+
+Report PASS or HOLD, the tests you ran, and any reproduction as a made-up example.
