@@ -115,6 +115,8 @@ export function productFrom(text: string | null | undefined): ProductType {
   if (/\brider\b|\brdr\b/i.test(t)) return 'rider';
   if (/medicare/i.test(t)) return 'medicare_supplement';
   if (/cancer/i.test(t)) return 'cancer';
+  // ACCIDENT HOSPITAL (form A71000) pays a daily hospital benefit; its AD&D is a separate line (agency owner, 2026-12-22)
+  if (/accident\s*hos/i.test(t) && !/AD&D|death|dismem/i.test(t)) return 'hospital';
   if (/acc(ident(al)?)?\.?\s*death|AD&D|dismem|\bA\s*D\s*&\s*D\b|accident/i.test(t)) return 'accident';
   if (/disab|elimination|\bsick\b/i.test(t)) return 'disability';
   if (/dental/i.test(t)) return 'dental';
@@ -242,14 +244,19 @@ function build(): Built {
   }
   for (const e of byKey.values()) e.agentDescription = agentLine(e);
   const planEntries = byKey.size;
+  // a "code" read only from a run-together line (no plan code, no clean row) yields to a glossary term or alias: AD&D was one
+  const junk = (e: DictEntry) => e.kind === 'plan' && !e.planCodes.length && e.sources.every(x => x.parse === 'short-only' || x.parse === 'code-only');
   for (const g of GLOSSARY) {
     const e = fromGlossary(g);
     const prior = byKey.get(e.key);
-    if (prior) { prior.notes.push(`Also in the glossary: ${g.definition ?? 'meaning not confirmed'}`); continue; }
+    if (prior && junk(prior)) byKey.delete(e.key);
+    else if (prior) { prior.notes.push(`Also in the glossary: ${g.definition ?? 'meaning not confirmed'}`); continue; }
     byKey.set(e.key, e);
     for (const a of g.aliases ?? []) if (!byKey.has(codeKey(a))) aliasKeys.set(codeKey(a), e.key);
   }
+  for (const e of [...byKey.values()]) for (const a of e.aliases) { const k = codeKey(a); const other = byKey.get(k); if (k !== e.key && other && junk(other) && other.sources[0]?.parse !== 'glossary' && e.sources[0]?.parse === 'glossary') byKey.delete(k); }
   for (const e of byKey.values()) for (const a of e.aliases) { const k = codeKey(a); if (k !== e.key && !byKey.has(k)) aliasKeys.set(k, e.key); }
+  for (const e of byKey.values()) if (isAccidentHospital(e)) e.notes.unshift(ACCIDENT_HOSPITAL_NOTE);
   // George's confirmations ride on top of whatever the list says
   for (const c of CONFIRMED) {
     const e = byKey.get(codeKey(c.code));
@@ -307,6 +314,11 @@ export function agentLine(e: DictEntry): string | null {
         : /annual(ly)?\s*renew/i.test(words) ? 'Annually renewable term life' : 'Term life insurance';
       break;
     }
+    case 'hospital': {
+      if (isAccidentHospital(e)) { what = 'Accident hospital policy. The coverage on its line is the daily hospital benefit, not a death benefit; its AD&D line is included in the premium'; break; }
+      what = 'Hospital indemnity policy';
+      break;
+    }
     case 'whole_life': {
       const pay = words.match(/(\d+)\s*pay/i);
       what = /sngl\s*pr|single\s*prem/i.test(words) ? 'Single-premium whole life' : /senior/i.test(words) ? (/grade?d/i.test(words) ? 'Senior graded whole life' : 'Senior whole life')
@@ -340,6 +352,10 @@ export const CONFIRMED: { code: string; note: string }[] = [
   { code: 'STRC10FN', note: 'Confirmed by the agency owner (2026-12-22): STRC10FN is 10-year renewable and convertible term insurance. Counts as term and as life coverage, never whole life or accidental. Exact code only.' },
 ];
 /** Families George confirmed: every code that starts with the prefix. */
+/** AIL's A71000 accident hospital plans (the form the agency owner described). Other "ACCIDENT HOSPITAL" rows stay hospital indemnity, unconfirmed. */
+export const isAccidentHospital = (e: Pick<DictEntry, 'productType' | 'forms' | 'definition' | 'sources'>) => e.productType === 'hospital'
+  && e.forms.some(f => /^A71[0O]{3}$/i.test(f));
+export const ACCIDENT_HOSPITAL_NOTE = 'Agency owner (2026-12-22): on an A71000 accident hospital policy the plan line\'s coverage is the daily hospital benefit ($100 a day per unit) and the AD&D line ($10,000 per unit) is a standard benefit included in the same premium, so it shows $0.00. Benefits reduce to half at age 65 for the same premium.';
 export const CONFIRMED_FAMILIES: { prefix: string; productType: ProductType; note: string }[] = [
   { prefix: 'LWLR', productType: 'whole_life', note: 'Confirmed by the agency owner (2026-12-22): LWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },
   { prefix: 'RWLR', productType: 'whole_life', note: 'Confirmed by the agency owner (2026-12-22): RWLR plans are whole life, policy form 21000, 4.5% cash value, $1,000-$15,099 face ages 0-17 / $1,000-$30,099 ages 18+.' },

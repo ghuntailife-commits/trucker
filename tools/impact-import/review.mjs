@@ -1,3 +1,4 @@
+import {parseHeld,selectHeld} from './held.mjs';
 import {inbox,openDetail,details} from './page.mjs';
 import {SITES,Refused,fill} from './dispatch.mjs';
 import {reconcile} from './batch.mjs';
@@ -70,7 +71,13 @@ async function scan(run){
     await getPage(run,1);
   }
   if(!run.urls.length)throw Error('No POS entries in this inbox.');
-  status(run.urls.length+' POS entries ready. '+(total-run.urls.length)+' other entries excluded.');
+  if(run.requests){
+    Object.assign(run,selectHeld(run.requests,run.names,run.urls));
+    run.requests=null;
+    $('retryList').value='';
+    $('capture').textContent='Read '+run.urls.length+' held entries';
+    status('Matched '+run.urls.length+' held entries out of '+$('pos').textContent+' POS entries. Check the count before reading.');
+  }else status(run.urls.length+' POS entries ready. '+(total-run.urls.length)+' other entries excluded.');
   $('capture').hidden=false;
 }
 async function readOne(run,url){
@@ -139,14 +146,15 @@ async function capture(run){
     await delay(650);
   }
   active(run);
-  const pages=run.pages,warnings=pages.flatMap((page,i)=>/additional policies/i.test(page.text||'')?[i+1]:[]);
+  const position=i=>run.positions?.[i]??i+1;
+  const pages=run.pages,warnings=pages.flatMap((page,i)=>/additional policies/i.test(page.text||'')?[position(i)]:[]);
   const result=reconcile(pages);
   $('unique').textContent=result.count;
   const notes=[];
   if(result.held.length)notes.push('Held POS entries excluded from transfer · '+result.held.length+'. Check them by hand in Impact.');
   $('held').replaceChildren(...result.held.map(h=>{
     const item=document.createElement('li');
-    item.textContent=h.position+'. '+(run.names[h.position-1]||'POS entry')+' ('+h.reason+')';
+    item.textContent=position(h.position-1)+'. '+(run.names[h.position-1]||'POS entry')+' ('+h.reason+')';
     return item;
   }));
   if(result.pending)notes.push('Pending copies ignored · '+result.pending+'. Kept the earlier policy records.');
@@ -163,10 +171,13 @@ async function capture(run){
     status('Test only. Entries checked · '+pages.length+'. Unique policies · '+result.count+'. Plan rows including repeats · '+result.rows+'. Nothing transferred or saved.');
     return;
   }
-  status('Review required. '+run.result.count+' unique policies and '+run.result.repeats+' identical repeats. No records saved.');
+  status((run.positions?'Held entries only. Compare with the original batch before saving. ':'Review required. ')+run.result.count+' unique policies and '+run.result.repeats+' identical repeats. No records saved.');
 }
 function clear(message,keepCounts=false){
   batch=null;
+  $('retryPanel').hidden=false;
+  $('retryList').value='';
+  $('capture').textContent='Read POS details';
   $('review').hidden=$('capture').hidden=$('resume').hidden=$('testnote').hidden=true;
   $('stop').disabled=$('send').disabled=true;
   $('issues').textContent='';
@@ -193,10 +204,16 @@ function start(task){
 }
 $('scan').onclick=()=>begin(false);
 $('sample').onclick=()=>begin(true);
-function begin(sample){
+$('retry').onclick=()=>{
+  try {begin(false,parseHeld($('retryList').value))}
+  catch(error){status(error.message)}
+};
+function begin(sample,requests=null){
   if(!Number.isInteger(source)||source<=0){status('Open your Impact inbox and click the extension there.');return;}
   if(batch)return;
-  batch={urls:[],names:[],pages:[],sample};
+  $('retryPanel').hidden=true;
+  $('retryList').value='';
+  batch={urls:[],names:[],pages:[],sample,requests};
   $('routing').hidden=true;
   $('held').replaceChildren();
   $('sample').disabled=true;

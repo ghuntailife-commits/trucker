@@ -65,7 +65,7 @@ test('keep issued policy over its marked pending copy, including a copy without 
  assert.equal(reconcile([text.replace('LANE AVERY\n20','OTHER NAME\n20').replace('Submitted','Active'),b]).held.length,1);
 });
 test('exclude malformed riders in any policy without discarding unrelated pages',()=>{
- for(const rider of ['ADB 100 1.00 01/50 40','ADB 100.00 1.00','AD&D 100.00 1.00 01/50 40',
+ for(const rider of ['ADB 100 1.00 01/50 40','ADB 100.00 1.00','AD&D 100.00 1.00 01/50','BAD&D 100.00 1.00 01/50 40',
     'ABCDEFGHIJK 100.00 1.00 01/50 40','ADB $100.00 1.00 01/50 40']){
    const text=a.replace('Comments:',rider+'\nComments:');
    const result=reconcile([{text,rows:[2]},b]);
@@ -119,14 +119,14 @@ function chromeWith(tabs,{between}={}){
   const log={sent:[],asked:0,front:null,window:null};
   return {log,
     tabs:{query:async({url})=>{log.sites=url;return tabs.map((t,i)=>({id:i+1,windowId:t.window||1,discarded:t.asleep}))},
-      get:async id=>{const t=tabs[id-1];if(t.state==='closed')throw Error('No tab with id: '+id);return {id,url:t.state==='left'?'https://example.com/':'https://dispatchdialer.com/'}},
+      get:async id=>{const t=tabs[id-1];if(t.state==='closed')throw Error('No tab with id: '+id+'.');if(t.get)return t.get(id);return {id,url:t.state==='left'?'https://example.com/':'https://dispatchdialer.com/'}},
       update:async id=>{log.front=id;return {id,windowId:tabs[id-1].movedTo||tabs[id-1].window||1}}},
     windows:{update:async(id,o)=>{if(o.focused)log.window=id}},
     scripting:{executeScript:async({target,args})=>{
       const t=tabs[target.tabId-1];
       if(t.state==='error page')throw Error('Frame with ID 0 is showing error page');
       if(t.state==='closed')throw Error('No tab with id: '+target.tabId);
-      if(t.state==='left'||t.state==='denied')throw Error('Cannot access contents of the page');
+      if(t.state==='left'||t.state==='denied'||t.get)throw Error('Cannot access contents of the page');
       if(t.state==='hangs')return new Promise(()=>{});
       if(!args.length){log.asked++;assert.equal(target.documentIds,undefined);const r=[{result:t.state,documentId:t.page||'page'+target.tabId}];if(log.asked===tabs.filter(x=>!x.asleep).length)between?.(tabs);return r}
       if(target.documentIds[0]!==(t.page||'page'+target.tabId))throw Error('No document with id');
@@ -157,6 +157,33 @@ test('a Dispatch tab that cannot be checked stops the fill unless Chrome confirm
   await refused([{state:'denied'},{state:'empty',window:2}],'blocked');
   for(const away of ['closed','left']){const c=chromeWith([{state:'empty'},{state:away}]);await fill(c,'POLICY',30);assert.deepEqual(c.log.sent,[[1,'POLICY']])}
 });
+test('only a positive answer from Chrome lets a tab that could not be checked be skipped',async()=>{
+  const cases={
+    'generic error':()=>{throw Error('Something went wrong')},
+    'transient error':()=>{throw Error('Tabs cannot be edited right now (user may be dragging a tab).')},
+    'no tab object':()=>undefined,
+    'missing url':id=>({id}),
+    'empty url':id=>({id,url:''}),
+    'redacted url, pending elsewhere':id=>({id,pendingUrl:'https://example.com/'}),
+    'leaving, still loading Dispatch':id=>({id,url:'https://example.com/',pendingUrl:'https://www.dispatchdialer.com/pos'}),
+    'still on Dispatch':id=>({id,url:'https://dispatchdialer.com/pos'}),
+    'bare Dispatch address':id=>({id,url:'https://www.dispatchdialer.com'}),
+  };
+  for(const [name,get] of Object.entries(cases)){
+    const c=chromeWith([{state:'empty'},{state:'x',get}]);
+    await assert.rejects(fill(c,'POLICY',30),error=>error.why==='blocked',name);assert.deepEqual(c.log.sent,[],name);
+  }
+  const away={
+    'confirmed closed':null,
+    'confirmed departure':id=>({id,url:'https://example.com/'}),
+    'departed, loading elsewhere':id=>({id,url:'https://mobile.impact.ailife.com/Lead/Inbox',pendingUrl:'https://example.com/'}),
+    'look-alike host':id=>({id,url:'https://dispatchdialer.com.example.net/'}),
+  };
+  for(const [name,get] of Object.entries(away)){
+    const c=chromeWith([{state:'empty'},get?{state:'x',get}:{state:'closed'}]);
+    await fill(c,'POLICY',30);assert.deepEqual(c.log.sent,[[1,'POLICY']],name);
+  }
+});
 test('text that is already there, a preview, or a busy box is left alone, each with its own message',async()=>{
   for(const state of ['text','preview','locked'])await refused([{state:'none'},{state}],state);
   assert.equal(new Set(Object.values(SAY)).size,Object.keys(SAY).length);
@@ -169,4 +196,26 @@ test('the page is checked again right before the text goes in',async()=>{
 test('a large batch keeps every policy',()=>{
   const n=1500,result=reconcile(Array.from({length:n},(_,i)=>fixture(String(2000000+i)).replace('20 TEST',i+' TEST')));
   assert.equal(result.count,n);assert.equal(new Set(result.text.match(/PolicyNumber \d+/g)).size,n);
+});
+
+import {parseHeld,selectHeld} from './held.mjs';
+test('retry reads only requested, verified positions even with Combined names',()=>{
+ const names=Array.from({length:175},(_,i)=>'TEST, PERSON '+(i+1)+' Combined (1)');
+ const urls=names.map((_,i)=>'url-'+i);
+ const indexes=Array.from({length:26},(_,i)=>i*6+2);
+ const list=indexes.map(i=>(i+1)+'. '+names[i]+' (Plan row mismatch)').join('\r\n');
+ const requested=parseHeld(list);
+ const result=selectHeld(requested,names,urls);
+ assert.deepEqual(result.urls,indexes.map(i=>urls[i]));
+ assert.deepEqual(result.positions,indexes.map(i=>i+1));
+ assert.throws(()=>selectHeld(requested,names.slice(1),urls));
+ assert.throws(()=>selectHeld(requested,[...names,names[2]],urls));
+ assert.throws(()=>parseHeld(list+'\n'+list));
+ assert.throws(()=>parseHeld('3, 9, 15'));
+ assert.throws(()=>parseHeld(''));
+});
+test('AD&D rows preserve the original code, amount and zero premium',()=>{
+ const text=a.replace('Comments:', 'AD&D 50000.00 0.00 01/50 40\nComments:');
+ assert.equal(reconcile([{text,rows:[2]}]).count,1);
+ assert.deepEqual(checkPage({text,rows:[2]})[0].plans[1],{plan:'AD&D',coverage:50000,annPrem:0,cease:'01/50',age:'40'});
 });

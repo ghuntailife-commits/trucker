@@ -6,14 +6,16 @@ import {resolve} from 'node:path';
 import {readFileSync,writeFileSync} from 'node:fs';
 const root=process.argv.slice(2).find(a=>!a.startsWith('--'))??'.';
 const result=await build({absWorkingDir:resolve(root),stdin:{resolveDir:resolve(root),contents:
-  "export {allEntries} from './src/ail/dictionary'; export {classifyCoverage,calculationKind} from './src/ail/coverage'"},
+  "export {allEntries,isAccidentHospital} from './src/ail/dictionary'; export {classifyCoverage,calculationKind} from './src/ail/coverage'"},
   platform:'node',format:'esm',bundle:true,write:false});
-const {allEntries,classifyCoverage,calculationKind}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
-const rows={term:[],senior:[],hold:[],approved:[]};
+const {allEntries,isAccidentHospital,classifyCoverage,calculationKind}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const rows={term:[],senior:[],hold:[],approved:[],hospital:[]};
 for(const entry of allEntries()){
   if(entry.kind!=='plan')continue;
   const code=entry.code.toUpperCase().trim();
   const c=classifyCoverage(code);
+  // A71000 accident hospital: the line's amount is a daily hospital benefit, never life or AD&D (agency owner, 2026-12-22)
+  if(isAccidentHospital(entry)&&!entry.conflicts.length){rows.hospital.push(code);continue;}
   // Hold all ambiguous WLS variants, including WLSMS which has a WL comment on a Select Life form.
   if(/^[LNRX]?WLS/.test(code) && (c.kind!=='wl'||entry.sources.some(s=>/Select Life|\b21000\b/i.test(s.text)))){
     rows.hold.push(code);continue;
@@ -24,7 +26,7 @@ for(const entry of allEntries()){
   else continue;
   if(calculationKind(code)===c.kind)rows.approved.push(code);
 }
-if(!rows.term.length||!rows.senior.length||!rows.hold.includes('WLSMS'))throw Error('Unexpected AIL source');
+if(!rows.term.length||!rows.senior.length||!rows.hold.includes('WLSMS')||!rows.hospital.includes('A71MRIFL'))throw Error('Unexpected AIL source');
 for(const list of Object.values(rows))list.sort();
 const file='src/pos/ailIndex.json',json=JSON.stringify(rows,null,2)+'\n';
 if(process.argv.includes('--check')){

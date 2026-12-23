@@ -13,6 +13,9 @@ button.primary{color:white;background:#23447b;border-color:#23447b}button:disabl
 progress{width:100%;accent-color:#237a48}#status{color:#172036;font-weight:600}#issues{color:#973122}
 label{display:block;margin:14px 0}input{accent-color:#237a48}footer{border-top:1px solid #dde3ed;margin-top:20px;padding-top:12px}
 @media(prefers-color-scheme:dark){body{background:#10192a;color:#eef3fa}section{background:#1b283e;border-color:#30425d}p,small,header span,#held{color:#b9c6dc}dl{background:#173932}dd{color:#a4edc0}#issues{color:#ffacac}#status{color:white}button,select{background:#22334d;color:white;border-color:#455674}}
+#retryPanel{margin:16px 0;padding:12px;border:1px solid #8799b66b;border-radius:10px}
+summary{cursor:pointer;font-weight:600}
+textarea{display:block;width:100%;padding:10px;border-radius:8px;background:transparent;color:inherit;font:inherit;border:1px solid #8799b6}
 </style>
 <main>
 <header>Dispatch <span>POS &nbsp; / &nbsp; Impact Mobile</span></header>
@@ -28,6 +31,11 @@ label{display:block;margin:14px 0}input{accent-color:#237a48}footer{border-top:1
 <button class="primary" id="capture" hidden>Read POS details</button>
 <button class="primary" id="resume" hidden>Resume</button>
 <button id="stop" disabled>Stop and clear</button>
+<details id="retryPanel"><summary>Retry held entries only</summary>
+<p>Use the same Impact account, inbox and order. Paste just the numbered lines from the held list, including the reasons. Names stay in this tab. The assistant checks the inbox again and opens only matching POS details.</p>
+<label>Held entries<textarea id="retryList" rows="4" spellcheck="false" autocomplete="off" placeholder="Paste the numbered lines here"></textarea></label>
+<button id="retry">Check held entries</button>
+</details>
 <div id="review" hidden><h2>Review in Dispatch</h2>
 <p id="testnote" hidden><strong>This is a test.</strong> Compare the Dispatch preview with Impact, then press Cancel in Dispatch. Do not press Save.</p>
 <p>In Dispatch, open POS and press Import policies. Leave the box empty. Other Dispatch tabs can stay open. The assistant finds the right one.</p>
