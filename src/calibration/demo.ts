@@ -136,7 +136,7 @@ export function memory(saved:Saved,clock:()=>number=Date.now):Store{
   return {
     all:async()=>structuredClone(saved),
     async addBatch(b,calls){
-      if(calls.some(c=>saved.calls.some(x=>x.call===c.call)))return 'taken';
+      if(calls.some(c=>saved.calls.some(x=>x.call===c.call||x.household===c.household)))return 'taken';
       const batch=id();saved.batches.push({...b,id:batch,at:clock()});saved.calls.push(...calls.map((c,place)=>({...c,batch,place})));return batch;
     },
     async addReviews(rows){
@@ -145,16 +145,16 @@ export function memory(saved:Saved,clock:()=>number=Date.now):Store{
     },
     async addNote(n){saved.notes.push({...n,at:clock()})},
     async drop(batch,call){for(const k of ['calls','reviews','notes'] as const)(saved[k] as {batch:string;call:string}[])=(saved[k] as {batch:string;call:string}[]).filter(x=>x.batch!==batch||x.call!==call)},
-    async forget(call){for(const k of ['predictions','calls','reviews','notes'] as const)(saved[k] as {call:string}[])=call?(saved[k] as {call:string}[]).filter(x=>x.call!==call):[];if(!call)saved.batches=[]}
+    async forget(home){const theirs=new Set(saved.predictions.filter(p=>p.household===home).map(p=>p.call));for(const k of ['predictions','calls','reviews','notes'] as const)(saved[k] as {call:string}[])=home?(saved[k] as {call:string}[]).filter(x=>!theirs.has(x.call)):[];if(!home)saved.batches=[]}
   };
 }
-export const predicted=(c:DemoCall,i:number):Predicted=>({id:'p'+c.id,call:'c'+c.id,source:{id:c.id,booked:c.day,index:i},rev:revisionOf(said(c)),version:'demo',answers:c.ai,at:c.day});
+export const predicted=(c:DemoCall,i:number):Predicted=>({id:'p'+c.id,call:'c'+c.id,household:'h'+c.id,source:{id:c.id,booked:c.day,index:i},rev:revisionOf(said(c)),version:'demo',answers:c.ai,at:c.day});
 const yes=(...turns:number[])=>({answer:'yes' as const,turns}),no={answer:'no' as const,turns:[] as number[]};
 const DONE=[[yes(5,6),yes(5,6),yes(6,7),yes(9),yes(10),yes(11)],[yes(3,4),no,yes(4,5),no,no,yes(7)],[no,no,yes(4,5),yes(7),yes(8),no]];
 /** Three calls judged, three to go, two waiting. */
 export function demoSaved():Saved{
   const predictions=CALLS.map(predicted),now=Date.now();
-  return {predictions,batches:[{id:'one',mode:'blind',behaviors:FOCUS,at:now}],notes:[],calls:predictions.slice(0,6).map((p,place)=>({batch:'one',call:p.call,prediction:p.id,place})),
+  return {predictions,batches:[{id:'one',mode:'blind',behaviors:FOCUS,at:now}],notes:[],calls:predictions.slice(0,6).map((p,place)=>({batch:'one',call:p.call,household:p.household,prediction:p.id,place})),
     reviews:DONE.flatMap((d,i)=>FOCUS.map((behavior,j)=>({batch:'one',call:predictions[i].call,behavior,definition:definitionOf(behavior),...d[j],first:true,at:now})))};
 }
 let store:Store|undefined;

@@ -29,7 +29,7 @@ export function verdict(mine:{answer:Answer;turns:number[]},ai:Prediction):Verdi
   return mine.turns.length&&!ai.turns.some(t=>mine.turns.includes(t))?'evidence':'correct';
 }
 export type Tally={reviewed:number;tp:number;fp:number;tn:number;fn:number;unknown:number;/** the person said yes and the AI couldn't tell */unknownYes:number;excluded:number;cited:number;miscited:number;
-  /** real examples and counterexamples, whatever the AI said */yes:number;no:number;precision:Rate;recall:Rate;/** real ones caught when an unknown counts as not caught */caught:Rate;f1:number|null;unknownRate:Rate;evidence:Rate;agreement:Rate};
+  /** real examples and counterexamples, whatever the AI said */yes:number;no:number;/** the same, only where the AI gave an answer. The gate counts these */judgedYes:number;judgedNo:number;precision:Rate;recall:Rate;/** real ones caught when an unknown counts as not caught */caught:Rate;f1:number|null;unknownRate:Rate;evidence:Rate;agreement:Rate};
 export type Pair={mine:{answer:Answer;turns:number[]};ai:Prediction};
 export function tally(rows:Pair[]):Tally{
   const t={reviewed:rows.length,tp:0,fp:0,tn:0,fn:0,unknown:0,unknownYes:0,excluded:0,cited:0,miscited:0,yes:0,no:0};
@@ -45,7 +45,7 @@ export function tally(rows:Pair[]):Tally{
   }
   const precision=rate(t.tp,t.tp+t.fp),recall=rate(t.tp,t.tp+t.fn),judged=t.tp+t.fp+t.tn+t.fn;
   const p=precision.value,r=recall.value;
-  return {...t,precision,recall,caught:rate(t.tp,t.yes),f1:p==null||r==null?null:p+r?2*p*r/(p+r):0,
+  return {...t,judgedYes:t.tp+t.fn,judgedNo:t.tn+t.fp,precision,recall,caught:rate(t.tp,t.yes),f1:p==null||r==null?null:p+r?2*p*r/(p+r):0,
     unknownRate:rate(t.unknown,judged+t.unknown),evidence:rate(t.cited-t.miscited,t.cited),agreement:rate(t.tp+t.tn,judged)};
 }
 

@@ -203,9 +203,10 @@ button.time:hover{color:var(--link)}
   .over .table td:nth-child(2){grid-column:1/-1}
   .over .table td:nth-child(n+3)::before{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
   .over .table td:nth-child(3)::before{content:'Right when it says yes'}
-  .over .table td:nth-child(4)::before{content:'Found when it happened'}
-  .over .table td:nth-child(5)::before{content:'Couldn’t tell'}
-  .over .table td:nth-child(6)::before{content:'Right lines'}
+  .over .table td:nth-child(4)::before{content:'Found when it answered'}
+  .over .table td:nth-child(5)::before{content:'Found, all calls'}
+  .over .table td:nth-child(6)::before{content:'Couldn’t tell'}
+  .over .table td:nth-child(7)::before{content:'Right lines'}
   .over .fig{display:grid;gap:0}.over .fig small{text-align:left}
   /* review: read above, answer below */
   .review{display:flex;flex-direction:column;height:auto;min-height:0;border:0;background:none;border-radius:0;overflow:visible;margin:0 -12px}

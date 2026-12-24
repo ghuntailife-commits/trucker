@@ -56,7 +56,7 @@ export function CalibrationPage(){
 
 /* ---------- Overview ---------- */
 const Num=({r}:{r:Rate})=><span className={s.fig}>{pct(r.value)}<small>{range(r)}</small></span>;
-const Meter=({yes,no}:{yes:number;no:number})=><span className={s.meter} title={`${yes} calls where it happened, ${no} where it didn’t`}>{([['yes',yes,GATE.yes],['no',no,GATE.no]] as const).map(([k,n,goal])=><span key={k}><i><i data-full={n>=goal||undefined} style={{width:Math.min(1,n/goal)*100+'%'}}/></i>{n} {k}</span>)}</span>;
+const Meter=({yes,no}:{yes:number;no:number})=><span className={s.meter} title={`The AI gave an answer on ${yes} calls where it happened and ${no} where it didn’t`}>{([['yes',yes,GATE.yes],['no',no,GATE.no]] as const).map(([k,n,goal])=><span key={k}><i><i data-full={n>=goal||undefined} style={{width:Math.min(1,n/goal)*100+'%'}}/></i>{n} {k}</span>)}</span>;
 function Overview({home,resume,pick,reload,wipe}:{home:Home;resume:(b:Batch)=>void;pick:()=>void;reload:()=>Promise<unknown>;wipe:()=>void}){
   const b=home.batches.find(x=>left(x).length),n=b?left(b).length:0,done=home.batches.reduce((t,x)=>t+x.calls.length-left(x).length,0),nothing=!home.waiting&&!home.batches.length;
   const [mode,setMode]=useState<Mode>('blind');
@@ -71,9 +71,9 @@ function Overview({home,resume,pick,reload,wipe}:{home:Home;resume:(b:Batch)=>vo
     {!nothing&&<section className={s.block}>
       <div className={s.head}><h2>How the AI is doing, one behavior at a time</h2><p>{mode==='blind'?'From calls you judged before seeing the AI’s answer.':'You saw the AI’s answer first, so this shows how often you agreed, not how accurate it is.'} Nothing here turns anything on.</p></div>
       <div className="seg mini" role="group" aria-label="Which reviews">{(['blind','assisted'] as const).map(m=><button key={m} className={mode===m?'on':''} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='blind'?'Blind':'Assisted'}</button>)}</div>
-      <div className={s.scroll}><table className={s.table}><thead><tr><th>Behavior</th><th>Real examples <small>at least {GATE.yes} each</small></th><th className={s.num}>{mode==='blind'?'Right when it says yes':'Agreed when AI said yes'}</th><th className={s.num}>Found when it happened</th><th className={s.num}>Couldn’t tell</th><th className={s.num}>Right lines</th></tr></thead>
-        <tbody>{home.scores.map(x=>{const t=x[mode];return <tr key={x.behavior}><td>{behavior(x.behavior).name}</td><td><Meter yes={t.yes} no={t.no}/></td><td className={s.num}><Num r={t.precision}/></td><td className={s.num}><Num r={t.recall}/></td><td className={s.num}><span className={(t.unknownRate.value??0)>GATE.unknown?s.over20:undefined}>{pct(t.unknownRate.value)}</span></td><td className={s.num}>{pct(t.evidence.value)}</td></tr>})}</tbody></table></div>
-      <p className="hint">The small numbers are the likely range. With only a few calls, it’s wide. “Found when it happened” leaves out calls where the AI couldn’t tell.{home.stale?` ${plural(home.stale,'older answer')} left out because the behavior’s wording changed.`:''}</p>
+      <div className={s.scroll}><table className={s.table}><thead><tr><th>Behavior</th><th>Answered examples <small>at least {GATE.yes} each</small></th><th className={s.num}>{mode==='blind'?'Right when it says yes':'Agreed when AI said yes'}</th><th className={s.num}>Found when it answered</th><th className={s.num}>Found, all calls</th><th className={s.num}>Couldn’t tell</th><th className={s.num}>Right lines</th></tr></thead>
+        <tbody>{home.scores.map(x=>{const t=x[mode];return <tr key={x.behavior}><td>{behavior(x.behavior).name}</td><td><Meter yes={t.judgedYes} no={t.judgedNo}/></td><td className={s.num}><Num r={t.precision}/></td><td className={s.num}><Num r={t.recall}/></td><td className={s.num}><Num r={t.caught}/></td><td className={s.num}><span className={(t.unknownRate.value??0)>GATE.unknown?s.over20:undefined}>{pct(t.unknownRate.value)}</span></td><td className={s.num}>{pct(t.evidence.value)}</td></tr>})}</tbody></table></div>
+      <p className="hint">The small numbers are the likely range. With only a few calls, it’s wide. “Found, all calls” counts “couldn’t tell” as a miss. This is practice: it shows where the AI slips, and can’t clear a behavior for use.{home.stale?` ${plural(home.stale,'older answer')} left out because the behavior’s wording changed.`:''}</p>
     </section>}
     {home.batches.length>0&&<section className={s.block}><div className={s.head}><h2>Your batches</h2></div>
       <ul className={s.batches}>{home.batches.map(x=>{const k=x.calls.length-left(x).length;return <li key={x.id}><button onClick={()=>resume(x)}><b>{date(x.at)}</b><span>{x.mode==='blind'?'Blind':'Assisted'} · {plural(x.behaviors.length,'behavior')}</span><i className={s.bar}><i style={{width:k/x.calls.length*100+'%'}}/></i><em>{k} of {x.calls.length}</em></button></li>})}</ul></section>}
@@ -137,7 +137,7 @@ function Review({batch:b,batches,at,go,resume,reload,pick,help,blocked}:{batch:B
   const next=()=>{const todo=rest.filter(x=>x.call!==id),after=todo.find(x=>b.calls.indexOf(x)>pos)??todo[0]??b.calls[pos+1];if(after)go({batch:b.id,call:after.call})};
   const to=(i:number)=>{const x=b.calls[i];if(x&&!busy){setQueue(false);go({batch:b.id,call:x.call})}};
   const remove=(forget:boolean)=>void run(async()=>{
-    if(forget&&!window.confirm('Delete this call’s AI answers and everything you said about it? This can’t be undone.'))return;
+    if(forget&&!window.confirm('Delete this person’s saved AI answers and everything you said about them here? This can’t be undone.'))return;
     if(forget)await ask({action:'forget',call:id});else await ask({action:'drop',...at});
     keepDraft(at,null);const h=await reload(),x=h?.batches.find(y=>y.id===b.id);
     if(x)go({batch:x.id,call:(left(x)[0]??x.calls[0]).call});

@@ -5,6 +5,7 @@ begin;
 create table public.calibration_predictions(
   id uuid primary key default gen_random_uuid(),
   call text not null check(call ~ '^[0-9a-f]{32}$'),       -- fingerprint of the phone call's id
+  household text not null check(household ~ '^[0-9a-f]{32}$'), -- fingerprint of the client's number
   source jsonb not null,                                    -- where the transcript and booking are: {id,booked,index}
   rev text not null,                                        -- fingerprint of the exact lines the line numbers point into
   version text not null,                                    -- fingerprint of the model, instructions and evidence rules
@@ -21,6 +22,7 @@ create table public.calibration_batches(
 create table public.calibration_calls(
   batch uuid not null references public.calibration_batches on delete cascade,
   call text not null unique,                                -- a call is judged once, even if two batches start together
+  household text not null unique,                           -- and so is a person, whichever of their calls came up
   prediction uuid not null references public.calibration_predictions on delete cascade,
   place integer not null,
   primary key(batch,call)

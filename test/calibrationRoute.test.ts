@@ -63,7 +63,7 @@ it('goes from saved AI answers to a locked blind review, and the AI is never ask
   expect((await call({action:'bring',row:file})).json).toEqual({added:1,already:0,left:{}});
   expect((await call({action:'bring',row:file})).json).toEqual({added:0,already:1,left:{}});
   const kept=JSON.stringify(h.t.calibration_predictions);
-  expect(kept).not.toMatch(/Friday|count on|2025550114|Test|Person/);
+  expect(kept).not.toMatch(/Friday|count on|2025550114|Test|Person/);expect(h.t.calibration_predictions[0].household).toBe(file.part);
   const {batch}=(await call({action:'start',mode:'blind',size:5,behaviors:FOCUS})).json,home=(await call({action:'home'})).json as Home,id=home.batches[0].calls[0].call;
   const seen=await call({action:'open',batch,call:id}),o=seen.json as Opened;
   expect(seen.cache).toBe('private, no-store');expect(o.ai).toBeUndefined();expect(o).toMatchObject({secs:45,audio:'https://x.test/rec',lines:[{agent:true,at:1},{agent:false,at:9},{agent:true,at:14},{agent:false,at:null}]});

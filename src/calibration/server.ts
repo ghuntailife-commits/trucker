@@ -47,11 +47,11 @@ export function calibrationStore(db:SupabaseClient):Store{
     },
     addNote:async n=>must(await db.from(T('notes')).insert(n)),
     drop:async(batch,call)=>must(await db.from(T('calls')).delete().eq('batch',batch).eq('call',call)),
-    async forget(call){
+    async forget(household){
       // Everything judged about a call hangs from its AI answers, so removing those removes it all in one step.
       const gone=db.from(T('predictions')).delete();
-      must(await (call?gone.eq('call',call):gone.not('id','is',null)));
-      if(!call)must(await db.from(T('batches')).delete().not('id','is',null));
+      must(await (household?gone.eq('household',household):gone.not('id','is',null)));
+      if(!household)must(await db.from(T('batches')).delete().not('id','is',null));
     }
   };
 }
@@ -102,7 +102,7 @@ export async function bringIn(db:SupabaseClient,row:SavedRow):Promise<{added:num
         const source:Source={id:t.id,booked,index},got=await eligibleCall(db,OWNER,source);
         if('error' in got)throw Error(got.error);
         if('skip' in got){why=skipLabels[got.skip];continue}
-        const {error}=await db.from(T('predictions')).insert({call:callKey(got.call.ids[0]),source,rev:saved.rev,version,answers:answersOf(reading)});
+        const {error}=await db.from(T('predictions')).insert({call:callKey(got.call.ids[0]),household:row.part,source,rev:saved.rev,version,answers:answersOf(reading)});
         if(error&&error.code!=='23505')throw Error('Could not save');
         found=true;if(error)out.already++;else out.added++;
         break;

@@ -17,7 +17,7 @@ describe('scoring',()=>{
   });
   it('keeps every kind of row apart, and shows what unknowns hide',()=>{
     const t=tally([...many(8,Y,yes),...many(2,N,yes),...many(6,N,no),...many(2,Y,no),...many(3,Y,dunno),...many(1,N,dunno),...many(4,mine('unsure'),yes),...many(1,Y,ai('yes',9))]);
-    expect(t).toMatchObject({reviewed:27,tp:9,fp:2,tn:6,fn:2,unknown:4,unknownYes:3,excluded:4,yes:14,no:9,cited:9,miscited:1});
+    expect(t).toMatchObject({reviewed:27,tp:9,fp:2,tn:6,fn:2,unknown:4,unknownYes:3,excluded:4,yes:14,no:9,judgedYes:11,judgedNo:8,cited:9,miscited:1});
     expect(t.recall.value).toBeCloseTo(9/11);expect(t.caught.value).toBeCloseTo(9/14);expect(t.unknownRate.value).toBeCloseTo(4/23);
     const e=tally([]);expect([e.precision.value,e.recall.value,e.f1,e.unknownRate.value]).toEqual([null,null,null,null]);
   });
@@ -91,8 +91,26 @@ describe('batches',()=>{
     await go({action:'start',mode:'blind',size:50,behaviors:FOCUS});
     expect(saved.calls.filter(c=>c.call==='cd8')).toMatchObject([{prediction:'newer'}]);
   });
-  it('takes an unjudged call out, but not a judged one',async()=>{
-    await go({action:'drop',batch:'one',call:'cd4'});expect(saved.calls.some(c=>c.call==='cd4')).toBe(false);
+  it('never brings up a second call from someone already reviewed',async()=>{
+    const more=(n:number,household:string)=>saved.predictions.push({...predicted(demoCalls[7],0),id:'x'+n,call:'x'+n,household});
+    more(1,'hd1');more(2,'hd8');more(3,'hd4');   // d1 was judged, d4 is in an open batch, and d8 is still waiting
+    expect((await go<Home>({action:'home'})).waiting).toBe(2);
+    await go({action:'start',mode:'blind',size:50,behaviors:FOCUS});
+    expect(new Set(saved.calls.map(c=>c.household)).size).toBe(saved.calls.length);expect(saved.calls).toHaveLength(8);
+    expect(await memory(saved).addBatch({mode:'blind',behaviors:FOCUS},[{call:'x9',household:'hd1',prediction:'x1'}])).toBe('taken');
+  });
+  it('a call seen with the AI’s answer never comes back for a blind review',async()=>{
+    const {batch}=await go<{batch:string}>({action:'start',mode:'assisted',size:1,behaviors:FOCUS}),{call}=saved.calls.find(c=>c.batch===batch)!;
+    saved.predictions.push({...predicted(demoCalls[7],0),id:'other',call:'other',household:saved.predictions.find(p=>p.call===call)!.household});
+    expect((await open(call,batch)).ai).toBeDefined();
+    await expect(go({action:'drop',batch,call})).rejects.toThrow('can still be judged');
+    const before=(await go<Home>({action:'home'})).waiting;
+    await go({action:'drop',batch,call},async()=>({gone:'Moved'}));
+    expect((await go<Home>({action:'home'})).waiting).toBe(before);expect(saved.predictions.some(p=>p.call===call||p.call==='other')).toBe(false);
+  });
+  it('takes out a call that can’t be judged any more, but not a judged one',async()=>{
+    await expect(go({action:'drop',batch:'one',call:'cd4'})).rejects.toThrow('can still be judged');
+    await go({action:'drop',batch:'one',call:'cd4'},async()=>({gone:'Moved'}));expect(saved.calls.some(c=>c.call==='cd4')).toBe(false);
     await expect(go({action:'drop',batch:'one',call:'cd1'})).rejects.toThrow('already judged');
   });
 });

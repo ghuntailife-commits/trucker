@@ -9,9 +9,9 @@ export const FOCUS:Cue[]=['agree','repeat','confirm','ask','promise','recap'];
 export const MOST=50,NOTE_DAYS=365;
 export type Answers=Partial<Record<Cue,Prediction>>;
 export type Source={id:string;booked:number;index:number};
-export type Predicted={id:string;call:string;source:Source;rev:string;version:string;answers:Answers;at:number};
+export type Predicted={id:string;call:string;/** fingerprint of the client's number, so one person is judged once */household:string;source:Source;rev:string;version:string;answers:Answers;at:number};
 export type Batch={id:string;mode:Mode;behaviors:Cue[];at:number};
-export type Placed={batch:string;call:string;prediction:string;place:number};
+export type Placed={batch:string;call:string;household:string;prediction:string;place:number};
 export type Review={batch:string;call:string;behavior:Cue;definition:string;answer:Answer;turns:number[];first:boolean;why?:Why;at:number};
 export type Note={batch:string;call:string;behavior:Cue;note:string;at:number};
 type New<T>=Omit<T,'id'|'at'>;
@@ -19,11 +19,11 @@ export type Saved={predictions:Predicted[];batches:Batch[];calls:Placed[];review
 /** Every write either happens whole or not at all. 'taken' means someone got there first. Reads throw if anything is missing. */
 export type Store={
   all():Promise<Saved>;
-  addBatch(b:New<Batch>,calls:{call:string;prediction:string}[]):Promise<string|'taken'>;
+  addBatch(b:New<Batch>,calls:{call:string;household:string;prediction:string}[]):Promise<string|'taken'>;
   addReviews(rows:New<Review>[]):Promise<'ok'|'taken'>;
   addNote(n:New<Note>):Promise<void>;
   /** Takes a call out of a batch, with anything judged on it. */drop(batch:string,call:string):Promise<void>;
-  /** Forgets one call everywhere, or everything. */forget(call:string|null):Promise<void>;
+  /** Forgets one person's calls everywhere, or everything. */forget(household:string|null):Promise<void>;
 };
 export type Line={agent:boolean;text:string;at:number|null};
 export type Loaded={lines:Line[];rev:string;day:number;secs:number|null;/** hours between the booking and the appointment aren't shown: they hint at the outcome */audio?:string;gaps?:true};
@@ -60,24 +60,32 @@ export class Refused extends Error{constructor(message:string,readonly status:40
 
 const same=<T,>(a:T[],b:T[])=>a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x));
 const DAY=86_400_000;
-export const waiting=(s:Saved)=>{
-  // The newest answers for each call that is in no batch yet.
-  const used=new Set(s.calls.map(c=>c.call)),newest=new Map<string,Predicted>();
-  for(const p of s.predictions)if(!used.has(p.call)&&FOCUS.every(k=>p.answers[k])&&(newest.get(p.call)?.at??-1)<p.at)newest.set(p.call,p);
-  return [...newest.values()];
+/** Who can still be reviewed: one call each, for people in no batch yet. Once someone has been in a batch, blind or not,
+ *  none of their calls come up again, because a second call from the same person isn't a fresh look. */
+export const waiting=(s:Saved,random:()=>number=Math.random)=>{
+  const used=new Set(s.calls.map(c=>c.household)),newest=new Map<string,Predicted>();
+  for(const p of s.predictions)if(!used.has(p.household)&&FOCUS.every(k=>p.answers[k])&&(newest.get(p.call)?.at??-1)<p.at)newest.set(p.call,p);
+  const homes=new Map<string,Predicted[]>();
+  for(const p of newest.values())homes.set(p.household,[...(homes.get(p.household)??[]),p]);
+  return [...homes.values()].map(ps=>ps[Math.floor(random()*ps.length)]);
 };
 function shuffle<T>(xs:T[],random:()=>number){const a=[...xs];for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 
 export async function calibrate(store:Store,load:Load,a:Action,o:{now?:number;random?:()=>number;/** start of today where the person is */today?:number}={}):Promise<unknown>{
   const now=o.now??Date.now();
   if(a.action==='forgetAll'){await store.forget(null);return {ok:true}}
-  if(a.action==='forget'){await store.forget(a.call);return {ok:true}}
   const s=await store.all();
+  if(a.action==='forget'){
+    // All of that person's calls, or another one of theirs could come up as if it were new.
+    const home=s.predictions.find(p=>p.call===a.call)?.household;
+    if(home)await store.forget(home);
+    return {ok:true};
+  }
   if(a.action==='home')return home(s,o.today??now-now%DAY);
   if(a.action==='start'){
-    const chosen=shuffle(waiting(s),o.random??Math.random).slice(0,a.size);
+    const chosen=shuffle(waiting(s,o.random),o.random??Math.random).slice(0,a.size);
     if(!chosen.length)throw new Refused('No calls are waiting for a review.');
-    const made=await store.addBatch({mode:a.mode,behaviors:FOCUS.filter(k=>a.behaviors.includes(k))},chosen.map(p=>({call:p.call,prediction:p.id})));
+    const made=await store.addBatch({mode:a.mode,behaviors:FOCUS.filter(k=>a.behaviors.includes(k))},chosen.map(p=>({call:p.call,household:p.household,prediction:p.id})));
     if(made==='taken')throw new Refused('Another batch just took some of these calls. Try again.');
     return {batch:made};
   }
@@ -87,7 +95,11 @@ export async function calibrate(store:Store,load:Load,a:Action,o:{now?:number;ra
   const about={batch:batch.id,call:spot.call};
   if(a.action==='drop'){
     if(locked)throw new Refused('You already judged this call. Delete it instead.');
-    await store.drop(batch.id,spot.call);return {ok:true};
+    const now=await load(pred.source);
+    if(!('gone' in now)&&now.rev===pred.rev)throw new Refused('This call can still be judged. Finish it, or delete it.');
+    // The AI's answer may have been seen already, so this one can't go back in the pile for a blind review.
+    if(batch.mode==='assisted')await store.forget(spot.household);else await store.drop(batch.id,spot.call);
+    return {ok:true};
   }
   if(a.action==='note'){
     if(!locked||!batch.behaviors.includes(a.behavior))throw new Refused('Lock your answers first.');
