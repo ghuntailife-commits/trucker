@@ -507,3 +507,7 @@ Submitted → AWS sales notes (initial underwriting review) → notes cleared �
 ## 2026-12-24 UTC · T-030 · Impact walkthrough · release HOLD
 
 Read the [Impact field guide](IMPACT_FIELD_GUIDE.md), [Results V4](RESULTS_MASTER_PLAN.md) and [open decisions](RESULTS_OPEN_DECISIONS.md). Verified AWS filters and note history, personal versus management AP&P scope, cumulative first-year quality through the report close, mobile MODS and ARC reference locations. ICM governs posted production. Independent MOD follow-up may continue after netting. No private statements or individual figures in GitHub. Research and docs only. No policy edits, application changes, approval, merge or deployment.
+
+## T-030 · Owner decisions before Arias review · release HOLD
+
+George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them. See [delivery requirements](POLICY_LIFECYCLE.md) and [navigation proposal](RESULTS_MASTER_PLAN.md). Arias checks pending. No release or implementation approval.

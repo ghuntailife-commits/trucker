@@ -32,3 +32,11 @@ Use this procedure to research an individual policy. This is a proposed Dispatch
 ## Synthetic acceptance case
 
 A fictional policy is submitted January 2, clears AWS sales notes January 3, receives SGA approval January 4 and uploads to ICM that day. Gross and net credit appear January 6. A February 6 underwriting MOD opens. Display “Netted · MOD open” with the action and due date. Preserve the January credit and close. Resolving the MOD clears the action only. If ICM later posts a reversal, record that signed change once. Also test a case with no MOD and a banking MOD after upload but before credit. Neither requires a MOD to post.
+
+## Conditional delivery and conservation work
+
+George identified ARC → Policy Issue → Submission of Delivery Requirements (C.O.D. and/or Signed Amendment). The entry was visible in the ARC walkthrough. Capture the requirement, issue date, due date if provided, response, submission receipt and confirmed resolution separately from ICM credit. Keep original and revised amounts. Do not infer a changed premium or coverage from a request alone.
+
+- COD (Cash on Delivery) can accompany a rated or changed offer. Track the actual delivery instructions and any amount due. See Spotter’s indexed ARC “COD Drafting Procedure: Agent's Guide.”
+- For eligible rated cases, a signed RT-99 can request a lower face amount to retain the original premium. See “RT-99 Optional Offer Form Policy Guidelines.” Verify exceptions and any policy return requirement. An L86 signed amendment and a Policy Modification Letter explaining a change are distinct.
+- “Policy Reopen vs. Reinstatement: A Quick Reference Guide” distinguishes no premium applied or all refunded (Policy Issue reopen) from previously paid, then lapsed (POS reinstatement process). ARC Policy Issue has a Reopen Request. ARC POS lists the reinstatement transmittal and AG-2591 checklist. Verify the current route for each case. No submission, payment or automatic routing authorized.

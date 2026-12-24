@@ -5,8 +5,8 @@
 Spotter source **Lead Pack Info (50 Mil God's Way)**, pages 2–5. Monthly Allotments v3 and Referrals v1 dated September 23, 2026. Confirm local overrides and later notices. The training recording **Qualifying for POS Leads**, roughly 11:53–15:00, explains the ranking strategy. These are agency rules, separate from compensation.
 
 - Monthly allotments from month 4 use a $3,000 gross ALP minimum in the corresponding P&P month. Two-month lag, e.g. November → January, December → February. Rank eligible producers in fifths. Do not infer agency rank from Dispatch's limited team.
-- POS requires Group 1 or 2, a “personal 25k+ sales history,” and qualifying quality. The document says 85+ NTG under 13 months and 76%+ retention over 13 months. George described over 85%. Confirm exact equality, month 13, the applicable quality source/level and the $25k definition. Keep uncertain outcomes pending.
-- $20,000 ALP is a training target for reaching the top 40%. Keep George's $20,000 Standard ALP goal configurable. Confirm any separate local minimum. A WGB percentage alone cannot establish eligibility.
+- POS requires Group 1 or 2, at least $25,000 in cumulative career personal sales history (confirmed by George), and qualifying quality. The document says 85+ NTG under 13 months and 76%+ retention over 13 months. George described over 85%. Confirm exact equality, month 13, the applicable quality source/level and the precise credit basis of the career total. Keep uncertain outcomes pending.
+- George confirmed $20,000 monthly Standard ALP is a strategic target for a stronger chance of ranking in the top two groups. Never treat it as a hard gate or guarantee. George also confirmed the documented referral requirements remain enforced.
 
 | Group | Total monthly allotment | Lead mix | Referral sales for full allotment |
 |---|---:|---|---:|

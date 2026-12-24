@@ -2,7 +2,11 @@
 
 T-030 · Planning only · 2026-12-24 UTC · George retains release approval. [Source directory](SOURCE_DIRECTORY.md) · [Open decisions](RESULTS_OPEN_DECISIONS.md) · [Earlier design](reviews/RESULTS_ICM.md)
 
-Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. Upgrade the existing Results page. Keep the prior prototype as reference. No parallel Production page.
+Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. The prior design placed Production inside Results. George raised the distinction between the two. Evaluate separate destinations with a shared ledger and deep links. Results covers activity, conversion and original sales. Production covers credit, casework, qualification and compensation. Keep one compact cross-linked summary in Results. Navigation is a recommendation pending George’s decision.
+
+George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them.
+
+Track conditional delivery requirements, including COD and signed letters, as actions with dates, source, response and confirmed outcomes in the [lifecycle](POLICY_LIFECYCLE.md).
 
 Read the [written-to-posted policy lifecycle](POLICY_LIFECYCLE.md) first. Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. Allow “Netted · MOD open” in Sales and include it in the action queue. Ignore Impact Rejected Banks. Use ICM for actual postings.
 
