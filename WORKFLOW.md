@@ -45,3 +45,10 @@ When asked to resume, a short message such as “Review Dispatch #26 against the
 - Use the same fictional contacts, dates and viewport sizes for before and after captures. Compare the number of actions and whether selection, scroll position and keyboard focus survive.
 - Share a link to one PR evidence section. Capture screenshots and run tests in parallel when independent. Use the reviewer's time for high-risk behavior and details a screenshot cannot establish.
 - After two updates, compare review rounds, repeated findings and time from first preview to verified release. Only automate recurring chores that measurably slow the team. No CI, notification, deployment or access changes are implied.
+
+
+## On-demand screenshot review · pilot #64
+
+Claude and Codex can use the same [visual review guide](https://github.com/ghuntailife-commits/trucker/blob/review/visual-checks/scripts/visual-review/README.md) without merging the tool. Keep the tools checkout separate. Claude runs the affected screen on the feature checkout with --before pointing at a prepared base checkout. For Show Patterns use `node ../dispatch-review-tools/scripts/visual-review/run.mjs --page patterns --expect-ai --before ../dispatch-before` from the feature root. Use --page coaching without --expect-ai for Coaching.
+
+Share one standalone index.html and the short review.md summary with the PR evidence when authorized. Keep generated artifacts out of Git. Record both SHAs and any local changes. Codex can reproduce from those SHAs without George relaying screenshots. Both assistants should point out worthwhile design improvements. Prioritize action visibility, hierarchy, chart readability and phone usability. Separate blockers from optional polish. Verify important states outside the captured viewport manually. Report simulated zoom and mobile accurately. Use manual screenshots when a screen lacks a recipe. Never treat a green capture as release approval.

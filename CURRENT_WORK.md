@@ -962,3 +962,8 @@ Main 47d4c9e (#63) is the newest merge. Nothing merged or deployed in this sessi
 - **#26** stays with its owning thread at f6e8a69; Codex's 26-A to 26-E handoff above is not yet addressed there. Not touched here.
 - Housekeeping, for owners to close: #40 shipped in #44; #42 shipped in #45 (0 commits ahead of main).
 Next: owner applies 49-A, then Codex rechecks phone; George decides release.
+
+
+## 2026-12-23 · Codex · Screenshot tooling ready to pilot
+
+[Draft #64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63e on review/visual-checks. See the [visual review guide](https://github.com/ghuntailife-commits/trucker/blob/review/visual-checks/scripts/visual-review/README.md). Use a sibling tools checkout. Claude can run the patterns recipe with --expect-ai against #26 once fixes are ready. Codex independently checks that commit. This does not change #26 HOLD or any other release decision. No automation runs in the background.
