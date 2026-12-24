@@ -17,12 +17,16 @@ import { ObjectionsPick } from './objections';
 import { textPicture } from './quo';
 import { type ArcConflict } from '../../src/arc/extras';
 import { CashValueCalc } from './cashValue';
+import { askCalls, type AskResult } from '../../src/live/coachClient';
+import { contactsInQuestion, distinctPeople } from '../../src/coach/ask';
+import { followsUp, looksLikeClientFact, routeQuestion } from '../../src/arc/clientAsk';
+import { demoAnswer } from './transcriptSearch';
 
 /** The bot's name in the app (George picks it; one place to change). */
 export const BOT = 'Spotter';
 
 type Src = { n: number; title: string; text: string; kind?: string };
-type Msg = { from: 'me' | 'arc' | 'note'; text: string; /** photos the agent posted (George, 2026-12-17) */ pics?: string[]; /** what Spotter read in them */ seen?: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[]; /** the answer being written right now */ sid?: string };
+type Msg = { from: 'me' | 'arc' | 'note'; text: string; /** an answer from the client's own presentations and calls (George, 2026-12-23) */ facts?: AskResult; /** photos the agent posted (George, 2026-12-17) */ pics?: string[]; /** what Spotter read in them */ seen?: string; sources?: Src[]; asked?: boolean; q?: string; rated?: boolean; next?: string[]; /** the answer being written right now */ sid?: string };
 const STARTERS = [
   'Is an application trialed if they take insulin?',
   'Which questionnaire do I need for high blood pressure?',
@@ -31,6 +35,10 @@ const STARTERS = [
   'How do chargebacks hit my ledger?',
   'What does the Cancer Detection Rider pay?',
 ];
+/** Starters once a client is picked: what they said on their presentation (George, 2026-12-23) */
+const CLIENT_STARTERS = (n: string) => [`What coverage amount did ${n} pick?`, `What's ${n}'s monthly premium and draft date?`, `Who is ${n}'s doctor?`, `What medications is ${n} taking?`, `Who are ${n}'s beneficiaries?`];
+type Pick = { id: string; agentId: string; name: string };
+
 const NOTEBOOK = 'https://notebook.google.com';
 
 async function token() { const { data } = await db().auth.getSession(); return data.session?.access_token ?? ''; }
@@ -162,7 +170,8 @@ function Answer({ text, sources, onCite, foot }: { text: string; sources?: Src[]
   </article>;
 }
 
-export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact, onHealth, rebKey = 0 }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, onStarted, compact, onHealth, rebKey = 0, everyone = admin }: { admin: boolean; agent: string; contacts: Contact[]; now: number; about: string | null; onAbout: (id: string | null) => void;
+  /** client questions can be about anyone's client on the team (the admin); agents ask about their own */ everyone?: boolean;
   start?: string | null; onStarted?: () => void; /** the call-screen drawer: no side column */ compact?: boolean; /** opens the health questions panel */ onHealth?: () => void;
   /** the Rebuttals pop-out (George, 2026-12-17): bumps to open straight on Rebuttals with the search ready */ rebKey?: number }) {
   const client = about ? contacts.find(c => c.id === about) ?? null : null;
@@ -191,12 +200,48 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
   useEffect(() => { if (LIVE) void call<{ meta: { count: number; updatedAt: number } | null }>('GET', '/api/arc/kb').then(r => setMeta(r.meta ?? null)); }, []);
   const add = (...m: Msg[]) => setMsgs(x => [...x, ...m]);
+  // the client the chat is on, so "who is her doctor?" after "what's Maria's draft date?" stays on Maria
+  const [lastClient, setLastClient] = useState<Pick | null>(null);
+  useEffect(() => { setLastClient(null); }, [agent]);
   const history = () => { const out: { q: string; a: string }[] = []; for (let i = 0; i < msgs.length - 1; i++) if (msgs[i].from === 'me' && msgs[i + 1].from === 'arc') out.push({ q: msgs[i + 1].seen ? `${msgs[i].text}\n(The photo showed: ${msgs[i + 1].seen})` : msgs[i].text, a: msgs[i + 1].text }); return out.slice(-4); };
 
-  const send = async (text = q) => {
+  /** Ask about a client from their presentations, calls and notes (the old Coaching "Ask your calls"). False = not a
+   * client question after all (nobody by that name), so the guides answer instead. */
+  const askFacts = async (t: string, pick: Pick | null): Promise<boolean> => {
+    if (!LIVE) { const d = demoAnswer(); add({ from: 'arc', text: d.answer!.answer, facts: d, q: t }); return true; }
+    setBusy(true);
+    const r = await askCalls(pick ? pick.agentId : everyone ? 'all' : agent, t, pick?.id, 'spotter');
+    setBusy(false);
+    if (r.noContact) return false;
+    if (r.error) { add({ from: 'note', text: r.error }); return true; }
+    if (r.contact) setLastClient({ id: r.contact.id, agentId: r.contact.agentId, name: r.contact.name });
+    if (r.choices) { add({ from: 'arc', text: 'Which client do you mean?', facts: r, q: t }); return true; }
+    if (r.noSources) { add({ from: 'note', text: `${BOT} has no presentation or call transcripts with ${r.contact?.name ?? 'this client'} yet, and no notes to read.` }); return true; }
+    if (r.answer) add({ from: 'arc', text: r.answer.answer, facts: r, q: t });
+    else add({ from: 'note', text: 'No answer came back. Try again.' });
+    return true;
+  };
+
+  const send = async (text = q, opts: { force?: 'guides' | 'facts'; pick?: Pick } = {}) => {
     const photos = pics;
     const t = text.trim() || (photos.length ? 'What does this mean for underwriting?' : ''); if (!t || busy) return;
     setQ(''); setPics([]); setPicErr(''); add({ from: 'me', text: t, ...(photos.length ? { pics: photos } : {}) });
+    // a question about what a client said goes to their transcripts (src/arc/clientAsk.ts); rules go to the guides
+    if (!photos.length && opts.force !== 'guides') {
+      let pick: Pick | null = opts.pick ?? (client ? { id: client.id, agentId: agent, name: `${client.first} ${client.last}`.trim() } : null);
+      if (!pick) {
+        const named = distinctPeople(contactsInQuestion(t, contacts.map(c => ({ contact: c, agentId: agent }))));
+        if (named.length > 1 && (opts.force === 'facts' || routeQuestion(t, true) === 'facts')) {
+          add({ from: 'arc', text: 'Which client do you mean?', q: t, facts: { choices: named.slice(0, 8).map(p => ({ id: p.contact.id, agentId: agent, name: `${p.contact.first} ${p.contact.last}`.trim(),
+            where: [p.contact.city, p.contact.state].filter(Boolean).join(', '), phone: p.contact.phone, tag: p.contact.tag })) } });
+          return;
+        }
+        if (named.length === 1) pick = { id: named[0].contact.id, agentId: agent, name: `${named[0].contact.first} ${named[0].contact.last}`.trim() };
+        else if (!named.length && lastClient && followsUp(t)) pick = lastClient;
+      }
+      const facts = opts.force === 'facts' || (pick ? routeQuestion(t, true) === 'facts' : everyone && looksLikeClientFact(t) && /\b[A-Z][a-z]+/.test(t.slice(1)));
+      if (facts && (pick || opts.force === 'facts' || everyone) && await askFacts(t, pick)) return;
+    }
     if (!LIVE && /rebut|objection|not looking|what do i say/i.test(t)) { add({ from: 'arc', q: t, text: DEMO_REBUTTAL, next: ['What do I say if they already have coverage through work?', 'How do I handle "call me back later"?', 'What if they say they\'re young and healthy?'] }); return; }
     if (!LIVE) { add({ from: 'arc', q: t, text: `VERDICT: Need more info\nLIKELY: Standard\nOzempic alone doesn't trial him; the heart pill and why he takes it decide it [1].\nLIMITS: Diabetes: $20,000 face amount max [2] | No ADB, WOP or GIO riders [2]\nDECIDE: What is the heart pill called? || Metoprolol or another blood pressure pill => Standard || Nadolol or Imdur => Trial || Doesn't know => ?\nDECIDE: What is it for? || Blood pressure => Standard || AFib or fast heartbeat => Trial || After a heart attack or stent => Trial\nDECIDE: Any heart attack, stent or angina, and when? || Never => Standard || Over 6 months ago => Trial || In the last 6 months => Decline\nSTANDARD IF:\n- Heart pill is for blood pressure only, controlled\n- Ozempic or pills under 1,500 mg a day, no insulin [2]\nTRIAL IF:\n- Pill is Nadolol or Imdur [1]\n- AFib, tachycardia, WPW or cardiomyopathy [3]\n- Heart attack, stent or stroke within 5 years [3]\nDECLINE IF:\n- Heart attack, angioplasty or angina in the last 6 months [4]\n- Diabetes with kidney disease [4]\nMORE\nIf it goes trial, upload the eApp as an automatic trial and collect no money [5].`, next: ['Which questionnaire does he need?', 'What if he takes insulin too?', 'Can I add the Cancer Detection Rider?'],
       sources: [{ n: 1, title: 'Automatic trial medications', kind: 'ARCbot underwriting library', text: 'Demo passage: Nadolol, Imdur…' }, { n: 2, title: 'Life Insurance Underwriting: Automatic Trial List', kind: 'ARCbot underwriting library', text: 'Demo passage: diabetes rules, $20,000 face max, no ADB, WOP, GIO.' },
@@ -259,13 +304,16 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
       {tab === 'cv' ? <div className="arccv"><CashValueCalc key={client?.id ?? "none"} prefill={client ? { name: `${client.first} ${client.last}`.trim() } : undefined} /></div> : tab === 'obj' ? <ObjectionsPick admin={admin} focusKey={rebKey} onAsk={t => { setTab('ask'); void send(t); }} /> : <>
       {compact && <div className="arcabout">{clientBox}</div>}
       <div className="cchatlog" aria-live="polite">
-        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Pick a client and {BOT} already knows what they told you. Anything the guides don&rsquo;t cover goes to Dispatch.</p>
-          <div className="arcnext">{STARTERS.map(t => <button key={t} className="chip" disabled={busy} onClick={() => void send(t)}>{t}</button>)}</div></div>}
+        {!msgs.length && <div className="cchatempty"><h3>Ask {BOT}</h3><p className="muted">Underwriting, trial or decline, questionnaires, height and weight, policy rules, commissions and bonuses, rebuttals. Ask it like you&rsquo;d ask a manager, or type a build like &ldquo;5&rsquo;9 245 male 52&rdquo;. Ask about a client by name, like &ldquo;What&rsquo;s Maria&rsquo;s draft date?&rdquo; or &ldquo;Who is her doctor?&rdquo;, and {BOT} reads their presentations, calls and notes. Anything the guides don&rsquo;t cover goes to Dispatch.</p>
+          <div className="arcnext">{(client ? CLIENT_STARTERS(client.first || `${client.first} ${client.last}`.trim()) : STARTERS).map(t => <button key={t} className="chip" disabled={busy} onClick={() => void send(t)}>{t}</button>)}</div></div>}
         {msgs.map((m, i) => <div key={i} className={`cmsg ${m.from === 'arc' ? 'coach' : m.from}`}>
-          {m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={cite(i)} foot={<>
+          {m.from === 'arc' && m.facts ? <FactsAnswer r={m.facts} everyone={everyone} last={i === msgs.length - 1 && !busy}
+            onPick={c => void send(m.q ?? '', { force: 'facts', pick: c })} onGuides={() => void send(m.q ?? '', { force: 'guides' })} />
+            : m.from === 'arc' ? <Answer text={m.text} sources={m.sources} onCite={cite(i)} foot={<>
             {i === msgs.length - 1 && !busy && !!m.next?.length && <div className="arcnext">{m.next.map(n => <button key={n} className="chip" onClick={() => void send(n)}>{n}</button>)}</div>}
             <div className="arcfootrow">
               {onHealth && /^\s*VERDICT:/i.test(m.text) && <button className="chip" onClick={onHealth}>Open health check</button>}
+              {client && m.q && i === msgs.length - 1 && !busy && <button className="chip" onClick={() => void send(m.q!, { force: 'facts' })}>Answer from {client.first}&rsquo;s calls instead</button>}
               <span className="arcsp" />
               {m.q && (m.rated === undefined ? <span className="arcrate">Helpful?
                 <button className="linkish" aria-label="Helpful" onClick={() => rate(i, true)}>&#128077;</button><button className="linkish" aria-label="Not helpful" onClick={() => rate(i, false)}>&#128078;</button></span>
@@ -276,7 +324,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
           </>} /> : <>{!!m.pics?.length && <div className="arcpics">{m.pics.map((src, k) => <a key={k} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Photo sent to Spotter" /></a>)}</div>}<p>{m.text}</p></>}
           {m.asked && <p className="muted small">The guides don&rsquo;t cover this, so it went to Dispatch. The answer will show under &ldquo;Your questions to Dispatch&rdquo; and {BOT} will know it from then on.</p>}
         </div>)}
-        {busy && !msgs.some(m => m.sid) && <div className="cmsg coach"><p className="muted">Looking through the guides…</p></div>}
+        {busy && !msgs.some(m => m.sid) && <div className="cmsg coach"><p className="muted">Looking through the guides and transcripts…</p></div>}
         <div ref={end} />
       </div>
       {open && <div className="arcpass"><div className="arcpasshead"><b>{open.n}. {open.title}</b><button className="linkish" onClick={() => setOpen(null)}>Close</button></div><p>{open.text}{open.text.length >= 1200 ? '…' : ''}</p></div>}
@@ -289,7 +337,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h3l2-3h6l2 3h3v12H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
           <span className="sr">Add a photo</span>
           <input type="file" accept="image/*" multiple hidden onChange={e => { void addPics([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
-        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} onPaste={e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); void addPics(f); } }} placeholder={pics.length ? 'What do you want to know about this photo? (optional)' : client ? `e.g. Will ${client.first} be trialed? What questionnaires do I need?` : 'Ask about a condition, a medication, a rebuttal… or add a photo'} autoComplete="off" />
+        <input id="arcq" className="input" value={q} onChange={e => setQ(e.target.value)} onPaste={e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); void addPics(f); } }} placeholder={pics.length ? 'What do you want to know about this photo? (optional)' : client ? `e.g. What's ${client.first}'s draft date? Will ${client.first} be trialed?` : 'Ask a rule, a rebuttal, or about a client by name…'} autoComplete="off" />
         <Mic onText={t => setQ(t)} onDone={t => void send(t)} />
         <button className="btn primary" disabled={busy || (!q.trim() && !pics.length)}>Ask</button>
         {msgs.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { setMsgs([]); setOpen(null); setSrcMsg(null); }}>New chat</button>}
@@ -303,6 +351,30 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         <span className="arcsk">{s.n}{s.kind ? ` · ${s.kind}` : ''}</span><b>{s.title}</b>
         <span className="arcssnip">{open?.n === s.n ? s.text : `${s.text.slice(0, 180)}${s.text.length > 180 ? '…' : ''}`}</span></button>)}
     </aside>}
+  </div>;
+}
+
+const dfmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' });
+/** An answer from the client's own presentations, calls and notes, with the words it came from (George, 2026-12-23).
+ * Kept apart from the guides' answers: these are what the client said, never an underwriting rule. */
+function FactsAnswer({ r, everyone, last, onPick, onGuides }: { r: AskResult; everyone: boolean; last: boolean; onPick: (c: Pick) => void; onGuides: () => void }) {
+  const src = new Map((r.sources ?? []).map(x => [x.n, x]));
+  if (r.choices) return <div className="arcfacts">
+    <p>Which client do you mean?</p>
+    <div className="arcnext">{r.choices.map(c => <button key={`${c.agentId}:${c.id}`} className="chip" disabled={!last} onClick={() => onPick({ id: c.id, agentId: c.agentId, name: c.name })}>
+      <b>{c.name}</b>{c.where && <span className="muted"> · {c.where}</span>}{everyone && <span className="muted"> · {c.agentId}</span>}</button>)}</div>
+  </div>;
+  const a = r.answer;
+  if (!a) return null;
+  const read = r.counts ? `Read ${r.counts.pres} presentation${r.counts.pres === 1 ? '' : 's'} and ${r.counts.calls} call${r.counts.calls === 1 ? '' : 's'}` : '';
+  return <div className="arcfacts">
+    <div className="arcfactsh"><span className="arcsk">From the client&rsquo;s calls</span><b>{r.contact?.name}</b>{read && <span className="muted small">{read}</span>}</div>
+    <p className={a.found ? '' : 'muted'}>{a.answer}</p>
+    {a.quotes.map((x, k) => { const s = src.get(x.source); return <blockquote key={k} className="askquote">
+      <span>&ldquo;{x.quote}&rdquo;</span>
+      <cite>{x.who ? `${x.who}, ` : ''}{s ? `${s.kind === 'pres' ? 'presentation' : s.kind === 'call' ? 'phone call' : 'notes'}${s.at ? ` ${dfmt.format(s.at)}` : ''}` : ''}
+        {s?.doc && <> · <a href={s.doc} target="_blank" rel="noreferrer">Open the transcript</a></>}</cite></blockquote>; })}
+    <p className="muted small">From what was said, not the underwriting guides. Meet can mishear names and medications, so check the quote.{last && <> <button className="linkish" onClick={onGuides}>Ask the guides instead</button></>}</p>
   </div>;
 }
 

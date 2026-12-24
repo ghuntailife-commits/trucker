@@ -2628,6 +2628,7 @@ p.err { color: var(--red); font-size: 13px; }
 .arcscard{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px;cursor:pointer;font-size:12.5px}
 .arcscard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--cur)}
 .arcsk{font-size:11px;color:var(--muted)}.arcscard b{font-size:13px}.arcssnip{color:var(--muted);white-space:pre-wrap;line-height:1.45}
+.arcfacts{display:flex;flex-direction:column;gap:8px}.arcfacts>p{margin:0;line-height:1.5}.arcfactsh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.arcfactsh .arcsk{text-transform:uppercase;letter-spacing:.04em;font-weight:600}.arcfacts .arcnext .chip b{font-weight:600}
 .arc2 .arcpass{display:none}
 @media (min-width:1201px){.arc2 .arcsrcs{display:none}}
 @media (max-width:1200px){.cchat.arc2{grid-template-columns:200px minmax(0,1fr)}.arcsources{display:none}.arc2 .arcpass{display:block}}

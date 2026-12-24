@@ -25,8 +25,8 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', mo
 const hourET = (t: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }).format(t)) % 24;
 type Row = PresRow & { agentId: string };
 
-export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
-  me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; onFilm: (id: string) => void; onTab: (t: 'chat' | 'library' | 'numbers') => void;
+export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpotter }: {
+  me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; onFilm: (id: string) => void; onTab: (t: 'chat' | 'library' | 'numbers') => void; onSpotter?: (q: string) => void;
 }) {
   const agentId = who === 'all' ? me.id : who;
   const agent = agents.find(a => a.id === agentId) ?? me;
@@ -73,7 +73,7 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab }: {
       <span>{agent.name} · {rows ? rows.length + ' Meet presentations in 8 weeks' : 'Loading presentations…'}</span>
       <button className="btn sm" aria-expanded={search} onClick={() => setSearch(!search)}>{search ? 'Close search' : 'Search transcripts'}</button>
     </div>
-    <div hidden={!search}><TranscriptSearch me={me} who={agentId} agents={agents} contacts={contacts} /></div>
+    <div hidden={!search}><TranscriptSearch me={me} who={agentId} agents={agents} contacts={contacts} onSpotter={onSpotter} /></div>
     <div className="deskGrid">
       <section className="chcard training">
         <div className="chrow"><div className="cheye">Practice this week</div>

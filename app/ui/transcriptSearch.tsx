@@ -24,7 +24,8 @@ function Marked({ text, q }: { text: string; q: string }) {
   return <>{parts.map((p, i) => i % 2 ? <mark key={i}>{p}</mark> : <Fragment key={i}>{p}</Fragment>)}</>;
 }
 
-export function TranscriptSearch({ me, who, agents, contacts }: { me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[] }) {
+export function TranscriptSearch({ me, who, agents, contacts, onSpotter }: { me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[];
+  /** questions about a client are answered in Spotter now (George, 2026-12-23); words to find stay here */ onSpotter?: (q: string) => void }) {
   const [q, setQ] = useState('');
   const [shown, setShown] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,8 @@ export function TranscriptSearch({ me, who, agents, contacts }: { me: AgentSetti
   const run = async () => {
     const t = q.trim();
     if (t.length < 2) return;
-    if (isQuestion(t)) await askIt(t); else await search(t);
+    if (isQuestion(t) && onSpotter) onSpotter(t);
+    else if (isQuestion(t)) await askIt(t); else await search(t);
   };
   const clear = () => { setQ(''); setShown(''); setRes(null); setAsk(null); };
   const name = (id: string) => agents.find(a => a.id === id)?.name ?? id;
@@ -58,10 +60,10 @@ export function TranscriptSearch({ me, who, agents, contacts }: { me: AgentSetti
     <form className="tsearch" onSubmit={e => { e.preventDefault(); void run(); }}>
       <input className="input" type="search" value={q} onChange={e => { setQ(e.target.value); if (!e.target.value) clear(); }}
         placeholder="Ask about a contact (“What medications is Maria taking?”) or search words said on calls…" aria-label="Ask or search transcripts" />
-      <button className="btn sm primary" disabled={busy || q.trim().length < 2}>{busy ? (asking ? 'Reading…' : 'Searching…') : asking ? 'Ask' : 'Search'}</button>
+      <button className="btn sm primary" disabled={busy || q.trim().length < 2}>{busy ? (asking ? 'Reading…' : 'Searching…') : asking ? (onSpotter ? 'Ask Spotter' : 'Ask') : 'Search'}</button>
       {(res || ask) && <button type="button" className="btn sm" onClick={clear}>Clear</button>}
     </form>
-    {!res && !ask && !busy && !q && <div className="askhints"><span className="hint">Try:</span>{['Who is Maria’s doctor?', 'What medications is Maria taking?', 'Did Maria mention kids?', 'Did Maria say yes to blood pressure?']
+    {!res && !ask && !busy && !q && <div className="askhints"><span className="hint">{onSpotter ? 'Questions about a client open in Spotter. Try:' : 'Try:'}</span>{['Who is Maria’s doctor?', 'What medications is Maria taking?', 'Did Maria mention kids?', 'Did Maria say yes to blood pressure?']
       .map(h => <button type="button" key={h} className="hint" onClick={() => setQ(h)}>{h}</button>)}</div>}
     {busy && asking && <p className="hint pad16">Reading every presentation and call with this contact…</p>}
     {ask && <AskPanel ask={ask} q={shown} who={who} name={name} onPick={id => void askIt(shown, id)} onWords={() => { void search(shown); }} />}
@@ -84,7 +86,7 @@ export function TranscriptSearch({ me, who, agents, contacts }: { me: AgentSetti
 const dfmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' });
 
 /** What Ask your calls shows in the demo (made-up contact). */
-function demoAnswer(): AskResult {
+export function demoAnswer(): AskResult {
   return { contact: { id: 'demo', agentId: 'demo', name: 'Maria Demo', phone: '(555) 010-0199' }, counts: { pres: 1, calls: 2 },
     answer: { found: true, answer: `(Demo) Lisinopril for blood pressure, prescribed by Dr. Lee at Valley Family Clinic in Springfield. She said no other medications.`,
       quotes: [{ source: 1, who: 'Client', quote: 'Just the lisinopril for my blood pressure. Dr. Lee over at Valley Family put me on it.' }, { source: 1, who: 'Client', quote: 'No, nothing else, just that one.' }] },

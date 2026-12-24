@@ -130,7 +130,7 @@ export interface AskResult {
   sources?: { n: number; kind: 'pres' | 'call' | 'notes'; at: number; label: string; doc?: string }[];
 }
 /** Ask your calls: a plain question about a contact, answered from their transcripts (George, 2026-12-02). */
-export const askCalls = (agent: string, q: string, contactId?: string) => post('/api/coach/ask', { agent, q, contactId }) as Promise<AskResult>;
+export const askCalls = (agent: string, q: string, contactId?: string, from?: 'spotter') => post('/api/coach/ask', { agent, q, contactId, from }) as Promise<AskResult>;
 /** Game film for one presentation: the moments, and a link that plays the Meet recording when there is one. */
 export const loadFilm = (agent: string, id: string, action: 'load' | 'redo' | 'note' = 'load', i?: number, text?: string, madeAt?: number) =>
   post('/api/coach/film', { agent, id, action, i, text, madeAt }) as Promise<{ error?: string; film?: import('../coach/film').Film; video?: string | null; pace?: PaceRow['pace'] | null }>;
