@@ -55,6 +55,12 @@ const AUTHORITY = { name: 'Influence at Work (Robert Cialdini): The Science of P
 const WEI = { name: 'Gong Labs: Persuasive Language Techniques Used by Top Sales Reps (23,363 deals)', url: 'https://www.gong.io/resources/labs/persuasive-language-techniques/' };
 const LIMRAGAP = { name: 'LIMRA and Bain: How to Convert Intent to Action, Closing the Life Insurance Coverage Gap (2025)', url: 'https://www.limra.com/en/newsroom/industry-trends/2025/how-to-convert-intent-to-action-closing-the-life-insurance-coverage-gap/' };
 const PERSPECTIVE = { name: 'Association for Psychological Science: It Pays to Know Your Opponent (Galinsky et al., 2008)', url: 'https://www.psychologicalscience.org/news/releases/it-pays-to-know-your-opponent-success-in-negotiations-improved-by-perspective-taking-but-limited-by-empathy.html' };
+const NFDA = { name: 'NFDA: 2023 General Price List Study', url: 'https://nfda.org/news/media-center/nfda-news-releases/articletype/articleview/articleid/8134' };
+const SSA255 = { name: 'Social Security: lump-sum death payment', url: 'https://www.ssa.gov/personal-record/when-someone-dies/lump-sum-death-payment' };
+const EXACTTIME = { name: 'Milkman and others, PNAS 2011', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3127912' };
+const LISTENERS = { name: 'Zenger Folkman: What great listeners actually do', url: 'https://zengerfolkman.com/articles/great-listeners/' };
+const TOUCHES = { name: 'RAIN Group: How many touches to make a sale', url: 'https://www.rainsalestraining.com/blog/how-many-touches-does-it-take-to-make-a-sale' };
+const COUPLES = { name: 'LIMRA: Who makes the financial decisions (2016)', url: 'https://limra.com/en/newsroom/industry-trends/2016/men-vs.-women-who-makes-the-financial-decisions' };
 const OWNNAME = { name: 'Dale Carnegie\'s name principle, explained by Michigan State University Extension', url: 'https://www.canr.msu.edu/news/using_a_persons_name_in_conversation' };
 
 export const BENCHMARKS: Benchmark[] = [
@@ -140,7 +146,7 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'Neil Rackham\'s team studied over 35,000 sales calls. Successful calls leaned on implication questions (what happens if this problem stays) and need-payoff questions (what would fixing it mean), which make the client feel the need in their own words.',
     try: 'After they say the work policy is small, ask "If something happened tomorrow, what would your wife have to cover first?" then "What would it mean for her if the house were paid off?"',
     sources: [SPIN], group: 'call', added: '2026-12-05' },
-  { id: 'mirror', topic: 'Repeat their last words', number: 'Mirror 1–3 words',
+  { id: 'mirrorwords', topic: 'Repeat their last words', number: 'Mirror 1–3 words',
     what: 'Former FBI negotiator Chris Voss teaches mirroring: repeat the last one to three words the person said, as a soft question. They explain more, and they feel heard without you arguing.',
     try: 'Client: "I need to talk to my wife." You: "Talk to your wife?" Then stay quiet and let them tell you what she would worry about.',
     sources: [VOSS], group: 'call', added: '2026-12-05' },
@@ -237,6 +243,31 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In Galinsky\'s 2008 negotiation studies, people told to imagine what the other side was thinking reached the most deals, more than people told to feel for the other side. Feeling for them made them liked, but working out their real need closed the deal.',
     try: 'Before you present, ask yourself what this driver is really weighing (the truck note, the kids, the union plan) and say it first: "I bet you\'re thinking you already have the union policy."',
     sources: [PERSPECTIVE], group: 'call', added: '2026-12-20' },
+  // ---------------- Added 2026-12-23
+  { id: 'funeralcost', topic: 'What a funeral costs', number: '$8,300, before the plot',
+    what: 'The funeral directors\' association put the median funeral with viewing and burial at $8,300 in 2023, and $6,280 with cremation. That leaves out the cemetery plot, the vault and the headstone. Costs vary by state.',
+    try: 'Ask before you tell: "What do you think a funeral runs these days?" Then: "The typical one was about $8,300 in 2023, and that\'s before the plot or the headstone. Who would that fall on?"',
+    sources: [NFDA], group: 'call', added: '2026-12-23' },
+  { id: 'ssa255', topic: 'What Social Security pays', number: '$255, one time',
+    what: 'Social Security\'s one-time death payment is $255. It goes to a spouse, or to certain children if there is no spouse, and the family has to apply within two years. Monthly survivor benefits are separate, and some families qualify for those.',
+    try: 'When they say Social Security will cover it: "They do have a one-time payment. It\'s $255. Some families also get monthly survivor benefits, so let\'s look at what would be left to cover."',
+    sources: [SSA255], group: 'call', added: '2026-12-23' },
+  { id: 'exacttime', topic: 'Pick the exact time', number: 'Day and time: 33% to 37%',
+    what: 'In a study of 3,272 workers at one company, 33% got a flu shot after a plain reminder. When the reminder also had them write down the day and the time they would go, 37% did. Writing only the day made no clear difference.',
+    try: 'Never leave it at "sometime Thursday." Say: "Is 6:00 or 7:30 better? Great, 6:00 Thursday. Where will you be, home or in the truck?"',
+    sources: [EXACTTIME], group: 'dial', added: '2026-12-23' },
+  { id: 'listenback', topic: 'Listen out loud', number: 'Great listeners ask questions',
+    what: 'Zenger and Folkman looked at ratings of 3,492 people in a manager coaching program. The ones rated the best listeners didn\'t just stay quiet. They asked questions that helped the other person think, made it feel safe and built the person up.',
+    try: 'After they tell you something real, ask one more question about it before you move on: "You said your brother left nothing behind. What was that like for the family?"',
+    sources: [LISTENERS], group: 'call', added: '2026-12-23' },
+  { id: 'fivetouches', topic: 'Make each touch count', number: 'Top sellers: 5 touches, not 8',
+    what: 'RAIN Group surveyed 489 sellers who reach out to new prospects. It took about 8 touches on average to get a first meeting or other yes, and about 5 for the top performers. The top group turned 52 of 100 targeted contacts into meetings, against 19 for everyone else.',
+    try: 'Give every call and text its own reason. Not "just checking in," but: "You asked what happens to this if you change jobs. I have the answer, got two minutes?"',
+    sources: [TOUCHES], group: 'dial', added: '2026-12-23' },
+  { id: 'bothspouses', topic: 'Get both on the call', number: '67% of women, 46% of men',
+    what: 'In 2016 LIMRA reported that 67% of women 50 and older said they share the financial decisions, but only 46% of men said they share them with their spouse. So "I handle all that" may not be how the other person at home sees it.',
+    try: 'When you book: "Most couples like to hear it together so nobody has to explain it later. What time are you both around?"',
+    sources: [COUPLES], group: 'dial', added: '2026-12-23' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
