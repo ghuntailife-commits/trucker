@@ -533,3 +533,7 @@ Codex ran a [fictional delivery and processing experiment](PRODUCTION_OFFLINE_PR
 ## December 24, 2026 Central · T-030 · [Browser bridge and login assessment](PRODUCTION_BROWSER_BRIDGE.md) · HOLD
 
 Codex separated Dispatch event and sales data, POS preview imports, Spotter reference sync and interactive report discovery. Compared a desktop extension, a self-run private Chromium worker and a metered service. Verified the pricing math and hypothetical prompt counts for 37,500 local calculator combinations. Browser idle timeout and provider login validity differ. No live browser or login test. No vendor agreement, account connection, schedule, application, production data, billing or deployment change. Next verify supported delivery or automation permission and decide whether to authorize a scoped observation period.
+
+## December 24, 2026 Central · T-030 · [Seven-day access study and Claude brief](PRODUCTION_ACCESS_STUDY.md) · release HOLD
+
+Created the finite access observation schedule. Verified ten isolated synthetic deal tests again from the extracted package. Added the AWS questionnaire origin, safe handoff and staged milestones to shared documentation. Result of the sign-in study is pending. No new provider, production infrastructure, email, eApp action, settings change or launch.

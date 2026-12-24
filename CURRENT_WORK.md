@@ -1234,3 +1234,7 @@ The local worker and delivery proof passed 28/28 tests plus a separate five-run 
 ## December 24, 2026 Central · T-030 · [Browser bridge assessment](PRODUCTION_BROWSER_BRIDGE.md) · release HOLD
 
 George requested cost, session frequency, current collection paths and a private bridge proposal. Codex checked main 1eadf74 and vendor documentation. Estimate about $27 to $31 per 30 days for one self-run 4 GB host with 10 GB storage in Ashburn, depending on fixed outbound IP. Lower metered pricing is conditional on usable login continuity. Portal lifetime and agency permission remain unknown. No purchase, live test, recurring service, access change or release. Claude retains application ownership. First confirm authorized delivery or hosted read access. One-user, seven-day measurement is proposed only.
+
+## December 24, 2026 Central · T-030 · [Seven-day access study and Claude brief](PRODUCTION_ACCESS_STUDY.md) · release HOLD
+
+George confirms agency approval for the one-user observation. Codex scheduled finite checks December 24–31. Browser continuity, authenticated coverage and actual login frequency require evidence. Claude owns a private synthetic preview of deal status, urgent Conservation and MODS, and AWS questionnaire review in Improve the Results page. Target December 25 or 28 for a private preview. No purchase, production, messages or submissions. No other account or permanent hosted session authorized.

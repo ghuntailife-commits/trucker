@@ -47,3 +47,7 @@ Impact → Agent Resource Cntr. Resource names and links were checked. The entir
 ## Repeatable tests using fictional records
 
 Equal counts can hide different applications. Compare two sets of three policies with only two common keys. Check one submission outside the filter with approval inside and the converse. Test multi-policy applications, hierarchy subtotals, multiple MODs on one netted policy, differing page order, late report refresh, empty cohort, precision differences and revisions. Use no client identifiers, real amounts or note contents in tests or shared files.
+
+## December 24 · AWS questionnaire requests
+
+George reports that requests for questionnaires almost always come through AWS sales notes. Require a specific matching request and an agent-confirmed application and form. Keep sales notes distinct from a Spotter suggestion. [Private review brief](PRODUCTION_ACCESS_STUDY.md) covers the existing dialog, underwriter email and eApp boundaries.
