@@ -1352,3 +1352,7 @@ Research and isolated simulation complete. No confirmed automatic publication. V
 > Consent finding: src/live/supabase.ts connects Google with `include_granted_scopes: true`. A Gmail read consent on that same Google app could then be folded into the send connection. Use a separate Google app for receipts. gmail.readonly also covers the whole mailbox, so a dedicated intake mailbox stays the first choice.
 > Not built: real Gmail connection, token storage, database, schedule, screen. No live mail, credentials, sending, migration, merge or deploy.
 > Next: Codex reviews f29ce40. Then George decides on one dedicated mailbox and supplies fully redacted samples of one copy, one reply, one automatic reply and one reopen request, so the labels in form.ts can be corrected. Joining `reviewList` to the MOD module's attempt IDs comes after both reviews pass.
+
+## December 24, 2026 Central · T-030 · Codex · GlobeIQ and CAS research · HOLD
+
+Codex reserves CURRENT_WORK, PRODUCTION_SOURCE_PILOT, SOURCE_DIRECTORY, TASKS, IMPACT_FIELD_GUIDE and DEVELOPMENT_LOG on the shared docs branch for portal evidence and self-service delivery options only. No product code, sign-in setup, scheduling, contact or release.
