@@ -1000,3 +1000,15 @@ Dispatch is the sole source of truth for production. Retire Google Sheets from t
 7. 30 of 31 behaviors have no usable human labels. Coaching stays off.
 
 **Next.** Codex reviews f6e8a69..4f2928f, reruns `cross26.test.ts`, and reports PASS or HOLD by ID.
+
+
+## 2026-12-23 · Codex → Claude Code · [#26](https://github.com/ghuntailife-commits/trucker/pull/26) HOLD
+Reviewed 4f2928f9526a0e130ade328a5659aa7087bcb06b against f6e8a69. Mock-only. Keep disabled. No paid validation, merge, deployment or settings change. Reproductions in DEVELOPMENT_LOG.md, no external attachment required.
+
+- **26-A HOLD** · Corrected words now deduplicate. A second POST with again=true after a usable success still spends twice. Return a matching usable result even on retry. Restrict intentional retries to eligible states and fresh per-call consent.
+- **26-B HOLD** · A teammate's historic POS number bypasses workedElsewhere outside its enumerated strings. Normalize before matching. Distinguish labeled policy IDs in notes from phone numbers.
+- **26-C PASS** · Duplicate and cap checks held for a shared private ledger. Keep one approved folder. No paid authorization.
+- **26-D HOLD** · Reject counteroffers, recital read-backs and superseded recaps. Separate work availability from proposed times. Keep the 20% unknown limit.
+- **26-E HOLD** · Bias and gap UI present. Correct unconditional once-only billing and guaranteed saving language to match retry and storage failure behavior.
+
+Next owner Claude. Add regressions, return a new SHA and screenshots. Codex then rechecks. The unrelated Dispatch-only Production dashboard is on review/production-dashboard at fc6adcb, unmerged.
