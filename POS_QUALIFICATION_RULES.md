@@ -19,3 +19,7 @@ Spotter source **Lead Pack Info (50 Mil God's Way)**, pages 2–5. Monthly Allot
 Allotments are mixed. F90 has separate rules, including one referral. Missing referrals can halve distribution. Trial referral credit waits until normal premium-paying status. The two-month make-up calculation uses both groups' targets. Leader notification can be required. The $6k combined recovery provision can restore Group 5 after a missed minimum past F30. No automatic assignment.
 
 Bonus drops have separate requirements. POS/APACT $100 expected ALP per lead, HC/school/Globe $50, vendor/APNON $30. The guide calls for exceeding the applicable combined goal and checking AWS “Std SUB MF Exported” within the drop window. Exclude Trial, NOPRD and cancellations there. Confirm term conversion approval separately. First-time VIPs and referral credit can affect leader ranking. Keep code packs, release packs, F90, bonus drops, VIP credits and top-five awards distinct from base POS qualification.
+
+## Evidence boundaries
+
+The [Impact field guide](IMPACT_FIELD_GUIDE.md) confirms AWS offers submitted-date and SGA approval-date searches with separate membership. Use the program's specified basis and exact raw status for the relevant program. Confirm a lead-drop rule before reusing it for monthly ranking. Retain ICM WGB, Agent Retention and AP&P values separately. Do not grant eligibility by picking whichever precision crosses the line.

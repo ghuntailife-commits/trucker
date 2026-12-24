@@ -503,3 +503,7 @@ George lifted the earlier research pause. ICM controls posted production. Arias 
 ## 2026-12-24 UTC · T-030 · George corrected the [policy lifecycle](POLICY_LIFECYCLE.md)
 
 Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. This supersedes the earlier timeline. Read-only verification next. Release HOLD.
+
+## 2026-12-24 UTC · T-030 · Impact walkthrough · release HOLD
+
+Read the [Impact field guide](IMPACT_FIELD_GUIDE.md), [Results V4](RESULTS_MASTER_PLAN.md) and [open decisions](RESULTS_OPEN_DECISIONS.md). Verified AWS filters and note history, personal versus management AP&P scope, cumulative first-year quality through the report close, mobile MODS and ARC reference locations. ICM governs posted production. Independent MOD follow-up may continue after netting. No private statements or individual figures in GitHub. Research and docs only. No policy edits, application changes, approval, merge or deployment.

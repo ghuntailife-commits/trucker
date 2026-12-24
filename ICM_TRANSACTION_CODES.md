@@ -24,3 +24,7 @@ These are lookup aids. Preserve the raw transaction type and notification traile
 | ECADV | Advance exception. No automatic ALP change. |
 
 ARCbot: IPNSF Changes 2023.08.29, effective 09/01/2023, examples 1–3, 2.3 Advance Detail Report Revised 2023.07.27, How to Read the Advance Report. Earlier policies can follow older rules. Live ICM Week 52 demonstrated a zero-impact WTH after a separate reversal. This dictionary remains incomplete.
+
+## Source-specific status names
+
+See the [Impact field guide](IMPACT_FIELD_GUIDE.md). AWS No Adv, No Prod, Trial, Cancel, Standard SUB and MF Exported are upstream values. Mobile MOD statuses and Business Letter Code describe follow-up. Keep these separate from ICM transaction types and notification trailers. Ignore Impact Rejected Banks. An independently observed Bad ACH task remains actionable.

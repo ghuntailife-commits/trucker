@@ -4,9 +4,9 @@
 
 ## Find evidence before asking George
 
-1. Verify the [policy lifecycle](POLICY_LIFECYCLE.md) locations and available match keys, dates and statuses from submission through AWS sales note clearance, SGA approval in Impact, ICM upload and posting. Verify how Mobile Conservations → MODS exposes late requirements on netted cases. Verify Impact → Reports → AP&P. Verify accessible reports, hierarchy level, submit months, NTG window, rounding, quality cutoff and export options. Check availability of a retention extract. Do not request records externally without approval.
+1. Read the [Impact field guide](IMPACT_FIELD_GUIDE.md). Verified AWS date searches and note view, AP&P and Agent Retention, mobile item fields and ARC paths. Remaining checks include application-to-policy keys, explicit clearance evidence, date semantics on batch headers, differences between grouped totals and detail, an eligible 13-month example, retention extract and sanctioned exports. Never request records externally without approval.
 2. Arias Life → Notifications and applicable allocation guidance. Check current group, referral make-up, any local overrides and source date. Treat Arias totals as secondary to ICM. Verify the precise source used for POS quality and the current allotment report.
-3. ARC → current advance, WGB, retention and production bulletins. Validate the 2025 advance schedule and boundaries, the original WGB table, the thirteenth-month POS transition, +1/+2 definitions and remaining codes. Record replacements and dates. Distinguish personal from leadership measures.
+3. ARC → current advance, WGB, retention and production bulletins. Validate the 2025 advance schedule and boundaries, the original WGB table, the thirteenth-month POS transition, whether Management Dashboard +1/+2 align to the printed AP&P projections and remaining codes. Record replacements and dates. Distinguish personal from leadership measures.
 4. Confirm permitted integration options and representative sanitized exports. Do not assume PDF is machine-readable or that a website login permits automated extraction.
 
 ## Only if still unresolved

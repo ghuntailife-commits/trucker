@@ -4,14 +4,14 @@ George's source map, 2026-12-24 UTC · [Directory](SOURCE_DIRECTORY.md) · [Resu
 
 Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status.
 
-Use this procedure to research an individual policy. This is a proposed Dispatch workflow. Impact, AWS and Mobile Conservations paths below are owner guidance, pending direct screen verification. Do not assume every event occurs for every policy or that events arrive in chronological order.
+Use this procedure to research an individual policy. This is a proposed Dispatch workflow. See the [Impact field guide](IMPACT_FIELD_GUIDE.md) for live checks. George supplied the ordering. Each milestone needs its own evidence. Do not assume every event occurs for every policy or that events arrive in chronological order.
 
 | Milestone or evidence | Where to look | What to retain in the authorized application |
 |---|---|---|
 | Written | Dispatch → Results → Sales | Original sale date, source, writer, Standard/Trial, original ALP and separate policy identity for each insured. |
-| Submitted | [Impact](https://impact.ailife.com/home) → Submitted Policies | Match the application or policy and writer. Capture submitted date and visible processing status. Disregard “Rejected Banks” entirely for this workflow. |
-| Initial underwriting | AWS → sales notes | Check after submission. Record any requested action, date, response and clearance if documented. Missing notes alone do not prove clearance. |
-| SGA approval | Impact → Submitted Policies | After sales notes clear, record actual SGA approval date when shown. |
+| Submitted | [Impact](https://impact.ailife.com/home) → AWS → View Application → Submitted Date | Match the application or policy and writer. Capture submitted date and visible processing status. Disregard “Rejected Banks” entirely for this workflow. |
+| Initial underwriting | AWS → Add/View Note → Notes | Check after submission. Record any requested action, date, response and clearance if documented. Missing notes alone do not prove clearance. |
+| SGA approval | Impact → AWS → View Application → SGA Approval Date | After sales notes clear, record actual SGA approval date when shown. |
 | ICM upload | ICM → Weekly Submit | Verify separately from SGA approval and financial credit. |
 | Hold or release | ICM → Weekly Submit | Distinguish held, immediate release and release from hold. Preserve both submit and production dates. |
 | Credit or adjustment | ICM → Weekly Advance Details, Weekly Advance and MTD Production | Match the policy and credited amount in detail. Reconcile against the correct agent, posting period and scope. Totals alone do not identify which case posted. |
@@ -19,6 +19,8 @@ Use this procedure to research an individual policy. This is a proposed Dispatch
 | After posting | Follow later ICM runs, AWS sales notes, MODS and Impact AP&P as applicable | Record revisions, later losses, reopens and quality separately. Never overwrite original sale or a prior posted snapshot. |
 
 ## Practical handling
+
+- AWS submission, SGA approval, ICM posting and MOD submission are distinct. A MOD SGA Date is not evidence of initial SGA approval. Source deadlines from Complete By. Monitor individual items, including those on already netted policies.
 
 - Model milestones, open requirements and actual financial postings separately. An approved policy can have an open bulletin and no posting. Show “SGA approved · awaiting ICM” alongside the action. If an ICM check has not occurred, say “Posting unverified.”
 - Record event time separately from time observed, source, actor and last check. Order by event date and keep correction history. Use verified policy identifiers and writer across systems. Send uncertain matches to review. Never match solely by name, phone or premium.

@@ -1,10 +1,17 @@
-# Dispatch Results · master plan V3 and source update
+# Dispatch Results · master plan V4 · Impact and ICM
 
 T-030 · Planning only · 2026-12-24 UTC · George retains release approval. [Source directory](SOURCE_DIRECTORY.md) · [Open decisions](RESULTS_OPEN_DECISIONS.md) · [Earlier design](reviews/RESULTS_ICM.md)
 
 Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. Upgrade the existing Results page. Keep the prior prototype as reference. No parallel Production page.
 
 Read the [written-to-posted policy lifecycle](POLICY_LIFECYCLE.md) first. Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. Allow “Netted · MOD open” in Sales and include it in the action queue. Ignore Impact Rejected Banks. Use ICM for actual postings.
+
+## Verified design changes · [Impact field guide](IMPACT_FIELD_GUIDE.md)
+
+- Show official WGB NTG, its evaluation close and scope. For a first-year agent whose entire history fits, show “Since coding” through the close. Preserve AP&P past 12 months and Agent Retention precision in details. Never substitute current-month yield.
+- Separate “Submitted during” and “SGA approved during” filters in Sales. Show matched, submitted-only and approved-only records. A difference may reflect timing. Keep approval, export, financial credit and underwriting action separate.
+- Surface AWS sales notes pending and post-upload MODS in separate queues. Use Complete By, assigned role, pending requirement, status and source. Keep “Netted · MOD open” visible in both the ledger and action queue. Distinguish action count from unique policies and deduplicate exposure. An open item is not a confirmed loss.
+- Include a source-check drawer with selected date basis, level, period, last verified time, matched count, unresolved differences and proposed updates. Offer direct authenticated entry points without secret URLs. Review the individual changes before saving. Test AP&P level order and coverage, two equal-sized AWS lists with different keys and a later MOD on credited business.
 
 ## Product goals
 

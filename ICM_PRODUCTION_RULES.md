@@ -23,3 +23,7 @@ A $900 initial premium case already credited has a second failed draft. Returned
 Dispatch uses src/rules/prodMonth.ts and sale-level overrides. Its configured January 2027 starts December 21, 2026. ICM Week 52 labelled Dec 24 still displayed December and November. Keep the clocks independent. Never calculate a gap across dissimilar periods. Compare matched policy net to the same ICM month and scope. Preserve unexplained differences without guessing. The personal monthly ratio, submitted-to-net yield and official evaluation are separate. A zero denominator yields unavailable.
 
 Evidence: live ICM MTD, Weekly Submit, Weekly Advance and archives, Weekly Advance Details, WGB and Management Dashboard. ARCbot sources include 2.1 Weekly Submit Report, 2.2 Advance Summary Report, 2.3 Advance Detail Report Revised 2023.07.27 and IPNSF Changes 2023.08.29.
+
+## Upstream checks · [Impact field guide](IMPACT_FIELD_GUIDE.md)
+
+AWS Std SUB - MF Exported is evidence of export status. Reconcile to ICM detail before recognizing credit. Reconcile AP&P at its own precision and scope, using the personal Production row for personal comparisons. Keep AWS batch totals, AP&P retention cohorts and ICM posted totals separate. No balancing entries for rounding or missing evidence.

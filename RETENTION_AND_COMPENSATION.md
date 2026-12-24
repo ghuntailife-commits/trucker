@@ -2,6 +2,10 @@
 
 [Source directory](SOURCE_DIRECTORY.md) · [Questions](RESULTS_OPEN_DECISIONS.md) · Research snapshot 2026-12-24 UTC
 
+## Verified reporting scope · [Impact field guide](IMPACT_FIELD_GUIDE.md)
+
+George clarified that his current score covers all production since coding through the evaluated close. Confirmed by comparing personal Agent Retention monthly history, AP&P past 12 months and YTD, and ICM WGB. This first-year example cannot establish lifetime scoring after the window rolls. Report percentages as displayed in each source. Do not infer rounding policy or a POS qualification result from different precision. AP&P printed current, PROJ+1 and PROJ+2 six-month cohorts. No eligible submitted ALP means unavailable. No Agent 13 Month Retention dates were selectable in the checked window.
+
 ## Quality
 
 - Code month is working month one, including partial, zero production or A&H-only months. Count calendar months from original coding date. Recruiting and bonus-associate clocks can differ.
