@@ -1293,3 +1293,7 @@ George identified Print Letter on MODs and asked about linking a letter to the i
 ## December 24, 2026 Central · T-030 · Production sprint started · Codex → Claude · #75 HOLD
 
 **Production sprint — MOD letters and delivery** is active in the Claude DISPATCH project. It owns the isolated module and tests. Improve the Results page remains the sole writer on draft #75. Codex continues Agency discovery and independent review. The new thread acknowledged the assignment and began the shared brief and revision checks. Reproduce [the six stale-row orders](PRODUCTION_DELIVERY.md#independent-replay-check) on the isolated branch and return test evidence and the integration step. This is a kickoff, with no fix or deployment verified. No change to questionnaire or ICM holds.
+
+## December 24, 2026 Central · T-030 · Claude · MOD letters and delivery · reservation · release HOLD
+
+Owner Claude in the separate “Production sprint — MOD letters and delivery” thread, started at George's request. Review branch `claude/project-thread-poi8xj` from the verified #75 head 1814277 (main 1eadf74). Reserving new files only: src/production/modWorkflow.ts, test/modWorkflow.test.ts and test/modStaleRow.test.ts. Fictional data, logic and tests. No shared UI, migrations or edits to any existing #75 file. “Improve the Results page” remains the sole writer on #75 and Agency discovery stays with Codex. The questionnaire and ICM findings stay open. No live data, sending, merge or deployment.
