@@ -97,6 +97,7 @@ import { loadState, saveState } from '../src/app-store/store';
 import { useAiBrief } from '../src/live/useAiBrief';
 import { MENU_PAGES } from '../src/team/agents';
 import { CommandCenter } from './ui/commandCenter';
+import { CalibrationPage } from './ui/calibration';
 import { Sidebar, useSidebar, Mark, Wordmark } from './ui/sidebar';
 import { HomePage, type HomeGlance } from './ui/home';
 import { useDialBoard } from '../src/live/useDialBoard';
@@ -147,7 +148,7 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 /** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
 const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin', calibrate: 'AI Calibration' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -338,7 +339,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const occDay = Math.floor(Date.now() / 3_600_000);
   const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
   // POS policyholders (George, 2026-12-21): a page only for agents given POS access (and the admin, who imports them)
-  const pages = pagesFor(t.role).filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos));
+  // AI Calibration is a made-up prototype for George: the demo build only, on his own screen. Never added when live.
+  const pages = [...pagesFor(t.role), ...(!LIVE && t.role === 'admin' && agent === selfId ? ['calibrate' as const] : [])].filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos));
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
@@ -1206,6 +1208,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
           },
         }}
         onDialDeck={() => { if (d.deck !== 'pos') d.setDeck('pos'); setPicked(null); setPage('today'); }} />}
+      {!LIVE && page === 'calibrate' && <CalibrationPage />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
@@ -1216,7 +1219,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
       {page !== 'arc' && pages.includes('arc') && <>
-        <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
+        <button hidden={page === 'calibrate'} className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
         <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
           <div className="spotdrawerhead"><b>Spotter</b><button className="btn sm" onClick={() => setHealthFor((spotAbout && d.byId.get(spotAbout)) || (call ? d.byId.get(call.id) ?? 'none' : 'none'))}>Health questions</button><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
           <ArcPage compact admin={false} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} rebKey={rebKey} />
