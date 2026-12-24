@@ -1,7 +1,7 @@
 // Ask your calls (George, 2026-12-02): "what medications is Adrean taking?", "did Adrean say yes to the blood pressure
 // question?". Finds the contact named in the question, gathers every presentation and call transcript for them plus
 // their notes, and Claude answers with quotes. An agent asks only about their own contacts; the admin about anyone's.
-// Body: { agent: string | 'all', q: string, contactId?: string }. With two people of that name and no contactId, it
+// Body: { agent: string | 'all', q: string, contactId?: string, from?: 'spotter' }. Spotter's Ask now uses this too (src/arc/clientAsk.ts). With two people of that name and no contactId, it
 // returns { choices } so the agent can pick.
 import { NextResponse } from 'next/server';
 import { adminDb, whoIsCalling } from '../../../../src/live/server';
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const { agent, q: rawQ, contactId } = await req.json() as { agent: string; q: string; contactId?: string };
+    const { agent, q: rawQ, contactId, from } = await req.json() as { agent: string; q: string; contactId?: string; from?: 'spotter' };
     const all = agent === 'all';
     if ((all || agent !== me.agentId) && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 500);
@@ -49,7 +49,8 @@ export async function POST(req: Request) {
     const counts = { pres: sources.filter(s => s.kind === 'pres').length, calls: sources.filter(s => s.kind === 'call').length };
     if (!counts.pres && !counts.calls && !c.notes?.trim()) return NextResponse.json({ contact: who, counts, noSources: true });
 
-    const client = aiClient('Coaching', owner);
+    // asked in Spotter (George, 2026-12-23): counted with Spotter's other questions
+    const client = aiClient(from === 'spotter' ? 'ARC' : 'Coaching', owner);
     const msg = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 3000, output_config: { effort: 'low' },
       system: ASK_SYSTEM, tools: [ASK_TOOL], tool_choice: { type: 'auto' },
       messages: [{ role: 'user', content: `The contact: ${name}${c.city || c.state ? ` (${[c.city, c.state].filter(Boolean).join(', ')})` : ''}.\n\n${sourcesForClaude(sources)}\n\nThe agent asks: ${q}` }] });

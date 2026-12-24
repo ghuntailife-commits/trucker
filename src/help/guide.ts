@@ -63,7 +63,8 @@ export const GUIDE = `
 
 ## Ask Spotter
 - Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.
-- Pick a client so Spotter reads their notes. Add up to 3 photos (pill bottles, forms) with the camera button.
+- Ask about any client by name ("What's Maria's draft date?", "Who is her doctor?", "What coverage did she pick?") and Spotter answers from that client's presentation and call transcripts and notes, with the exact words quoted. Agents can ask about their own clients; the admin about anyone's. Handy for questionnaires, follow-up emails and client questions. These answers come from what was said, never from the underwriting guides; "Ask the guides instead" switches.
+- Pick a client so Spotter reads their notes and calls. Add up to 3 photos (pill bottles, forms) with the camera button.
 - The Rebuttals tab lists every saved rebuttal by objection. The Cash value tab shows a client's guaranteed cash value, with "Show the client" for screen share.
 - The Spotter tab on the right edge of every page opens Spotter in a side panel.
 - If Spotter can't find it in the guides, the question goes to the admin.

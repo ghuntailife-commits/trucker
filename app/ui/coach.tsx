@@ -32,7 +32,8 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', da
 const DAY = 86_400_000;
 const phoneTxt = (p: string) => { const d = p.replace(/\D/g, '').slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
 
-export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7 }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number }) {
+export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
+  /** client questions are answered in Spotter now (George, 2026-12-23) */ onSpotter?: (q: string) => void }) {
   const quoAgents = agents.filter(a => a.quo);
   const [who, setWho] = useState<string>(me.id);              // an agent id, or 'all' (admin)
   const [days, setDays] = useState<7 | 30 | 365>(7);
@@ -122,10 +123,10 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
           {([[7, 'Last 7 days'], [30, 'Last 30 days'], [365, 'Last year']] as [7 | 30 | 365, string][]).map(([k, l]) => <button key={k} className={days === k ? 'on' : ''} onClick={() => setDays(k)}>{l}</button>)}
         </div>}
       </div>}
-      {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} />}
+      {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} onSpotter={onSpotter} />}
       {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
-      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
+      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onSpotter={onSpotter} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
         : tab === 'chat' ? <CoachChat me={me} who={who} />
         : tab === 'book' ? <><ObjectionLibrary /><LibraryView agent={me.id} admin={admin} now={now} /></>
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
