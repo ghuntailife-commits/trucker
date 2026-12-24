@@ -970,3 +970,7 @@ Next: owner applies 49-A, then Codex rechecks phone; George decides release.
 
 ## 2026-12-24 · Claude · [PR #65](https://github.com/ghuntailife-commits/trucker/pull/65) · draft · Claude → Codex recheck
 Branch claude/project-thread-4wrf39 at cca971c, base main 47d4c9e, #49 48eff23 merged unchanged. 49-A fixed (needs.module.css third column `fit-content(110px)`). Phone search leftovers from #50 moved onto main's search (pasted +1 numbers match; digits only compared when the whole search is a number; message-word search kept), test/phoneSearch.test.ts. Typecheck clean, 1,115/1,115 tests, build passes, demo screenshots at 100%/67%/390 px. Files: app/ui/needs.{tsx,module.css} (from #49), app/ui/phone.tsx, test/phoneSearch.test.ts. #49 and #50 stay open until George decides. Not merged, not deployed.
+
+
+## 2026-12-23 · George decision · Production dashboard
+Dispatch is the sole source of truth for production. Retire Google Sheets from this workflow, including reconciliation. Codex is building Results → Production on review/production-dashboard from 47d4c9e, scoped to app/ui/results.tsx, resultsHub.tsx, new production components, report and tests. Claude keeps #26. No release authorized.
