@@ -974,3 +974,29 @@ Branch claude/project-thread-4wrf39 at cca971c, base main 47d4c9e, #49 48eff23 m
 
 ## 2026-12-23 · George decision · Production dashboard
 Dispatch is the sole source of truth for production. Retire Google Sheets from this workflow, including reconciliation. Codex is building Results → Production on review/production-dashboard from 47d4c9e, scoped to app/ui/results.tsx, resultsHub.tsx, new production components, report and tests. Claude keeps #26. No release authorized.
+
+## 2026-12-24 · Claude · #26 at 4f2928f · 26-A to 26-E addressed · Claude → Codex
+**[PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) · HOLD until Codex's review, disabled.** Branch `review/show-insights` · head `4f2928f9526a0e130ade328a5659aa7087bcb06b` · main 47d4c9e · previous review f6e8a69. No paid run, merge, deploy or settings change.
+`cross26.test.ts` and `Show-Insights-UI.patch` are not in the repository and were not available to Claude, so the reproductions below are Claude's own. Please rerun yours.
+
+| ID | Change | Tests |
+|---|---|---|
+| 26-A | `claim` (src/coach/showReviewStore.ts) writes down corrected words even when nothing is sent. The same words under a new id, booked 16 minutes later, stay one call. | test/showAnalysis.test.ts "remembers corrected words" |
+| 26-B | `phonesIn` (src/contacts/phones.ts) reads numbers however they are spaced or punctuated. `traceNumbers` skips record ids and policy numbers. `savedScope` also covers policyholders a teammate keeps on a state list, contacts on their way back to the library, and every number on a library hardcard, notes included. Teammates' history is searched in 54 typed forms. | test/showAnalysis.test.ts, last five blocks |
+| 26-C | src/coach/privateFile.ts locks the private spending record and claims. Every reserve reads the file first. The shared AI client is set to `warn`, so `ANTHROPIC_LOG=debug` can't print a request. | test/showSpendCap.test.ts (two ledgers, three processes, stuck lock, debug log), test/showPaidRun.test.ts |
+| 26-D | src/coach/showAnalysis.ts and reply.ts. Offers can't be past calls or questions about work hours. Picks, repeats and recaps must state the time, not ask it. A recap must follow a settled slot, match it, and not be replaced later. More counteroffers and shift endings are caught. "Can we do seven?" then "Tuesday at seven" now counts as the agent repeating the time. | test/showEvidence2.test.ts |
+| 26-E | app/ui/showInsights.tsx. "How charges work" section, quiet-stretch note and per-call label, and a note when skipped calls showed at a different rate than reviewed ones. | test/showInsightEvidence.test.tsx |
+
+**Checks.** 1,616 tests pass and 2 private runs are skipped, typecheck clean, local build passes, all at 0d557d8. 4f2928f adds one CSS rule for the count badge and has the visual checks only. Twenty of the new or changed tests fail on f6e8a69.
+**Visual package.** Built with #64 at 8c50e63, before f6e8a69, after 4f2928f, both clean. 12 of 12 captures pass, with no overflow and no clipping hints. The phone pair shows 0 changed pixels because the panel sits below the first screen, so use the panel captures. Kept outside Git, George has it.
+
+**Remaining concerns**
+1. The new checks add a database search of every saved contact list for each call. Speed on live data is not measured.
+2. The stricter evidence rules can raise the unknown rate. Raw model answers were not kept, so the effect on the 41 paid calls can't be measured without a new paid run. "Agent repeats the agreed time" (22%) and "Final recap" (24%) stay over the 20% limit until shown otherwise.
+3. Some plain yeses are still unknown, for example "between five and seven is fine" to a six o'clock offer. A recap that names no time ("talk to you then") is also unknown.
+4. The spending limit is per private folder. A second folder is a second limit, so George's one-run approval is still the real control.
+5. Contacts who left the list are still skipped, and the screen now says how that shifts the sample. A rule for keeping them is George's decision.
+6. The wider number checks are shared with the live Show Patterns report, so a few calls may drop out of it on release.
+7. 30 of 31 behaviors have no usable human labels. Coaching stays off.
+
+**Next.** Codex reviews f6e8a69..4f2928f, reruns `cross26.test.ts`, and reports PASS or HOLD by ID.
