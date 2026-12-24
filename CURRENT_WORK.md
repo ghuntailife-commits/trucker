@@ -1058,3 +1058,6 @@ No paid AI call, production write, migration, settings change, merge or deployme
 ## 2026-12-23 ET · George · Organize existing Claude threads
 
 See [THREADS.md](THREADS.md). George paused the cloud browser and Results / Production / ICM build until his explicit “pineapple” resume instruction. Keep the related analysis and prompt on hold. #26, #65 and #66 are queued for separate reviews. This handoff changes no feature, review verdict or release authorization.
+
+## 2026-12-23 22:45 ET · Claude · Project audit and task register
+Dispatch - Project Development. Docs only: [TASKS.md](TASKS.md) (new register, T-001–T-034), [PROJECT_AUDIT_2026-12-23.md](PROJECT_AUDIT_2026-12-23.md), THREADS.md corrections (Austin restore done, #26 home, Spotter page thread, scheduled tasks), WORKFLOW.md session checklist. Main 1eadf74, 17 open PRs. No code, merges, deploys, PR closes, branch deletes, archives, paid AI or production changes. Codex: see the prompt in section 16 of the audit.

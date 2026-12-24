@@ -10,7 +10,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 
 | Next owner | Existing Claude thread | Job and next action |
 |---|---|---|
-| Codex | Improve the Results page · Show Patterns | [#26](https://github.com/ghuntailife-commits/trucker/pull/26) at 060603a supersedes the review of 4f2928f. HOLD and disabled. Independent review of 26-A through E is queued. Keep the original [#26](https://github.com/ghuntailife-commits/trucker/pull/26) branch and owner until acknowledged. This is a separate job from the paused dashboard. |
+| Codex | Build AI calibration workspace (the original main thread, where #26 was built) · Results owns the Show Patterns report after merge | [#26](https://github.com/ghuntailife-commits/trucker/pull/26) at 060603a supersedes the review of 4f2928f. HOLD and disabled. Independent review of 26-A through E is queued. Keep the original [#26](https://github.com/ghuntailife-commits/trucker/pull/26) branch and owner until acknowledged. This is a separate job from the paused dashboard. |
 | Codex + George | Build AI calibration workspace | [#66](https://github.com/ghuntailife-commits/trucker/pull/66) at d79bed1 is a fictional prototype based on [#26](https://github.com/ghuntailife-commits/trucker/pull/26). Never merge it. Review access, blind mode, scoring and layout. Four decisions below. Keep separate from Coaching. |
 | Codex | Improve the Needs Number page | [#65](https://github.com/ghuntailife-commits/trucker/pull/65) at cca971c already combines the [#49](https://github.com/ghuntailife-commits/trucker/pull/49) layout work and selected [#50](https://github.com/ghuntailife-commits/trucker/pull/50) search changes. Recheck narrow rows and Phone search on the same branch. The Phone thread should link here. No second implementation. |
 | George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
@@ -29,7 +29,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | Source thread | Destination | What must survive |
 |---|---|---|
 | Build AIL policy dictionary | Build POS policyholder dialing tab | Keep dictionary decisions and [#41](https://github.com/ghuntailife-commits/trucker/pull/41), [#48](https://github.com/ghuntailife-commits/trucker/pull/48) and [#52](https://github.com/ghuntailife-commits/trucker/pull/52) history. [#52](https://github.com/ghuntailife-commits/trucker/pull/52) was included in [#53](https://github.com/ghuntailife-commits/trucker/pull/53). Check outstanding code questions. |
-| Same dictionary thread | Improve the Today page | Verify whether Austin's Today restoration is still outstanding. Do not restore or overwrite anything during consolidation. |
+| Same dictionary thread | Improve the Today page | **Done.** Claude verified in "Restore Austin's Today tab" 2026-12-23: 1,055 removed, no calls, notes or results touched. Nothing to transfer. |
 | Add READING ICM folder to Spotter | Build up Spotter’s training knowledge | [#36](https://github.com/ghuntailife-commits/trucker/pull/36) and [#37](https://github.com/ghuntailife-commits/trucker/pull/37) merged. Check whether the 12-PDF organization task remains open. Preserve the AIL plan codes exception. No file moves. |
 | Pull training video transcripts from Spotter | Build up Spotter’s training knowledge | Check for remaining videos, keep the completed transcript index and source links. |
 | Add DNC registry to Dispatch | Improve Contacts and the library | Keep [#4](https://github.com/ghuntailife-commits/trucker/pull/4) and the unresolved text decision together. Phone owns only the related UI. |
@@ -38,6 +38,10 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | Extract POS knowledge for new project | Separate POS Knowledge Base project | Preserve the handoff document and remaining questions. Keep POS training separate from Dispatch implementation and other sales processes. |
 
 ## Other existing homes
+
+- **Task register:** [TASKS.md](TASKS.md). **Audit 2026-12-23:** [PROJECT_AUDIT_2026-12-23.md](PROJECT_AUDIT_2026-12-23.md).
+- **Improve the Spotter page** is Spotter's software home (#68 lives there). Build up Spotter’s training knowledge stays content-only.
+- **Scheduled tasks** "Coaching knowledge base research" and "Grow Morning Wisdom library" wake the original main thread (now titled Build AI calibration workspace). Both prompts still say push to main; see TASKS T-001.
 
 - **Polish the Coaching page** owns Coaching. [#63](https://github.com/ghuntailife-commits/trucker/pull/63) and [#67](https://github.com/ghuntailife-commits/trucker/pull/67) merged. Check for remaining work in the active conversation before starting another edit.
 - **Build up Spotter’s training knowledge** owns reference material. [#68](https://github.com/ghuntailife-commits/trucker/pull/68) merged for client transcript answers. Keep private client questions separate from training content.

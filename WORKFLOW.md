@@ -10,6 +10,16 @@ Use [THREADS.md](THREADS.md) to locate the existing Claude conversation, outstan
 2. Verify the repository, local changes, current main, active branch, PR base and exact head, including comments and checks. Fetch the docs separately from the code. With Git use `git fetch origin main docs/dispatch-shared-context` and `git show origin/docs/dispatch-shared-context:CURRENT_WORK.md`. With a connector, specify the branch explicitly. Never switch away from someone else's work.
 3. Resume the requested task from the last verified decision. State what's changed, who's editing and the next useful action. Do not ask George to reconstruct a thread or paste a diff that GitHub already has. If the handoff conflicts with the code, identify the mismatch before acting.
 
+## Every session, every thread
+
+1. Read CURRENT_WORK.md (newest entry), [TASKS.md](TASKS.md) and [THREADS.md](THREADS.md).
+2. Find your thread's rows in TASKS.md; work the top one unless George says otherwise.
+3. Verify the branch, PR head and main before editing. Check TASKS.md and open PRs for anyone touching the same files.
+4. Record decisions George makes in BUSINESS_RULES.md (rules) or TASKS.md (status) in the same session.
+5. Update your TASKS.md rows after each milestone: status, last verified, next action.
+6. Ask for review with one compact handoff (format below) and the task ID.
+7. Before stopping, make sure nothing unique lives only in the chat or on local disk.
+
 ## Who does what
 
 | Owner | Default responsibility |
