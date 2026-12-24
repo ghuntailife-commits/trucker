@@ -193,8 +193,8 @@ button.time:hover{color:var(--link)}
 .totals div:first-child{border:0}
 .totals dt{font-size:12px;color:var(--muted);white-space:nowrap}
 .totals dd{margin:2px 0 0;font:600 25px/1.15 var(--serif);font-variant-numeric:lining-nums tabular-nums}
-dd[data-tone=bad]{color:var(--bad)}
-dd[data-tone=good]{color:var(--good)}
+.page dd[data-tone=bad]{color:var(--bad)}
+.page dd[data-tone=good]{color:var(--good)}
 .plots td:nth-child(2),.plots td:nth-child(3){min-width:250px}
 .plot{display:flex;align-items:center;gap:14px}
 .track{position:relative;display:block;flex:1;height:14px;min-width:90px}
@@ -275,9 +275,9 @@ dd[data-tone=good]{color:var(--good)}
 .neg{justify-content:flex-end;border-right:1px solid var(--faint);padding-right:2px}
 .posi{padding-left:2px}
 .div button{border:0;border-radius:4px;min-width:24px;font-size:12px;font-weight:600;color:var(--text);padding:0}
-[data-c=bad]{background:color-mix(in srgb,var(--bad) 34%,var(--panel))!important}
-[data-c=good]{background:color-mix(in srgb,var(--good) 34%,var(--panel))!important}
-[data-c=quiet]{background:var(--line)!important}
+.page [data-c=bad]{background:color-mix(in srgb,var(--bad) 34%,var(--panel))!important}
+.page [data-c=good]{background:color-mix(in srgb,var(--good) 34%,var(--panel))!important}
+.page [data-c=quiet]{background:var(--line)!important}
 .div button[aria-pressed=true]{outline:2px solid var(--link);outline-offset:1px}
 .rerun{display:flex;align-items:center;gap:20px;justify-content:space-between}
 .rerun p{font-size:13px;color:var(--muted);max-width:80ch;margin-top:3px}
