@@ -1135,3 +1135,14 @@ Branch claude/project-thread-4wrf39 · head 037bd55 · base main 47d4c9e · prev
 - **Screenshots** (demo, made-up contacts, long fictional names): 100% and simulated 67% day/night, 320 and 390 px day/night. Project files reviews/pr65/. 0 overlapping rows, no sideways scroll.
 - Not checked: real devices, live data. Not merged, not deployed. George approves any release.
 
+
+## 2026-12-24 UTC · Codex independent queue · all releases held
+
+George lifted the Results pause. See [Results design](reviews/RESULTS_ICM.md). No settings, production writes, paid AI, real outbound tests, PR closures, merges or releases. Isolated heads, fictional cases, typechecks clean on #69–72 and #74. Review PASS does not grant release authority. Recheck combined changes before requesting approval.
+
+- #71 a1576a7 HOLD. 1,130 suite tests passed. Two new checks fail. In test/textGate.test.ts use fakeDb({kv:[BUILT],slow:true}) and Promise.all of two claimText calls on the same db, agent, to and words, no key, at SAME_TEXT_MS-1 and SAME_TEXT_MS+1. Both ok. Serialize across the bucket boundary or use an atomic rolling claim. Also use 26 received messages 2 seconds apart, STOP first then 25 ordinary hello replies without START. checkText returns ok because threadLines keeps only 25. Persist latest opt-out state independent of window and hold on uncertainty. Review claim.undo after uncertain carrier acceptance before enabling retries.
+- #4 fd1d8fe recommend retirement without merge. Main already has durable opt-out keys, rebuild, blockedAmong and checkCall. Keep branch, track batch skip parity separately and do not treat #71 as ready. No migration needed for this design.
+- #70 651c1bc HOLD. 1,118 passed. Add a saved rules map with kind wl for WLSFN, WLS3FN or B2000. classifiedKind returns wl, unclassifiedPlans hides the code. D10 must override stale approval for held codes in both paths until confirmed. No live rule edits.
+- #69 590f2ec PASS scoped D9. 1,125 passed. Both request handlers enforce scope, all-agent results filtered and source reads owner bound. Check merged interaction with Coaching.
+- #72 440de51 PASS in isolation. 1,121 passed. Six tabs in each of six view/theme combinations, no document overflow, Library has Open Rebuttals. Before/after offline capture clean. No production Assign practice check. #64 8c50e63 needs the locally verified demo.mjs change from minify:true to minifySyntax:true, minifyWhitespace:true and minifyIdentifiers:false. Two tool tests passed. Shared runner unchanged.
+- #74 62767d3 PASS. 1,117 passed. Offline Chromium hover on primary and go retained blue/green in both themes. Estimated white contrast 7.22/7.23 and 4.55/4.96 respectively. Disabled primary ignored hover.

@@ -485,3 +485,7 @@ Built George's private review page after D6, as a draft that is off by default. 
 ## 2026-12-24 UTC · Independent checks · release HOLD
 
 Codex returned T-008 (#65 mobile contact overlap), T-004 (#26 B/D exclusions and evidence) and T-005 (#66 D6 judged sample minimum) to Claude. See CURRENT_WORK.md and [synthetic test suite](reviews/CROSS26_060603a.md). Fictional data only. No app branch, live system, setting or release changes.
+
+## 2026-12-24 UTC · Codex independent queue and Results research
+
+See CURRENT_WORK for #4, #64, #69–72 and #74. #70 and #71 require changes. George lifted the ICM pause. [Read-only findings and design proposal](reviews/RESULTS_ICM.md). No release approval, no app edits on GitHub, no messages sent.
