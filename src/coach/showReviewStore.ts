@@ -3,9 +3,8 @@
 import { createHash,randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact,LogEvent } from '../rules/types';
-import { numberScope,truckerList } from '../reports/showPatterns';
+import { numberScope,numbersIn,truckerList } from '../reports/showPatterns';
 import { AFTER,BEFORE } from './showCall';
-import { digits10 } from '../contacts/phones';
 import { LIBRARY_KEY } from '../live/parts';
 import type { Reading,SkipReason } from '../reports/showInsights';
 import { observationTool,system } from './showAnalysis';
@@ -28,18 +27,19 @@ type Scope=ReturnType<typeof numberScope>;
 type Part={key:string;part:string;updated_at:string};
 const parts=new Map<string,{stamp:string;value:unknown[]}>();   // saved lists, kept only while their stamp still matches
 const scopes=new Map<string,{sig:string;scope:Scope}>();
-export const forgetScopes=()=>{parts.clear();scopes.clear()};
+const histories=new Map<string,{stamp:string;numbers:string[]}>();   // numbers in a month of someone's history, never the history itself
+export const forgetScopes=()=>{parts.clear();scopes.clear();histories.clear()};
 const PAGE=1000,TEAM='dispatch-agent-';
 /** "c:POS" and "c:POS~~2/4" are both the POS list. */
 const listOf=(part:string)=>part.slice(2).split('~~')[0];
 /** Contacts inside an account or inbox saved in one piece. An edit still waiting in an inbox doesn't say which list it is
  *  for, so its numbers stay out until the agent's screen has taken it in. */
 function waiting(v:unknown):unknown{
-  const b=(v??{}) as {contacts?:unknown;changed?:unknown;patches?:unknown;items?:unknown};
-  const {contacts=[],changed=[],patches=[],items=[]}=b;
-  if(![contacts,changed,patches,items].every(Array.isArray))return null;
+  const b=(v??{}) as {contacts?:unknown;changed?:unknown;patches?:unknown;items?:unknown;log?:unknown};
+  const {contacts=[],changed=[],patches=[],items=[],log=[]}=b;
+  if(![contacts,changed,patches,items,log].every(Array.isArray))return null;
   // items: contacts on their way back to the library, each with the contact inside.
-  return [...contacts as Contact[],...(items as {contact?:Contact}[]).flatMap(x=>x?.contact??[]),...changed as Contact[],...(patches as {set?:object}[]).map(p=>({...p.set,list:''}))];
+  return [...contacts as Contact[],...(items as {contact?:Contact}[]).flatMap(x=>x?.contact??[]),...changed as Contact[],...(log as LogEvent[]).map(e=>({id:e.contactId,phone:e.phone,list:e.list}) as Contact),...(patches as {set?:object}[]).map(p=>({...p.set,list:''}))];
 }
 /** Every row the query matches, or null if any page failed or the count doesn't add up. A short read must never look like
  *  "nobody else has this number". */
@@ -67,11 +67,11 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
   // Lists holding at least one contact with these fields. The database looks inside, so other lists needn't be loaded.
   const having=(key:string,field:object)=>every<Part>((from,to)=>db.from('kv').select('key,part,updated_at',{count:'exact'}).like('key',key).like('part','c:%')
     .or('value.cs.'+JSON.stringify(JSON.stringify([field]))).order('key').order('part').range(from,to));
-  const [mine,team,whole,inbox,back,policies,cards,orders]=await Promise.all([
+  const [mine,team,whole,inbox,back,policies,cards,logs,orders]=await Promise.all([
     every<Part>((from,to)=>db.from('kv').select('key,part,updated_at',{count:'exact'}).eq('key',own).order('key').order('part').range(from,to)),
-    list(TEAM,'c:%'),list(TEAM,'all'),list('dispatch-inbox-'),list('dispatch-libreturn-'),having(TEAM+'%',{pos:{}}),having(LIBRARY_KEY,{hardcard:true}),
+    list(TEAM,'c:%'),list(TEAM,'all'),list('dispatch-inbox-'),list('dispatch-libreturn-'),having(TEAM+'%',{pos:{}}),having(LIBRARY_KEY,{hardcard:true}),list(TEAM,'l:%'),
     every<{key:string;order:unknown}>((from,to)=>db.from('kv').select('key,order:value->order',{count:'exact'}).like('key',TEAM+'%').eq('part','rest').order('key').range(from,to))]);
-  if(!mine?.length||!team||!whole||!inbox||!back||!policies||!cards||!orders)return null;
+  if(!mine?.length||!team||!whole||!inbox||!back||!policies||!cards||!logs||!orders)return null;
   const wanted=mine.filter(p=>/^(?:c:|l:|rest$)/.test(p.part));
   if(!wanted.some(p=>p.part==='rest'))return null;
   // Names are compared the way the app reads them, not as the database spells them.
@@ -84,7 +84,9 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
   }
   if(!orders.some(o=>o.key===own))return null;
   const others=[...theirs,...policies.filter(p=>p.key!==own&&truckerList(listOf(p.part))),...cards,...whole.filter(p=>p.key!==own),...inbox,...back];
-  const sig=JSON.stringify([...wanted,...others].map(p=>[p.key,p.part,p.updated_at]));
+  const past=await workedElsewhere(db,logs.filter(p=>p.key!==own));
+  if(!past)return null;
+  const sig=JSON.stringify([[...past].sort(),...[...wanted,...others].map(p=>[p.key,p.part,p.updated_at])]);
   const hit=scopes.get(agent);
   if(hit?.sig===sig)return hit.scope;
   const id=(p:{key:string;part:string})=>p.key+'\n'+p.part;
@@ -117,21 +119,31 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
     else if(p.part.startsWith('l:'))log.push(...v as LogEvent[]);
     else contacts.push(...v as Contact[]);
   }
-  const scope=numberScope(log,contacts,elsewhere);
+  const scope=numberScope(log,contacts,elsewhere,past);
   if(scopes.size>4)scopes.clear();
   scopes.set(agent,{sig,scope});
   return scope;
 }
-/** Whether this number was ever worked from a list outside Truckers by anyone on the team, however the
- *  number was typed. Covers contacts since deleted or moved, which only the history still shows. Null = couldn't tell. */
-export async function workedElsewhere(db:SupabaseClient,agent:string,number:string):Promise<boolean|null>{
-  const [a,b,c]=[number.slice(0,3),number.slice(3,6),number.slice(6)];
-  const plain=[number,`${a}-${b}-${c}`,`${a}.${b}.${c}`,`${a} ${b} ${c}`,`${a}/${b}/${c}`,`(${a}) ${b}-${c}`,`(${a})${b}-${c}`,`(${a}) ${b} ${c}`,`${a} ${b}-${c}`];
-  const forms=['','1','+1','1-','+1 ','1 '].flatMap(p=>plain.map(x=>p+x));
-  const log=await db.from('kv').select('part,value',{count:'exact'}).like('key',TEAM+'%').like('part','l:%').neq('key',TEAM+agent)
-    .or(forms.map(f=>'value.cs.'+JSON.stringify(JSON.stringify([{phone:f}]))).join(','));
-  if(log.error||!log.data||log.count!==log.data.length)return null;
-  return (log.data as {value:unknown}[]).some(r=>!Array.isArray(r.value)||(r.value as LogEvent[]).some(e=>digits10(e.phone??'')===number&&!truckerList(e.list)));
+/** Every number a teammate ever worked from a list outside Truckers, however it was typed. Covers contacts since deleted or
+ *  moved, which only the history still shows. Each month is read here and the numbers are pulled out by the same code as
+ *  everywhere else, so no spelling can slip past a database filter. Months that didn't change are not read again.
+ *  Null = couldn't tell. */
+async function workedElsewhere(db:SupabaseClient,months:Part[]):Promise<Set<string>|null>{
+  const id=(p:{key:string;part:string})=>p.key+'\n'+p.part,byKey=new Map<string,Part[]>();
+  for(const p of months)if(histories.get(id(p))?.stamp!==p.updated_at)byKey.set(p.key,[...(byKey.get(p.key)??[]),p]);
+  const reads=[...byKey].flatMap(([key,ps])=>Array.from({length:Math.ceil(ps.length/3)},(_,i)=>({key,ps:ps.slice(i*3,i*3+3)})));
+  let ok=true;
+  // A few at a time. Someone may be dialing meanwhile, and a newer copy of a month is as good as the one listed.
+  await Promise.all(Array.from({length:4},async()=>{
+    for(let r;ok&&(r=reads.pop());){
+      const {data,error}=await db.from('kv').select('key,part,updated_at,value').eq('key',r.key).in('part',r.ps.map(p=>p.part));
+      const rows=(data??[]) as (Part&{value:unknown})[];
+      if(error||r.ps.some(p=>!rows.some(x=>x.part===p.part&&Array.isArray(x.value)))){ok=false;return}
+      for(const x of rows)histories.set(id(x),{stamp:x.updated_at,numbers:[...new Set((x.value as LogEvent[]).filter(e=>!truckerList(e.list)).flatMap(e=>numbersIn(e.phone??'')))]});
+    }
+  }));
+  if(!ok)return null;
+  return new Set(months.flatMap(p=>histories.get(id(p))?.numbers??[]));
 }
 
 export type Outcome={reading:Reading}|{skipped:true;reason:SkipReason};
@@ -179,7 +191,9 @@ export type Held={claimed:true;
   /** Call right before the request. Anything but ok means don't send. */attempt:(now?:number)=>Promise<'ok'|'attempts'|'limit'|'lost'|'error'>;
   /** The provider turned the request away without working on it, so it was not charged. */refused:()=>void;
   /** Saves the answer, or marks the try as failed. False when someone else holds the call now or the save failed. */finish:(o:Outcome|null)=>Promise<boolean>};
-export type Claim={saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'older'|'unanswered'|'unmatched'|'error'}|Held;
+/** retry: what a person's "send it again" must name. It fits only this call, these words and what is on file right now, so
+ *  one yes is good for one request, and an old page or a double click can't spend again. */
+export type Claim={saved:Outcome;retry?:string}|{blocked:'busy'|'attempts'|'changed'|'older'|'unanswered'|'unmatched'|'error';retry?:string}|Held;
 export type Which={/** the client's number, ten digits */number:string;ids:string[];booked:number;rev:string;/** from matchCall: we can trust when it ended */timed:boolean};
 /** Two bookings this close can come from one call: a call ends within ten minutes before or five after its booking. */
 const ONE_CALL=BEFORE+AFTER;
@@ -187,10 +201,10 @@ const add=<T,>(a:T[],...b:T[])=>[...new Set([...a,...b])];
 /** Takes one phone call for review, or says why not. Everything known about one client's calls is in one row, so two
  *  transcript events, a repeated webhook, a second tab, a new id for an old call or a call that changed agents all meet
  *  here. It is the same call when any id, the words, or the time say so. When none of them can tell, nothing is sent.
- *  A call that was already paid for, or may have been, is never sent again unless again is set, which only a person
- *  who was told it can cost again should do. Rows hold turn numbers and behavior names, never what was said, and belong
+ *  A usable answer to these very words is always handed back, whatever was asked. Anything else that was paid for, or may
+ *  have been, is only sent again when again names the retry this returned, after a person was told it can cost again. Rows hold turn numbers and behavior names, never what was said, and belong
  *  to the admin so agents can't edit them. */
-export async function claim(db:SupabaseClient,agent:string,w:Which,version:string,again=false,now=Date.now()):Promise<Claim>{
+export async function claim(db:SupabaseClient,agent:string,w:Which,version:string,again:string|null=null,now=Date.now()):Promise<Claim>{
   const part=callKey(w.number),ids=w.ids.map(callKey),holder=randomUUID();
   const same=(c:Call)=>c.ids.some(x=>ids.includes(x))||c.revs.includes(w.rev)||c.booked.some(b=>Math.abs(b-w.booked)<=ONE_CALL);
   /** Reads the row, changes it, writes it back, and starts over if someone else wrote in between. */
@@ -209,7 +223,7 @@ export async function claim(db:SupabaseClient,agent:string,w:Which,version:strin
     }
     return 'error';
   }
-  const took=await change<{saved:Outcome}|{blocked:Exclude<Claim,Held|{saved:Outcome}>['blocked']}|{before:boolean}>(calls=>{
+  const took=await change<Exclude<Claim,Held>|{before:boolean}>(calls=>{
     const mine=calls.filter(same),rest=calls.filter(c=>!same(c));
     // Another call with this client was reviewed, and nothing on file says when this one ended: it could be that one.
     if(!mine.length&&rest.length&&!w.timed)return {calls:null,out:{blocked:'unmatched'}};
@@ -219,17 +233,21 @@ export async function claim(db:SupabaseClient,agent:string,w:Which,version:strin
       ...(a.state==='running'&&now-a.at<STALE?{state:a.state,holder:a.holder,at:a.at}:{})})):undefined;
     // Corrected words are written down even when nothing is sent, so the same words under a new id are still this call.
     const known=old&&{...old,ids:add(old.ids,...ids),booked:add(old.booked,w.booked),revs:add(old.revs,w.rev)};
-    const stop=(out:{saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'older'|'unanswered'})=>
+    const retry=old&&callKey(JSON.stringify([old.holder,old.at,old.sent.length,old.state,w.rev,version]));
+    const left=recent(old?.sent,now).length<PER_CALL;
+    const stop=(out:Exclude<Claim,Held>)=>
       ({calls:mine.length>1||JSON.stringify(known)!==JSON.stringify(old)?[...rest,known!]:null,out});
     if(old?.state==='running'&&now-old.at<STALE)return stop({blocked:'busy'});
-    if(!again&&old){
-      const saved=old.results[version];
+    const saved=old?.results[version];
+    if(saved?.rev===w.rev&&'reading' in saved.outcome)return stop({saved:saved.outcome});
+    if(old&&again!==retry){
+      const offer=left?{retry}:{};
       // Same call, different words: the saved turn numbers point somewhere else now.
-      if(saved)return stop(saved.rev===w.rev?{saved:saved.outcome}:{blocked:'changed'});
-      if(old.open)return stop({blocked:'unanswered'});
-      if(Object.keys(old.results).length)return stop({blocked:'older'});
+      if(saved)return stop(saved.rev===w.rev?{saved:saved.outcome,...offer}:{blocked:'changed',...offer});
+      if(old.open)return stop({blocked:'unanswered',...offer});
+      if(Object.keys(old.results).length)return stop({blocked:'older',...offer});
     }
-    if(recent(old?.sent,now).length>=PER_CALL)return stop({blocked:'attempts'});
+    if(!left)return stop({blocked:'attempts'});
     const next:Call={ids,booked:[w.booked],results:{},...known,revs:add(known?.revs??[],w.rev),state:'running',holder,at:now,sent:recent(old?.sent,now)};
     return {calls:[...rest,next],out:{before:!!old?.open}};
   },now);

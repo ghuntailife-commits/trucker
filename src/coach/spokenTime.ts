@@ -8,6 +8,8 @@ const ONES=Object.keys(WORD).slice(0,9).join('|');
 const HOUR='(?:1[0-2]|0?[1-9]|'+Object.keys(WORD).join('|')+')';
 const MINS='(?:o.?clock|(?:oh|o)[ -](?:'+ONES+')|(?:'+Object.keys(TENS).join('|')+')(?:[ -](?:'+ONES+'))?|'+Object.keys(TEENS).join('|')+'|[0-5]\\d)';
 const DAY='(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow';
+const LATE='(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[ -](?:one|two|three))?)';
+const lateOf=(s:string)=>TEENS[s]??20+(WORD[s.split(/[ -]/)[1]]??0);
 const hourOf=(s:string)=>WORD[s]??Number(s);
 function minsOf(s?:string){
   if(!s||/clock/.test(s))return 0;
@@ -32,12 +34,17 @@ function sentence(text:string):Clock[]{
   // What comes right before says whether it is the slot or only near it.
   const take=(re:RegExp,read:(m:string[],loose:boolean)=>void)=>{
     rest=rest.replace(re,(...a)=>{
-      const before=rest.slice(Math.max(0,(a[a.length-2] as number)-24),a[a.length-2] as number)+String(a[0]).split(/\s/)[0];
-      read(a as string[],/\b(?:after|before|by|till|til|until|since|past|not|from|(?:off|out|home|up|shift|work|starts?|ends?|finish) (?:work )?(?:at|around))\s*$|\b(?:after|before|by|till|til|until|since|past|not|from)$/.test(before)||/(?:off|out|home|shift|work|starts?|ends?|finish)\s+(?:at|around)$/.test(before));
+      const lead=rest.slice(Math.max(0,(a[a.length-2] as number)-24),a[a.length-2] as number),before=lead+String(a[0]).split(/\s/)[0];
+      read(a as string[],[before,lead.trimEnd()].some(before=>/\b(?:after|before|by|till|til|until|since|past|not|from|(?:off|out|home|up|done|shift|work|starts?|ends?|ended|finish(?:es|ed)?) (?:work )?(?:at|around|about))\s*$/.test(before)));
       return ' # ';
     });
   };
   const H=(s:string)=>hourOf(s);
+  // Truckers also use the 24-hour clock: "18:30", "at 1830", "eighteen thirty hours".
+  const late=(h:number,m:number,l:boolean)=>h>12?add(h-12,m,'p',l):add(12,m,'a',l);
+  take(/\b(1[3-9]|2[0-3]|00):([0-5]\d)\b(?: hours)?/g,(m,l)=>late(Number(m[1]),Number(m[2]),l));
+  take(/\b(?:at|around|by|about|till|until|after|before) (1[3-9]|2[0-3])([03]0|15|45)\b(?: hours)?(?! ?(?:%|percent|dollars?|bucks|miles|people|feet|pounds|a (?:month|year|week)))|\b(1[3-9]|2[0-3])([03]0|15|45) hours\b/g,(m,l)=>late(Number(m[1]??m[3]),Number(m[2]??m[4]),l));
+  take(new RegExp('\\b(?:(?:at|around|by|about|till|until|after|before) ('+LATE+')[ -](hundred|thirty|fifteen|forty[ -]five)\\b(?: hours)?'+NOT_COUNT+'|('+LATE+')[ -](hundred|thirty|fifteen|forty[ -]five) hours\\b)','g'),(m,l)=>late(lateOf(m[1]??m[3]),minsOf((m[2]??m[4]).replace('hundred','')),l));
   take(/\b(1[0-2]|0?[1-9]):([0-5]\d)(?:\s?([ap])m\b)?/g,(m,l)=>add(H(m[1]),Number(m[2]),m[3],l));
   take(new RegExp('\\bhalf past ('+HOUR+')\\b'+HALF,'g'),m=>add(H(m[1]),30,m[2]));
   take(new RegExp('\\bquarter (past|after|of|to|till|before) ('+HOUR+')\\b'+HALF,'g'),m=>{const h=H(m[2]);/past|after/.test(m[1])?add(h,15,m[3]):add(h===1?12:h-1,45,m[3])});

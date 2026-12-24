@@ -2,7 +2,7 @@ import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } fro
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
 import { daysConflict,saidTimes,sameClock,sameSlot,type Clock,type Said } from './spokenTime';
-import { accepts,asksFor,commits,moves,notesDown,ownPlans,partOnly,refuses,ruledOut,stated,unsure,withoutRuledOut } from './reply';
+import {backsOut, accepts,asksFor,cancels,commits,moves,notesDown,ownPlans,partOnly,refuses,ruledOut,stated,takenBy,unsure,withoutRuledOut } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -119,9 +119,11 @@ const rulesOut=(t:Cited,slot:Said)=>ruledOut(t.text).some(x=>{
   return no.days.some(d=>slot.days.includes(d))||no.clock.some(a=>slot.clock.some(b=>sameClock(a,b)))||(no.days.length>0&&!slot.days.length);
 });
 /** Talks about their own plans at the time on offer, without saying it suits them. */
-const plansThen=(t:Cited,slot:Said)=>ownPlans(t.text).some(x=>{
+// "I'm done at four Friday" leaves Friday evening open. The hour itself is still compared.
+const GETS_OFF=/\bi(?:'m| am| get|'ll be| will be)? (?:done|finished|finish|off|out)(?: work)? (?:at|by|around)\b/;
+const plansThen=(t:Cited,slot:Said)=>[...ownPlans(t.text),...takenBy(t.text)].some(x=>{
   const at=saidTimes(x);
-  return /\b(?:then|(?:that|this) week|that (?:day|night|evening|morning|afternoon|time))\b/.test(x)||at.days.some(d=>slot.days.includes(d))||at.clock.some(a=>slot.clock.some(b=>a.at===b.at));
+  return /\b(?:then|(?:that|this) week|that (?:day|night|evening|morning|afternoon|time))\b/.test(x)||(!GETS_OFF.test(x)&&at.days.some(d=>slot.days.includes(d)))||at.clock.some(a=>slot.clock.some(b=>a.at===b.at));
 });
 /** "Six is okay but seven is better": points at something other than the offer. */
 const prefersOther=(t:Cited,offer:Cited)=>/\b(?:better|prefer)\b/i.test(t.text)&&(t.said.days.some(d=>!offer.said.days.includes(d))||slots(t).some(x=>!slots(offer).some(y=>sameClock(x,y))));
@@ -129,33 +131,74 @@ const prefersOther=(t:Cited,offer:Cited)=>/\b(?:better|prefer)\b/i.test(t.text)&
 const counters=(t:Cited,offer:Cited)=>{
   if(moves(t.text))return true;
   const slot=slots(offer);
-  if(!slot.length||slots(t).some(x=>slot.some(y=>sameClock(x,y))))return false;
+  if(!slot.length)return false;
+  const {needs,wants,freeAt,starts}=asksFor(withoutRuledOut(t.text)),clocks=(hs:string[])=>hs.flatMap(h=>saidTimes('at '+h).clock.slice(0,1).map(({at,half})=>({at,half})));
+  // Morning and evening count when both were said. Otherwise only the face of the clock can be compared.
+  const than=(a:Clock,b:Clock)=>a.half&&b.half?a.at-b.at+((a.half==='pm'?720:0)-(b.half==='pm'?720:0)):a.at-b.at;
+  const any=(hs:string[],clash:(gap:number)=>boolean)=>clocks(hs).some(x=>slot.every(y=>clash(than(x,y))));
+  if(any(needs,g=>g!==0)&&!clocks(needs).some(x=>slot.some(y=>sameClock(x,y))))return true;
+  if(slots(t).some(x=>slot.some(y=>sameClock(x,y))))return false;
   if(partOnly(t.text).some(p=>!slot.every(c=>c.half?(c.half==='am')===(p==='morning'):p==='morning'?c.at>=480:c.at<480)))return true;
-  const {wants,freeAt,starts}=asksFor(withoutRuledOut(t.text)),at=(h:string)=>saidTimes('at '+h).clock[0]?.at;
-  const any=(hs:string[],clash:(h:number,offered:number)=>boolean)=>hs.some(h=>{const x=at(h);return x!=null&&slot.every(y=>clash(x,y.at))});
   // Off at four suits six. Not home till seven doesn't, and neither does starting at five.
-  return any(wants,(h,o)=>h!==o)||any(freeAt,(h,o)=>h>o)||any(starts,(h,o)=>h<=o);
+  return any(wants,g=>g!==0)||any(freeAt,g=>g>0)||any(starts,g=>g<=0);
 };
+type Slot={days:string[];clock:Clock[]};
 /** Every hour a turn puts forward, including ones only asked for: "Can we do seven?" */
 const LEADS=/^\W*(?:(?:uh|um|well|oh|probably|maybe|yeah|okay)\W+)*(1[0-2]|[2-9]|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\s*(?:[,.!?]|$))/i;
 const named=(t:Cited):Clock[]=>slots(t).length||t.agent?slots(t):[...asksFor(withoutRuledOut(t.text)).wants,...(t.text.match(LEADS)?.slice(1)??[])].flatMap(h=>saidTimes('at '+h.toLowerCase()).clock);
 /** A client turn that can settle a slot: a yes, a pick, or a time of their own. */
-const settles=(c:Cited,all:Cited[])=>C(c)&&!refuses(c.text)&&(named(c).length>0||
+const settles=(c:Cited,all:Cited[])=>C(c)&&!refuses(c.text)&&!takenBy(c.text).some(x=>saidTimes(x).clock.some(h=>!h.loose))&&(named(c).length>0||
   ((accepts(c.text)||bare(c)||ORDER.test(c.text.toLowerCase())||((c.said.days.length>0||partsOf(c).length>0)&&!ownPlans(c.text).length))&&all.some(t=>t.n<c.n&&A(t)&&dated(t))));
 // The agent asking for a time, or talking about some other one, rather than restating the slot.
 const ASKING=/^\W*(?:(?:so|and|okay|ok|great|perfect|well|all right|alright|now|or|then|but)\W+)*(?:does|do|did|would|could|can|is|are|will|should|how about|what|which|when|want|how)\b[^?]*\?/i;
 const OTHER_PLANS=/\bi(?:'ve| have| had|'ve got| got)? (?:a|an|another|my) (?:\w+ )?(?:meeting|call|appointment|client|family|presentation|class)\b(?! (?:with you|for you|set|open|available))|\bmy (?:last|next|other|first) \w+/i;
 const NOTE=/\b(?:write|jot|put|mark|note|save|remember|block)\b/i,OPEN=/\b(?:open|available|free|opening|works? for you)\b/i;
 /** The agent's turn restates a time, sentence by sentence. */
-const restates=(t:Cited)=>A(t)&&options(t)<2&&(t.text.replace(/’/g,"'").match(/[^.?!]+[.?!]*/g)??[]).some(x=>saidTimes(x).clock.some(c=>!c.loose)&&(!ASKING.test(x)||NOTE.test(x))&&!OTHER_PLANS.test(x));
+const restates=(t:Cited)=>A(t)&&options(t)<2&&(t.text.replace(/’/g,"'").match(/[^.?!]+[.?!]*/g)??[]).some(x=>saidTimes(x).clock.some(c=>!c.loose)&&(!ASKING.test(x)||NOTE.test(x))&&!OTHER_PLANS.test(x)&&!x.split(/[,;]/).every(y=>aboutText(y)||!saidTimes(y).clock.length));
 const PAST=/(?<!(?:'ve|have) )\bgot\b|\bcalled(?! to )\b|\b(?:received|spoke|spoken|talked|mailed|sent|filled|reached|tried|missed)\b|\b(?:what time|when) (?:do|are|did) you\b|\byou(?:'re| are)? (?:usually |normally )?(?:work|working|off at|get off|get home|start|drive|sleep)\b/i;
-/** Puts a day or time forward. "We spoke Tuesday at six" and "What time are you off Tuesday?" don't. */
-const proposes=(t:Cited)=>A(t)&&t.text.replace(/’/g,"'").split(/[.?!;,]+(?=\s|$)|\b(?:but|so)\b/).some(x=>!PAST.test(x)&&(()=>{const s=saidTimes(x);return s.days.length>0||s.clock.some(c=>!c.loose)})());
+const MESSAGE=/\b(?:text|texts|texting|email|send|sending|reply|replying|message|remind|reminder)\b/i,MEETS=/\b(?:meet|meeting|talk|talking|speak|appointment|zoom|call|book|booked|you down)\b/i;
+/** "I'll text you tonight" gives the time of the text, not of the meeting. */
+const aboutText=(x:string)=>{const at=x.search(MESSAGE);if(at<0||MEETS.test(x.slice(at)))return false;const before=saidTimes(x.slice(0,at));return !before.days.length&&!before.clock.length};
+/** The days and times a turn puts forward for the meeting. "We spoke Tuesday at six", "What time are you off Tuesday?", "I'll text
+ *  you tonight" and "Tuesday is my son's game" put nothing forward. */
+function puts(t:Cited):Slot{
+  const said=withoutRuledOut(t.text).split(/[.?!;,]+(?=\s|$)|\b(?:but|so)\b/).filter(x=>!PAST.test(x)&&!aboutText(x)&&!OTHER_PLANS.test(x)&&(t.agent||!takenBy(x).length)).map(saidTimes);
+  return {days:[...new Set(said.flatMap(x=>x.days))],clock:said.flatMap(x=>x.clock).filter(c=>!c.loose)};
+}
+const proposes=(t:Cited)=>A(t)&&(x=>x.days.length>0||x.clock.length>0)(puts(t));
 /** The slot on the table before turn n: the last earlier turn that names a clock time, with the day filled in from before it. */
 function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|undefined{
   const before=all.filter(t=>t.n<n&&who(t)),last=lastOf(before,timed);
   if(!last)return;
   return last.said.days.length?last.said:{...last.said,days:lastOf(before.filter(t=>t.n<last.n),t=>t.said.days.length>0)?.said.days??[]};
+}
+const ASKS_FOR=/\b(?:can|could|would|should) (?:we|you|i|it)\b|\b(?:how|what) about\b|\blet'?s\b|\bmake it\b|\brather\b/i;
+const SPARE=/\b(?:back-?up|falls? through|just in case|plan b|fall-?back)\b/i;
+const fitsSlot=(said:Said,slot:Slot)=>slot.clock.length?sameSlot(said,{...slot,times:[]}):!daysConflict(said.days,slot.days);
+/** Follows the talk about the time up to turn n: what is on offer, what both last settled on, and whether it was called off.
+ *  Someone else's proposal counts as settled once the other side accepts it or says it back. */
+function settledBefore(all:Cited[],n:number):{open?:Slot;settled?:Slot;off?:true}{
+  let spare:Slot|undefined,open:Slot|undefined,by:boolean|undefined,settled:Slot|undefined,off:true|undefined;
+  for(const t of all){
+    if(t.n>=n)break;
+    if(cancels(t.text)&&(C(t)||/\bcancel(?:l?ed|l?ing)?\b/i.test(t.text))){open=settled=undefined;off=true;continue}
+    if(C(t)&&refuses(t.text)&&!named(t).length&&!t.said.days.length){open=undefined;continue}
+    // A spare time in case the first falls through doesn't replace it.
+    const now=puts(t),same=(x:Slot)=>!!spare&&now.clock.length>0&&fitsSlot({...now,times:[]},spare);
+    if(SPARE.test(t.text)){spare=now.clock.length?now:open??spare;open=undefined;continue}
+    if(same(now)&&!settled?.clock.some(a=>spare!.clock.some(b=>sameClock(a,b))))continue;
+    const wants=C(t)?asksFor(withoutRuledOut(t.text)):undefined,insists=(wants?.needs.length?wants.needs:now.clock.length?[]:wants?.wants??[]).flatMap(h=>saidTimes('at '+h).clock);
+    const clock=insists.length?insists:C(t)&&refuses(t.text)?[]:now.clock.length?now.clock:named(t).filter(()=>C(t)&&!takenBy(t.text).length),days=C(t)&&refuses(t.text)&&!clock.length?[]:now.days;
+    if(clock.length||days.length){
+      const base:Slot|undefined=open??settled,said:Slot={clock:clock.length?clock:base?.clock??[],days:days.length?days:base?.days??[]};
+      const agrees=open&&by!==t.agent&&(!clock.length||!open.clock.length||clock.some(a=>open!.clock.some(b=>sameClock(a,b))))&&!daysConflict(days,open.days)&&(C(t)||!/\?\s*$/.test(t.text)||/\b(?:right|okay|ok|correct)\?\s*$/i.test(t.text));
+      open=said;by=t.agent;
+      if(agrees&&(A(t)||stated(t.text).trim())){settled=said;off=undefined}
+      continue;
+    }
+    if(open&&by!==t.agent&&!refuses(t.text)&&(accepts(t.text)||(C(t)&&(bare(t)||ORDER.test(t.text.toLowerCase()))))){settled=open;off=undefined}
+  }
+  return {open,settled,off};
 }
 // "Tuesday at six." on its own is a yes. "My daughter has practice Monday" names the day and is not.
 const JUST_THE_SLOT=/^(?:(?:so|then|let's say|make it|at|on|in|the|this|next|o'clock|[ap]\.?m\.?|morning|afternoon|evening|night|tonight|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|half|quarter|past|to|oh|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|it is|on the dot|sharp|\d{1,2}(?::\d\d)?)[\s,.!-]*)+$/i;
@@ -197,6 +240,7 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
     if(!C(last)||!timed(last)||!last.said.days.length||refuses(last.text)||!before.some(A))return false;
     const says=saidTimes(withoutRuledOut(stated(last.text)));
     if(!says.clock.some(c=>!c.loose)||!says.days.length)return false;   // "Tuesday at six?" asks
+    if(takenBy(last.text).some(x=>saidTimes(x).clock.length>0||saidTimes(x).days.length>0))return false;   // "Tuesday at six is my son's game"
     const slot=lastOf(before,t=>A(t)&&timed(t)),latest=onTable(all,last.n,A);
     return !!slot&&sameSlot(last.said,slot.said)&&!!latest&&sameSlot(last.said,latest);
   },
@@ -206,9 +250,10 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
     // With no time said before, the slot may have been settled on an earlier call.
     if(!restates(t)||(earlier.some(dated)?!earlier.some(c=>settles(c,all)):OPEN.test(t.text)))return false;
     // Turned down in the next breath. "No, that's it" only answers "anything else?".
-    if(next&&C(next)&&refuses(next.text.replace(/^\W*(?:no|nope|nah)\b[,.\s]*/i,'')))return false;
-    const same=(x:Cited)=>sameSlot(t.said,{...x.said,clock:named(x)}),before=earlier.filter(x=>named(x).length);
-    return (!before.length||before.some(same))&&!all.some(x=>x.n>t.n&&(A(x)?restates(x)&&!same(x):counters(x,t)||(named(x).length>0&&!same(x)&&!refuses(x.text))));
+    if(next&&C(next)&&backsOut(next.text))return false;
+    const was=settledBefore(all,t.n),end=settledBefore(all,Infinity);
+    if(was.settled?!fitsSlot(t.said,was.settled):was.open&&!fitsSlot(t.said,was.open))return false;
+    return !end.off&&(!end.settled||fitsSlot(t.said,end.settled))&&!all.some(x=>x.n>t.n&&C(x)&&(counters(x,t)||(ASKS_FOR.test(x.text)&&daysConflict(x.said.days,t.said.days))));
   }),
   fallback:ts=>ts.some(dated)&&!ts.some(t=>C(t)&&refuses(t.text)),
   duration:ts=>ts.some(t=>A(t)&&/\b(?:minutes?|mins?|hours?)\b/i.test(t.text)),

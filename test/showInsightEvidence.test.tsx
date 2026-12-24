@@ -55,3 +55,12 @@ it('says when the skipped calls turned out differently from the reviewed ones',(
   expect(leftOut(read(5,10),calls(5,10))!.uneven).toBe(false);
   expect(leftOut([],calls(1,2))).toBeNull();expect(leftOut(read(1,2),[])).toBeNull();
 });
+
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ShowInsights} from '../app/ui/showInsights';
+it('never promises one charge or a guaranteed save',()=>{
+  const text=renderToStaticMarkup(createElement(ShowInsights,{samples:[],agent:'a'})).replace(/<[^>]+>/g,' ');
+  for(const said of ['can be charged, even if no answer comes back or the result can’t be saved','Opening a saved result is free','is a new request and can cost again','can still be charged'])expect(text).toContain(said);
+  expect(text).not.toMatch(/sent (?:to Claude )?once|charged once|one request|still finishes and is saved|results are saved/i);
+});

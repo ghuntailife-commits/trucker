@@ -117,7 +117,7 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
     const value=demoSkips.has(row.id)?'moved':done.get(row.id);
     return typeof value==='string'?[{number:i+1,label:skipLabels[value],shown:row.sample.shown}]:[];
   });
-  const bias=leftOut(reviewed,skipped),quiet=reviewed.filter(r=>r.gap).length;
+  const bias=leftOut(reviewed,skipped),quiet=reviewed.filter(r=>r.gap).length,unsaved=reviewed.filter(r=>r.unsaved).length;
   const dropped=reviewed.reduce((n,r)=>n+(r.dropped??0),0);
   const run=async()=>{
     if(ctrl.current||!LIVE||!consent)return;
@@ -142,13 +142,15 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
-      </div><p>Start with 20 to check transcript quality. Use 60 or more for comparisons. This view clears when you leave or change dates, but results are saved, so opening the same calls again is free.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
+      </div><p>Start with 20 to check transcript quality. Use 60 or more for comparisons. This view clears when you leave or change dates. Saved results open again for free.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
     {(!LIVE||all.length>0)&&<details><summary>How charges work</summary>
-      <p>Each call is sent to Claude once, and you pay for that one request. Calls already reviewed and calls we skip before sending cost nothing.</p>
-      <p>If no answer comes back, the call may still have been charged. We mark it and don’t send it again. Stop cancels the calls that haven’t been sent. One already on its way still finishes and is saved.</p>
+      <p>Every request sent to Claude can be charged, even if no answer comes back or the result can’t be saved. Calls skipped before sending cost nothing.</p>
+      <p>Opening a saved result is free. If we can’t tell whether a call was charged, we don’t send it again on our own. If Claude was too busy to take a call, a later review may send it again.</p>
+      <p>Asking for a new review of a call is a new request and can cost again. Stop cancels calls that haven’t been sent. One already on its way can still be charged.</p>
     </details>}
     {bias&&<p className={bias.uneven?s.notice:undefined}>{bias.text}{bias.uneven&&' The comparisons below may not reflect all of your bookings.'}</p>}
+    {unsaved>0&&<p className={s.notice}>{unsaved} {unsaved===1?'result':'results'} couldn’t be saved and will be gone when you leave this page. The {unsaved===1?'request':'requests'} may still have been charged.</p>}
     {quiet>0&&<p>{quiet} reviewed {quiet===1?'call has':'calls have'} a long quiet stretch in the middle. It may be a hold, or words that were never written down. Check the call before relying on “not detected”.</p>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
       {skipGroups(skipped).map(([label,calls])=><p key={label}>

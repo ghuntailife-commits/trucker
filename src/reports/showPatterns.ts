@@ -18,8 +18,8 @@ const minute=60000;
 export function truckerList(name:string){
   return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
 }
-/** The numbers in one phone field. Falls back to the last ten digits, as the rest of the app reads it. */
-const inField=(x:string)=>{const ns=phonesIn(x),d=digits10(x);return ns.length?ns:d.length===10?[d]:[]};
+/** The numbers in one phone field, however it was typed. Falls back to the last ten digits, as the rest of the app reads it. */
+export const numbersIn=(x:string)=>{const ns=phonesIn(x),d=digits10(x);return ns.length?ns:d.length===10?[d]:[]};
 /** Every number saved anywhere on a contact: main, backup, spouse, and for a POS household everyone on it, the numbers
  *  on its policies and its referrals. Numbers marked wrong still count, because they still tie a call to that household. */
 export function numbersOf(c:Contact){
@@ -27,11 +27,15 @@ export function numbersOf(c:Contact){
     ...(c.pos?.people??[]).flatMap(p=>(p.numbers??[]).map(n=>n.num)),
     ...(c.pos?.policies??[]).flatMap(p=>[p.home,p.mobile]),
     ...(c.pos?.service?.referrals??[]).map(r=>r.phone)];
-  return [...new Set(all.flatMap(x=>inField(x??'')))];
+  return [...new Set(all.flatMap(x=>numbersIn(x??'')))];
 }
 export const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
 const traces=new WeakMap<Contact,string[]>();
-const LABELED=/\b(?:policy|pol|certificate|cert|account|acct|claim|case|group|member|reference|ref|confirmation)\b\.?\s*(?:number|num|no|id|#)?\s*[.:#-]*\s*[a-z]{0,3}\d{8,}\b/gi;
+// "Policy number 202-555-0114" and "policy 2025550114" are policy numbers. Broken up like a phone number, it takes the word
+// "number" to say so: "policy (202) 555-0114" may well be a phone. Labels that could mean a person ("ref", "member") don't count.
+const LABEL='\\b(?:policy|pol|certificate|cert|claim|account|acct)\\b\\.?\\s*',NUMBER='(?:(?:numbers?|num|nos?|nbr|id)\\b\\.?|#)';
+const LABELED=new RegExp(LABEL+'(?:'+NUMBER+'(?:\\s*(?:is|was))?\\s*[:#=-]*\\s*\\+?[a-z]{0,3}[\\s-]?\\(?\\d{3}\\)?[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{4}|(?:'+NUMBER+')?\\s*[:#=-]*\\s*[a-z]{0,3}\\d{8,})(?!\\d)','gi');
+const ID_FIELD=/^(?:id|assocOf|(?:policy|certificate|cert|claim|account|acct)[\s_]*(?:number|num|no|id|#)s?\.?)$/i;
 /** Every phone number written anywhere in a contact's record: numbers it had before, notes, referrals, and fields added
  *  later. Used for contacts that must stay out, where one number too many is safe and one too few is not. Record ids and
  *  policy numbers are not phone numbers, even with ten digits. */
@@ -42,7 +46,7 @@ export function traceNumbers(c:Contact){
   const out=new Set<string>();
   const walk=(v:unknown,key=''):void=>{
     if(typeof v==='string'||typeof v==='number'){
-      if(key==='id'||key==='policyNumber'||key==='assocOf')return;
+      if(ID_FIELD.test(key))return;
       // A policy number is saved without breaks, so "202-555-0114" still counts even if it matches one.
       const text=String(v).replace(LABELED,' | ').replace(/\d{10,}/g,d=>policies.has(d)?'|':d);
       for(const n of phonesIn(text))out.add(n);
@@ -56,9 +60,10 @@ export function traceNumbers(c:Contact){
 }
 /** Who holds each number, across every list. A number is safe only when one Truckers contact holds it.
  *  The browser report and the AI review route both use this, so they can't drift apart. The server also passes in the
- *  team's other contacts outside Truckers lists, which an agent's own screen can't see. */
-export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[]=[]){
-  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(),excludedContacts=new Set<string>(),now=new Map<string,Set<string>>();
+ *  team's other contacts outside Truckers lists, and numbers once worked from one (past), which an agent's own screen
+ *  can't see. */
+export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[]=[],past:Iterable<string>=[]){
+  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(past),excludedContacts=new Set<string>(),now=new Map<string,Set<string>>();
   function mark(n:string,id:string,allowed:boolean){
     if(n.length!==10)return;
     if(!allowed)excludedNumbers.add(n);
@@ -72,7 +77,7 @@ export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[
     for(const n of numbers)mark(n,c.id,allowed);
   }
   for(const c of elsewhere)if(!truckerContact(c))for(const n of traceNumbers(c))excludedNumbers.add(n);
-  for(const e of log)for(const n of inField(e.phone??''))mark(n,e.contactId,truckerList(e.list));
+  for(const e of log)for(const n of numbersIn(e.phone??''))mark(n,e.contactId,truckerList(e.list));
   return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1,
     /** This agent still has the contact, on a Truckers list, with this number. */
     holds:(id:string,phone:string)=>!!now.get(id)?.has(phone)};

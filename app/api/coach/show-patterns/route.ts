@@ -1,13 +1,13 @@
 import {APIConnectionError,APIError} from '@anthropic-ai/sdk';
 import {truckerList} from '../../../../src/reports/showPatterns';
-import {REVIEW_CONSENT,revisionOf} from '../../../../src/reports/showInsights';
+import {RETRY_CONSENT,REVIEW_CONSENT,revisionOf} from '../../../../src/reports/showInsights';
 import {digits10} from '../../../../src/contacts/phones';
 import {tagKind} from '../../../../src/rules/tags';
 import {adminDb,whoIsCalling} from '../../../../src/live/server';
 import {phoneForms} from '../../../../src/twilio/server';
 import {aiClient} from '../../../../src/ai/spend';
 import {linesOf,prompt,readResponse,reviewRequest,skip,speakerProblem} from '../../../../src/coach/showAnalysis';
-import {claim,every,reviewModel,reviewOn,reviewVersion,savedScope,workedElsewhere,type Held} from '../../../../src/coach/showReviewStore';
+import {claim,every,reviewModel,reviewOn,reviewVersion,savedScope,type Held} from '../../../../src/coach/showReviewStore';
 import {coverage,longestGap,matchCall,type CallRow} from '../../../../src/coach/showCall';
 import type {LogEvent} from '../../../../src/rules/types';
 // One long wait for an answer, plus the lookups.
@@ -63,9 +63,8 @@ export async function POST(req:Request){
     const eligible=async()=>{
       // A list saved between the two reads makes the first look inconclusive. Look once more, then give up.
       const scope=await savedScope(db,agent)??await savedScope(db,agent);
-      const elsewhere=scope&&await workedElsewhere(db,agent,number);
-      if(!scope||elsewhere==null)return null;
-      return elsewhere||scope.excludedContacts.has(event.contactId)||!scope.unique(number)?'scope' as const:scope.holds(event.contactId,number)?'ok' as const:'moved' as const;
+      if(!scope)return null;
+      return scope.excludedContacts.has(event.contactId)||!scope.unique(number)?'scope' as const:scope.holds(event.contactId,number)?'ok' as const:'moved' as const;
     };
     const may=await eligible();
     if(!may)return reply({error:'Could not verify who has this number.'},502);
@@ -89,9 +88,11 @@ export async function POST(req:Request){
     const content=prompt(lines,[event.first??'',event.last??'']);
     if(content.length>26000)return reply(skip('long'));
 
-    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,{number,ids:call.ids,booked,rev,timed:call.timed},reviewVersion(model),body.again===true);
-    if('saved' in held)return reply({...held.saved,rev,saved:true});
-    if('blocked' in held)return held.blocked==='error'?reply({error:'Could not start this review.'},502):reply(skip(held.blocked));
+    // Sending a call again takes its own yes, for this call as it stands now.
+    const again=body.again?.consent===RETRY_CONSENT&&typeof body.again.retry==='string'?body.again.retry:null;
+    const model=reviewModel(),rev=revisionOf(lines),held=await claim(db,agent,{number,ids:call.ids,booked,rev,timed:call.timed},reviewVersion(model),again);
+    if('saved' in held)return reply({...held.saved,rev,saved:true,...(held.retry?{retry:held.retry}:{})});
+    if('blocked' in held)return held.blocked==='error'?reply({error:'Could not start this review.'},502):reply({...skip(held.blocked),...(held.retry?{retry:held.retry}:{})});
     finish=held.finish;
     if(req.signal.aborted)throw Error('stopped');
     const go=await held.attempt();
@@ -115,8 +116,9 @@ export async function POST(req:Request){
     }
     const read=readResponse(response,lines);
     const outcome='reading' in read?{reading:{...read.reading,...(covers==='unmeasured'?{unmeasured:true as const}:{}),...(gap?{gap}:{})}}:read;
-    await finish(outcome);
-    return reply({...outcome,rev});
+    // A paid answer is shown even when saving failed, and the screen says it won't be there later.
+    const kept=await finish(outcome);
+    return reply({...outcome,rev,...(kept?{}:{unsaved:true})});
   }catch{
     await finish?.(null).catch(()=>false);
     return reply({error:'Review interrupted. Finished calls are still available on this screen.'},502);

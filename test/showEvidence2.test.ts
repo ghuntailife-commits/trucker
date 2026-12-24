@@ -41,3 +41,42 @@ it('still counts the ways agents and clients really settle and repeat a time',()
  for(const s of ['Yeah, I’m off from four on, six works.','Yeah, from six on is good.','Okay, after five is good.','Yeah, I finish at five.','Yes, evenings are better.','Yeah, I’m done by four.','Yes, six works.'])T(true,'agree',[1,2],[A('Does Tuesday at six work?'),C(s)]);
  expect(wrong).toEqual([]);
 });
+
+// Added after Codex's 4f2928f review. The offer is Friday at 6 PM.
+const F=A('Does Friday at 6 PM work?'),say=(want:boolean,key:Cue,turns:number[],before:string[],xs:string[],after:string[]=[])=>{for(const s of xs)T(want,key,turns,[...before,C(s),...after])};
+it('does not take a second time as a yes to the first',()=>{
+ wrong=[];
+ say(false,'agree',[1,2],[F],['Sure, six pm is fine for a call but I need eight for the meeting','Yeah, just bump that by thirty minutes','Sure, Friday works at 18:30','Six is okay to talk, but I want eight for the meeting.','Yes, but let’s shift it to seven.','Sure, slide it back an hour.','Okay, give me another thirty minutes though.','Yeah, thirty minutes later.',
+  'Sure, Friday at 1900.','Yeah, at eighteen thirty.','Okay, nineteen hundred hours.','Good, but make it 7:15.','Yeah, Friday, it’s gotta be eight.','Fine, but push it back an hour.','Sure, I’d rather do eight.','Yes, can we nudge it to 6:30?','Friday’s fine. I need it to be 8 PM.','Okay, delay it fifteen minutes.','Yeah, Friday at six is my daughter’s game.','Sure, but Friday at six is when I pick up my son.','Yeah, I get off at 11 PM.','Okay, my shift ends at 7:30 pm.','Yeah, I start work at 5 pm.','Sure, 6 AM works.']);
+ say(true,'agree',[1,2],[F],['Yes, I’m free from 5 pm onward.','Yeah, I get off at five pm.','Sure, my shift ends at 5:45 pm.','Yes, I finish at 5:30 pm, that works.','Okay, I’m done at 4 pm Friday.','Yeah, after 5 pm is good.','Sure, Friday works at 18:00.','Yes, 1800 hours is fine.','Yeah, six pm is good, I need to eat first.','Perfect, I finish work at four pm.','I need seven hours of sleep but yeah, six works.','Yeah, I’ll move that to my calendar.','Yes, I get off at 11 AM.']);
+ expect(wrong).toEqual([]);
+});
+it('does not take someone’s own plans at that time as saying the slot back',()=>{
+ wrong=[];const B=A('You’re booked for Friday at 6 PM.');
+ say(false,'repeat',[1,2],[B],['Friday at six pm is my daughter’s recital','Friday at six pm is my daughter\'s recital','Friday at six is when I pick up my kids.','Friday at six I have church.','My son has a game Friday at six.','Friday at six is the big game.','Friday at six is our anniversary dinner.','Oh, Friday at six my wife works.','Friday at six I’m usually driving.']);
+ say(true,'repeat',[1,2],[B],['Okay, Friday at six pm.','So my appointment is Friday at six.','I have it down, Friday at six.','I’ve got Friday at six.','Friday at six is good.','I’ll talk to you Friday at six.','Friday at six is a good time.','I’m writing it down, Friday at six.','Friday at 18:00, got it.','Friday at six, my wife will be here too.']);
+ expect(wrong).toEqual([]);
+});
+it('reads when a client gets off work as availability, not as a time they picked',()=>{
+ wrong=[];
+ say(true,'confirm',[2,3],[F],['Perfect, I finish work at four pm','Yeah, I get off at five pm.','Sure, I’m free from 5 pm onward.','Yes, my shift ends at 5:45 pm.'],[A('Great, Friday at six it is.')]);
+ say(false,'confirm',[2,3],[F],['I finish work at seven pm.','Sure, but I need eight.','Friday at six is my daughter’s recital.'],[A('Great, Friday at six it is.')]);
+ expect(wrong).toEqual([]);
+});
+it('checks a recap against the time last settled, not any time said before',()=>{
+ wrong=[];
+ const eight=[F,C('Can we do Friday at eight?'),A('Sure, Friday at eight.'),C('Friday at eight, perfect.')],recap=(want:boolean,lines:string[],last:string,after:string[]=[])=>T(want,'recap',[lines.length+1],[...lines,A(last),...after]);
+ recap(false,eight,'So Friday at six, and I’ll text you the link.');recap(true,eight,'So Friday at eight, and I’ll text you the link.');
+ recap(false,[F,C('I need eight.'),A('That works.'),C('Good.')],'Okay, Friday at six, look for my link.');recap(true,[F,C('I need eight.'),A('That works.'),C('Good.')],'Okay, Friday at eight, look for my link.');
+ recap(false,[F,C('Yes.'),A('Actually, does Saturday at noon work instead?'),C('Sure, that works.')],'Great, Friday at six, look for my link.');
+ recap(true,[F,C('Yes.'),A('Actually, does Saturday at noon work instead?'),C('Sure, that works.')],'Great, Saturday at noon, look for my link.');
+ recap(true,[F,C('How about eight?'),A('I only have six.'),C('Okay, six is fine.')],'Great, Friday at six, look for my link.');
+ recap(true,[A('Is Friday good?'),C('Yes.'),A('At six?'),C('Sure.')],'Great, Friday at six, look for my link.');recap(false,[A('Is Friday good?'),C('Yes.'),A('At six?'),C('Sure.')],'Great, Thursday at six, look for my link.');
+ recap(true,[A('Six or seven?'),C('Seven.')],'Seven it is, at seven tap my link.');recap(false,[A('Six or seven?'),C('Seven.')],'Okay, at six tap my link.');
+ recap(true,[F,C('Yeah, I finish at four pm.')],'Friday at six, look for my link.');recap(true,[F,C('Sure.'),A('I’ll text you tonight at nine. Is this your cell?'),C('Yes.')],'Friday at six, look for my link.');
+ const ok=[F,C('Yes, that works.')],R='Friday at six, look for my link.';
+ for(const s of ['Actually, cancel it.','Never mind, I’m not interested.','You know what, cancel the appointment.','Actually I can’t make it.','Forget it.','I changed my mind.','No, I can’t do Friday.','Actually, let’s do eight.','Can we make it Saturday?','I don’t want the meeting.','Actually, call it off.'])recap(false,ok,R,[C(s)]);
+ recap(false,ok,R,[C('Okay.'),A('Anything else?'),C('Actually, please cancel that.'),A('Okay, I canceled it.')]);
+ for(const s of ['Okay.','No, that’s it.','If I have to cancel I’ll text you.','Do I need to cancel my other insurance?','Never mind the dog, he’s loud. Friday at six is good.','I won’t cancel.','Okay, I get off at four.','What if I can’t make it?','Great, talk to you Friday.'])recap(true,ok,R,[C(s)]);
+ expect(wrong).toEqual([]);
+});

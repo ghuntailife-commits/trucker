@@ -3,7 +3,7 @@ import {APIConnectionError,APIConnectionTimeoutError,APIError,APIUserAbortError}
 import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {GET,POST} from '../app/api/coach/show-patterns/route';
 import {forgetScopes,reviewOn} from '../src/coach/showReviewStore';
-import {REVIEW_CONSENT} from '../src/reports/showInsights';
+import {RETRY_CONSENT,REVIEW_CONSENT} from '../src/reports/showInsights';
 const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,eventMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null,asked:string)=>boolean)}));
 vi.mock('../src/ai/spend',()=>({aiClient:(f:string,a:string)=>{h.log.push('client '+f+' '+a);return {messages:{create:h.send}}}}));
 vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(table:string)=>{
@@ -23,7 +23,7 @@ vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(tabl
   const soon=async<T,>(f:()=>T)=>{await new Promise(r=>setTimeout(r,0));return f()};
   const q={
     select:(c:string,o?:{count?:string})=>{cols=c;count=!!o?.count;return q},order:()=>q,limit:()=>q,range:(a:number,b:number)=>{from=a;to=b;return q},
-    eq:(k:string,v:unknown)=>{where.push(r=>col(r,k)===v);return q},in:(k:string,v:unknown[])=>{where.push(r=>v.includes(r[k]));return q},
+    eq:(k:string,v:unknown)=>{where.push(r=>col(r,k)===v);return q},in:(k:string,v:unknown[])=>{asked+=v.join();where.push(r=>v.includes(r[k]));return q},
     like:(k:string,v:string)=>{where.push(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},
     neq:(k:string,v:unknown)=>{where.push(r=>r[k]!==v);return q},
     // The database's own "contains": some element of the saved list has every field asked for.
@@ -55,6 +55,8 @@ const budget=()=>(h.kv.find(r=>r.key==='dispatch-show-ai-budget')?.value as {sen
 /** Forget every claim and budget, keep the agent's lists. */
 const wipe=()=>{h.kv=h.kv.filter(r=>!String(r.key).startsWith('dispatch-show-ai-'));h.send.mockReset()};
 const post=async(body={},init={})=>{const r=await POST(new Request('https://example.test/api/coach/show-patterns',{method:'POST',body:JSON.stringify({agent:'a',id:'evt',booked,index:0,consent:REVIEW_CONSENT,outcome:'NO_SHOW_LABEL',transcript:'INJECTED_CONTENT',...body}),...init}));return {status:r.status,json:await r.json()}};
+/** A person agreeing to pay again: names the retry the last answer offered. */
+const postAgain=async(body={})=>{const retry=(await post(body)).json.retry;return post({...body,again:{consent:RETRY_CONSENT,retry}})};
 const tool=(input:unknown)=>({content:[{type:'tool_use',name:'record_observations',input}]});
 const good=tool({usable:true,findings:[{key:'promise',turns:[4]}]});
 const timeout=()=>new APIConnectionTimeoutError(),server=(s:number)=>APIError.generate(s,{},'x',new Headers());
@@ -204,13 +206,13 @@ it('will not reuse turn numbers for different words, even with the same number o
  await post();
  const other=structuredClone(payload);other.data.object.dialogue[3].content='I cannot be there.';
  h.events=[row({payload:other}),done()];
- expect((await post()).json).toEqual({skipped:true,reason:'changed'});
+ expect((await post()).json).toMatchObject({skipped:true,reason:'changed'});
  expect(h.send).toHaveBeenCalledTimes(1);
 });
 const older=()=>{entries()[0].at-=200000};
 it.each([['a timeout',timeout()],['a dropped connection',new APIConnectionError({message:'x'})],['a server error',server(500)],['an outage page',server(503)],['a gateway timeout',server(504)]])('never sends a call again on its own after %s',async(_n,error)=>{
  h.send.mockRejectedValueOnce(error);
- for(let i=0;i<4;i++){expect((await post()).json).toEqual({skipped:true,reason:'unanswered'});older()}
+ for(let i=0;i<4;i++){expect((await post()).json).toMatchObject({skipped:true,reason:'unanswered'});older()}
  vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
  expect((await post()).json.reason).toBe('unanswered');
  entries()[0].sent=[1];                        // days later
@@ -221,9 +223,10 @@ it('sends it again only when a person asks for that call, and never a third time
  h.send.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout());
  await post();
  for(const again of ['true',1,{},null])expect((await post({again})).json.reason).toBe('unanswered');
- expect((await post({again:true})).json.reason).toBe('unanswered');
+ expect((await postAgain()).json.reason).toBe('unanswered');
  expect(h.send).toHaveBeenCalledTimes(2);
- expect((await post({again:true})).json.reason).toBe('attempts');
+ const last=(await post()).json;expect(last).toEqual({skipped:true,reason:'unanswered'});             // nothing left to offer today
+ expect((await postAgain()).json.reason).toBe('unanswered');
  expect(h.send).toHaveBeenCalledTimes(2);expect(budget()).toBe(2);
 });
 it.each([429,529])('sends once when the provider is too busy (%s), and leaves the call for another day',async status=>{
@@ -238,7 +241,7 @@ it.each([429,529])('sends once when the provider is too busy (%s), and leaves th
 });
 it('remembers an unanswered request even when a later one is turned away',async()=>{
  h.send.mockRejectedValueOnce(timeout()).mockRejectedValue(server(529));
- await post();await post({again:true});
+ await post();await postAgain();
  entries()[0].sent=[1];
  expect((await post()).json.reason).toBe('unanswered');
 });
@@ -285,11 +288,11 @@ it('does not resend a call whose server died, and ignores the old owner once som
  let release=(_:unknown)=>{};
  h.send.mockReturnValueOnce(new Promise(r=>{release=r}));
  const slow=post();await vi.waitFor(()=>expect(h.send).toHaveBeenCalledTimes(1));
- expect((await post({again:true})).json).toEqual({skipped:true,reason:'busy'});
+ expect((await postAgain()).json).toEqual({skipped:true,reason:'busy'});
  older();                                                              // three minutes later
- expect((await post()).json).toEqual({skipped:true,reason:'unanswered'});
+ expect((await post()).json).toMatchObject({skipped:true,reason:'unanswered'});
  h.send.mockResolvedValueOnce(tool({usable:true,findings:[]}));
- expect((await post({again:true})).json.reading.findings).toEqual([]);
+ expect((await postAgain()).json.reading.findings).toEqual([]);
  const kept=structuredClone(saved()[0].value);
  release(good);await slow;
  expect(saved()[0].value).toEqual(kept);
@@ -312,8 +315,8 @@ it('does not pay again for a new model, new instructions or an unusable answer u
  for(const r of Object.values(entries()[0].results))r.at=1;
  expect((await post()).json).toMatchObject({saved:true,reason:'no_tool'});
  vi.stubEnv('SHOW_PATTERNS_MODEL','other-model');
- expect((await post()).json).toEqual({skipped:true,reason:'older'});
- expect((await post({again:true})).json.reading).toBeTruthy();
+ expect((await post()).json).toMatchObject({skipped:true,reason:'older'});
+ expect((await postAgain()).json.reading).toBeTruthy();
  expect((await post()).json.saved).toBe(true);
  vi.stubEnv('SHOW_PATTERNS_MODEL','');
  expect((await post()).json).toMatchObject({saved:true,reason:'no_tool'});
@@ -463,7 +466,9 @@ it('sends nothing when any teammate record is missing, torn or unreadable',async
  put('rest',{order:['Ohio']},'dispatch-agent-b');
  put('all',{contacts:'torn'},'dispatch-inbox-b');await blocked();
  h.kv=h.kv.filter(r=>r.part!=='all');
- let n=0;h.failWhen=(t,c)=>t==='kv'&&c==='part,value'&&++n>0;await blocked();                      // teammates' history
+ put('l:2026-11',[],'dispatch-agent-b');
+ h.failWhen=(_t,_c,_p,asked)=>asked.includes('l:2026-11');await blocked();                       // teammates' history
+ put('l:2026-11','torn','dispatch-agent-b');h.failWhen=undefined;await blocked();put('l:2026-11',[],'dispatch-agent-b');
  for(const part of ['hardcard','pos']){h.failWhen=(_t,_c,_p,asked)=>asked.includes('\\"'+part+'\\"');await blocked()}          // library hardcards, teammates’ policyholders
  put('all',{items:'torn'},'dispatch-libreturn-b');h.failWhen=undefined;await blocked();h.kv=h.kv.filter(r=>r.part!=='all');
  h.failWhen=undefined;forgetScopes();
@@ -492,7 +497,7 @@ it('remembers corrected words even when it sends nothing, so a new id for them i
  put('l:2026-12',[event,{...event,at:booked+16*MIN}]);
  const second={index:1,id:'evt2',booked:booked+16*MIN};
  h.events=[row({id:'evt2',call_id:'new',at:iso(16*MIN),payload:words('Yes, I will be there.')}),done({id:'d2',call_id:'new',at:iso(16*MIN)},{completedAt:iso(16*MIN)})];
- expect((await post(second)).json).toEqual({skipped:true,reason:'changed'});
+ expect((await post(second)).json).toMatchObject({skipped:true,reason:'changed'});
  expect(h.send).toHaveBeenCalledTimes(1);expect(entries()).toHaveLength(1);
 });
 it.each(['202 – 555 – 0114','202/555/0114','(202)555.0114 x12','+1 (202) 555-0114 ext. 4','1-202-555-0114','202 555 01 14','２０２５５５０１１４','cell:2025550114/2025550199'])('recognizes "%s" on a policyholder',async typed=>{
@@ -529,4 +534,62 @@ it('does not mistake a policy number or a record id for a phone number',async()=
  wipe();h.send.mockResolvedValue(good);
  put('c:POS',[{...HOUSE,phone:shown,pos:{policies:[policy]}}],'dispatch-agent-b');   // the same digits really are their phone too
  expect((await post()).json.reason).toBe('scope');
+});
+
+// Added after Codex's 4f2928f review (26-A, 26-B).
+it('hands back a usable answer instead of paying again, however the retry is asked for',async()=>{
+ await post();
+ for(const again of [true,{consent:RETRY_CONSENT},{consent:RETRY_CONSENT,retry:'x'},{consent:REVIEW_CONSENT,retry:'x'}])expect((await post({again})).json).toMatchObject({saved:true,reading:{turns:4}});
+ const r=await postAgain();expect(r.json).toMatchObject({saved:true});expect(r.json.retry).toBeUndefined();
+ expect(h.send).toHaveBeenCalledTimes(1);expect(budget()).toBe(1);
+});
+it('spends one yes on one request: a replayed or stale retry sends nothing',async()=>{
+ h.send.mockRejectedValueOnce(timeout());
+ await post();const {retry}=(await post()).json,again={consent:RETRY_CONSENT,retry};
+ expect(retry).toBeTruthy();
+ expect((await post({again:{retry}})).json.reason).toBe('unanswered');                               // no fresh consent
+ expect((await post({again:{consent:REVIEW_CONSENT,retry}})).json.reason).toBe('unanswered');         // agreed to something else
+ h.send.mockResolvedValueOnce({content:[]});
+ const both=await Promise.all([post({again}),post({again})]);                                         // a double click
+ expect(h.send).toHaveBeenCalledTimes(2);for(const r of both)expect(r.json.reading).toBeUndefined();
+ entries()[0].sent=[1,2];                                                                             // the next day, from the old page
+ expect((await post({again})).json).toMatchObject({saved:true,reason:'no_tool'});
+ expect(h.send).toHaveBeenCalledTimes(2);
+ expect((await postAgain()).json.reading).toBeTruthy();                                               // a new yes, and a usable answer
+ expect((await postAgain()).json).toMatchObject({saved:true,reading:{turns:4}});
+ expect(h.send).toHaveBeenCalledTimes(3);
+});
+it('ties a retry to one call and its words',async()=>{
+ await post();
+ h.events=[row({payload:words('Yes, I will be there.')}),done()];
+ const {retry}=(await post()).json;
+ h.events=[row({payload:words('Yes, I’ll be there.')}),done()];
+ expect((await post({again:{consent:RETRY_CONSENT,retry}})).json.reason).toBe('changed');
+ expect(h.send).toHaveBeenCalledTimes(1);
+});
+it('says when a paid answer could not be saved',async()=>{
+ expect((await post()).json.unsaved).toBeUndefined();wipe();h.send.mockResolvedValue(good);
+ h.failWhen=(t,_c,p)=>t==='kv'&&!!(p as {value?:{calls?:Entry[]}}|null)?.value?.calls?.some(x=>x.state==='done');
+ expect((await post()).json).toMatchObject({unsaved:true,reading:{turns:4}});
+});
+it.each(['202 555 01 14','+1-202-555-0114','202.555.0114 x12','2025550114 ',' 2025550114','202 – 555 – 0114','1.202.555.0114','(202)  555 - 0114 cell','202-555-0114 / 202-555-0177','２０２５５５０１１４'])('finds "%s" in a teammate’s old POS row',async typed=>{
+ put('l:2026-10',[{...event,list:'Ohio',phone:'2025550199'},{...event,list:'POS',phone:typed}],'dispatch-agent-b');
+ expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ expect(h.send).not.toHaveBeenCalled();
+});
+it('reads a teammate’s month again only when it changed, and takes a newer copy saved meanwhile',async()=>{
+ put('l:2026-10',[],'dispatch-agent-b');await post();
+ const reads=()=>h.log.filter(x=>x==='read kv').length;h.log.length=0;await post();const cached=reads();
+ put('l:2026-10',[{...event,list:'POS'}],'dispatch-agent-b');h.log.length=0;
+ expect((await post()).json.reason).toBe('scope');expect(reads()).toBeGreaterThan(cached-4);
+ put('l:2026-10',[],'dispatch-agent-b');
+ expect((await post()).json.saved).toBe(true);
+});
+it.each(['Policy number 202-555-0114','Policy no. (202) 555-0114','policy #: 202 555 0114','Acct number is 202-555-0114','Certificate id 202.555.0114'])('reads "%s" in a note as a policy number',async note=>{
+ put('c:POS',[{...HOUSE,notes:'12/1: Sold. '+note+' lapsed'}],'dispatch-agent-b');
+ expect((await post()).json.reading).toBeTruthy();
+});
+it.each(['Policy number 202-555-0114, cell 202-555-0114','Policy holder 202-555-0114','policy (202) 555-0114','Policy number A123, call 202-555-0114','family member 2025550114','ref 2025550114','Policy phone number 202-555-0114','no. 202-555-0114'])('still reads "%s" as a phone number',async note=>{
+ put('c:POS',[{...HOUSE,notes:note}],'dispatch-agent-b');
+ expect((await post()).json.reason).toBe('scope');expect(h.send).not.toHaveBeenCalled();
 });

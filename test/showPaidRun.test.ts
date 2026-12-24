@@ -72,7 +72,7 @@ it('lets the private run read, and stops it from writing anywhere but its own fi
   if(!('claimed' in first))return;
   expect(await first.attempt()).toBe('ok');
   expect(await first.finish({skipped:true,reason:'no_tool'})).toBe(true);
-  expect(await claim(db as unknown as SupabaseClient,'a',w,'v')).toEqual({saved:{skipped:true,reason:'no_tool'}});
+  expect(await claim(db as unknown as SupabaseClient,'a',w,'v')).toMatchObject({saved:{skipped:true,reason:'no_tool'}});
   // A second run on the same folder sees the first one's claims, even if both had already started.
   const path=join(mkdtempSync(join(tmpdir(),'run-')),'claims.json'),[one,two]=[readOnly(real,path),readOnly(real,path)];
   const both=await Promise.all([one,two].map(d=>claim(d,'a',w,'v')));
