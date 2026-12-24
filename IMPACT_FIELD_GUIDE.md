@@ -56,3 +56,7 @@ George reports that requests for questionnaires almost always come through AWS s
 ## December 24 · Agent workflow confirmation
 
 [Agent workflows](PRODUCTION_WORKFLOWS.md) covers George's manual process, the personal MOD review and the blank ARC delivery form. Compare Requirements with Pending Requirements, pending comments, history, current status, owner, Complete By and NTO. A blank Business Letter Code does not make an item informational. Distinguish COD only, signed amendment only and the combined route. Never select solely from a training label or a code in old notes. Treat the response and the confirmed outcome as separate facts.
+
+## December 24 · One completed MOD and ARC delivery
+
+[MOD letters and delivery](PRODUCTION_DELIVERY.md) records the Print Letter control, attachment and history locations, the separate ARC RT99 Word link and the pending-application restriction. Print output and response confirmation remain unverified. Open ARC from Impact → Agent Resource Cntr when necessary. A COD receipt, an Impact note and carrier resolution are separate observations.

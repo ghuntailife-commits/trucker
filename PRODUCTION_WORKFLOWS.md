@@ -4,6 +4,8 @@ T-030 · December 24, 2026 Central · Proposed · [Source map](SOURCE_DIRECTORY.
 
 George described the manual process on December 24. The sections below distinguish his process, labels verified in Impact, and proposed product behavior. Use fictional records for development. Keep all user records, screenshots of real data, authentication observations and contact details out of this repository. Claude owns implementation. No live connection, release or submission is authorized.
 
+See [MOD letters and delivery](PRODUCTION_DELIVERY.md) for Print Letter, the separate RT99 link, pending-only delivery requirements, a proposed agent review flow and independent tests. The agent must verify the current requirement and exact destination. Retain the original and version drafts separately.
+
 ## One sale, multiple insureds
 
 **Results** answers when the agent made the sale. In the current workflow the agent transmits the eApp and uploads it to Impact before marking Sold. Use the meeting and signing day for the close. Capture original Standard or Trial ALP, source, writer, and each insured component once. Preserve prior values through a No prod edit, lost business, change in premium, or later correction.

@@ -6,7 +6,7 @@ George resumed Results and ICM research. Planning only. Release approval remains
 
 ## December 24 · Parallel planning
 
-Use the [December 24 to January 3 sprint plan](SPRINT_2026-12-24.md) for a separate coordination conversation. Agency integrations stay in the current T-030 conversation, with Claude’s implementation in Improve the Results page. Keep [Production workflow decisions](PRODUCTION_WORKFLOWS.md) with that work. The sprint changes no release approvals.
+Use the [December 24 to January 3 sprint plan](SPRINT_2026-12-24.md) for a separate coordination conversation. Agency integrations stay in the current T-030 conversation, with Claude’s implementation in Improve the Results page. Keep [Production workflow decisions](PRODUCTION_WORKFLOWS.md) with that work. Use the [MOD letters and delivery](PRODUCTION_DELIVERY.md) brief for a separate Production sprint thread. Pending pickup. Keep #75 under one writer. The sprint changes no release approvals.
 
 ## Start here
 

@@ -26,6 +26,7 @@ Production is approved as a permanent page alongside Results. Limit menu clutter
 - **Matching.** Impact → AWS → Agent → View Application → sort by Submitted Date → Policy Number (Pol#). George identified the field available once a transmitted eApp appears. Verify the actual sale-to-policy link per insured. Do not infer an eApp application number or immediate availability from this.
 - **Questionnaires.** George confirmed the agency eApps recipient. Keep the exact destination in the private walkthrough and future approved configuration. Update that same AWS note after sending. No live mail is authorized.
 - **Accountability.** Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed.
+- **Letter and delivery evidence.** [MOD letters and delivery](PRODUCTION_DELIVERY.md) lists verified controls. Use a redacted or fictional example to verify actual Print Letter output, stable requirement identifiers, revisions and which fields can be prepared. Confirm permitted read paths, write authority and receipt lookup separately. Keep real actions disabled.
 - **MOD visibility.** George has seen handled items remain listed. This may vary. Separate the agent response, latest observation and explicit carrier outcome. See [proposed handling and tests](PRODUCTION_WORKFLOWS.md).
 
 ## Still unresolved
