@@ -1242,3 +1242,7 @@ George confirms agency approval for the one-user observation. Codex scheduled se
 ## December 24, 2026 Central · T-030 · Claude · Production deal preview · release HOLD
 
 Owner Claude in Improve the Results page. Branch `claude/production-deal-preview` from main 1eadf74. Reserving new files src/production/{deals,sample}.ts, app/ui/productionDesk.tsx, app/ui/productionDesk.module.css, test/productionDeals.test.ts, plus small edits to src/team/agents.ts (Page type), app/ui/sidebar.tsx (ledger icon), app/page.tsx (private preview entry) and app/ui/questionnaires.tsx (isolated, preview-only mode for this entry point). Fictional data, stubbed side effects. Codex's review/production-dashboard (fc6adcb) is not touched. No merge, deploy, sending, submissions or live sources.
+
+## December 24, 2026 Central · T-030 · Codex · Production workflow research · HOLD
+
+Codex owns only the research correction and independent fictional checks. Update CURRENT_WORK, IMPACT_FIELD_GUIDE, PRODUCTION_ACCESS_STUDY, SOURCE_DIRECTORY, RESULTS_OPEN_DECISIONS, TASKS and DEVELOPMENT_LOG, with proposed agent scenarios in PRODUCTION_WORKFLOWS. George clarified that Impact is one app. Claude retains all feature files. Keep the private access observations outside GitHub. No release, production data, credentials, paid activity or integration changes.
