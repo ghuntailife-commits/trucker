@@ -4,6 +4,12 @@
 
 For pre-approval and post-credit evidence use the [policy lifecycle](POLICY_LIFECYCLE.md). Impact Rejected Banks has no bearing on credit. A later MOD opens a follow-up without altering ICM balances.
 
+## Phase 1 report freshness check
+
+[Two-week test and portal controls](PRODUCTION_DISCOVERY.md). A week selection changed while the previous amounts were still on screen. They briefly persisted even after pressing View. Validate completed rendering against the requested report, agent, week and displayed months. Two successive reports can legitimately be identical. If the served period is uncertain, hold the read. The two tested weeks balanced for both months in all three scopes. An arithmetic pass cannot establish the date or any individual policy credit.
+
+Monthly Reports → Actual VIPs contains agent IDs, month, gross ALP and hierarchy. Monthly Reports → Direct Manager VIP Bonus Report → Bonus Details contains Number times VIP, VIP Name, Manager Name and Bonus Associate Date. Confirm identity and period before connecting these observations. Use the count as evidence to check first-time status. Never copy bonus payments into lead calculations.
+
 ## Repeatable read-only check
 
 1. Start with ICM MTD Production. Choose the authorized agent and report week. Verify the refreshed month labels. Keep Personal, Agency and 1st 6 Months separate. Life and A&H feed Total. Do not add Total again. Do not treat an arbitrary Dispatch team subset as ICM Agency.

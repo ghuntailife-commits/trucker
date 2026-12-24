@@ -62,9 +62,13 @@ Keep confirmed figures, entered observations and estimates visibly distinct. Use
 6. Interactive trends. Navy submitted, teal gross, green net with selectable series, dated explanations and links to source sales. Quality trends with thresholds and transitions. At-risk queue with holds, NSF and requirements. Mutually exclusive loss breakdown. Compare yield, net per presentation, net per 100 dials, processing time and projected month-end by source when matching supports it.
 7. Team. Server-enforced authorized tree, read-only drilldowns and explicit coverage counts. No missing values treated as zero. Separate personal and agency results. Optional manager review of coaching opportunities, with no assumptions about a client’s intent or automatic outreach.
 
+## Phase 1 evidence and recommendation
+
+Read [Production discovery](PRODUCTION_DISCOVERY.md). The portals were accessible in existing sessions. ICM MTD arithmetic passed 24 of 24 checks across two report weeks. Verify report completion after every selection. No standing financial feed is confirmed. Design a common intake for private authorized delivery and signed-in browser reads. Keep source dates visible when a computer is off. The Arias Monday email is a candidate for secondary weekly information pending inspection. Private processing and delivery permissions are separate from interactive availability.
+
 ## Build sequence when approved
 
-1. Verify representative report formats and evaluate a supported feed in parallel with a signed-in Chrome proof. Compare the two pages in the existing navigation.
+1. Use the verified UI layouts, validate authorized file samples and evaluate supported delivery alongside a signed-in Chrome proof. Compare the two pages in the existing navigation.
 2. Test a personal preview of ICM gross, net and their changes. Link AWS applications and MODS to the same case. Preserve the POS importer, including the separately recorded 0.3.4 fixes. Include file and manual fallbacks.
 3. Validate private staging, one-time policy matching, reconciliation, change review, duplicate protection, receipts and correction history. Expand to AP&P, retention, leads and private earnings. Test role access before any real-data pilot.
 4. Work toward automatic updates for proven, authorized sources with review only for exceptions. Use a supported scheduled feed where available. Chrome alone depends on a running, authorized profile. Keep the last successful timestamp per source and report partial updates explicitly. [Integration proposal](PRODUCTION_INTEGRATION.md).

@@ -4,6 +4,8 @@
 
 Start at the [Impact launcher](https://impact.ailife.com/home) after normal authentication. The tiles open distinct applications. Mobile and Desktop Production menus cover activity, checkouts, daily/weekly production and averages. For AP&P choose the main **Reports** tile. For submitted applications choose **AWS**. Inspect the current scope before relying on any value.
 
+[Phase 1 observations](PRODUCTION_DISCOVERY.md) include the verified desktop and mobile menus. Mobile → Reports → Production Report (Daily/Weekly) offers Export to excel for activity and sales. AWS Agent Reports defaulted to the entire hierarchy. Always recheck scope. Agent Reports and Impact Reports are separate surfaces. AP&P and Agent Retention contain directly readable text as well as PDF controls. Wait for the refreshed body, date and level and check all pages. File parsing remains untested.
+
 ## Applications and first underwriting
 
 1. [AWS → Agent → View Application](https://aws.impact.ailife.com/#/application) was the verified submission lookup. “Submitted Policies” is the owner's description. No separate screen with that exact title was confirmed.

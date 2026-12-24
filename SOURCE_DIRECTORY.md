@@ -6,7 +6,7 @@ Updated 2026-12-24 UTC · Coordinator **Dispatch - Project Development** · Resu
 
 Read the [Impact field guide](IMPACT_FIELD_GUIDE.md) for verified screens, filters, scope, precision and ARC paths. Start a case investigation with the [policy lifecycle checklist](POLICY_LIFECYCLE.md).
 
-For a Production import, start with the [integration proposal](PRODUCTION_INTEGRATION.md). The checked-in assistant reads POS records only. Report pages observed in this directory establish where to look. Unattended access and export compatibility require separate verification.
+For a Production import, start with [Phase 1 evidence](PRODUCTION_DISCOVERY.md) and the [integration proposal](PRODUCTION_INTEGRATION.md). The checked-in assistant reads POS records only. Report pages observed in this directory establish where to look. Unattended access and export compatibility require separate verification.
 
 ## Where to look
 

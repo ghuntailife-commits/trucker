@@ -1216,3 +1216,9 @@ Codex owns this documentation pass for George. Scope covers CURRENT_WORK, PRODUC
 George approved permanent Production alongside Results with an uncluttered menu. January 2027 alone combines October and November 2026. A directly coded associate’s first VIP in 2027 requires $6,000 net and adds a fixed $6,000 to the direct SA, GA or MGA’s personal allotment ranking, even on $9,000 net. The 2026 addition was $5,000. Keep all ranking credits out of ICM personal production.
 
 Start with [V6](RESULTS_MASTER_PLAN.md) and [Production integration](PRODUCTION_INTEGRATION.md). The new page is decided. Specific grouping, import permissions, background automation and release are proposals. Keep POS import working unchanged. T-030 stays in the existing Results thread until the coordinator confirms a separate Production thread. No automatic Today tasks.
+
+## December 23, 2026 Central · T-030 · Phase 1 integration discovery · release HOLD
+
+Codex owns documentation only for this pass. Scope covers PRODUCTION_DISCOVERY, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, RESULTS_OPEN_DECISIONS, SOURCE_DIRECTORY, ICM_PRODUCTION_RULES, IMPACT_FIELD_GUIDE, ARIAS_FIELD_GUIDE, CURRENT_WORK, TASKS and DEVELOPMENT_LOG. George authorized read-only discovery, prioritizing updates while his PC is off.
+
+Read [Phase 1 findings](PRODUCTION_DISCOVERY.md) before [integration design](PRODUCTION_INTEGRATION.md). Existing sessions worked. Two weeks of ICM arithmetic passed 24/24 checks. Selector changes precede the report body. Require a verified refresh. Arias weekly email is enabled and a filtered one-agent export succeeded. No standing provider feed confirmed. Verified both extension baselines with synthetic tests. No deployment, changes to settings, credentials, recurring jobs, report import, customer action or paid run. Phase 2 remains proposed.

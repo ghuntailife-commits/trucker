@@ -4,6 +4,8 @@ T-030 · December 23, 2026 Central · [Master plan](RESULTS_MASTER_PLAN.md) · [
 
 George approved a permanent Production page and prefers the fewest possible manual steps. The integration itself is proposed. No development, permissions, persistent connections or deployment are authorized by this document.
 
+[Phase 1 evidence](PRODUCTION_DISCOVERY.md) records the portal checks, stale-week reproduction, extension comparison and server delivery options. Start with ICM as the financial preview and a sample of the already-enabled Monday Arias report as a separate delivery check.
+
 ## What an agent would do
 
 1. Open **Production**. See the latest posted gross and net, when each source was checked, what changed and items needing attention. A phone can show the last verified data even when the computer is asleep.
@@ -15,7 +17,7 @@ George approved a permanent Production page and prefers the fewest possible manu
 
 ## What exists today
 
-Checked [main 1eadf74](https://github.com/ghuntailife-commits/trucker/tree/1eadf742d8f6fd0a8a23a78f4089e75013f934e1). The checked-in [Impact assistant](https://github.com/ghuntailife-commits/trucker/tree/1eadf742d8f6fd0a8a23a78f4089e75013f934e1/tools/impact-import) manifest is 0.3.3. [T-021](TASKS.md) separately records an approved 0.3.4 ZIP and retry fixes. Compare that artifact to the branch before selecting a base. Preserve the held-entry retry, POS matching and exclusions in the installed workflow.
+Checked [main 1eadf74](https://github.com/ghuntailife-commits/trucker/tree/1eadf742d8f6fd0a8a23a78f4089e75013f934e1). The checked-in [Impact assistant](https://github.com/ghuntailife-commits/trucker/tree/1eadf742d8f6fd0a8a23a78f4089e75013f934e1/tools/impact-import) manifest is 0.3.3. [T-021](TASKS.md) separately records an approved 0.3.4 ZIP and retry fixes. The Phase 1 comparison reproduced the approved bundle on the original inputs and verified the extension patch against 1eadf74. Retain the current policy code and index when porting the changes. Preserve the held-entry retry, POS matching and exclusions in the installed workflow.
 
 - The current extension is user-started. It scans the Impact Mobile POS inbox, checks page shape and filters, pauses on lost sign-in and can resume in its open review tab. It uses temporary Dispatch access to fill exactly one empty POS preview. It has no scheduled reader or ICM permission. Never interpret a filled preview as a committed save.
 - The POS path handles households and policies. Production needs multiple signed events per policy, cumulative reports, revisions, privacy and account checks. The POS import box and general contact store cannot provide those guarantees. Reuse the user experience and validated reading utilities. Keep the existing POS path independently testable.

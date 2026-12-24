@@ -519,3 +519,7 @@ Read [Results and Production V5](RESULTS_MASTER_PLAN.md), [Arias field guide](AR
 ## December 23, 2026 Central · T-030 · Production page and automation proposal · HOLD
 
 George approved a distinct Production destination alongside Results, the single January 2027 combined period and the fixed $6,000 direct ranking credit for a first-time VIP qualifying in 2027. [Master plan V6](RESULTS_MASTER_PLAN.md) and [integration proposal](PRODUCTION_INTEGRATION.md) cover one-time matching, private earnings, review, duplicate protection and phased automation. Inspected main 1eadf74. Its POS manifest is 0.3.3. Reconcile the separately approved 0.3.4 ZIP before choosing a base. No code, live import or deployment.
+
+## December 23, 2026 Central · T-030 · Phase 1 report and automation discovery · HOLD
+
+[Findings](PRODUCTION_DISCOVERY.md). Reviewed active sessions, visible reports and delivery controls. ICM MTD 24/24 arithmetic checks across two weeks with a reproducible stale-body delay. One-agent Arias export acknowledged and weekly report setting already enabled. The 0.3.4 extension was reconstructed from its saved patch in isolated scratch and compared with the approved ZIP. Synthetic baseline tests 24/24 on original inputs, 24/24 on current 1eadf74 inputs. Two policy dependencies account for review.js drift. No unattended financial feed confirmed. No settings change, release, message, paid run or standing integration.
