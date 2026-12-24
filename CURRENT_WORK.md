@@ -1312,3 +1312,7 @@ Owner Claude in the separate “Production sprint — MOD letters and delivery�
 ## December 24, 2026 Central · T-030 · Codex · Agency integration research
 
 Codex is checking computer-off delivery without a browser, independently of Claude’s MOD branch and the access study. Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTORY, PRODUCTION_DELIVERY_CHANNELS, PRODUCTION_OFFLINE_PROOF and DEVELOPMENT_LOG. Read-only reference checks and a separate synthetic file-intake test. No provider changes, live imports, schedules, new permissions, inbox changes or release.
+
+## December 24, 2026 Central · T-030 · Agency integrations · Codex handoff · HOLD
+
+[Browser-free delivery checks](PRODUCTION_DELIVERY_CHANNELS.md) documents the verified server-side Drive reference path, 3/3 metadata matches and 48 synthetic intake checks. The questionnaire sender already returns an ID on Gmail acceptance. Preserve it with the exact request after review. A carrier-side scheduled test is still needed. Main 1eadf74 and #75 1814277 unchanged by this work. Keep Claude’s isolated MOD review separate. No provider contact, inbox read, production import, access change or deployment.

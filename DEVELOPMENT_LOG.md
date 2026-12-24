@@ -557,3 +557,7 @@ Verified the Print Letter control on a completed requirement, separate optional 
 ## December 24, 2026 Central · T-030 · Separate Claude sprint started · HOLD
 
 **Production sprint — MOD letters and delivery** is active in the Claude DISPATCH project. It owns the isolated module and tests. Improve the Results page remains the sole writer on draft #75. Codex continues Agency discovery and independent review. On draft #75 at 1814277 all six [stale-row permutations](PRODUCTION_DELIVERY.md#independent-replay-check) produced two actions instead of one and put the cleared MOD first. Both controls passed and ICM totals were unchanged. Main 1eadf74. No live submission, activation, merge or deployment.
+
+## December 24, 2026 Central · T-030 · Codex · [Browser-free delivery checks](PRODUCTION_DELIVERY_CHANNELS.md)
+
+A read-only aggregate check found the existing training-folder scan with zero pending and failed files. Three reference files matched saved timestamps and remained stable across two metadata passes. Independently tested a browser-free discovery and evidence prototype on 48 synthetic cases. Confirmed Gmail send response handling on main 1eadf74. File arrival from the carrier, access isolation of a future importer and a real PC-off correction remain unverified. No changes to live sources or the access study.

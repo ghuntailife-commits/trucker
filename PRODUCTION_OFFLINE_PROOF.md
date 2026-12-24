@@ -4,6 +4,8 @@ December 24, 2026 Central · [Discovery](PRODUCTION_DISCOVERY.md) · [Integratio
 
 **Local processing passed. Live delivery remains unverified.** A server process can reconcile a report delivered to it while the agent's PC is off. No provider connection, real report parser, server job or active unattended login was established. This is an isolated experiment with fictional data. The software has not been installed in Dispatch. George retains approval.
 
+See [Browser-free delivery checks](PRODUCTION_DELIVERY_CHANNELS.md) for the later read-only Drive comparison, precise Varicent question and private intake experiment. No automatic carrier delivery is established.
+
 Read the [December 24 browser comparison](PRODUCTION_BROWSER_BRIDGE.md) for current data paths, pricing assumptions, sign-in checks and a private Dispatch API design.
 
 **Owner decision.** Exclude Monday Arias production email from intake, fallback, comparison alerts and freshness. The supplied example uses different cutoffs for production and retention. A rounded number matching one week can be out of date after another week’s corrections. No inbox read, email forwarding, Google Sheets or notification preference change. Keep dated Arias web evidence for lead rules and assignment.
