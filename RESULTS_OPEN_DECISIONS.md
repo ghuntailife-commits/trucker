@@ -13,13 +13,15 @@
 
 George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them.
 
-George confirmed the active January 2027 allotment started December 21, 2026 and uses October plus November production. A directly coded associate's first VIP counts toward the SA, GA or MGA's personal ranking for allotment. Use the observed 2026 $5,000 first-time ranking credit. George supplied the $6,000 net 2027 VIP qualification change. Keep these inputs versioned by achievement date.
+George confirmed the active January 2027 allotment started December 21, 2026 and uses October plus November production. A directly coded associate's first VIP counts toward the SA, GA or MGA's personal ranking for allotment. Use the observed 2026 $5,000 first-time ranking credit. George confirmed that the combined window is unique to January 2027. In 2027, first-time qualification requires $6,000 net and adds exactly $6,000 to the direct leader’s allotment ranking even on $9,000 net. Version both inputs by achievement date.
+
+Production is approved as a permanent page alongside Results. Limit menu clutter. Details of optional icon menus and grouping remain a design choice for preview. George prefers maximum automation. The [integration proposal](PRODUCTION_INTEGRATION.md) prioritizes a read-only Chrome proof and a parallel check for authorized feeds.
 
 ## Still unresolved
 
 - Live Lead Pack Info confirms personal gross sales history and inclusive 85+ NTG or 76%+ retention. Locate the authoritative career total, exact POS score, precision, cutoff and transition at exactly 13 months. Check YTD versus trailing 12 on rollover.
-- Verify the 2027 VIP ranking addition and effective date against the new lead-team schedule or an actual credited record. Keep the 2027 net threshold separate from the gross G5 recovery rule. Verify “reaches” versus “exceeds” for early or bonus requests and the distinction between approved and exported. Do not block read-only design on these lookups.
-- Navigation under consideration. Production tracks credit and casework. Results tracks selling performance. Decide on a distinct destination versus a dedicated view within Results before coding. Extension support remains under review.
+- Verify “reaches” versus “exceeds” for early or bonus requests and the distinction between approved and exported. Do not block read-only design on these lookups.
+- Confirm which sources support unattended read-only delivery for this account, the actual 0.3.4 extension baseline and the best stable identity for older sales. Test separate authorization for earnings. Automatic Today tasks remain undecided.
 - Keep prior T-024 archive/file cleanup separate. A change in research scope does not authorize moving or deleting source documents.
 
 When resolved, record evidence, scope, decision date and remaining limitations here and update the topic file. Preserve previous decisions as historical context.

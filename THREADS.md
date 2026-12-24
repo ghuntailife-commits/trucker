@@ -16,7 +16,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
 | Codex | Dispatch - Project Development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
 | George | Build POS policyholder dialing tab | [#46](https://github.com/ghuntailife-commits/trucker/pull/46) Chrome Web Store path parked. Confirm whether publication is still wanted. Check the local 0.3.4 patch and held-entry retry status separately. No publication or live retry authorized. |
-| Claude + Codex | Improve the Results page | T-030 · Existing Overview and Sales. Dispatch records written activity. ICM controls posted financials. See [plan](RESULTS_MASTER_PLAN.md). Prototype fc6adcb is reference only. |
+| Claude + Codex | Improve the Results page | T-030 · Retain Results and add permanent Production alongside it. See [V6](RESULTS_MASTER_PLAN.md) and [integration plan](PRODUCTION_INTEGRATION.md). Coordinate one shared sale-to-policy link. If a separate Improve the Production page thread is created, record ownership before parallel work. POS import stays with its existing thread. Prototype fc6adcb is reference only. |
 | Shared | Dispatch - Project Development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
 
 ## Questions waiting on George

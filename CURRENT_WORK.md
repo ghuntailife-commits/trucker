@@ -1208,3 +1208,11 @@ George confirmed the $25,000 personal history test is career cumulative. The $20
 ## December 23, 2026 Central · T-030 · Arias walkthrough and lead cycle correction · release HOLD
 
 Read [Results and Production V5](RESULTS_MASTER_PLAN.md), [Arias field guide](ARIAS_FIELD_GUIDE.md), [lead rules](POS_QUALIFICATION_RULES.md) and [open decisions](RESULTS_OPEN_DECISIONS.md). The January 2027 allotment is active from December 21. George confirmed October plus November production, POS already received, direct SA/GA/MGA credit for first-time VIPs and a 2027 VIP threshold of $6,000 net. The 2026 ranking credit was $5,000 per first VIP. The exact 2027 ranking amount remains to verify. Forecast, assignment, delivery, private compensation and ICM production are distinct. Preserve conflicting referral views. Recommend linked Results and Production destinations with one case history. Navigation is pending. No automatic Today tasks. Research and docs only. No instructions sent to Claude. Implementation, merge and deployment remain on hold.
+
+## December 23, 2026 Central · T-030 · Production navigation and integration planning · release HOLD
+
+Codex owns this documentation pass for George. Scope covers CURRENT_WORK, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, POS_QUALIFICATION_RULES, ARIAS_FIELD_GUIDE, RESULTS_OPEN_DECISIONS, SOURCE_DIRECTORY, TASKS, THREADS and DEVELOPMENT_LOG. No application, extension, credentials, settings, live data or release work. Claude owns implementation once authorized.
+
+George approved permanent Production alongside Results with an uncluttered menu. January 2027 alone combines October and November 2026. A directly coded associate’s first VIP in 2027 requires $6,000 net and adds a fixed $6,000 to the direct SA, GA or MGA’s personal allotment ranking, even on $9,000 net. The 2026 addition was $5,000. Keep all ranking credits out of ICM personal production.
+
+Start with [V6](RESULTS_MASTER_PLAN.md) and [Production integration](PRODUCTION_INTEGRATION.md). The new page is decided. Specific grouping, import permissions, background automation and release are proposals. Keep POS import working unchanged. T-030 stays in the existing Results thread until the coordinator confirms a separate Production thread. No automatic Today tasks.
