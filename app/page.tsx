@@ -57,6 +57,7 @@ import { visibleAgents, pagesFor, quoNumbers, viewers, type AgentId, type Page, 
 import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
+import { ProductionPage } from './ui/productionDesk';
 import { AddAgentDialog } from './ui/addAgent';
 import { Signups } from './ui/signups';
 import { QuoText } from './ui/quo';
@@ -147,7 +148,7 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 /** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
 const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -338,7 +339,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const occDay = Math.floor(Date.now() / 3_600_000);
   const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
   // POS policyholders (George, 2026-12-21): a page only for agents given POS access (and the admin, who imports them)
-  const pages = pagesFor(t.role).filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos));
+  const pages = pagesFor(t.role).filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos)
+    && (p !== 'production' || (isAdmin && agent === selfId)));   // private preview, made-up deals (T-030)
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
@@ -1211,6 +1213,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
+      {page === 'production' && <ProductionPage agent={agent} agentName={me.name} now={d.now} say={d.say} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}

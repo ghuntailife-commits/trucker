@@ -10,7 +10,7 @@ export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
 export type AgentId = string;
 export type ViewerId = AgentId | 'boss';
-export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'pos' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
+export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'pos' | 'needs' | 'results' | 'production' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
 /** Pages reached from the profile menu, not the top bar. */
 export const MENU_PAGES: Page[] = ['settings', 'status'];
 
@@ -155,7 +155,8 @@ export function pagesFor(role: Role): Page[] {
   // Team lives inside Results now, and Admin holds settings, status, numbers and costs (George, 2026-12-20)
   // POS sits right under Today (George, 2026-12-21)
   // 'pos' shows only for agents with POS turned on (page.tsx checks AgentSetting.pos)
-  if (role === 'admin') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
+  // 'production' is a private preview with made-up deals (T-030): the admin's own screen only (page.tsx checks)
+  if (role === 'admin') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'production', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
   // a manager has no list of their own: they start on the Team page and open agents with View as
   if (role === 'manager') return ['team', 'arc'];
   if (role === 'lead') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
