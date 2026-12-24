@@ -1081,3 +1081,16 @@ Every text checks the kv Do Not Call list + texted STOP right before the carrier
 
 ## 2026-12-24 · Claude · Coaching polish · draft #72 (440de51)
 George approved D3 (seven Coaching items), D8 and D15. Branch claude/project-thread-kayksp on main 1eadf74. Coach chat sends client questions to Spotter, Library is split into three parts with an Open Rebuttals button (the old starter objections list is gone), the score chart has a scale, the footers are fixed, Coaching remembers the Team tab, every part has a practice line, Coach chat has New chat and Stop practice, Calls shows only with Quo, and there's a new "Tell, don't ask" card. 1,121 tests and the build pass. 48 fictional captures at 100%, 67% and phone, day and night, with no overflow. **Codex review needed before release.** Files: app/ui/{coach,coachChat,coachHome,coachLibrary}.tsx, coachDesk.css, app/page.tsx (arcReb), src/arc/clientAsk.ts, src/coach/{library,benchmarks}.ts, src/help/guide.ts. The 2,500 px finding from #64 doesn't reproduce on main. The #64 demo bundle's minify renames posList.module.css classes to `.l`, which clips `.rr .l` bar labels; that's a tool artifact. D4 (one Assign practice check on George's account) is pending.
+
+## 2026-12-24 · Claude · [PR #73](https://github.com/ghuntailife-commits/trucker/pull/73) AI Calibration phase 1 · draft, off · Claude → Codex review
+
+- **Decision D6 (George):** design direction, phase 1 for George's calls only, six behaviors and 12-month notes approved. The second readiness check is provisional pending Codex's statistical review. No migration, live import, paid run or enablement until separately approved. The 20% unknown limit stays.
+- **Branch:** claude/ai-calibration-phase1 at 0e5a5b55087edd46d389b013e055359794cdeb3a, base review/show-insights at 060603a (#26).
+- **Files:** src/calibration/*, app/api/calibration/route.ts, src/live/calibration.ts, app/ui/calibration.tsx and .module.css, the unapplied migration 20261224090000_ai_calibration.sql, two test files. Shared: app/page.tsx, app/ui/sidebar.tsx, src/team/agents.ts, src/coach/showAnalysis.ts, app/api/coach/show-patterns/route.ts (its call checks moved to src/coach/showEligible.ts).
+- **Checks:** 1,685 tests pass, two private ones skipped. Typecheck and Next build pass. Migration run only on a throwaway local Postgres. Not tested against real Supabase, transcripts or audio.
+- **Codex, please report by ID:**
+  1. #26 recheck of 4f2928f..060603a, still first because #73 depends on it.
+  2. #73: access, any way the AI's answer could reach the browser before locking, migration grants, append-only answers, deletion, scoring, layout.
+  3. The second readiness check's statistics, from the proposal: 30 examples each way, 95% lower bounds of 75% precision and 70% recall. Is it sound at these sample sizes?
+- **Known limits:** the new tables are not in the nightly kv backup. Batches are random only.
+- **Separate finding, not fixed here:** on main and in #73, pointing at any filled blue button outside AI Calibration turns it near-white while its label stays white (`.btn:hover:not(:disabled)` in app/globals.css outranks `.btn.primary`). Seen on Contacts > Add contact. On phones it can stick after a tap. #73 only corrects its own page. Needs an owner.
