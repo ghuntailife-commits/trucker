@@ -10,6 +10,7 @@ Status: transcribed -> drafted -> reviewed -> in Spotter / Rebuttals / Coaching
 | POS workshop part 3 | Mario | yes | yes (2026-12-23) | not yet | last minute is after-workshop chatter |
 | POS training | Phil | yes | yes (2026-12-23) | not yet | |
 | Referral rebuttals workshop | (REF REBUTTALS) | yes | yes (2026-12-23) | not yet | rebuttal candidates not yet in Rebuttals list |
+| Assumptive vs suggestive language | Brian LaRusso | yes (Vimeo captions) | adding | drafts/assumptive-vs-suggestive.md | George: extremely important for presentations + closing |
 
 ## Possible next (linked in the "Team Resource Center" sheet, not added yet)
 

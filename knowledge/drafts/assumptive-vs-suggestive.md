@@ -1,0 +1,51 @@
+WHAT IT COVERS: How to use assumptive (telling) language instead of suggestive (asking) language on the phone, on call-ins and through the presentation and close, and the internal belief that makes it sound natural. Also covers calling into appointments instead of setting them, rolling a referral after every presentation, and the daily skill reps (freedom of choice, whole life first then term, reduce and assume, referrals).
+
+KEY TIPS:
+- Assumptive vs suggestive: assume the sale the entire presentation. Talk as if buying is not optional and they will follow along to the close. Suggestive = "here's what we could do, if you don't mind". Assumptive = "here's what we're going to do." [2:05]
+- Never sound apologetic. Never say "sorry for bothering you", "sorry for taking so long" or "I don't want to take up too much of your time." [7:10] [41:55]
+- Don't say sorry or thank you to the client: we are the ones doing them the favor. They should say "yes sir", "thank you" and "sorry"; you say "you're welcome" and "it's okay." [9:13] [24:27]
+- It's a transfer of belief. Be sold yourself that there's nothing more valuable they could be doing than this. If you accept that dinner or TV is more important, they will believe it too. [3:05] [19:21]
+- Mindset on the phone: "I'm busy, I'm important, I'm in control" and "this is urgent." It's not what you say (the script), it's how you say it (tonality) and what you're thinking while you say it. [7:10] [15:17]
+- Medicine analogy: a sick baby kicks and screams at the medicine, but you still give it because you know better. The client fights the coverage because nobody thinks they'll die. [4:07]
+- Be the insurance doctor: nobody argues with a doctor's prescription or goes to ask their brother. Here's the problem, here's the solution, here's how you fix it. [12:14]
+- Never ask what time works. Questions they can say no to ("what time are you available?", "can you do tomorrow?", "does Saturday work?") hand them control and make no-shows easier. Give two times. [14:16]
+- Waiter analogy for an indecisive client (bronze vs silver): people only buy at 100% certainty, so when they're torn, you call the play for them, the way a waiter says "get the salmon." [21:22]
+- Deliver commands with charisma and a little humor so you're assertive without being a jerk. [34:43] [51:08]
+- Record your presentations and some calls and listen for weak, suggestive words. Put sticky notes on your screen: "call into every presentation", "roll a referral", "record my presentation." [23:25] [36:44]
+- Call into appointments first; setting is the last resort. The show rate is 100% when you call in. If they can't do it now, same day; worst case tomorrow, never later. [28:33] [48:05]
+- If you hear a TV, a baby or a spouse in the background, or it's Thursday 8 PM or Saturday morning, don't ask "are you working?" Send the link and let them stop you. [44:57]
+- The call-in is lost in the silence after you send the link. Keep the rapport going until they are on screen. [45:59]
+- Grade every presentation: A = sale + 5 referrals, B = 5 referrals with no sale, C = sale with fewer than 5 referrals. [27:33]
+- Yes-or-no questions get yes-or-no answers: answer firmly with no hedging. [52:09]
+- Daily reps: freedom of choice (until anyone hearing it would buy), whole life first then term, reduce and assume (sound concerned, rehearsed so objections never catch you off guard), and referrals: collecting, setting, rolling. [55:12] [57:14]
+
+WORD FOR WORD:
+- Client says they're in bed: "Okay, well here's what I'm gonna have you do. I'm gonna have you get out of bed real quick and grab a pen and paper. We'll knock this out super quick." [11:14]
+- Client is busy with TV or dinner: "Okay, well here's what we're gonna do. We're just gonna knock it out real quick. That way we can take your name off the list and then you guys can get back to watching TV. I'm gonna have you guys grab a pen and paper and get your laptop so we can get on Zoom. Let me know when you guys are ready." [32:43]
+- Getting them on Zoom: "Here's what we're gonna do. I'm gonna have you go ahead and do this. Grab a pen and paper. I'm sending the Zoom link. Go ahead and join that. Let me know when you guys are ready. By the way, how's your day going?" [34:43]
+- Calling into the appointment (from the script): "It only takes about 20 minutes or so. They have us do it on Zoom so that you can see everything and it's super easy to use. I'm actually sending you a link right now to see if your phone works for our online portal. Let me know when you get that. By the way, how's your day going?" [45:59]
+- They say they're at work (agree, then take back control): "I'm so busy, I couldn't even do it right now if you wanted to. I was just seeing if your phone would work for the portal so that we could set you in the schedule for later. Real quick, do you have a spouse or significant other? ... They got me working all the way till 9:00 PM. What time are you guys getting home from work? Okay, I have two slots left tonight." [47:02] [48:05]
+- Setting times: "I'm super busy, my schedule's getting slammed, and I can do this time or this time." [19:21] [20:22]
+- Opening the presentation: "I'm gonna have you guys sit down, I'm gonna have you guys both on camera, and make sure we have a pen and paper. Let me know when you're ready." [34:43]
+- Indecisive between bronze and silver: "Okay, so here's what we're gonna do. We're just gonna start you with the bronze. That way you at least get your foot in the door with something, and then we can always bump up to the silver down the road. Before we jump the gun, I'm just gonna run you through these health questions to see if you could even qualify." [22:24]
+- Rolling a referral: "Okay, here's what I'm gonna have you do. You have your phone on you? Okay, here's what I'm gonna have you do. Call your brother." [50:07]
+- Referral is at work: "Let's just do this. Just give 'em a call, we'll leave a voicemail. Hey, if they get mad, you can blame me, okay?" [51:08]
+- Getting both on camera: "Hey, I'm gonna have you guys squeeze in close. Mary, I'm sure Joe's not gonna bite you." / "Mary, you're stealing all the screen time from me, but I need to see Joe in there too." [51:08] [52:09]
+
+OBJECTIONS:
+- "Do we need to make a decision today?" -> "Yes." Period, no hedging (not "usually, but I could ask my manager"). [52:09]
+- "Does my husband need to be there?" -> "Your husband needs to be there." Not "we'd really like him there." [53:10]
+- "We're eating dinner / watching TV / in bed" -> don't push it to tomorrow; use the word tracks above. [10:14] [32:43]
+- "We're at work" -> agree, say you're too busy right now anyway, then book same day with two slots. [47:02]
+- "That person's busy" (referral) -> follow the script and leave a voicemail; don't back down. [50:07]
+- "Not interested / I already have life insurance" -> you only need their ear: educate them through an emotional and logical buying process until they see the need. [40:54]
+
+NUMBERS AND RULES:
+- Call-ins: the show rate is 100% when you call in. When setting, expect about 3 of 10 to show. [28:33]
+- Close ratio is about 1 in 3; don't dwell on the ones who won't listen. Call the other 100 people in your list instead. [26:31]
+- Goal: 3 sits a day; about 300 calls a day. [38:48] [49:06]
+- Setting is the last resort: same day first, tomorrow at the latest, never later. [48:05]
+- Assertive tactics work maybe 30% of the time, and 0% if you never try them. [31:42]
+- Grading: A = sale + 5 referrals, B = 5 referrals and no sale, C = sale with fewer than 5 referrals. [27:33]
+- A top producer made about 40 sales in a month, 39 of them from referrals. [54:12]
+- KA's story: a client canceled within a day and died in a car accident weeks later; the policy would have paid her family a quarter of a million dollars. [42:55]
