@@ -1364,3 +1364,7 @@ Research reservation closed. Unverified points are GlobeIQ scheduling after acce
 ## December 24, 2026 Central · Codex · T-030 · GlobeIQ paused at George’s request
 
 GlobeIQ is on hold until George explicitly reopens it. Remove it from active discovery, sign-in, setup, report tests and outreach. The existing ICM and Impact observation and the other Production work are separate. Release remains on hold. Codex reserves CURRENT_WORK, TASKS, PRODUCTION_SOURCE_PILOT, SOURCE_DIRECTORY and DEVELOPMENT_LOG for this documentation-only priority update.
+
+## December 24, 2026 Central · T-030 · Codex → Production · Sprint status · HOLD
+
+GlobeIQ remains paused by George. Independent replay using the fictional fixture from 3c91c6c: #75 at 1814277 resurfaced the cleared MOD in all six orders. Applying settleDeal separately kept only the other MOD, preserved credited amounts and correctly identified the next action in 6/6. Three controls passed, including a later repeat of a closed item and reuse of its ID on another policy. The fix is still separate from #75. Full MOD and Gmail reviews remain open. Main 1eadf74 unchanged. No deployment, carrier changes, outreach or changes to the ICM and Impact observation. Documentation reservation closed.
