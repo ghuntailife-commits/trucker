@@ -952,3 +952,13 @@ See the [development log](DEVELOPMENT_LOG.md) for test counts. Recheck the lates
 ## 2026-12-23 · Codex · Automated visual reviews
 
 George assigned Codex the review tooling. Branch `review/visual-checks` from 47d4c9e. Scope `scripts/visual-review/` and review documentation only. Claude retains #26 and feature implementation. Use isolated fictional renders, no live credentials, paid calls or production changes. No application edits or CI changes.
+
+## 2026-12-24 · Claude · Resume check + review of #49 and #50 (8:55 PM ET 12/23)
+Main 47d4c9e (#63) is the newest merge. Nothing merged or deployed in this session.
+- **#49 review/needs-number-ux 48eff23 · HOLD, one blocker.** Merges cleanly on main 47d4c9e. Typecheck clean, 1,112/1,112 tests, demo checked at 1440 day/night, 67% and 390 day/night, no sideways scroll. Selection survives search ("2 selected · 1 hidden"), Clear drafts asks first.
+  - **49-A (blocker, phone):** needs.module.css `@container (max-width:670px)` row uses `24px minmax(0,1fr) auto`. The `.rank` max-width never applies (computed `none`), so the auto column grows to the reason text and squeezes the name column to 5–8 px; the score badge sits on the contact's name and the source note box shrinks to ~70 px. Repro: demo, 390 px, Needs a number, any row with two reasons. Fix: `fit-content(110px)` for the third column (names get 166 px, rank 110 px). Verified locally; patch kept outside Git for the owner.
+  - Nit: an empty latest note leaves a leading space before "N dials".
+- **#50 review/phone-search ba52814 · mostly superseded.** Main's Phone round two (#59) already stopped digit-free names from matching every phone, and adds message-text search. Left over from #50: a pasted "+1 (305)…" number misses (11 digits vs stored 10), and "Ethan 5" matches any number with a 5. Recommend folding just `matchesConversation`'s +1 strip and digits-only rule into main's filter (keeping message search) and closing #50.
+- **#26** stays with its owning thread at f6e8a69; Codex's 26-A to 26-E handoff above is not yet addressed there. Not touched here.
+- Housekeeping, for owners to close: #40 shipped in #44; #42 shipped in #45 (0 commits ahead of main).
+Next: owner applies 49-A, then Codex rechecks phone; George decides release.
