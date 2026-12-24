@@ -311,6 +311,14 @@ export function validateObservation(input:unknown,lines:string[]):Result{
   return {reading:{...wordStats(lines),findings:kept,...(dropped?{dropped}:{}),...(unknown.size?{unknown:[...unknown]}:{})}};
 }
 
+/** Raise this with any change to the evidence rules above, so answers checked under different rules aren't mixed. */
+export const EVIDENCE_RULES='e3';
+/** A saved reading under today's evidence rules. It can only lose findings, which become unknown. No AI involved. */
+export function recheck(r:Reading,lines:string[]):Reading{
+  const now=validateObservation({usable:true,findings:r.findings.map(({key,turns})=>({key,turns})),unclear:r.unknown??[]},lines);
+  return 'reading' in now?now.reading:r;
+}
+
 // Kept for the original offline validation harness.
 export function readObservation(input:unknown,lines:string[]):Reading|null{
   const result=validateObservation(input,lines);

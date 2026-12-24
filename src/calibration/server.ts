@@ -1,7 +1,7 @@
 // AI Calibration on the live site: storage, and reading a call. Server only.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { linesOf,turnTimes } from '../coach/showAnalysis';
+import { EVIDENCE_RULES,linesOf,recheck,turnTimes } from '../coach/showAnalysis';
 import { eligibleCall } from '../coach/showEligible';
 import { callKey,every } from '../coach/showReviewStore';
 import { revisionOf,skipLabels,type Reading,type Cue } from '../reports/showInsights';
@@ -80,7 +80,7 @@ export function answersOf(r:Pick<Reading,'findings'|'unknown'>):Answers{
 /** One client's saved reviews, exactly as the AI review keeps them: fingerprints, booking times and line numbers. */
 export type SavedRow={key:'dispatch-show-ai-calls';part:string;value:{calls:{booked:number[];results:Record<string,{rev:string;at:number;outcome:unknown}>}[]}};
 /** Brings in answers the AI already gave. For each one it finds the booking and transcript in George's own records and
- *  checks every rule again. Anything that no longer matches exactly is left out. Nothing is sent to the AI. */
+ *  checks every rule again, including today's evidence rules, so an answer they now refuse counts as "couldn't tell". Anything that no longer matches exactly is left out. Nothing is sent to the AI. */
 export async function bringIn(db:SupabaseClient,row:SavedRow):Promise<{added:number;already:number;left:Record<string,number>}>{
   const out={added:0,already:0,left:{} as Record<string,number>},leave=(why:string)=>{out.left[why]=(out.left[why]??0)+1};
   for(const c of row.value.calls)for(const [version,saved] of Object.entries(c.results)){
@@ -102,7 +102,7 @@ export async function bringIn(db:SupabaseClient,row:SavedRow):Promise<{added:num
         const source:Source={id:t.id,booked,index},got=await eligibleCall(db,OWNER,source);
         if('error' in got)throw Error(got.error);
         if('skip' in got){why=skipLabels[got.skip];continue}
-        const {error}=await db.from(T('predictions')).insert({call:callKey(got.call.ids[0]),household:row.part,source,rev:saved.rev,version,answers:answersOf(reading)});
+        const {error}=await db.from(T('predictions')).insert({call:callKey(got.call.ids[0]),household:row.part,source,rev:saved.rev,version:version+'.'+EVIDENCE_RULES,answers:answersOf(recheck(reading,got.lines))});
         if(error&&error.code!=='23505')throw Error('Could not save');
         found=true;if(error)out.already++;else out.added++;
         break;

@@ -102,3 +102,8 @@ it('opens the tables to the server only, and never lets it overwrite',()=>{
   expect(sql).toMatch(/enable row level security/);expect(sql).toMatch(/revoke all on table[^;]+anon,authenticated,service_role/);
   expect(sql).not.toMatch(/create policy|grant[^;]*update|grant[^;]*(?:anon|authenticated)/i);
 });
+it('checks saved answers against today’s evidence rules when they come in',async()=>{
+  const old=structuredClone(file);old.value.calls[0].results[version].outcome.reading.findings.push({key:'promise',turns:[2]});   // "works" is not a promise to attend
+  expect((await call({action:'bring',row:old})).json.added).toBe(1);
+  expect(h.t.calibration_predictions[0]).toMatchObject({version:expect.stringContaining(version+'.'),answers:{agree:{state:'yes',turns:[1,2]},promise:{state:'unknown',turns:[]},recap:{state:'unknown'},ask:{state:'no'}}});
+});
