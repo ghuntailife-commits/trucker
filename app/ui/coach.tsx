@@ -1,7 +1,6 @@
 'use client';
 // Coaching (George, 2026-11-26): what each agent's Quo calls say, from Claude's notes and tags. Agents see only
 // their own calls (the database enforces it); George sees everyone and can pick an agent.
-import { ObjectionLibrary } from './objections';
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
@@ -32,8 +31,9 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', da
 const DAY = 86_400_000;
 const phoneTxt = (p: string) => { const d = p.replace(/\D/g, '').slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
 
-export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
-  /** client questions are answered in Spotter now (George, 2026-12-23) */ onSpotter?: (q: string) => void }) {
+export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter, onRebuttals }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
+  /** client questions are answered in Spotter now (George, 2026-12-23) */ onSpotter?: (q: string) => void;
+  /** opens Spotter on Rebuttals (Library, 2026-12-24) */ onRebuttals?: () => void }) {
   const quoAgents = agents.filter(a => a.quo);
   const [who, setWho] = useState<string>(me.id);              // an agent id, or 'all' (admin)
   const [days, setDays] = useState<7 | 30 | 365>(7);
@@ -43,9 +43,12 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   const [reload, setReload] = useState(0);
   // the overhaul (George, 2026-12-02): My Coach, Game film, Coach chat, Library, and the old tables under Numbers
   type Main = 'team' | 'home' | 'film' | 'chat' | 'library' | 'numbers';
-  const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return (['home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
+  const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return ([...(admin ? ['team'] : []), 'home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
   const setMain = (m: Main) => { setMainRaw(m); try { localStorage.setItem('dispatch-coach-tab', m); } catch { /* */ } };
-  const [sub, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
+  // the Calls list reads Quo transcripts only, so it shows only to people with Quo (George, 2026-12-24, D8)
+  const showCalls = admin ? quoAgents.length > 0 : !!me.quo;
+  const [subRaw, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
+  const sub = subRaw === 'calls' && !showCalls ? 'pres' : subRaw;
   const tab: 'team' | 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
   const setTab = (t: 'film') => setMain(t);
   const [filmPick, setFilmPick] = useState<string | null>(null);
@@ -99,7 +102,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
     <div className="respage coachPage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'The team’s best answers, George’s teachings and the presentation, slide by slide' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'What top sellers do, the presentation slide by slide, and the team’s Playbook' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
@@ -116,7 +119,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {main === 'numbers' && <div className="coachsub">
         <div className="seg mini" role="group" aria-label="Which numbers">
           <button className={sub === 'pres' ? 'on' : ''} onClick={() => setSub('pres')}>Presentations</button>
-          <button className={sub === 'calls' ? 'on' : ''} onClick={() => setSub('calls')}>{admin ? 'Calls' : 'My calls'}</button>
+          {showCalls && <button className={sub === 'calls' ? 'on' : ''} onClick={() => setSub('calls')}>{admin ? 'Calls' : 'My calls'}</button>}
           <button className={sub === 'notes' ? 'on' : ''} onClick={() => setSub('notes')}>Monday notes</button>
         </div>
         {sub !== 'notes' && <div className="seg mini" role="group" aria-label="Date range">
@@ -127,8 +130,8 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
       {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onSpotter={onSpotter} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
-        : tab === 'chat' ? <CoachChat me={me} who={who} />
-        : tab === 'book' ? <><ObjectionLibrary /><LibraryView agent={me.id} admin={admin} now={now} /></>
+        : tab === 'chat' ? <CoachChat me={me} who={who} contacts={contacts} onSpotter={onSpotter} />
+        : tab === 'book' ? <LibraryView agent={me.id} admin={admin} now={now} onRebuttals={onRebuttals} />
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
         : tab === 'film' ? <GameFilm me={me} who={who} agents={agents} contacts={contacts} now={now} days={days} pick={filmPick} cal={cal} />
         : tab === 'pres' ? <PresentationsView me={me} who={who} admin={admin} agents={agents} contacts={contacts} now={now} days={days} cal={cal} onFilm={id => { setFilmPick(id); setTab('film'); }} /> : calls === null ? <div className="empty">{err ? <button className="btn" onClick={() => setReload(x => x + 1)}>Retry call report</button> : 'Loading calls…'}</div> : (
@@ -196,7 +199,7 @@ function MondayNotes({ me, agents, now, coachingHour }: { me: AgentSetting; agen
       {agents.length > 1 && <div className="span4 notepick" role="group" aria-label="Whose note">
         {agents.map(x => <button key={x.id} className={`chipbtn ${x.id === a.id ? 'on' : ''}`} onClick={() => setWho(x.id)}>{x.name}</button>)}</div>}
       <Panel span={4} title={`Monday coaching note · ${a.name}`} meta={a.coaching ? `Mondays ${coachingHour} AM ET` : 'Off in Settings'}
-        foot="Written from their own numbers for last week. Your team's combined note is on the Team tab.">
+        foot="Written from their own numbers for last week. Your team's combined note is in Results &gt; Team overview.">
         {note ? <CoachCard n={note} /> : <div className="empty">Loading…</div>}
       </Panel>
     </div>

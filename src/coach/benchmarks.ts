@@ -268,6 +268,13 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In 2016 LIMRA reported that 67% of women 50 and older said they share the financial decisions, but only 46% of men said they share them with their spouse. So "I handle all that" may not be how the other person at home sees it.',
     try: 'When you book: "Most couples like to hear it together so nobody has to explain it later. What time are you both around?"',
     sources: [COUPLES], group: 'dial', added: '2026-12-23' },
+  // From our own team training (George, 2026-12-24, D15: "assumptive language is extremely important"). Not a study:
+  // the numbers are the trainer's field experience, so the card says so. Notes: knowledge/drafts/assumptive-vs-suggestive.md
+  // on the spotter-knowledge branch.
+  { id: 'assumptive', topic: 'Tell, don\'t ask', number: 'Call-ins show 100%, set appointments about 3 in 10',
+    what: 'Our team training on assumptive language: talk the whole way through as if they are going ahead. Suggestive words ("if you don\'t mind," "what time works for you?") hand the client the control and make a no or a no-show easy. In the trainer\'s experience, calling into an appointment shows every time, while about 3 in 10 set appointments show. Field experience, not a study.',
+    try: 'Swap the question for a plan: "Here\'s what we\'re going to do. Grab a pen and paper, I\'m sending the link now. Let me know when you\'re ready." Give two times, never "what works?" And never apologize for their time.',
+    sources: [{ name: 'Our team training: assumptive vs suggestive language', url: '' }], group: 'call', added: '2026-12-24' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */

@@ -18,6 +18,7 @@ import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { TranscriptSearch } from './transcriptSearch';
 import { TZ } from './shared';
 import { PaceWeek } from './pace';
+import { STAGE_PRACTICE } from '../../src/coach/library';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 const tm = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -81,7 +82,7 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpo
         {focus ? <>
           <h2>{focus.stage}</h2>
           {evidence?.note && <p>{evidence.note}</p>}
-          {focus.stage === 'Whole life vs term' && <div className="coachExample"><b>Practice question · sample wording</b> “Which expenses would your family still have after the term ends?”</div>}
+          <div className="coachExample"><b>Practice line · sample wording</b> &ldquo;{STAGE_PRACTICE[focus.stage]}&rdquo;</div>
           <div className="chrow"><span className="sourceLabel">AI score · {focus.covered} {focus.covered === 1 ? 'presentation' : 'presentations'} · last 30 days</span>
             <span className="sourceLabel">{focusHits} scored 4+ this week · goal 3</span></div>
           <div className="chbar"><i style={{ width: Math.min(100, focusHits / 3 * 100) + '%' }} /></div>
@@ -121,15 +122,32 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpo
           <small className="muted">{b.r!.tried ? `Conversation continued in ${b.r!.saved} of ${b.r!.tried} attempts` : b.r!.from === 'george' ? 'From George' : 'Idea'}</small></div>)
           : <p className="muted">The Team Playbook fills this in as calls come in.</p>}
       </section>
-      <section className="chcard">
-        <h3>Your presentation score, week by week</h3>
-        <div className="chweeks">{weeks.map((w, i) => <div key={i} className="chwk" title={w.avg != null ? `Week ending ${w.label}: ${w.avg.toFixed(1)}/10 over ${w.n}` : `Week ending ${w.label}: none`}>
-          <span className="chwkn">{w.avg != null ? w.avg.toFixed(1) : ''}</span><i style={{ height: `${w.avg != null ? Math.max(6, w.avg * 10) : 2}%` }} className={w.avg == null ? 'none' : ''} /><small>{w.label}</small></div>)}</div>
-      </section>
+      <ScoreWeeks weeks={weeks} />
     </div>
     {weekly && <section className="chcard"><div className="chrow"><h3>Your coach&rsquo;s note this week</h3><button className="linkish" onClick={() => onTab('chat')}>Ask the coach about it</button></div><p className="coachnote">{weekly.text}</p></section>}
     <button className="linkish chall" onClick={() => onTab('numbers')}>See all the numbers (calls, presentations, slide by slide, Monday notes)</button>
   </div>;
+}
+
+/** Claude's overall presentation score (1-10) per week, last 8 weeks, with a scale and a 4-week summary (polish 2026-12-24). */
+function ScoreWeeks({ weeks }: { weeks: { label: string; avg: number | null; n: number }[] }) {
+  const avgOf = (w: typeof weeks) => { const n = w.reduce((a, x) => a + x.n, 0); return n ? { avg: w.reduce((a, x) => a + (x.avg ?? 0) * x.n, 0) / n, n } : null; };
+  const recent = avgOf(weeks.slice(4)), before = avgOf(weeks.slice(0, 4));
+  const diff = recent && before ? recent.avg - before.avg : null;
+  const any = weeks.some(w => w.avg != null);
+  return <section className="chcard scoreweeks">
+    <div className="chrow"><h3>Your presentation score, week by week</h3><span className="sourceLabel">Claude&rsquo;s overall score, out of 10</span></div>
+    {any ? <>
+      <div className="swplot" role="img" aria-label={`Weekly presentation scores: ${weeks.map(w => `week ending ${w.label} ${w.avg != null ? w.avg.toFixed(1) : 'none'}`).join(', ')}`}>
+        <div className="swaxis" aria-hidden><span>10</span><span>5</span><span>0</span></div>
+        <div className="swbars">{weeks.map((w, i) => <div key={i} className="swwk" title={w.avg != null ? `Week ending ${w.label}: ${w.avg.toFixed(1)} / 10 over ${w.n} presentation${w.n === 1 ? '' : 's'}` : `Week ending ${w.label}: no scored presentations`}>
+          {w.avg != null ? <><span className="swn">{w.avg.toFixed(1)}</span><i style={{ height: `${Math.max(3, w.avg * 10)}%` }} /></> : <span className="swnone">&ndash;</span>}
+        </div>)}</div>
+      </div>
+      <div className="swlabels" aria-hidden><span /><div>{weeks.map((w, i) => <small key={i}>{w.label}</small>)}</div></div>
+      <p className="muted swsum">{recent ? <>Last 4 weeks: <b>{recent.avg.toFixed(1)}</b> over {recent.n} presentation{recent.n === 1 ? '' : 's'}{diff != null && Math.abs(diff) >= 0.1 ? <>, <b className={diff > 0 ? 'c-sold' : 'c-noshow'}>{diff > 0 ? 'up' : 'down'} {Math.abs(diff).toFixed(1)}</b> from the 4 weeks before</> : diff != null ? ', about the same as the 4 weeks before' : ''}.</> : 'No scored presentations in the last 4 weeks.'}</p>
+    </> : <p className="muted">Scores show here once Claude has read a presentation. Each week gets one bar.</p>}
+  </section>;
 }
 
 function NextUp({ c, agent, now }: { c?: Contact; agent: string; now: number }) {
