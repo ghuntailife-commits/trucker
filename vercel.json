@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "docs/dispatch-shared-context": false
+    }
+  },
   "crons": [
     {
       "path": "/api/coach/learn",

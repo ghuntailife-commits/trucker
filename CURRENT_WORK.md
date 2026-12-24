@@ -1324,3 +1324,9 @@ Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTO
 ## December 24, 2026 Central · T-030 · Codex → Production · [ARC reply matching](PRODUCTION_DELIVERY_CHANNELS.md#arc-reply-matching) · HOLD
 
 For the existing delivery workflow model, add fictional examples of a reply on a different email thread, two submissions on one policy and a COD received while a signed amendment remains open. The private prototype passed 48 local checks. Never treat a candidate match as clearance. Verify agent and attempt scope independently. No changes to #75, the separate Claude module, access study, live settings or sending. Private material stays out of shared systems.
+
+## December 24, 2026 Central · T-030 · Claude · Gmail integration for Production receipts · reservation · release HOLD
+
+Owner Claude in the separate “Gmail integration — Production receipts” thread, started at George's request. Review branch `claude/project-thread-fo1bbi` from main 1eadf74. Reserving new files only: src/production/receipts/ (all files) and test/receipts*.test.ts with fictional mail in test/fixtures/receipts/. The one other change is a rule in that branch's vercel.json that stops a preview for that branch, to be dropped before any merge. Off by default, injected read-only transport, no route, job, migration, OAuth or sending change. #75, the MOD branch claude/project-thread-poi8xj and existing questionnaire sending are not touched. Codex keeps ICM and AWS discovery. Design source: [ARC reply matching](PRODUCTION_DELIVERY_CHANNELS.md#arc-reply-matching).
+
+George asked for no preview deploy from this work. Every push to this docs branch was creating one, so vercel.json here now turns previews off for this docs branch only. Remove the `git` block to bring them back.
