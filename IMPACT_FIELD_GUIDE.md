@@ -60,3 +60,7 @@ George reports that requests for questionnaires almost always come through AWS s
 ## December 24 · One completed MOD and ARC delivery
 
 [MOD letters and delivery](PRODUCTION_DELIVERY.md) records the Print Letter control, attachment and history locations, the separate ARC RT99 Word link and the pending-application restriction. Print output and response confirmation remain unverified. Open ARC from Impact → Agent Resource Cntr when necessary. A COD receipt, an Impact note and carrier resolution are separate observations.
+
+## December 24 · Separate underwriting and delivery checks
+
+[ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) links AIL’s MK-117 guide. GlobeIQ → AIL → Data Exchange → Underwriting refreshes nightly. Same-day AWS notes still require AWS. Agency CAS → Reports → Standard Queries → Applications That Will NTO In Next 30 Days can identify COD, RT99 and signed amendment risks per the NTO guide. Current permissions, publication times and automatic delivery remain unverified.

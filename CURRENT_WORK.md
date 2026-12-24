@@ -1334,3 +1334,7 @@ George asked for no preview deploy from this work. Every push to this docs branc
 ## December 24, 2026 Central · T-030 · Codex · Computer-off source research
 
 Codex owns independent ICM and AWS delivery research and synthetic tests. Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTORY, IMPACT_FIELD_GUIDE, PRODUCTION_SOURCE_PILOT, PRODUCTION_DELIVERY_CHANNELS and DEVELOPMENT_LOG. Claude owns the separate Gmail branch. No live reporting, notifications, account changes, release or external outreach.
+
+## December 24, 2026 Central · T-030 · Codex → Production · [ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) · HOLD
+
+Research and isolated simulation complete. No confirmed automatic publication. Verify AIL report distribution for personal ICM and separate application and note updates in AWS. GlobeIQ is a next-day cross-check and CAS can flag NTO risks. The brief includes three unsent questions and the conditions for a real test. Keep the existing access study, #75, the MOD module and Claude’s Gmail work separate. No outreach, real imports, scheduling or release authorized. Codex research file reservation closed.

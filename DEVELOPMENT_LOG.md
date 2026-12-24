@@ -565,3 +565,7 @@ A read-only aggregate check found the existing training-folder scan with zero pe
 ## December 24, 2026 Central · T-030 · Codex · [ARC reply matching](PRODUCTION_DELIVERY_CHANNELS.md#arc-reply-matching) · HOLD
 
 Documented a possible browser-free link between submission copies and quoted reply forms. The separate local candidate matcher passed 48 synthetic tests after extraction. One submission may have several responses, and one policy may have multiple attempts. Require independent evidence for resolution. Only design guidance is shared. No private records, schedules, external communications, carrier writes or release.
+
+## December 24, 2026 Central · T-030 · Codex · [ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) · HOLD
+
+Identified the AIL ICM Web Reports contact route, multiple writers per Global ID, GlobeIQ’s nightly tracker and the CAS 30-day NTO exception query. Verified only the GlobeIQ AIL login screen. Tested a synthetic dual-month correction and independent policy actions. Review caught a detail-week mismatch and an impossible pre-submission posting. Fixed both in the isolated experiment and passed 42 tests from the archive. No account changes, outreach, carrier connections, jobs, release or study changes.

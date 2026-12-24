@@ -58,3 +58,7 @@ Unsent question for the AIL or agency ICM administrator, subject to George's app
 For Impact, ask separately whether existing distribution can supply AWS policy number, insured reference, note status, SGA dates, MOD identity, revision and deadline. Start with an empty schema. Never infer from common sign-in that the two products expose the same automation features.
 
 A passing test requires a genuinely new report and a correction while the desktop is confirmed off, no browser session, a duplicate replay, partial delivery, an alternate-agent access denial and a private preview that independently matches the source. Require approval before connecting any real feed. Leave portal writes, email changes, recurring jobs and deployment disabled.
+
+## ICM and AWS follow-up · December 24
+
+[ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) lists verified guide links and three unsent inquiries. Check the existing ICM Web Reports and AWS distribution options first. GlobeIQ is a nightly underwriting cross-check. CAS lists cases at risk of NTO. Neither replaces AWS sales notes or ICM credit. The new 42-test experiment used fictional reports only.
