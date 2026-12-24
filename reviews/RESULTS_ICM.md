@@ -1,5 +1,7 @@
 # Results · ICM reconciliation design for Claude
 
+See the [current plan](../RESULTS_MASTER_PLAN.md) and [policy lifecycle](../POLICY_LIFECYCLE.md) for subsequent research.
+
 Read-only walkthrough, 2026-12-24 UTC. George lifted the Results/ICM pause. Design recommendation only. Release HOLD. No private values, sessions, screenshots of real accounts or policy identifiers in GitHub.
 
 ## What ICM showed

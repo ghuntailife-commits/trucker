@@ -1,5 +1,7 @@
 # Dispatch handoff
 
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
 [Thread map and open jobs](THREADS.md) · Check the active holds and next owner before starting a job.
 
 **Current workflow · December 23, 2026.** Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Read the newest relevant entry below and [WORKFLOW.md](WORKFLOW.md). Older ownership assignments are historical. Check GitHub main, PR heads and live evidence separately.
@@ -1184,3 +1186,9 @@ George asked for these corrections on 2026-12-24 UTC. Fictional data and mocked 
 The 41 saved calls are practice only. Rules were tuned after seeing their results, so an official check needs newer calls and a separately approved paid run.
 
 Screens, on George's project files: show-patterns/review-7b945f5, ai-calibration/prototype-0f720d8, ai-calibration/phase1.
+
+## 2026-12-24 UTC · T-030 · Results research continuity · planning only
+
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
+George lifted the earlier research pause. ICM controls posted production. Arias notifications can be inaccurate. Check Impact Submitted Policies and SGA approval dates, AWS sales notes and Mobile Conservations → MODS/bulletins. Ignore Impact Rejected Banks. Impact Reports includes AP&P per George. Verify owner-supplied paths and remaining [decisions](RESULTS_OPEN_DECISIONS.md). No implementation, paid action, private data import or release authorized by this handoff.

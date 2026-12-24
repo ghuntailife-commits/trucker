@@ -493,3 +493,9 @@ See CURRENT_WORK for #4, #64, #69–72 and #74. #70 and #71 require changes. Geo
 ## 2026-12-24 UTC · Claude · Codex's corrections for #26, #66 and #73
 
 Fixed 26-B and 26-D at the parser rather than by listing Codex's examples: spacing is collapsed before numbers are read, and a clause saying the offered time is taken is refused wherever a yes, a read-back or a recap depends on it. Readiness now counts only answered examples and rests only on a finished, blind, never-seen-before check. #73 has no official check and says its numbers are practice. No paid run, migration, settings change, merge or release.
+
+## 2026-12-24 UTC · T-030 · Results research continuity · planning only
+
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
+George lifted the earlier research pause. ICM controls posted production. Arias notifications can be inaccurate. Check Impact Submitted Policies and SGA approval dates, AWS sales notes and Mobile Conservations → MODS/bulletins. Ignore Impact Rejected Banks. Impact Reports includes AP&P per George. Verify owner-supplied paths and remaining [decisions](RESULTS_OPEN_DECISIONS.md). No implementation, paid action, private data import or release authorized by this handoff.

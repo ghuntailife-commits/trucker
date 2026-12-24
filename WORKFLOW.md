@@ -12,6 +12,8 @@ Use [THREADS.md](THREADS.md) to locate the existing Claude conversation, outstan
 
 ## Every session, every thread
 
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
 1. Read CURRENT_WORK.md (newest entry), [TASKS.md](TASKS.md) and [THREADS.md](THREADS.md).
 2. Find your thread's rows in TASKS.md; work the top one unless George says otherwise.
 3. Verify the branch, PR head and main before editing. Check TASKS.md and open PRs for anyone touching the same files.

@@ -2,7 +2,7 @@
 
 December 23, 2026 ET · GitHub main 1eadf74 · 17 open PRs at inventory. Claude task names and unanswered prompts come from George's screenshots. GitHub cannot show unsent or local Claude work. Confirm status in the source chat before retiring it.
 
-**George paused the cloud browser and the Results / Production / ICM build until he explicitly says “pineapple” to resume.** A mention in docs or a copied prompt is not a resume instruction. Keep ICM analysis and the Results prompt on hold. This inventory authorizes organization only.
+George resumed Results and ICM research. Planning only. Release approval remains with George. For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
 
 ## Start here
 
@@ -16,7 +16,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
 | Codex | Dispatch - Project Development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
 | George | Build POS policyholder dialing tab | [#46](https://github.com/ghuntailife-commits/trucker/pull/46) Chrome Web Store path parked. Confirm whether publication is still wanted. Check the local 0.3.4 patch and held-entry retry status separately. No publication or live retry authorized. |
-| George | Improve the Results page | Production prototype fc6adcb is reference only. Update existing Overview when resumed. No additional Production tab. Dispatch remains the reporting source. |
+| Claude + Codex | Improve the Results page | T-030 · Existing Overview and Sales. Dispatch records written activity. ICM controls posted financials. See [plan](RESULTS_MASTER_PLAN.md). Prototype fc6adcb is reference only. |
 | Shared | Dispatch - Project Development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
 
 ## Questions waiting on George

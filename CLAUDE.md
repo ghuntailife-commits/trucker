@@ -1,5 +1,7 @@
 # Dispatch | Claude Code
 
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
 Read [current work](CURRENT_WORK.md) first, then the [shared workflow](WORKFLOW.md) and [engineering guide](PROJECT_CONTEXT.md). Check [business rules](BUSINESS_RULES.md) and [design direction](DESIGN_SYSTEM.md) for the relevant scope. Use the newest [log](DEVELOPMENT_LOG.md) entries to reconcile decisions.
 
 Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval.
