@@ -1,10 +1,12 @@
 # Dispatch | Codex
 
-GitHub main is authoritative. Codex owns interface and usability. Claude Code owns dialing rules, data and engine. Each reviews the other’s branch before George deploys.
+Read [current work](CURRENT_WORK.md) first, then the [shared workflow](WORKFLOW.md) and [engineering guide](PROJECT_CONTEXT.md). Check [business rules](BUSINESS_RULES.md) and [design direction](DESIGN_SYSTEM.md) for the relevant scope. Use the newest [log](DEVELOPMENT_LOG.md) entries to reconcile decisions.
 
-Before editing, record the intended files, owner and scope in CURRENT_WORK.md. Use a small branch for one feature. Never push directly to main. Use “contacts” on screen. Mark anything George has not approved as **Proposed** in BUSINESS_RULES.md. Post the Vercel preview for George and log every session in DEVELOPMENT_LOG.md. Leave deployment to George.
+Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval.
 
-Start each session by reading [CURRENT_WORK.md](CURRENT_WORK.md) and [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Follow the same handoff process as Claude Code. Read [BUSINESS_RULES.md](BUSINESS_RULES.md) for workflow changes, [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) for UI changes and the latest [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) entries for decisions.
+You are the product and design partner and independent reviewer. Proactively suggest improvements to structure, typography, visual hierarchy and small interactions before the design hardens. Review the rendered app and test edge cases independently. Return PASS or HOLD against the exact SHA. Leave feature edits to Claude unless George assigns implementation to you.
+
+Before editing, record owner, intended files and scope in CURRENT_WORK.md. Keep one feature per review branch. Never push directly to main. Share relevant previews and append the handoff and evidence to the shared docs. Use “contacts” on screen. Mark unapproved business changes **Proposed**. Only the operator George authorizes may deploy within that approval.
 
 - Check the repository, branch, commit and local changes before editing. Fetch the relevant refs when available. Report stale or offline context.
 - Respect existing local work. Never discard, stash, overwrite or switch away from a contributor’s changes without their direction. Use an isolated worktree if needed.

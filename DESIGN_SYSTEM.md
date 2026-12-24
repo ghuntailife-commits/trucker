@@ -24,3 +24,12 @@ Use “contacts” throughout the interface. The approved Contacts scope lives i
 Prefer brief feedback for hover, press, selection and panel transitions. Respect reduced motion. Reserve count-up animation for deliberate changes. Never delay disposition entry or auto-advance for decorative effects.
 
 Check keyboard focus, zoom, touch targets, long names, empty states, failed saves, loading, narrow widths, horizontal scrolling and contrast. Use synthetic records in screenshots. Record what was actually inspected.
+
+## Shared design review
+
+Claude Code leads design and implementation. Codex brings a second design perspective early and checks the rendered result. Follow the [workflow](WORKFLOW.md). Keep useful details from either assistant. George decides material tradeoffs.
+
+- Start with a real agent task. For example, after a callback is saved, can the agent tell when it will happen and resume the same place in the queue?
+- Codex should proactively identify the highest-value refinements. Give the precise location, change, reason and a quick test. Look at grouping, alignment, typography, zoom, empty space, feedback, error recovery, tap targets and keyboard focus.
+- Claude captures the actual rendered feature at 100% and 67% desktop zoom and roughly 390 px mobile width, in daylight and night mode for visual releases. Use consistent fictional records, show important interactions, and label simulated zoom or partial previews. Include the commit, dimensions and a preview link when available.
+- Compare against the previous screen. Check representative long values, empty/loading/error states, and one complete task with mouse, keyboard or touch as appropriate. Separate release blockers from optional polish. Do not slow an unrelated backend change with redundant screenshots.

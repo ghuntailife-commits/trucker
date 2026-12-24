@@ -1,20 +1,20 @@
 # Dispatch · Start here
 
-Updated December 22, 2026, Eastern time. George Hunt owns Dispatch at dispatchdialer.com. This is a working record of decisions and evidence, not a transcript or deployment authorization. GitHub repository [ghuntailife-commits/trucker](https://github.com/ghuntailife-commits/trucker). The guides live on **docs/dispatch-shared-context** in [PR #2](https://github.com/ghuntailife-commits/trucker/pull/2). Read them there until integrated. Use **main** for shipped code and Vercel plus the live version for production state.
+Workflow updated December 23, 2026. The release board below is a historical snapshot. George Hunt owns Dispatch at dispatchdialer.com. This is a working record of decisions and evidence, not a transcript or deployment authorization. GitHub repository [ghuntailife-commits/trucker](https://github.com/ghuntailife-commits/trucker). The guides live on **docs/dispatch-shared-context** in [PR #2](https://github.com/ghuntailife-commits/trucker/pull/2). Read them there until integrated. Use **main** for shipped code and Vercel plus the live version for production state.
 
-**Visual reviews** · George requests screenshots with fictional data at 100% and 67% by default. Preview links have been unreliable. Include the images directly in chat.
+**Visual reviews** · Follow [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). Include the screenshots directly in chat when available and identify the reviewed revision.
 
 ## Restart in a new thread
 
-> Resume Dispatch as Codex, my UI and usability lead. Use GitHub ghuntailife-commits/trucker. Fetch DISPATCH_HANDOFF.md on docs/dispatch-shared-context and follow its reading list. Check current main, PR heads, reviews and deployment evidence. Reconcile newer decisions before acting. Tell me what shipped, what is blocked and what to do next. Start with the unresolved POS review if still open. Preserve Claude's work. No deployment or production changes without my explicit approval.
+> Resume Dispatch in ghuntailife-commits/trucker. Read CURRENT_WORK.md first on docs/dispatch-shared-context, then WORKFLOW.md and your assistant guide. Check the latest PR and main before acting. Continue the task I named and preserve existing work. No production action without my explicit approval.
 
 1. Read [current work](CURRENT_WORK.md) from the bottom up, [engineering map](PROJECT_CONTEXT.md), [rules](BUSINESS_RULES.md), [design](DESIGN_SYSTEM.md), [agent guide](AGENTS.md) and recent [log](DEVELOPMENT_LOG.md). Claude has a matching [guide](CLAUDE.md). Earlier instructions to ship, close or hold a PR may have been superseded. Check the actual PR, including base, comments and final diff.
 2. For a local checkout verify remote, branch and uncommitted edits first. Fetch origin and read the guide via `git show origin/docs/dispatch-shared-context:DISPATCH_HANDOFF.md`. Do not switch branches over someone else's work. With the GitHub connector, use fetch_file with that explicit ref. If inaccessible, report which check failed.
-3. George makes product and release decisions. Codex leads UI, UX, interaction and accessibility. Claude Code leads data, dialing rules, integrations and engine. Each reviews the other's changes. Record owner and intended files in CURRENT_WORK before edits. Keep one feature per review branch. Never push straight to main. Coordinate shared files, especially Results and POS. Do not overwrite local work or rewrite shared history.
+3. Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Follow [WORKFLOW.md](WORKFLOW.md). Record owner and intended files in CURRENT_WORK before edits. Keep one feature per review branch. Never push straight to main. Coordinate shared files, especially Results and POS. Do not overwrite local work or rewrite shared history.
 4. Use synthetic fixtures and mocked providers. Never commit customer details, raw calls, credentials or environment values. Run npm test, npm run typecheck and npm run build for app changes. Identify any skipped checks or existing errors separately. Post exact preview links and revisions. A demo, a preview build, a merged PR and a live deployment are different evidence.
 5. End every session by updating this snapshot when state changes, appending evidence to DEVELOPMENT_LOG and leaving the next owner a short CURRENT_WORK entry. Record approvals in BUSINESS_RULES and mark open choices **Proposed**. Share the exact PR and SHA, checks, limitations and next action with George. No automatic exchange of chat history between assistants.
 
-## Release board
+## Historical release board
 
 Snapshot checked against GitHub. Refresh before editing. [All reviews](https://github.com/ghuntailife-commits/trucker/pulls).
 

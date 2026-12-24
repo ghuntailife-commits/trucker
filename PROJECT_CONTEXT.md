@@ -1,6 +1,6 @@
 # Dispatch engineering guide
 
-**Starting a new chat?** Read [Dispatch handoff](DISPATCH_HANDOFF.md) for release state, review priorities, validation history and the restart prompt. Check live refs before acting.
+Read [current work](CURRENT_WORK.md) first, then the [shared workflow](WORKFLOW.md) and [engineering guide](PROJECT_CONTEXT.md). Check [business rules](BUSINESS_RULES.md) and [design direction](DESIGN_SYSTEM.md) for the relevant scope. Use the newest [log](DEVELOPMENT_LOG.md) entries to reconcile decisions.
 
 Dispatch is an insurance agency CRM at dispatchdialer.com. The repository name is trucker. Agents work daily queues, record outcomes, schedule presentations and track annualized life premium (ALP). George administers contact inventory. Speed matters during consecutive calls, and ownership and historical reporting must survive contact moves.
 
@@ -21,11 +21,11 @@ The app uses Next.js, React, TypeScript and Supabase. GitHub hosts code, Vercel 
 
 ## Working together
 
-Codex owns interface and usability. Claude Code owns dialing, data and engine. Cross-review changes before George deploys. Post each Vercel preview link on GitHub. Keep business proposals separate from approved behavior. Until the guides are merged, fetch origin/docs/dispatch-shared-context for handoffs and origin/main for code.
+Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Use [WORKFLOW.md](WORKFLOW.md) for roles, review and release. Fetch origin/docs/dispatch-shared-context for handoffs and origin/main for code.
 
 1. Run `git status --short --branch`, `git rev-parse HEAD` and `git remote -v` locally. Keep any embedded credentials private. Confirm the remote is ghuntailife-commits/trucker before fetching.
 2. Run `git fetch origin`. Compare local work, `origin/main`, the relevant feature ref and the handoff snapshot. Use `git diff --stat origin/main...origin/<branch>` with the actual branch name. Read both committed and uncommitted changes before proposing edits.
-3. Record the owner, scope and files on the task branch. Push the handoff with your work so the other contributor can fetch it. For concurrent work, share the branch or PR and resolve ownership before editing the same logic. Local notes are invisible to other checkouts.
+3. Record the owner, scope and files in CURRENT_WORK.md on the shared branch. Link to the feature PR. For concurrent work, share the branch or PR and resolve ownership before editing the same logic. Local notes are invisible to other checkouts.
 4. Use the repository package scripts in an isolated checkout with test configuration. Run `npm test`, `npm run typecheck` and `npm run build` for app changes. Use `npm run dev` for UI checks. Record subsets, skipped checks and failures accurately. See [rule checks](docs/TEST-CHECKLIST.md).
 5. Update [current work](CURRENT_WORK.md) and append [a log entry](DEVELOPMENT_LOG.md). Keep both agents’ entries when merging. Link the code commit or PR, list pending database work and identify the next action. Verify the branch is current before release.
 

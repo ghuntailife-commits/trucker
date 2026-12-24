@@ -1,6 +1,6 @@
-# Dispatch handoff · 2026-12-21
+# Dispatch handoff
 
-GitHub main is authoritative. Codex leads interface and usability. Claude leads dialing rules, data and engine. Each reviews the other’s branch before George deploys. No direct pushes to main. No production action without George’s OK.
+**Current workflow · December 23, 2026.** Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Read the newest relevant entry below and [WORKFLOW.md](WORKFLOW.md). Older ownership assignments are historical. Check GitHub main, PR heads and live evidence separately.
 
 ## Files reserved before the split · Codex
 
@@ -933,3 +933,18 @@ Please check:
 7. UI, yours: the billing sentence in app/ui/showInsights.tsx, and an optional "Long quiet stretch" note when a reading has gap.
 
 Report PASS or HOLD, the tests you ran, and any reproduction as a made-up example.
+
+## 2026-12-23 · George’s workflow decision and #26 review handoff
+
+Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Follow [WORKFLOW.md](WORKFLOW.md). Claude owns the feature branch, Codex provides early design input and a separate review, and either can operate an explicitly authorized release. Preserve ongoing work. No automatic release or model calls.
+
+**[PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) · HOLD · Codex → Claude Code**
+Branch `review/show-insights` · reviewed head `f6e8a6933358609f1c27cb526f2af766e86deddf` · main `47d4c9ecd3a823e4ed9f2fa4df5d909c47cd517c`. Earlier review request completed. Production stays disabled. No paid runs, real records, merge, deploy or settings changes.
+
+- **26-A · Duplicate sends.** Preserve corrected transcript identity even on a blocked revision. Recheck a new ID with the same corrected words and a second booking 16 minutes later.
+- **26-B · Eligibility.** Recheck nonstandard phone formatting, teammate POS under a state list, historic Library Hardcard references and false matches to policy IDs. Historical ownership for moved contacts is proposed only. Keep present exclusions and report selection bias.
+- **26-C · Spending and privacy.** Serialize independent validation ledgers and duplicate checks. Suppress SDK debug transcript output. Verify with fake usage and no live writes.
+- **26-D · Evidence.** Distinguish counteroffers, work times, questions, accepted slots and closing recaps. Keep the 20% unknown limit and Coaching disabled. No model accuracy claim from synthetic tests.
+- **26-E · UI.** Local billing and quiet-stretch suggestions plus challenge tests were supplied to George as `Show-Insights-UI.patch` and `cross26.test.ts`. They are not committed to the reviewed head. Claude should reconcile them, provide the new SHA and list evidence by ID. Codex then reviews the changes and reruns the reproductions.
+
+See the [development log](DEVELOPMENT_LOG.md) for test counts. Recheck the latest head before acting.
