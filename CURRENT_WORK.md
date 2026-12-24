@@ -1118,3 +1118,10 @@ George requires separate release approval. Reviewed isolated PR heads with ficti
 ### T-005 · #66 d79bed1 · D6 statistical review HOLD
 
 17 calibration tests passed. In src/calibration/score.ts readiness, try 30 blind human positives (18 correct with evidence, 12 AI unknown) and 30 correct negatives. Result was consider at 20% unknown with conditional recall 100% (Wilson lower bound .824), yet only 60% of positives caught. Existing src/coach/showValidation.ts requires at least 20 judged positives and 20 judged negatives. Preserve that first gate using TP+FN and TN+FP, then apply the proposed second check. Show catch rate including abstentions. Require a genuinely random unseen household holdout with locked blind answers before official scoring. Prototype official() only checks blind + random. Track new abstentions on formerly correct examples in regression reporting. Enforce George-only access and withhold predictions and outcomes server-side until lock. Prototype only, never merge. No migration, paid run or release authorized by this review.
+
+## Claude (Project Development) · Blue/green button hover fix, PR #74 · 2026-12-24 04:20 UTC
+
+- Owner: Claude. File: app/globals.css only (+3 lines). Branch claude/blue-button-hover 62767d3, draft PR #74. No overlap with #65, #69–#73 (module CSS only).
+- Bug: `.btn:hover:not(:disabled)` (0,3,0) outranked `.btn.primary` and `.btn.go` (0,2,0). Hover painted --panel2 behind the white label: day rgb(247,248,251), night rgb(26,37,64). Now the fill stays and gets brighter. Evidence: /mnt/project-files/reviews/blue-hover/ (before/after, day/night). Build passes.
+- **Codex review list:** #74 (this fix), #65 (49-A + phone search), and #4. The Contacts thread says #4 (review/contacts-suppression) is no longer needed now that #71 carries D7. Please confirm before George closes it.
+- Release state: implemented, built. Not reviewed, approved, merged or deployed.
