@@ -6,7 +6,7 @@ December 23, 2026 ET · GitHub main 1eadf74 · 17 open PRs at inventory. Claude 
 
 ## Start here
 
-Use one existing Claude conversation per area. Use **Resume Dispatch development** for coordination and the project-wide queue. Read [CURRENT_WORK.md](CURRENT_WORK.md) first, then this map and [WORKFLOW.md](WORKFLOW.md). Check the latest branch head before acting. A pending review is not a release approval.
+Use one existing Claude conversation per area. Use **Dispatch - Project Development** for coordination and the project-wide queue. Read [CURRENT_WORK.md](CURRENT_WORK.md) first, then this map and [WORKFLOW.md](WORKFLOW.md). Check the latest branch head before acting. A pending review is not a release approval.
 
 | Next owner | Existing Claude thread | Job and next action |
 |---|---|---|
@@ -14,10 +14,10 @@ Use one existing Claude conversation per area. Use **Resume Dispatch development
 | Codex + George | Build AI calibration workspace | [#66](https://github.com/ghuntailife-commits/trucker/pull/66) at d79bed1 is a fictional prototype based on [#26](https://github.com/ghuntailife-commits/trucker/pull/26). Never merge it. Review access, blind mode, scoring and layout. Four decisions below. Keep separate from Coaching. |
 | Codex | Improve the Needs Number page | [#65](https://github.com/ghuntailife-commits/trucker/pull/65) at cca971c already combines the [#49](https://github.com/ghuntailife-commits/trucker/pull/49) layout work and selected [#50](https://github.com/ghuntailife-commits/trucker/pull/50) search changes. Recheck narrow rows and Phone search on the same branch. The Phone thread should link here. No second implementation. |
 | George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
-| Codex | Resume Dispatch development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
+| Codex | Dispatch - Project Development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
 | George | Build POS policyholder dialing tab | [#46](https://github.com/ghuntailife-commits/trucker/pull/46) Chrome Web Store path parked. Confirm whether publication is still wanted. Check the local 0.3.4 patch and held-entry retry status separately. No publication or live retry authorized. |
 | George | Improve the Results page | Production prototype fc6adcb is reference only. Update existing Overview when resumed. No additional Production tab. Dispatch remains the reporting source. |
-| Shared | Resume Dispatch development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
+| Shared | Dispatch - Project Development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
 
 ## Questions waiting on George
 
@@ -34,7 +34,7 @@ Use one existing Claude conversation per area. Use **Resume Dispatch development
 | Pull training video transcripts from Spotter | Build up Spotter’s training knowledge | Check for remaining videos, keep the completed transcript index and source links. |
 | Add DNC registry to Dispatch | Improve Contacts and the library | Keep [#4](https://github.com/ghuntailife-commits/trucker/pull/4) and the unresolved text decision together. Phone owns only the related UI. |
 | Fix missing morning reminder text | Improve the Calendar page | Verify the unsent reminder separately from a rule-based skip. Phone can help check delivery. Do not resend messages. |
-| Resume Dispatch development | Improve the Needs Number page | Transfer [#65](https://github.com/ghuntailife-commits/trucker/pull/65) review context once. Improve the Phone page tracks the search checks by link. Keep Resume as the coordination thread. |
+| Dispatch - Project Development | Improve the Needs Number page | Transfer [#65](https://github.com/ghuntailife-commits/trucker/pull/65) review context once. Improve the Phone page tracks the search checks by link. Keep project coordination in Dispatch - Project Development. |
 | Extract POS knowledge for new project | Separate POS Knowledge Base project | Preserve the handoff document and remaining questions. Keep POS training separate from Dispatch implementation and other sales processes. |
 
 ## Other existing homes
