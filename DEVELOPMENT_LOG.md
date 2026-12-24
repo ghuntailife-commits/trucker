@@ -553,3 +553,7 @@ George identified AWS Policy Number under Submitted Date, confirmed questionnair
 ## December 24, 2026 Central · T-030 · Codex · [MOD letters and delivery](PRODUCTION_DELIVERY.md) · HOLD
 
 Verified the Print Letter control on a completed requirement, separate optional RT99 listing and pending-only ARC delivery restrictions. The letter format and submission behavior remain open. Fictional journal 33/33, PDF intake 7/7. WebKitGTK passed ten interaction sequences and ten layout checks in day and night at desktop 100%, 67%, tablet and two phone widths. A signature review stays counted. Independent proofs only. #75 remains at 1814277 against main 1eadf74. No app change, portal write, activation or release.
+
+## December 24, 2026 Central · T-030 · Separate Claude sprint started · HOLD
+
+**Production sprint — MOD letters and delivery** is active in the Claude DISPATCH project. It owns the isolated module and tests. Improve the Results page remains the sole writer on draft #75. Codex continues Agency discovery and independent review. On draft #75 at 1814277 all six [stale-row permutations](PRODUCTION_DELIVERY.md#independent-replay-check) produced two actions instead of one and put the cleared MOD first. Both controls passed and ICM totals were unchanged. Main 1eadf74. No live submission, activation, merge or deployment.

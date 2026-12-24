@@ -2,11 +2,11 @@
 
 T-030 · December 24, 2026 Central · Proposed · [Draft #75](https://github.com/ghuntailife-commits/trucker/pull/75) on HOLD · [Agency workflow](PRODUCTION_WORKFLOWS.md) · [Broader sprint](SPRINT_2026-12-24.md)
 
-## Start a separate Claude conversation
+## Claude kickoff · accepted December 24
 
 > Start a new Dispatch Production sprint thread for T-030. In ghuntailife-commits/trucker fetch docs/dispatch-shared-context. Read the latest CURRENT_WORK.md handoff, WORKFLOW.md, CLAUDE.md, TASKS.md, PRODUCTION_WORKFLOWS.md and PRODUCTION_DELIVERY.md. Check main and draft #75 first. Keep one writer on #75 and leave Agency discovery in its existing conversation. Start with synthetic regression tests for two MODs on one policy, persistent completed rows and a timeout after ARC. Implement the isolated queue logic and tests in the private preview if ownership is clear. If another session owns those files, work in an isolated test-only branch and report the handoff. Preserve the questionnaire and ICM blockers. Return the exact head, tests, risks and visual evidence for changed screens. No live data, external actions, activation, merge or deployment.
 
-This brief is ready for pickup. Record the actual thread and file ownership in [current work](CURRENT_WORK.md) before editing. Preparing this brief does not confirm a session has started.
+**Production sprint — MOD letters and delivery** is active in the Claude DISPATCH project. It owns the isolated module and tests. Improve the Results page remains the sole writer on draft #75. Codex continues Agency discovery and independent review. See [current work](CURRENT_WORK.md) before editing. This overrides the conditional branch choice in the original prompt above. Use the latest verified #75 as the isolated base and keep portal actions disabled.
 
 ## What the agent should see
 
@@ -41,6 +41,12 @@ Select a requirement in Production. Show the insured, policy and MOD above the o
 | Answer a requirement | Agent reviews the working copy and finishes on the verified carrier screen. Validate from history before closing the step. | Where authorized, prefill a single matched destination and leave the final click to the agent. If identity, current terms or history cannot be verified, keep the action manual. |
 
 Existing implementation boundaries on main 1eadf74 matter. The POS import helper in `tools/impact-import` targets the lead inbox. Its tab-selection safeguards are useful, but a MOD would need separate authorization and matching. The shared ARC upload endpoint in `app/api/arc/upload/route.ts` is inappropriate for private letters. Review text extraction in `src/arc/linksServer.ts` only in an isolated path. Never reuse automatic signing behavior for these forms. The email sender does not submit carrier notes.
+
+## Independent replay check
+
+On December 24, Codex executed the queue and next-action functions from #75 head 1814277 in Node 24 using its synthetic acceptance fixture. Copy the older open `mod` row. Clear the current `mod` at day zero, then add `mod2` on the same deal with a due date of day four. Pass the explicitly cleared row, its stale day-minus-one observation due on day two and the independent open row to the queue in all six permutations.
+
+Expected one action on one policy, with `mod2` first. All six runs returned two actions with the stale `mod` first. Posted gross and net stayed at the fixture values. Removing the stale row passed. An open `mod` on a different policy also correctly survived a clearance on the first policy. Preserve those two controls. Never deduplicate solely by an action ID across policies, use input order as authority or let an old observation override explicit clearance.
 
 ## Acceptance evidence
 

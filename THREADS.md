@@ -6,7 +6,7 @@ George resumed Results and ICM research. Planning only. Release approval remains
 
 ## December 24 · Parallel planning
 
-Use the [December 24 to January 3 sprint plan](SPRINT_2026-12-24.md) for a separate coordination conversation. Agency integrations stay in the current T-030 conversation, with Claude’s implementation in Improve the Results page. Keep [Production workflow decisions](PRODUCTION_WORKFLOWS.md) with that work. Use the [MOD letters and delivery](PRODUCTION_DELIVERY.md) brief for a separate Production sprint thread. Pending pickup. Keep #75 under one writer. The sprint changes no release approvals.
+Use the [December 24 to January 3 sprint plan](SPRINT_2026-12-24.md) for a separate coordination conversation. Agency integrations stay in the current T-030 conversation, with Claude’s implementation in Improve the Results page. Keep [Production workflow decisions](PRODUCTION_WORKFLOWS.md) with that work. Use the [MOD letters and delivery](PRODUCTION_DELIVERY.md) brief for a separate Production sprint thread. **Production sprint — MOD letters and delivery** is active in the Claude DISPATCH project. It owns the isolated module and tests. Improve the Results page remains the sole writer on draft #75. Codex continues Agency discovery and independent review. The sprint changes no release approvals.
 
 ## Start here
 
