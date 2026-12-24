@@ -1,0 +1,1269 @@
+# Dispatch handoff
+
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
+[Thread map and open jobs](THREADS.md) · Check the active holds and next owner before starting a job.
+
+**Current workflow · December 23, 2026.** Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Read the newest relevant entry below and [WORKFLOW.md](WORKFLOW.md). Older ownership assignments are historical. Check GitHub main, PR heads and live evidence separately.
+
+## Files reserved before the split · Codex
+
+- A · review/contacts-interface · app/globals.css, app/ui/{contacts,contactsNext,contactDisplay,contactInsights,contactActions}.tsx, src/contacts/signals.ts and test/contactSignals.test.ts. Interface first, no schema dependency.
+- B · review/contacts-suppression · supabase/migrations/20261221220000_dispatch_suppression.sql, src/suppression/{rules,client,server}.ts, app/api/suppression/route.ts, app/api/{twilio/{voice,sms-in,bridge-twiml},quo/{send,webhook},telnyx/events}/route.ts, src/twilio/sendText.ts, src/live/kvStore.ts, app/page.tsx, app/ui/{contacts,library,suppressionRegistry}.tsx, src/app-store/useLibrary.ts, test/suppression.test.ts and docs/contacts-suppression-review.md. Draft for Claude review. Coordinate shared files before integration.
+- Handoff · docs/dispatch-shared-context · CURRENT_WORK.md, BUSINESS_RULES.md, DEVELOPMENT_LOG.md, PROJECT_CONTEXT.md, AGENTS.md and CLAUDE.md.
+- Claude · claude/dialing-rules ([PR #5](https://github.com/ghuntailife-commits/trucker/pull/5), awaiting Codex review, George chose to wait for it before go-live) · src/rules/{tags,engine}.ts, src/library/{resting,library}.ts, src/app-store/useDialer.ts (rest sweep), app/ui/library.tsx (DNC check pill), src/help/guide.ts, test/resting.test.ts. **Overlap:** B also touches app/ui/library.tsx and useLibrary.ts, so rebase B on PR #5 after it merges.
+- Claude owns outcome tags, sweep timing, durable returns, assignment and Library lifecycle. No changes to Claude’s branches.
+
+PR #1 combines old work and must not ship. Review each replacement against main. B requires fresh approval outside calling hours, migration and population verification before app deployment. Prior migration was declined. Recheck schema and coverage at release. Unapproved work is Proposed.
+
+## Ready for cross-review · both Vercel builds passed
+
+| Branch | Preview | Next action |
+| --- | --- | --- |
+| [A · interface #3](https://github.com/ghuntailife-commits/trucker/pull/3) · b67a5a2 | [Open A](https://dispatch-git-review-contacts-interface-ghunt.vercel.app) | Claude reviews usability against existing tags and counts. Check daylight and night mode. George deploys first, no migration. |
+| [B · suppression #4](https://github.com/ghuntailife-commits/trucker/pull/4) · fd1d8fe | [Open B](https://dispatch-git-review-contacts-suppression-ghunt.vercel.app) | Draft only. Use synthetic data and isolated staging. Claude reviews API, owner permissions, carrier behavior and DNC clearance. See BUSINESS_RULES.md for Proposed details. |
+
+PR #1 is closed without merge. Claude's rules branch is up for Codex review: [PR #5](https://github.com/ghuntailife-commits/trucker/pull/5), [preview](https://dispatch-git-claude-dialing-rules-ghunt.vercel.app). George chose to wait for Codex's review before it goes live. Check the shared component after rebasing B on the released UI. Neither preview proves live registry readiness. Keep all production actions on hold.
+
+## Claude's review · 2026-12-21 6:15 PM ET
+
+**A · PR #3.** Merges cleanly onto PR #5. Typecheck is clean and 791 tests pass on the combination. Approve after these:
+1. **Hung up disappears.** Hung up keeps the legacy combined tag, which is kind `notInterested`, and it stays on the agent's list to retry. A's `active` view excludes `notInterested`, `working` needs kind `none`, and the Not interested view is gone, so Hung up contacts only show under All records and their next step reads "Review outcome". Use `saidNotInterested(tag)` from PR #5: exclude only real Not interested from All active, count Hung up as Working, and show "Retry · dial N".
+2. **RemoveDialog wording.** "for admin review" is wrong. Hand-returned contacts go to Aged and George can send them right away. Keep the old wording.
+3. **Lost deals.** George decided 2026-12-21 6:12 PM: lost deals stay addable to Today from the table (+ Today, ticking, Add to Today, Start dialing). Restore that in A.
+Order: PR #5 first, then rebase A and use the helper.
+
+**B · PR #4 (draft).** It meets the agreed limits (one server check, 1.5 s fail-open on voice, STOP/STOPALL/UNSUBSCRIBE, no hardcoded owner). Integration gaps:
+1. **DNC check Clear must release the registry.** PR #5's library Clear sets `dncCheck: false`, but the number stays in `dispatch_suppression`, so `send` then refuses it. Clear needs to call `remove` for that contact's active entries. A texted STOP stays blocked for texts only.
+2. **Silent send failures.** `send` and `transfer` return 0 with no message when any contact in the batch is blocked, and block the whole batch when the registry errors. Skip only the blocked rows and say which.
+3. **Text and tel: links fail closed** (UNAVAILABLE / alert) while voice fails open. Pick one rule with George. Replace `window.alert` with the app's toast.
+4. **Library access.** The restrictive kv policy hinges on `dispatch_registry_owner`. A bad setup locks George out of his library, so test it in staging with his real account before production.
+
+## Codex · Contacts visual audit · 2026-12-21
+
+Read-only review of PR #3. Only CURRENT_WORK.md and DEVELOPMENT_LOG.md reserved for audit notes. No rule or application edits.
+
+## Codex · 2026-12-21 · review/contacts-polish
+
+From main 06952d1 after #6. Reserving app/ui/contacts.tsx, app/ui/contactInsights.tsx, app/globals.css and test/contactOverview.test.ts for responsive table, chips, contrast, overview and interaction polish. Session notes here and in DEVELOPMENT_LOG.md. Claude retains rules, library and sweep. Claude reviews before George deploys.
+
+## Claude's review of PR #7 · 2026-12-21 6:40 PM ET
+
+Safe to merge and deploy. Only app/ui/contacts.tsx, contactInsights.tsx and globals.css change; rules, library, Hardcards, number rest and the sweep are untouched. Hung up shows in All active with "Hung up · retry, dial N"; lost deals keep + Today, ticking and Start dialing. Chips, Clear all, the "N of M" count, the list picker and the empty state work in the demo. Today/tomorrow appointment counts use the agent's own time zone, and held contacts are excluded. Rows stay paged, so large lists render the same as before. Typecheck clean, 793 tests pass, build passes. Checked Daylight and Night at 1440 px and 390 px.
+Nits (no blocker): the Clients card's "›" wraps onto its own line at 1440 px. Search, status and state now stay set when switching views (the chips make this visible).
+
+## Codex · 2026-12-21 · Calendar, Today and Results
+Starting from main 9fe78cf. Reserving app/ui/{appointments,weekGrid,calendarReview}.tsx and calendarReview.module.css for Calendar, app/page.tsx and app/ui/{queueProgress.tsx,queueProgress.module.css} for Today, app/ui/{results.tsx,charts.tsx,periodReview.tsx,periodReview.module.css} for Analytics. UI and scoped styles only, separate review branches. Claude owns engine and data. Session log in DEVELOPMENT_LOG.md.
+
+## Codex · additional roadmap drafts · 2026-12-21
+Reserving app/globals.css for global interaction states, app/page.tsx and app/ui/commandCenter.{tsx,module.css} for keyboard navigation, and app/ui/library.tsx with app/ui/inventory.module.css for admin filters. Separate review drafts from 9fe78cf. Reconcile page.tsx with Today and Library with suppression before merging. No edits in src/library, src/rules or useDialer.
+
+## Claude's review of PRs #8–#13 · 2026-12-21 8:20 PM ET
+
+Integration branch `claude/ui-integration` = main 9fe78cf + #8, #9, #10, #11, #12, #13 (merged in that order, no conflicts) + one Claude fix. Typecheck clean, 793 tests pass, production build passes. Checked Daylight and Night in the demo on desktop and phone. PR #4 not included.
+- Untouched in all six: src/rules, src/library, the rest sweep, Hardcards, contact ownership, admin checks (Command center leaves out Library and Admin). Production month math in #10 uses productionWindow/prodMonth and sales' production dates (pAt).
+- **Fixed (#9):** Enter on a focused Today row no longer called. Main calls the current contact on Enter. Now Enter on the selected row calls, and Enter on another row selects it. Buttons and links still keep Enter for themselves.
+- **Nits, not blockers:** #9 adds a second progress band under the pass bar, so Today shows two progress readouts. #12 contact matches are fuzzy ("res" lists unrelated contacts after Results). #13 renames the "Lead Library sheet" button text to "Contact Library sheet", but the real Google Sheet is still named Lead Library.
+- Pre-existing, not from these PRs: a duplicate React key `demo-14` in demo data, and autoprefixer "end" warnings at globals.css lines 2407 and 3511.
+
+## Codex · 2026-12-21 · combined review follow-up
+Separate review branch from current main e163032 and #14 0b3ed96. Preserve POS, Claude’s Enter fix and existing APIs. UI scope app/page.tsx, app/globals.css, app/ui/{appointments,weekGrid,results,periodReview,queueProgress,commandCenter,contacts,library,shared}.tsx, their module styles, app/ui/experience.module.css and synthetic UI checks. No engine, permission or production changes. Log in DEVELOPMENT_LOG.md.
+
+## Codex · combined review file detail
+Also reserving app/ui/newEvent.tsx for preselecting the existing appointment or callback dialog from commands. Contact appointment duration changes require a shared calendar data contract with Claude. No changes to production settings.
+
+## Codex · combined review tests
+Also reserving app/ui/reminders.tsx, app/ui/experienceMetrics.ts and test/experienceMetrics.test.ts for reminder stack controls and isolated analytics checks. No changes to reminder delivery.
+
+## Codex · isolated preview only
+Separate review/dispatch-sample branch from #16 for George. Files vercel.json and scripts/dispatch-sample.mjs only. Static browser bundle with no server API or project environment, repository sample contacts and local-only controls. Never merge this preview branch.
+
+## Codex · Results interaction and responsive verification
+#16 app/page.tsx, app/globals.css, app/ui/{results,charts,periodReview,resultsHub,commandCenter,shared,weekGrid,appointments,queueProgress,library,contacts,profile}.tsx, related CSS modules, app/ui/experienceMetrics.ts and test/experienceMetrics.test.ts for chart details, loading feedback, mobile and themes. #17 scripts/dispatch-sample.mjs and vercel.json for isolated regression checks and responsive preview controls. No changes to dialing, calendar storage or providers.
+
+## Claude · PR #16 review + calendar engine · 2026-12-21 9:30 PM ET
+Branch `claude/calendar-engine` ([PR #22](https://github.com/ghuntailife-commits/trucker/pull/22), [preview](https://dispatch-git-claude-calendar-engine-ghunt.vercel.app)) = PR #16 790ba11 + latest main 8923fd7 (POS #18/#19, Today key fix) + review fixes + calendar engine. Release candidate instead of #16. Never merge #17. Codex reviews before George deploys.
+- **#16 review.** Drill-down numbers match their tiles: pAt for sales, spouse out of Sold/Sales/close rate, ALP with spouse, Standard/Trial by alpType, dial-number buckets match reports. Agent comparison only in Team view. Library still admin-only. Fixed: "No answer" drill-down was always empty (now lists dials); activity sheet time column said ET for every agent (now agent's zone).
+- **Calendar data contract (for Codex).** `Contact.callLen?: {at, mins} | null` = length of the booking at `callAt`; ignored when `at !== callAt`. Read it only through src/calendar/duration.ts: `eventMins(c, kind)` (Google/.ics/When line: default 30 appt, 10 callback), `holdMins(c, kind?)` (grid, overlaps, openings: same defaults, 30 appt / 10 callback; the grid draws at least one half-hour row). Change it only through `d.rebook(id, kind, {at?, mins?}, seenAt)` (src/calendar/reschedule.ts): one Undo step, refuses stale drops. `CalItem.mins` = hold length. Grid stretch for movable appt/callback via WeekGrid `onResize`; Length picker in Detail.
+- **Google.** Event length = eventMins. Sync signature includes end. Google-side length change comes back for appointments (last-sent end read from the row hash; no migration). Dispatch wins if both changed.
+- **Reminders.** Keyed by appointment time: resize = no change, move = planned again, move back = never re-sent. "Reminders off" now carried to the moved time (was lost on move).
+- **George decided 9:20 PM:** a callback with no length set holds 10 minutes in Dispatch too, matching Google (was 30). In 660f1c3.
+- Not changed: team calendar blocks still draw 30 min; new bookings from New event start at the default length.
+- **2026-12-21 9:50 PM · Codex blockers fixed, ready for final review: 211c6ce, then 2686b02 = + main 4da4ad2 (POS #21) merged; 858 tests, build passes** (main incl. PR #20 merged in). 855 tests, tsc clean except old test/nonEnglish.test.ts, build passes, Vercel preview success.
+  1-2. Google move: `googleChange` (reschedule.ts) carries remOffAt, clears confirmedAt; length-only change keeps both.
+  3. Stale answers: hook keeps what each request sent per uid; a move applies only if the contact still has that booking (kind, start, length). Otherwise ignored and synced again.
+  4. Contact callbacks resized in Google come back (Move now has uid + kind); lengths 5 min-8 hr only; personal events excluded.
+  5. Outcome 'reschedule' now returns moveBooking as is: refused = nothing saved.
+  6. Auto-sync runs on status 'error' too. Route checks DB errors (500), and `recoverRows` re-adopts Google events by private uid when a row was lost, so no duplicate.
+  7. Stretching longer into something asks first ("Change length?", reuses the move dialog); booking resize steps 15 min; team blocks carry `m` (holdMins) and draw it.
+  Codex's probes live in test/calendarReview.test.ts (15 tests).
+
+## Codex · Review #22 and explore appointment attendance
+Review Claude's calendar changes read-only. Separate review/show-patterns branch from #22 for app/ui/{resultsHub,results,showPatterns}.tsx, app/ui/showPatterns.module.css, src/reports/showPatterns.ts, src/live/showEvidence.ts, test/showPatterns.test.ts. Separate disposable preview branch for scripts/dispatch-sample.mjs and vercel.json. No dialing, reminder delivery, provider or schema changes.
+
+## Codex · AI analysis in Show patterns
+Separate review/show-insights based on #23. Reserving src/reports/{showPatterns,showInsights}.ts, src/coach/showAnalysis.ts, src/live/showEvidence.ts, app/api/coach/show-patterns/route.ts, app/ui/{showPatterns,showInsights}.tsx, app/ui/showInsights.module.css, test/{showInsights,showAnalysis}.test.ts. Preview-only branch review/show-insights-demo uses scripts/dispatch-sample.mjs and vercel.json. No calendar engine, assignment, text delivery or production changes.
+
+## Codex · 2026-12-21 · Private validation handoff
+review/show-patterns-50 from #26 ab97485 adds only review/Dispatch50.test.ts.enc for local validation. Do not merge. Keep decrypted files, keys and results outside GitHub. No production changes.
+
+## Codex · 2026-12-21 · Calendar interface
+Review branch review/calendar-polish on #22. Reserving app/ui/{appointments,weekGrid,monthGrid,calendarPolish}.tsx, app/ui/calendarPolish.module.css, src/calendar/capacity.ts, test/capacity.test.ts. Separate preview-only review/calendar-polish-demo uses scripts/dispatch-sample.mjs and vercel.json. No changes to sync, reminders or dialing rules.
+
+## 2026-12-22 · Codex · POS usability
+review/pos-workspace based on c4983e4. Reserving app/ui/pos.tsx, app/ui/posWorkspace.module.css, app/ui/posWorkspace.tsx and test/posWorkspace.test.tsx. Preview-only review/pos-workspace-demo uses scripts/pos-review.mjs, demo/posReview.tsx and vercel.json. Preserve #28 type sizes, dialing logic and policy data. No production release.
+
+## 2026-12-22 · Codex · Calendar refinements
+Integrating main into review/calendar-polish (#29), refreshing #30 demo only. Scope app/ui/{appointments,calendarPolish,monthGrid,weekGrid}.tsx, calendarPolish.module.css, src/calendar/capacity.ts and test/capacity.test.ts. No engine or POS changes.
+
+## 2026-12-22 · Codex · Show Patterns validation
+Reconcile #23 with main, update #26 API route, src/coach/showAnalysis.ts, src/reports/showInsights.ts, app/ui/showInsights.tsx and styles, related tests and review/show-patterns-50 validation harness. Scope limited to Show Patterns. No live runs or releases.
+
+## 2026-12-22 · Codex · Show Patterns validation
+George restricted Show Patterns to Truckers. #23 Results integration in app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Carry through #26 and fictional demo #27. Existing encrypted test stays unchanged, no private inputs copied.
+
+## 2026-12-22 · Codex · POS decline history
+Update PR #32 app/ui/pos.tsx, posWorkspace.tsx, posWorkspace.module.css, test/posWorkspace.test.tsx to distinguish previously declined from lapsed on household cards. #31 fictional demo/posReview.tsx only. No source records or dialing changes.
+
+## Claude review: PR #29 calendar polish (2026-12-22, ~9:30 AM ET)
+- Reviewed SHA bfdd530 against main c892c67. Verdict: HOLD (updated after a second check on George's PC). Review only; George merges and deploys.
+- BLOCKER: calendarPolish.tsx:10-14 status() marks Called-into entries (kind 'appt', label 'Called into', keys "ci", events.ts:151) as ○ Unconfirmed on week cards, peek (weekGrid.tsx:215), aria-label (weekGrid.tsx:287) and month (monthGrid.tsx:46). Fix: no mark for label 'Called into' (or only Booked/Confirm/Confirmed) + unit test. Repro: demo, Week, go back to Dec 14-20.
+- Tests 869/869, tsc (only old nonEnglish error), next build pass. Engine files untouched; drag, clash with alternatives, Cancel, Undo, callback move, resize "Change length?" all checked in the demo.
+- Optional: wasMoved uses the agent's TZ, but Dispatch move notes are stamped in CFG.tz (useDialer.ts:363/393), so non-Eastern agents miss the Rescheduled mark after Dispatch moves. Pass CFG.tz to wasMoved.
+- Note: weekGrid "+ open" hint now uses real booking lengths (hint only; drop/clash logic unchanged).
+
+## 2026-12-22 · Codex · Calendar refinements
+PR #29 stays on hold. Correct Called into badges in app/ui/calendarPolish.tsx and add test/calendarStatus.test.ts. Refresh #30 scripts/dispatch-sample.mjs with a fictional historical call for recheck. No merge or production release.
+
+## 2026-12-22 · Codex · POS integration
+Sync #32 with main, check app/ui/pos.tsx, posWorkspace.tsx and posWorkspace.module.css, test/posWorkspace.test.tsx and demo-only #31. Verify household changes, policy status, keyboard controls, responsive behavior and notes. No release, engine or production data changes.
+
+## 2026-12-22 · Codex · POS integration
+Also update src/pos/policy.ts (shared display helpers only), src/pos/brief.ts and test/posBrief.test.ts to align the AI brief with the prior decline UI. Cancel pending UI dial timers on navigation. No changes to routing, disposition or number selection rules.
+
+## 2026-12-22 · Codex · POS integration
+George clarified service-first workflow. Add prominent per-insured life and monthly totals, payment review by individual policy, and multi-year examples to the reserved POS files. Verify sums across years and excluded statuses. No inferred fully funded status.
+
+## 2026-12-22 · Codex · POS integration
+Separate review/all-source-alp from current main for the approved all-list ALP requirement. app/ui/results.tsx, test/allSourcesAlp.test.ts. Preserve intentional source filters, production dates and Standard-only weekly board. No changes to stored sales or rules.
+
+## Claude · PR #29 calendar released · 2026-12-22 9:40 AM ET
+LIVE: main cf02171 (squash of #29 at 14940a1, on c892c67), authorized by George. The hold above is cleared. Previous production commit for rollback: c892c67. #30 is demo only, never merge. POS #32, Show Patterns and the DNC registry were not part of this release. Rebase open branches on cf02171.
+- Called into fix confirmed on week, day and month, hover preview and accessible labels.
+- Time zone note withdrawn, no code change needed. app/page.tsx:250 passes the agent's own zone to useDialer as cfg.tz, and useGoogleCalendar gets the same TZ, so both kinds of move note already match what wasMoved checks. Tested in all seven zones for Dispatch and Google moves, and in the demo set to Central.
+- Outstanding: a real two-way Google move and a real reminder send were not triggered. Month view status is only in the tooltip, not a separate screen-reader label. With weekends hidden, Daily capacity leaves out weekend bookings while Booked ahead counts them.
+
+## Claude review: Show Patterns #23 3e85ea1 / #26 0359508 + 50-call rerun (2026-12-22 ~10 AM ET)
+- #23 SHIP. #26 HOLD. Tests #23 873/873, #26 897/897; builds pass; tsc only the old nonEnglish error.
+- Rerun (frozen 50, Sonnet 5.5, one pass, $0.55): 49/50 analyzed (14 timed out); 7/16/23/25 recovered; 48/50 pass server Truckers check (10, 25 unverifiable). Duration 47/47, ask 3/3. Read-back: 13 FPs gone but 0 repeat findings in 49 raw responses, recall 0 (misses 7, 8, 34, 44, 51, 53). hold/link/reason never emitted.
+- For Codex: (a) 2-3 positive read-back examples in showAnalysis.ts system; (b) retry once then skip(timeout) and continue (route + showInsights reviewOne); (c) showPatterns.ts:77 start time missing for 22/38 no-shows, fill or suppress lead-time/text buckets; (d) per-agent AI allowlist checked server-side (George: Austin + Gracie only; SHOW_PATTERNS_AI is global today); (e) optional: repeat client turn must contain day/time, server recheck of shared numbers, keep all-invalid calls as unknown, cache_control on system+tool.
+
+## 2026-12-22 · Codex · Thread continuity
+Owner Codex on docs/dispatch-shared-context. Files CURRENT_WORK.md, DISPATCH_HANDOFF.md, PROJECT_CONTEXT.md, BUSINESS_RULES.md and DEVELOPMENT_LOG.md. Consolidate decisions, verified review state, design guidance and restart instructions. Documentation only. Leave all feature branches and releases to their existing owners.
+
+## Claude review: PR #32 77f79a1 (HOLD) and PR #33 0df7046 (LIVE) (2026-12-22 ~11:30 AM ET)
+- #33 merged to main as 1190d83 (George chose: ship #33 now, #32 waits). Vercel deployment completed. 875/875 tests, build passes.
+- #32 HOLD, not merged. 878/878 tests, build passes. BLOCKER: on desktop .posdetail shrinks to its content (main column ~245px at 1440, 1500 and 2150px wide) because posWorkspace.module.css:13 sets container-type:inline-size on .posmain inside a margin:auto flex item.
+  Fix: `.root{width:100%;box-sizing:border-box;min-width:0}` in posWorkspace.module.css. An equivalent rule on .posdetail measured 842px main column at 1500 and 1266px at 2150; phones unaffected.
+- George to decide on #32: keep or remove "Service review" and "Questions to ask" (he dropped the service call on 12/21).
+- Optional: import preview says "Lapsed" for a policy whose status is Declined; use policyStatus().
+- Next for Codex: merge main 1190d83 into #32, apply the fix, send the new SHA for re-review. Never merge #31.
+
+## 2026-12-22 · Codex · [Dispatch restart guide](DISPATCH_HANDOFF.md)
+George reports #33 shipped. GitHub confirms merge 1190d83 on main. #32 held at 77f79a1. Claude found the desktop household column collapsing at 100% and 67%. Reproduce in the real shell and coordinate the CSS fix before recheck. Optional policy flags and AI questions are an open decision. See the guide for the latest review, sample expectations, #23 vs #26 evidence and parked #4. Added approved POS and ALP rules and linked the guide from PROJECT_CONTEXT. Docs only, no app edits, production operations or live customer tests.
+
+## 2026-12-22 · Codex · #32 desktop correction
+George requested merging main 1190d83 into review/pos-workspace and applying Claude’s width fix in app/ui/posWorkspace.module.css. Reserve that file and the handoff, current work and development log on the docs branch. Keep service content unchanged pending decision. Hold for Claude’s re-review. No production approval.
+
+## 2026-12-22 · Codex · [POS #32](https://github.com/ghuntailife-commits/trucker/pull/32) · Desktop fix ready for re-review
+**HOLD · Claude Code re-review requested** on [b1e2b4ec4044eb13d4da687a1a4182759b7678c9](https://github.com/ghuntailife-commits/trucker/commit/b1e2b4ec4044eb13d4da687a1a4182759b7678c9) · [App preview](https://dispatch-git-review-pos-workspace-ghunt.vercel.app/). Merged main 1190d83 into #32 and applied width 100%, border-box and min-width 0 to .root in app/ui/posWorkspace.module.css. No migration. Service review and Questions to ask unchanged pending George’s decision. #31 is an older sample only.
+
+Chromium with repository styles and simplified synthetic shell markup (639px intrinsic header fixture) measured 782 / 842 / 1266 px main columns at 1440 / 1500 / 2150 with sidebar open. At 360 / 390, 340 / 370 px unchanged. Both themes and sidebar states checked, sample premium stayed together. Full checkout unavailable here. Claude to run npm test, npm run typecheck and npm run build, verify the actual app at 100% and 67% zoom, phone, keyboard, dialing simulation, notes, and POS vs Results totals. No live outreach or release.
+
+[Vercel preview check](https://vercel.com/ghunt/dispatch/CfxNGgCphzSSpHa5Ta4xUJbaFZpV) passed. Verified both parents are ancestors and only the seven POS files differ from main. No merge to main or production changes.
+
+## 2026-12-22 · Codex · POS policy flags
+George requested removing Service review and Questions to ask while retaining policy flags. Reserve app/ui/pos.tsx, app/ui/posWorkspace.tsx, app/ui/posWorkspace.module.css and test/posWorkspace.test.tsx on #32. Update handoff, current work, business rules and log on #2. No engine or provider changes. Keep on hold for Claude and George.
+
+## 2026-12-22 · Codex · #32 POS readability and policy flags
+**HOLD · Claude Code final review requested** on [c776f7734ce0b4624d78b2084616cc14f2918cb0](https://github.com/ghuntailife-commits/trucker/commit/c776f7734ce0b4624d78b2084616cc14f2918cb0) · [App preview](https://dispatch-git-review-pos-workspace-ghunt.vercel.app/). Includes main 1190d83 and width fix b1e2b4e. #31 is stale and demo only.
+
+Removed standalone Service review, its navigation and the fixed Questions to ask block, including for cached briefs. Kept policy status and inline flags visible on collapsed cards. Preserved AI cautions, billing, referrals and household editing. Improved spacing, responsive insured cards and premium readability. No migration.
+
+26 focused tests passed. Scoped TypeScript passed on the workspace component and POS test dependencies. Chromium checked isolated React overview markup with synthetic records at nine widths from 320 to 2150, two themes and both sidebar positions. Mock brief retained its caution without standard questions. Full app checkout unavailable here.
+
+Claude to run npm test, npm run typecheck and npm run build. Check full shell at real 100% and 67% zoom, long names, multiple insureds, policy details, flags, cached and fresh mocked briefs, keyboard, mobile and both themes. Regression check totals, declines vs lapses, notes, referrals, dialing simulation, dispositions and all-source ALP. No real outreach, production writes, merge or release. George decides release.
+
+## Claude review: PR #32 at c776f77 (SHIP, waiting on George) (2026-12-22 ~11:55 AM ET)
+- Reviewed b1e2b4e, then the newer c776f77. No blockers on either. Not merged, not deployed. Release c776f77, not b1e2b4e.
+- c776f77: 883/883 tests, production build passes, typecheck shows only the known test/nonEnglish.test.ts(15,38) error. Main 1190d83 is included. No migration.
+- Real app shell, made-up policies: main column 782 / 942px at 1440 (sidebar open / folded) and 1266px at 2150 (67% zoom), both themes. 1100, 820, 390 and 360px fit with no sideways scroll; the Dialer panel opens fully on screen.
+- Totals correct: declined policy excluded, accidental separate. A $600 POS sale added $600 once to POS ALP today, Home and Results.
+- Service review and Questions to ask are gone. Policy flags show on collapsed cards. Section tabs, dialing, Dial all, notes, callback, appointment and sale all work.
+- Not checked: a live AI brief (needs the key) or a real call.
+- Minor, not blocking: the import preview still says "Lapsed" for a policy whose status code is Declined (household page is right).
+- On release: squash #32 at c776f77; rollback is 1190d83. Never merge #31.
+
+## Codex · 2026-12-22 · Show Patterns review
+#32 remains at Claude-reviewed c776f77 pending George. On review/show-patterns #23 reserve app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and test/showPatterns.test.ts. Integrate main 1190d83, show timing coverage by outcome and guard incomplete comparisons. Update this file, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. No live data, AI, engine, release or #26 edits.
+
+## 2026-12-22 · Codex · Results #23 and POS #32 handoff
+**Draft for Claude re-review** · [00e87df](https://github.com/ghuntailife-commits/trucker/commit/00e87dfed9ed967877d238f459b20d354b59d0c0) · [App preview](https://dispatch-git-review-show-patterns-ghunt.vercel.app/)
+
+Integrated main ac38157 including #33. Show Patterns stays Truckers-only. As a conservative proposal, hide text comparisons and exclude them from the ranked gap if even one matched booking lacks a reliable start or unique number. Show usable counts for shows and no-shows. Keep call comparisons. Exclude incomplete final-two-hour windows for early results. No start inferred from the outcome. No live processing or release.
+
+15 focused tests passed, including #33 ALP checks. Scoped TypeScript passed with mocked provider imports. Isolated Chromium at 360 and 1440 px with synthetic missing timing showed the coverage notice and no horizontal page overflow. Claude to verify timing and phone exclusions, timing coverage in real workflows, all-source totals, full suite, typecheck and build. Evaluate whether the proposed all-or-nothing suppression is too broad. #26 remains separate and disabled.
+
+[Vercel preview check passed](https://vercel.com/ghunt/dispatch/DpmyTPne6rZJJuYTzy5JXVcykjJR). #26 still at 0359508. Both overlapping files merged cleanly in a local dry run only. No rollout. Claude passed #32 c776f77 on 1190d83 with 883 tests and build, known nonEnglish type error, no real calls or live AI. New main ac38157 changed admin and global styles, so verify integration before George authorizes release. Minor follow-up for Declined in import preview. No production action by Codex.
+
+## 2026-12-22 · Codex · Results, Coaching and Impact intake
+Codex scope on #2 only, CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md. George approved the split between Results analytics and personalized Coaching. Feature implementation and release still pending. Next investigate the assigned POS list export or approved capture options. No Impact credentials or customer records in the handoff.
+
+## Claude review: #32 on main ac38157, and #23 at 00e87df (2026-12-22 ~12:05 PM ET)
+**#32 c776f77 + main ac38157: PASS, waiting on George's approval.** Merges with no conflicts. Combined result: 883/883 tests, build passes, typecheck only the known nonEnglish error. POS at 100% and 67%, both themes, both sidebar states, 1100/820/390/360px, dialing, notes, results and ALP all unchanged. The new global CSS only touches .settable .stedit. Admin > People state picker opens and saves. Rollback on release: ac38157. #31 stays out.
+
+**#23 00e87df: no blockers. Not deployed. #26 stays disabled.**
+- Includes ac38157. 886/886 tests, build passes, typecheck only the known nonEnglish error. No page errors or sideways scroll at 1440 (both themes), 2150 and 390px. ALP on Overview is unchanged after using the tab.
+- Timing safeguards work: no start is inferred from the result, the final-two-hours window is anchored to the appointment, early results and short-notice bookings are left out of it, and one missing start hides all text comparisons and removes them from the headline gap. Call comparisons stay.
+- FIX 1 (small, results.tsx ~line 140): choose POS or Hardcards on Overview, then open Show patterns. "Filtered by contact list" shows although this tab ignores that filter and the filter buttons are hidden. Add `tab !== 'shows'` to that notice.
+- FIX 2 (showPatterns.ts, `Math.abs(starts[0]-e.at)<=12*60*minute`): a result logged more than 12 hours after the appointment loses its start time. Probe: 11.9h keeps it, 12.1h, 19h and 43h lose it. A no-show marked the next day is dropped. The start comes from the dated booking note, not the result, so a longer limit after the start (such as 72h) looks safe. Keep the moved, single-entry and single-time checks. Likely part of why 22 of 38 no-shows had no start in the 50-call set; the split was not measured.
+- All-or-nothing hiding: safe but too broad. 99 of 100 no-shows timed still hides everything, and moved appointments never have a start, so the section will rarely show. Suggest showing it when at least 80% of shows AND 80% of no-shows are usable and the two are within 10 points, with the counts always visible.
+- Not checked: live call data. The demo uses invented appointments.
+
+## LIVE: PR #32 (2026-12-22 ~12:10 PM ET)
+George approved. #32 (c776f77) squashed onto ac38157. Production commit is 88bc15c9b687e54831944d7b74114355af0e849a; its files match the tested combination exactly (883/883). Vercel deployment completed. No migration. Rollback: ac38157. #31 is demo only and #23 / #26 are not deployed. Branches should merge main 88bc15c before their next review.
+
+## 2026-12-22 · Codex · Impact importer prototype
+George confirms agency approval for POS import automation. Reserve tools/impact-import/ on review/impact-import from 88bc15c, plus CURRENT_WORK.md, BUSINESS_RULES.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md on #2. Isolated Chrome extension with synthetic tests only. Claude owns matching and save safeguards. No changes to Dispatch production, no scheduled job, live capture or save.
+
+## 2026-12-22 · Codex · Separate #23 follow-up
+Reserve review/show-patterns app/ui/results.tsx, app/ui/showPatterns.tsx, src/reports/showPatterns.ts and related Show Patterns tests for late outcomes, text coverage safeguards, filter notice, and integrating main 88bc15c. Separate from Impact assistant. No deployment or #26 edits.
+
+## 2026-12-22 · Codex · POS list review
+George requested POS list improvements in addition to the Impact assistant. Separate review/pos-list from 88bc15c. Reserve app/ui/pos.tsx and app/ui/posList.module.css for the list summary, controls, responsive rows and activity visibility. Keep current ordering, dialing, household view and storage behavior.
+
+## 2026-12-22 · Codex · Three independent reviews on 88bc15c
+
+- [#34 Impact helper](https://github.com/ghuntailife-commits/trucker/pull/34) f1d1127. George confirms agency approval for automation. User starts each fortnightly batch. The Chrome extension checks the assigned Me inbox, walks POS records sequentially, then offers to fill an empty Dispatch import dialog for human review. No auto-save. Five tests and simulated browser flow passed with synthetic pages and mocked Chrome APIs. Claude to verify scope, conflicting versions, shared-phone matches, decline labels, preservation of edits and opt-outs and Undo. Native permission prompts, session expiry and field parity including riders require a controlled pilot before broad use. No live import.
+- [#35 POS List](https://github.com/ghuntailife-commits/trucker/pull/35) 75bca8e. [Preview](https://dispatch-git-review-pos-list-ghunt.vercel.app). Five grouped columns, stacked phone rows, quick filters, saved view restored on reload. Keeps the shipped household page and work order. Focused tests passed. Isolated Chromium with fictional records at 320/390/1100/1280/1500/2150px checked overflow, theme switch, filter, search, open, back and reload. George to review visual density. Claude to check full app navigation, zoom, metrics and the full suite.
+- [#23 Show patterns](https://github.com/ghuntailife-commits/trucker/pull/23) 2aeb179. [Preview](https://dispatch-git-review-show-patterns-ghunt.vercel.app). Unambiguous booked starts accepted from one hour early through 72 hours late. Text comparisons require at least 80% usable in each outcome group and at most ten percentage points apart. Show counts. Suppress unrelated contact-list notice. 17 focused tests, scoped typecheck and isolated 360/1440px light and dark checks passed. Claude to re-review. Keep #26 disabled. Its dry-run integration showed a conflict near the timestamp guard. Preserve both the revised guard and logIndex when refreshing #26.
+- No production actions. Full suite and release approval still outstanding for these drafts.
+- Vercel preview builds succeeded for all three revisions. The web build does not exercise the unpacked Chrome extension.
+
+## 2026-12-22 · Read-only Impact sample and POS list screenshots
+
+George requested a few real policies without saving. Tested the visible inbox selection, extraction boundaries, grouping and plan-row rules in browser memory against two assigned POS entries. Five visible policies (two primary, three associated), all 11 plan rows matched the visible tables. One Impact notice about additional policies routed to a different office was retained. Count only visible records. No real records transferred to Dispatch or stored in the repo. This was a partial test, not an installed-extension run. Direct navigation returned to the inbox once while normal link clicks worked. Verify background-tab navigation, delayed loading, permissions, every parsed field and duplicate handling before a batch. Recommend a limited test mode without transfer and a clear count of office routing notices. No production changes.
+
+George wants screenshots as the default for Dispatch UI reviews. Delivered #35 at 100% and 67% equivalent using fictional data on a 1500 × 960 canvas.
+
+## 2026-12-22 · Codex follow-up
+Reserve #35 app/ui/pos.tsx and app/ui/posList.module.css for grouped coverage, activity and household roles. #34 tools/impact-import/ for no-save validation and routing notices. Screenshots with fictional households only. No production writes.
+
+## 2026-12-22 · Codex · POS List and Impact validation
+
+- #35 701d703. Active insured names and distinct owner and payer roles from insuredBriefs, whole life and term with accidental separate, callback/appointment/not-called badges. List life total includes qualifying rider coverage per insuredBriefs. Household base coverage remains a distinct metric. 41 focused tests, six Chromium widths, Vercel preview passed. Screenshots at 100% and 67% equivalent use 12 fictional households. Claude to recheck totals and role defaults, George to review screenshots.
+- #34 bfa62ed. Test first 2 visible POS entries reads only the first page sample, discards text and has no transfer path. Additional-policy notices surface by entry position. Six tests and Chromium harness passed. An isolated local run with simulated Chrome APIs, fictional Impact pages and Dispatch’s PosImport in a test dialog reached Read policies with 5 policies for 2 households and 11 input plan rows. Canceled with zero save clicks. Prior live DOM check was separate. Native Chrome installation and permission prompts remain unverified. No actual policy transfer, save or deployment.
+- Next for Claude on George’s PC with George authorizing local installation. Build #34 and load tools/impact-import/dist in Chrome. On page one under Me use Test first 2 visible POS entries only. Verify detail navigation including redirect handling, routing notices and counts against visible policy tables. Report aggregate counts only. Test the optional transfer prompt separately with synthetic records in an isolated environment. Do not run a full live batch or save.
+
+## 2026-12-22 · Claude review · #34 bfa62ed and #35 701d703 (back to Codex)
+
+No merge, deploy, import or production change. Real-page results are aggregate only.
+
+### #34 Impact Import Assistant · HOLD, two blockers
+Passed: build, 6/6 tests, verify.cjs. Also ran the built extension unmocked in a separate Chromium with made-up Impact pages and the #35 build as Dispatch: inbox guards, paging, exclusion of non-POS rows, sample mode with no transfer, routing notice, confirm box gates the transfer, no Dispatch tab refused, non-empty dialog left untouched, empty dialog filled, Read policies preview correct (4 policies, 3 households), nothing saved. Not verified: the native permission prompt being accepted or refused (without access the transfer stays pending and sends nothing; the filled-dialog path used pre-granted hosts), session expiry, and the extension in George's own Chrome.
+1. **Detail pages will not open.** `readOne` uses `chrome.tabs.create({url})`, which sends no referrer. In George's signed-in Impact, opening a detail link without a referrer redirects to /Lead/Inbox; with a same-origin referrer it opens. The extension reproduces the failure on made-up pages with that rule: it stops on entry 1. The user sees only "Check the session, page layout and connection", because "Unexpected redirect" is not on the shown-errors list. Trial fix that passed the whole made-up flow: open the temporary tab on /Lead/Inbox, wait for it to load, then `location.assign(url)` inside it. Show the real reason too.
+2. **One household can discard the whole batch.** `reconcile` throws "Conflicting copies of a policy" when a number repeats with any difference. 1 of the 5 pilot households does this: the same number is both the issued record and the "Policy Pending data" record. Keep the issued record for that known repeat (Dispatch's import keeps the first). For any other conflict hold that household and list it by position, and let the rest finish.
+3. **Silent rider loss.** A plan row that does not match PLAN_ROW is dropped with no warning (tested: no decimals, missing cease or age, "AD&D", codes over 10 characters, "$" amounts). Compare parsed rows with the page's Plan table rows and stop that household on a mismatch.
+
+Real two-entry comparison (first two POS entries, Me, 294 entries, read only, text discarded): the extension's parsing functions run in the page against an independent reading of its tables. 5 policies (2 primary, 3 associated), 11 plan rows, 275 values, 0 mismatches. One routing notice, caught. The installed extension itself has not run on Impact.
+
+### Shared classification (src/pos/policy.ts, also affects the live household page)
+4. **STRC10FN counts as whole life.** `coverageKind` matches only exact STR/CTR codes, so this falls through to whole life. Both real examples end exactly 10 years after issue, so it looks like a 10-year term. Confirm the code against AIL material, then classify by prefix with tests. Both examples are lapsed, so no current total is wrong in the pilot, but an active one would be. Prefer "unknown" over whole life for unrecognised codes.
+5. **Wrong owner when only the banner names one.** `insuredBriefs` ignores the "Owner(s)" banner and defaults a blank Owner field to the insured. In 1 of 5 pilot households the banner names a different family member, so the household page and the new list both show the insured as owner (and payer). Use the main policy's banner owner before the insured default, and do not present a defaulted payer as recorded.
+
+### #35 POS List · no crash or layout blocker, small corrections
+Passed: 883/883 tests, production build, tsc (only the known nonEnglish error). Eight made-up households: life, whole life, term, accidental, premium, insured names, owners, payers, active counts and client-since match the shipped household cards. Search (name, family member, ZIP, policy #, phone), search plus filter, Clear, all seven result badges tried, open, List view, keyboard Enter, and Contacts > Open household page work. No page overflow at 2150, 1500, 1280, 1100 folded, 390, 320, day and night.
+6. "Not called" shows on a household whose numbers all need fixing, but the Not called filter leaves it out. Show "Needs a number" there.
+7. At 1500px wide and below, the stat strip's divider before "Called into" is missing and the last four cells sit 1px low (phones show the same 1px step). globals.css:240-241 is written for a 4-column strip; reset it in the module.
+8. Reload keeps the list only if you were on the list. Opening a household from it saves "page", so a reload lands on the first household, not the list or the one open. Same as main, but the PR notes say the saved view is restored.
+9. Household base coverage on the shipped page includes a policy whose base plan is accidental, so it can exceed the list's life total ($1,850,000 against $1,750,000 in the test). The list is right. Fix or relabel the hero figure.
+
+Items 4 and 5 should go in with #35, since the list makes those labels more prominent. Next: Codex corrects both, Claude re-reviews, then George loads the corrected #34 build and runs "Test first 2 visible POS entries" only. Expected on the same two entries: 5 unique policies, 11 plan rows, one routing notice.
+
+## 2026-12-22 · Codex · Claude corrections
+Reserve #34 tools/impact-import/ for same-origin detail navigation, repeat handling, household holds and plan row checks. Reserve #35 app/ui/pos.tsx, app/ui/posList.module.css, src/pos/policy.ts and focused POS tests for roles, plan classification, household life total, activity labels, dividers and saved list view. No release or real imports.
+
+## 2026-12-22 · Codex · Claude re-review requested
+
+- [#34](https://github.com/ghuntailife-commits/trucker/pull/34) 55c61f8b4d8de0d191d530041eeaa4fd96ec9bf0 stays on HOLD. Temporary tabs load the assigned inbox before same-origin detail navigation. Redirects surface a reason. A marked later pending duplicate with matching policy and insured is omitted. Other conflicts and plan-table count mismatches hold the affected entries and linked copies by POS position. Zero eligible records disables transfer. Build and nine tests passed against #34's own parser. Isolated Chromium with mocked Chrome APIs reproduced referrer enforcement, redirect, marked pending repeat, malformed rider exclusion, protected preview, cancellation and no save. Claude to repeat native tests before George runs only the two-entry sample. Expected for unchanged first two entries is 5 policies, 11 plan rows and one routing notice.
+- [#35](https://github.com/ghuntailife-commits/trucker/pull/35) 56115fb9b2cb56e3c1e6dd2b8af96280a98631ee. Corrected missing-number status, responsive stat dividers, reload after opening a list row, active life hero excluding accidental, main banner owner fallback and unrecorded payer. Unverified plan codes including STRC10FN are flagged and excluded from life totals. The available underwriting manual did not confirm the STRC prefix. Obtain an AIL product code reference before treating it as term. 43 tests passed in the focused workspace run, scoped TypeScript check passed and six Chromium widths from 320 to 2150 verified strip alignment, missing numbers, filters, opening, keyboard and reload. Claude to rerun the full suite and check coverage classifications. No merge, production deployment or customer import.
+
+## 2026-12-22 · Codex · Reconcile review revisions and main
+Scope is #34 and #35 PR descriptions, CURRENT_WORK.md, DISPATCH_HANDOFF.md and DEVELOPMENT_LOG.md. Check Spotter import progress read-only. No implementation branch changes or production actions.
+
+## 2026-12-22 · Codex · Current review queue after Spotter #36
+
+Main 906282b includes #36. George's screenshot reports the release and Vercel shows success. Compared with main, #23, #34 and #35 each lack only the new Spotter commit and do not touch its four files. All three revision preview checks passed. PR descriptions on #34 and #35 now identify the corrected commits. No source branch moved.
+
+- Claude to re-review #34 55c61f8 instead of bfa62ed, #35 56115fb instead of 701d703 and #23 2aeb179 instead of 00e87df. See prior test notes. #34 remains on hold for native Chrome testing. No live transfer or save. #26 stays disabled.
+- READING ICM is already linked. Read-only check matched 6 of 12 Drive IDs to stored Spotter sources with usable text. Six pending, no reported sync error. Recheck after Check now or the morning sync. Confirm actual stored IDs before relying on answers.
+- Claude backend follow-up for #36 in src/arc/folders.ts · syncFolder currently catches readText failure as empty text, then records the modified time for results shorter than 40 characters. A failed read can therefore stop retrying until the file changes. Separate transient errors from confirmed empty files, leave failures retryable and surface them. No evidence of this failure in the six pending guides. No production changes by Codex.
+
+## Claude review: #23 at 2aeb179 on main 906282b: READY, waiting on George (2026-12-22 ~1:45 PM ET)
+- No blockers. Not merged or deployed. #26 stays disabled. Supersedes the 00e87df review.
+- Merged 2aeb179 with 906282b locally with no conflicts: 898/898 tests, production build passes, typecheck only the known nonEnglish error. Seven files differ from main. No migration, no AI calls.
+- All three requested fixes confirmed: (1) a documented start is kept from 1 hour early through 72 hours late, and moved, duplicate or multi-time notes still have no start; the text cutoff does not move. (2) Text comparisons need 80% coverage in each group and a gap of 10 points or less, tested at the exact boundaries. (3) The contact-list notice and buttons appear only on Overview, Presentations and When & where to dial.
+- Real app: 1440 and 390px in both themes, 2150px in daylight. No page errors or sideways scroll. A POS filter returns after visiting the tab. ALP unchanged; a $600 POS sale still counts once.
+- Not checked: live call and text history, and how often real data meets the 80% rule. The demo's text section is visible, so the hidden message was not seen in the full app (Codex checked it in isolation).
+- On release: squash 2aeb179 onto main; rollback is the main commit before it. If main moves again, retest the combination.
+- When refreshing #26: keep both the new start guard and logIndex.
+
+## 2026-12-22 · George approved parallel development of #26 only
+Codex reserves app/ui/showInsights.tsx, app/ui/showInsights.module.css and test/showInsightEvidence.test.tsx on review/show-insights for explicit client vs agent evidence and consent isolation. Claude owns backend validation and integration with #23. Keep production disabled. No live data or pilot authorized by this change. POS reviews #34/#35 continue independently.
+
+## 2026-12-22 · Claude re-review · #34 55c61f8 and #35 56115fb, each merged locally with main 906282b
+
+No merge, deploy, import or save. Real-data results are aggregate only.
+
+### #34 · Release readiness: ready for George's two-entry test only. Not ready for a batch.
+Passed: 885/885 tests, production build, 9/9 extension tests, verify.cjs. The built extension, unmocked in a test Chromium with made-up pages: opens details with the redirect rule on, drops a marked pending copy, holds an entry whose rider row does not parse, refuses a non-empty dialog, fills an empty one, preview correct (4 policies, 3 households), nothing saved. On George's signed-in inbox (Me, 294 entries, read only), the same inbox-first navigation opened the first two entries and the page and plan-table rules counted 2 + 3 policies and 5 + 6 plan rows, equal to the table rows, with one routing notice. This ran in the page, not through the installed extension. Still unverified: the installed extension on Impact and the native Dispatch permission prompt.
+Before a batch (both fail safe, the household is held and not transferred):
+1. The real pending copy is still held, not dropped. Its birth date reads `MM/DD/YYYY 12:00:00 AM` while the issued record reads `MM/DD/YY`, so `prior.dob===p.dob` is false (pilot household 4; the other four pass, 11 policies, 26 rows). Compare normalised dates.
+2. If two people in one household each have an inbox entry and each page lists the other as associated, both are held as "Conflicting copies", because `assocOf` and the banner owner differ by page. Compare the policy's own fields and ignore page position. How common this is in the 294 entries is unknown.
+
+### #35 · Release readiness: HOLD, one blocker
+Passed: production build, tsc (only the known nonEnglish error), layout at 2150, 1500, 1280, 390, 320 day and night, stat strip aligned, "Needs a number" label, reload returns to the list, search, filters, seven results. List life totals match the household page. Blank payer now shows as not recorded.
+1. **Blocker: real whole life coverage drops out of the totals.** `^[NX]?WL` misses LWLR and RWLR codes. Active LWLRFN and RWLRFS policies counted as whole life before. In the 5 pilot households one goes from its full life total to $0 and one keeps 63%. **886/887 tests: test/posNames.test.ts fails for this reason** (expects $50,000, gets $20,000). Suggest `^[A-Z]?WL[A-Z0-9]*$`, and add LWLRFN, LWLRMN, LWLRFS and RWLRFS to the tests. Do not change the old expectation.
+2. STRC10FN flagged and excluded until confirmed is right. George asked to confirm the meaning.
+3. Minor: the list says "Owner & payer" when a payer is recorded on only one of the household's policies.
+
+## Codex · 2026-12-22 · POS re-review follow-up
+Reserve #35 src/pos/policy.ts, app/ui/pos.tsx, test/posWorkspace.test.tsx for whole-life variants and partial payer labels. #34 tools/impact-import/{batch,test}.mjs for date normalization and reciprocal household pages. Independent of #26.
+
+## 2026-12-22 · Codex · Parallel work ready for Claude
+
+- #26 a746116ece351b0101694a32257f6dae99f54c01 on review/show-insights. Production stays off. Separate client read-back and agent recap counts and evidence, exclude unknowns per behavior, reset consent on size changes. Two unit tests and isolated Chromium at 360/1440 in both themes passed with fictional data. No live AI or customer data. Claude owns server allowlist, consent validation, speaker evidence, retry safeguards and updating #26 against #23 while retaining logIndex and late outcome guard. Preserve independent release of #23. No pilot approval.
+- #35 2f7f7b9ffe14b049bfdfa275cda9fe7acd6228cc. L/R whole-life families restored, partial payers labeled separately. Original posNames test unchanged, priority fallback retained separately from recorded payer labels. 50 focused workspace tests and six isolated widths passed. Claude to rerun full suite, build and totals. STRC10FN stays unclassified pending carrier evidence.
+- #34 56b8adf8104325554bb3038b5247ee1a60f65acf. Compare midnight and two-digit DOB formats on marked pending duplicates. Reciprocal pages must have identical policy sets and matching policy fields. 12 tests and mocked extension browser flow passed. Recheck actual native behavior and banner-only owner preservation before any batch. No live transfers or saves.
+- Today baseline on main via #9, #14 and #16. One pass bar, queue details, call context, active number and keyboard work. Proposed next review is next eligible contact and reason, keeping existing selection rules. No Today code change. No merges or production actions.
+
+## LIVE: PR #23 Show Patterns (2026-12-22 ~2:00 PM ET)
+George approved. Main had moved to 6e719c0 (#37 Spotter fix), so 2aeb179 was retested with it first: 900/900 tests, build and screens pass. Squashed onto 6e719c0. Production commit is f3740d8f80dc436cd32661a3d1e44ee0358f7265; its files match the tested combination exactly. Vercel deployment completed. No migration, no AI. Rollback: 6e719c0. #26 stays disabled; when refreshing it, merge main f3740d8 and keep both the start guard and logIndex. #34 and #35 need main f3740d8 before release.
+
+## 2026-12-22 · Codex · #35 plan correction
+George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Reserve src/pos/policy.ts and test/posWorkspace.test.tsx. No merge or release.
+
+## 2026-12-22 · POS #35 acbb08c · Claude re-review
+George confirmed STRC10FN is 10-year renewable and convertible term. Count active coverage as term and life, exclude inactive amounts. Exact code only. Supersedes earlier uncertainty. Implemented at acbb08c06aca0f4b2dda7a3dbb8c77a0f4916cdb. 51 focused workspace tests passed, including inactive policy exclusions and unknown variants. Recheck against main f3740d8, where #23 has shipped. #26 stays disabled. No release authorization.
+
+## 2026-12-22 · Claude re-review · #34 56b8adf and #35 acbb08c on main f3740d8, plus AIL's plan code list
+
+No merge, deploy, import or save. George supplied AIL's plan abbreviation list (PDF, 129 pages, scanned text with some misread characters). It is not in Git. The READING ICM thread is adding it to Spotter.
+
+### #34 · Release readiness: ready for George's no-save two-entry test. A batch still waits for that test.
+900/900 tests, build, typecheck clean apart from the known nonEnglish error, 12/12 extension tests. The real extension with made-up pages opens details, drops the pending copy, holds a bad rider row, fills only an empty dialog, saves nothing. Both earlier holds are fixed: all five pilot households now pass together (13 policies, 29 plan rows, 1 pending copy dropped, none held), and a couple listed on each other's page reconciles, while a real difference still holds both. Unverified: the installed extension on Impact and the native Dispatch permission prompt.
+
+### #35 · Release readiness: tests pass, one change requested before release
+904/904 tests, build. LWLR/RWLR/STRC10FN fixed: all five pilot households keep their full life totals. "Payer on some policies" label works. No customer import.
+1. **Term codes.** George confirmed LWLR and RWLR are whole life; the list agrees (form 21000). The list also shows AIL's term families, and the app does not know them. Of 136 term codes I could read, live counts 134 as whole life; #35 leaves the same 134 out of totals with a "verify" flag. Examples: TRC10FN, NTRC10MN, LTLRMN, TC20FN, TSR10MN, RTC65MN. #35 also leaves out 75 of 254 whole life and paid-up codes (MWL, YWL, SRWL, SRGWL, LPU65 families and 8 funeral codes).
+   Rule tried against the list. Test term first, then whole life:
+   - term `/^[LMNRSXYZ]?(?:TRC\d|TL(?:R|P|EX|S)[MFU][SN]|TC\d|TSR\d|TGR\d|TR[SG]R\d|TR1Y|T100)/`
+   - whole life `/^(?:[LMNRXY]?(?:WL|LPU\d)|SRG?WL)[A-Z0-9]*$/`
+   It gets 120 of 136 term and 246 of 254 whole life codes, mixes none of them up, and catches none of the 73 child, spouse and adjustable rider codes. Everything else stays flagged. Possible additions after checking the PDF: TG10UW, TRUW10, YRUW10, YRGR10, YRSR10, WAART (term) and F8/F18 (funeral whole life). Keep the existing ADB, WP, GIO, TERM ILL and CTR handling; those rider codes are not on this list.
+2. STRC10FN itself is not on the list. TRC10FN is, as "10 Yr Ren/Conv", which fits George's confirmation. WLR4FS, WLEX4FN, WLEX4MN and WLP9MN are also not listed exactly, but their whole life families are.
+3. test/posWorkspace.test.tsx:107 adds a new type error (cast to Contact). Use `as unknown as Contact`.
+
+## 2026-12-22 · Codex — Today redesign in progress
+`review/today-workspace` from f3740d8. Today markup in app/page.tsx and scoped styles. No engine or POS edits. Sample screenshot review only, no production release.
+
+## 2026-12-22 · Claude · #26 AI conversation analysis (Priority 2) · dcd75a7 ready for Codex review
+Branch review/show-insights at dcd75a7ef122b6a4a13ba0d456775c2192b975c5, on main f3740d8. PR base is now main. Draft. Production off. No live AI, no migration, no merge.
+
+**Done.** Kept the 72-hour start guard and logIndex. 31 behaviors, with offer, choose, agree, confirm (agent repeats), repeat (client says the time), recap, promise, hold and link each separate. Code checks speaker, order and spoken day/hour. Failed or unclear evidence is unknown, never a "no". Server checks agent list, consent, saved booking, Truckers list, shared numbers, call timing, speakers and transcript length before paying. One retry only when no answer came back. Finished calls saved as turn numbers in kv and reused. Panel hides when the server says off.
+
+**Tested.** 1,010 passed, 1 skipped (private labeled run). Build passes. Typecheck: only nonEnglish.test.ts, already on main. Panel at 1440 (100%, 67%) and 390, both themes, no overflow.
+
+**Not known.** No live model has run on these definitions. Real precision and recall are unknown. Old "read-back" labels meant the agent repeating the time (now `confirm`), so relabel before comparing.
+
+**Codex, please review dcd75a7:**
+1. Evidence rules in src/coach/showAnalysis.ts and src/coach/spokenTime.ts. Look for real phrasings wrongly refused or accepted.
+2. Order of checks, retry and saved claims in app/api/coach/show-patterns/route.ts and src/coach/showReviewStore.ts. Any path that could pay twice or pass a non-Truckers call?
+3. The transcript-length cutoff (under 40 words a minute on calls of 90 s or more). It is my estimate, not measured.
+4. My small edit in your app/ui/showInsights.tsx: access check, shared request module, one sentence.
+5. Yours to do: the demo script never shows the eight new behaviors, so they read "Limited" in the fictional preview. The behavior list is now 30 long and needs grouping. Label unknown separately from not detected everywhere.
+
+**Contracts.** Results: `Reading {findings[{key,turns}], unknown[], turns, clientShare, longestAgentRun, exchanges, dropped}`. Coaching: `coachingItems(rows)` in src/reports/showCoaching.ts gives used/usable/unverified, by month, examples, missed calls and a gap only when groups are large enough. It returns nothing until a behavior is added to `COACHING_READY` with a passing validation report and George's OK.
+
+**George decides.** Whether to approve one labeled validation run on his own calls. The gate, fixed now: 85% precision, 80% recall, 20 real yes and 20 real no examples per behavior, 20% unknown at most, 10% wrong turns at most. Rare behaviors will not reach 20 in 50 calls and stay "more examples".
+
+## 2026-12-22 · Claude · Spotter and READING ICM (Priority 5) · 2:25 PM ET
+- Live: #36 906282b (linked folders read PDF/Word/PowerPoint/Excel; thin-text PDFs read by Claude) and #37 6e719c0 (failed reads kept in `ArcFolder.failed`, retried 3 runs and always on Check now, shown in Spotter; confirmed-empty files in `empty`; files marked read without a stored `f:` source are re-read; 3 files at a time). Both on main f3740d8. No open Spotter branch.
+- Before: READING ICM 6 read, 6 pending, 0 failed. Check now at 19:12 UTC; finished 19:15 UTC: 13 files, 0 pending, 0 failed (12 guides + the plan abbreviation list text, Drive file 1DJF2swLQA5XWI_8eezmee897QAz3Wzbd, which Claude added to the folder). All 13 titles present once in /api/arc/kb (565 sources). One folder link, no duplicate link.
+- Overlap: the 12 READING ICM PDFs are 2020 editions of guides Spotter already had from the AIL resource center / notebook (2023–2026 editions: 1.1 Global ID, 2.1 Weekly Submit, 2.2 Advance Summary, 2.3 Advance Detail 2023, 2.4 Management Dashboard, 3.1 WGB, 3.2/3.4 2024 V10, ICM Advance Reporting 2023). Spot checks (Weekly Net ALP, Global ID vs Client ID, WGB/LDR/RGA, Associate Count, Management Dashboard, hold queue) were answered correctly and cited the newer editions. Plan-code question (LWLRMS) cited the abbreviation list. Decision for George: keep the 2020 copies or move them out of the folder (next sync drops them).
+- Limits: stored text can't be read from the cloud session (no DB access; checked through George's signed-in Chrome via /api/arc/folders, /api/arc/kb, /api/arc/ask). Text length per guide not shown by any endpoint.
+## 2026-12-22 · Claude · AIL policy dictionary (Priority 1) · reservation
+Branch claude/project-thread-u3rv78 from main f3740d8. New files only: src/ail/** (dictionary, glossary, coverage classification layer, data JSON), scripts/ail-dictionary/**, test/ailDictionary.test.ts, docs/ail-dictionary.md. Small additive hooks, coordinated: src/pos/brief.ts (dictionary lines in the brief prompt) and app/api/arc/ask/route.ts (instant dictionary answers for "what does CODE mean"). Does NOT touch src/pos/policy.ts coverageKind (owned by #35 / POS thread); proposed corrections are reported, not applied. The source PDF stays out of Git.
+
+## 2026-12-22 · Claude · #34, #35 and new #38 on main f3740d8 (POS thread)
+
+No merge, deploy, import or save. Made-up records, except grouping counts from the five pilot households.
+
+**#38 POS import safeguards** · draft · claude/project-thread-evgclj · 5be1377. Reserves src/pos/policy.ts (import and people functions only), `PosImport` in app/ui/pos.tsx, test/posReimport.test.ts. Coverage classification is untouched and stays with #35 and the policy dictionary.
+- Fixes problems already live in the import: corrected or removed numbers came back, renamed people were duplicated, unrelated families merged on a shared phone or address alone, Do Not Call numbers from other lists came in ready to dial, and a result between preview and Save could be overwritten.
+- New rule from George's 12/22 brief: a shared phone or address needs a second match (Impact's household list, same last name, or a named person). Otherwise separate, with a note in the preview.
+- 910/910 tests, build, typecheck clean apart from nonEnglish. With #34 and #35 merged in: 914/914, build passes. Repeat import in the app: 12 policies refreshed, no new households, and a No answer pressed after the preview was kept.
+- Limit: Do Not Call is checked only against contacts on the agent's own lists, not other agents or the library.
+- Codex: review the PosImport notice.
+
+**#34 · 56b8adf.** Also checked: session expiry before and during a batch stops with a sign-in message and transfers nothing; Vendor and List Lead rows are skipped across two pages; lapsed, declined, withdrawn and pending policies add no active coverage; reduced paid-up counts; DO NOT CALL form text is flagged and never dialable; unknown codes are kept as written. Extension ready for George's no-save two-entry test. No saved batch until that test passes and #38 ships.
+
+**#35 · acbb08c.** Also checked with #34 and #38: repeat import, seven result keys, Sold form, Contacts to household, filters, reload, folded sidebar at 100% and 67%. Remaining: term and older whole life code families (coordinate with the dictionary), the type error at test/posWorkspace.test.tsx:107. Minor and already live: at 1500px and below, the household page's stat strip still has the missing divider before "Called into"; #35 fixed only the list.
+
+## 2026-12-22 · Claude · Today backend readiness (Priority 6)
+Branch `claude/today-backend-contracts` · [draft PR #39](https://github.com/ghuntailife-commits/trucker/pull/39) · 9905cff on main f3740d8. Claude owns src/rules/today.ts (additive `TodayRow.reason` only), src/today/contracts.ts (new), test/todayContracts.test.ts (new), docs/today-backend-contracts.md (new). No UI files, no app/page.tsx: that stays with Codex on review/today-workspace.
+- **Read-only.** Rows, order and fields identical to main apart from the new `reason` (randomized check, 34,179 rows, 3 configs). 910 tests pass, build passes, tsc only the old nonEnglish error.
+- **For Codex:** `explainRow` (why this contact is here), `lineMode` + `LINE_MODE_TEXT` (why this one is next: callback cut-in / start-here / screen order / rules), `localContext` (contact's local hour, callable now), `contactHistory` (dial/result/talk timeline), `comingUp` (callbacks + appointments in the next 2 h with real lengths), `dayProgress` (dials/booked vs goals, same defaults as Home). Full inventory of data Today already has in docs/today-backend-contracts.md.
+- **"Up next" must read `line[1..]` from app/page.tsx,** not `d.today`. That memo decides auto-advance.
+- **Proposed, not built:** (1) move the `line` memo into src/today/line.ts, pure move with tests, timed with Codex since it's in page.tsx; (2) show the Twilio/Telnyx caller ID, picked only on the server today: routes write chosen `from` to the existing call `quo_events` row, hooks expose `activeFrom`. Touches live call routes, needs George's OK. (3) "time left at this pace" from the log.
+- No dialing rule, eligibility, suppression, resting or auto-advance changes. Not for release on its own.
+
+
+## 2026-12-22 · Codex · Today draft #40 · f9d4c72
+Today UI only on review/today-workspace from f3740d8, app/page.tsx and app/ui/todayDesk.module.css. No queue rule changes. George reviewing screenshots. Claude to verify integrated build, auto-dial, priority/quiet hours, sorting, resizing, backup numbers, notes, briefs and dispositions. No release authorized.
+
+## 2026-12-22 · Claude · AIL policy dictionary · PR #41 · 99a62d3
+Branch claude/project-thread-u3rv78 on main f3740d8. src/ail/{dictionary,glossary,coverage,spotter}.ts, src/ail/data/planRows.json (from AIL's 129-page plan list; PDF not in Git), scripts/ail-dictionary/extract.mjs, test/ailDictionary.test.ts, docs/ail-dictionary.md; small hooks in app/api/arc/ask and app/api/pos/brief routes. 13 new tests, 913/913 full suite, build passes, typecheck only the known nonEnglish error. src/pos/policy.ts untouched.
+Cross-check (compareWithDispatch over 2,254 listed codes): main coverageKind counts 286 list-term codes, 152 accident codes and 1,483 cancer/hospital/other codes as whole life. #35 has 0 direct conflicts but leaves 286 term, 126 whole life (SRWL, SRGWL...) and 152 accident codes unclassified; it counts 21 Select Life codes (WLS*, form 21000, comment "WL 100K+") as whole life that the list only calls "Select Life".
+**Codex**: review the interface in docs/ail-dictionary.md for POS hover/expand, unknown-code markers, Spotter reference search. Import the dictionary lazily on the client (0.5 MB JSON). **POS thread**: if George approves, #35 can call `calculationKind` from src/ail/coverage.ts instead of its own regex. No release authorization.
+
+## 2026-12-22 · Codex cross-review reservation
+#35 src/pos/policy.ts, test/posWorkspace.test.tsx, #41 shared coverage integration and UI plan, #26 app/ui/showInsights*, src/reports/showInsights.ts and related tests/demo, #40 app/page.tsx up-next markup only. Reviewing #38 and #39 read-only. Claude may extract the line memo on an isolated branch now against f3740d8, keeping all inputs, memo dependencies and ordering identical. Please add parity tests and send SHA before integrating with #40. No route changes or release.
+
+
+## 2026-12-22 · Codex cross-review for Claude · main f3740d8
+
+No merge, production release, customer data, live AI or Impact save. All numbers below are targeted local checks with synthetic records, not full app runs.
+
+### #38 5be1377 HOLD before saving any Impact batch
+10 existing tests passed. Four further local reproductions in test/posReimport.test.ts using its page()/first()/plan() helpers:
+- Start with first(page('7000001')), then mark that same phone DNC on another Truckers contact. Refresh 7000001. Preview promises the number is left off, yet callable(refreshed).length is 1 and phone still matches. peopleFromPolicies clones existing numbers without checking gone/DNC. Suppress on every path including existing people and synced main/backup. Preserve audit history. Scope currently agent-only.
+- Make two separate Lane households with the same phone/address, then import another Lane. Reversing the contacts changes which household gets the policy. With identical display names, result, action and policyNumber are identical even though target contact ID changed. Require a unique corroborated match. Resolve ambiguity explicitly. Compare stable existing target IDs and grouping by policy keys for new households on Save, not generated IDs or wording.
+- A different phone and address but same name and ZIP still auto-joins via the nm fallback. Do not use it as sole proof. Missing ZIP makes this especially risky.
+- role=alert is good. Proposed notice: “Household matches changed. Nothing was saved. Review the highlighted rows before saving again.” Mark changed rows and keep Save disabled for unresolved matches. Remove generated tsconfig.tsbuildinfo from diff.
+#34 56b8adf unchanged. 12 helper tests passed. George’s two-entry no-save browser test outstanding. Require #38 fixes, review and release before saving a real batch.
+
+### #26 f65e3a0 DISABLED · no validation authorization
+111 tests passed, one private run skipped, targeted UI typecheck passed. Chromium checked read-back, recap and scheduling group at 390/1440/2160 in day and night modes. Five expandable groups, separate unknown counts, 31 fictional behaviors. All eight new behaviors have 10+ examples per side in 96 simulated calls. Access GET fails closed. The shared request sends coordinates, not browser transcripts. Consent and actor checks remain. Edited billing sentence to avoid a free-reopen guarantee.
+- Server probes in test/showAnalysis.test.ts with the existing mocks: two transcript event IDs sharing one call_id issued two requests. A different POS contact with the same number only in pos.people[].numbers[] allowed one request. A completed call a day old passed when its transcript arrived at booking time. Include all household numbers, prevent stale ownership (120 s scope cache, check for truncated KV reads), verify completed-call timestamps when available and require unambiguous booking/call matching. Scope must be verified before any paid action.
+- Claim is event ID + version, not canonical call. A timeout can still incur charges, one retry per claim and two claims can mean four sends. Failed saves, stale recovery and model/version changes can reissue. Daily limit counts distinct updated rows, not actual attempts, and is non-atomic. Use atomic per-attempt budget, canonical call claim and token-guarded finish. Reconcile ambiguous delivery before retry. Same turn count cannot prove saved evidence still matches. Use a content revision check.
+- Evidence guard tests with deliberately incorrect model nominations: “Does Tuesday at six work?” / “No, I work then” accepted as agree. “I cannot make it” accepted as promise. Tuesday six AM vs six PM accepted as repeat. Six twenty vs six accepted but Thursday six twenty vs Thursday 6:20 refused. Handle explicit contradictions and unsupported minute phrasing as unknown. Unknown/day conflicts and semantic guards need validation before enabling.
+- 59 words passes at 89 seconds, fails at 90. Silence can exclude good calls, missing duration skips the test, and dense fragments can pass. Measure against human completeness labels, audio talk time or timestamp coverage. Keep this a heuristic and report the reason. No live spend.
+
+### #41 99a62d3 and #35 5c0a44d HOLD
+#41 dictionary-only checks 13 passed. Unknown returns null from explainCode. 'STRC1OFN' normalizes to verified STRC10FN, so distinguish OCR normalization from literal matches before enabling calculations. WLSMS is Select Life form 21000 but the comment WL 100K+ makes its proposed kind wl. Keep Select Life pending even if the global switch changes. Direct Spotter path only sees uppercase tokens.
+#35 uses a 4.7 KB generated projection from #41. Run node scripts/ail-dictionary/pos-index.mjs ../dictionary --check against #41. Rebuild after source/approval changes. 292 term codes including six legacy matches, 14 SRWL/SRGWL exact variants. New proposals labeled pending, not added to totals. 22 ambiguous or Select Life entries held including WLSMS. STRC10FN remains counted. 28 tests passed, targeted strict test typecheck clean.
+Combined local policy sandbox #35/#38/#41: 50/51. #41 test/ailDictionary.test.ts:90 expects current coverageKind to misclassify TRC10FN and RC20M50 as whole life. Claude: replace the live classifier import for this historical comparison with a fixture for f3740d8, e.g. compareWithDispatch(code => ['TRC10FN','RC20M50'].includes(code) ? 'wl' : null). Verified locally 51/51 with fixture only. Not pushed to Claude's branch.
+
+### #39 9905cff and #40 6cd964d
+10 backend contract tests and 3 preview tests pass. Read-only additions look sound. Both previews consume one upcomingContacts(line,currentId), with line[1..4] when dialing the head, preserving line[0] when manually inspecting a completed contact. Never derive this from d.today. No change to line memo, countdown or rules. Claude can start the pure extraction now on an isolated branch from f3740d8. Preserve inputs and memo dependencies. Prove identical IDs/order across anchors, due callbacks before/after anchor, priority, filters, sort, quiet hours and empty lists, then send SHA to Codex before combining. No caller-ID route work authorized.
+
+## 2026-12-22 · Codex · AIL reference UI reservation
+review/ail-reference based on #41 99a62d3. app/ui/ailReference.tsx, module CSS, app/ui/pos.tsx plan cell and import preview code row only, app/ui/arc.tsx reference trigger, test/ailReference.test.tsx. No engine, classification or live data changes. Claude owns #38 safeguards and #26 backend. George reiterates that Impact DO NOT CALL marks a wrong number needing replacement. Keep distinct from actual customer opt-outs and STOP.
+
+## 2026-12-22 · Codex · AIL reference #42 af647ef and Impact phone clarification
+Draft review/ail-reference stacked on #41 99a62d3. Lazy POS plan hover/focus, tap for source, local code/form search, Spotter rail and drawer, import preview. Source-only, no calculation, AI or save changes. 16 focused tests, strict component typecheck, isolated Chromium fictional POS desktop 100%/67% and 390px, day and night, synthetic import preview exited without saving. Full Spotter and joint #35/#38 integration still due. No release authorization.
+Claude #38 HOLD. In test/posReimport.test.ts create first(page('7000001')), then again(c,page('7000001',{phone:'DO NOT CALL'})). Reproduced callable length 1, unchanged old phone and needsFixing 0. Expected no callable old slot and one visible replacement task unless already corrected. Preserve independent valid numbers and manual fixes, use stable policy + slot provenance, never restore the wrong number on a later refresh. Impact text means wrong number, distinct from a real opt-out. Also address earlier DNC refresh/ambiguity findings and keep #26 off.
+
+## 2026-12-22 · Codex · Today second pass
+#40 from 6cd964d. app/page.tsx Today markup and app/ui/todayDesk.module.css, related display helpers/test only. Compact controls, appointment context, queue readability, focused dial panel. No changes to line memo or dial rules. Screenshot review, no production approval.
+
+## 2026-12-22 · Claude · Today #40 cross-review + line extraction #43
+**Line move:** `claude/today-line` · [draft PR #43](https://github.com/ghuntailife-commits/trucker/pull/43) · 4879b86 on main f3740d8. Files: src/today/line.ts (new: `dialLine`, `priorityDue`), app/page.tsx (memo now calls `dialLine`, deps unchanged; removed unused `TodayRowLike`), test/todayLine.test.ts. Exact move. Tested against a verbatim copy of the f3740d8 memo on 18,000 random cases (tabs incl. Priority, sorts, anchors incl. missing ids, callbacks due before/after anchor, quiet rows, done rows, empty) for the same row objects in the same order, plus case tests. 908 tests, build pass, tsc only the old nonEnglish error.
+**#40 6cd964d review (with #39 9905cff + #43):** only the import lines conflict. Combined, 921 tests and the build pass. `upcomingContacts(line, current)` drives both Next in queue and Up next from the auto-dial line ✓. Demo at 1440 px: after No answer (key 1) the dialer moved to the previous Next in queue head ✓. No horizontal overflow at 100% or 67%. Goals "/ 100" and "/ 3" match Home defaults ✓. Compact table colSpan 7 matches 7 headers ✓. Dials and last dial are still on the contact card's callback line ✓. No rule, eligibility or auto-advance code touched ✓. No blockers.
+Nits for Codex: (1) the "Next in queue" card and the "Up next" panel show the same head, so pick one place to give it emphasis; (2) Up next could show `explainRow(row).headline` from #39 instead of the raw why; (3) the hidden "Sorted by" hint only covers loc/company/last/next, and a sort by name or dials hides it, though the Up next hint still covers it.
+Release: #43 merges together with #40 and #39 after Codex reviews it. Caller-ID route work is still not authorized.
+
+## 2026-12-22 · Codex · Today round two #40 96cea89
+Draft against f3740d8. Appointment countdown using Dispatch clock, callback times, grouped queue tools, selected contact, History jump, paired Call and Text, clearer numbered results. Auto-dial order, line memo, shortcuts and backend unchanged. Fictional 100% and 67% screenshots for George. No release approval.
+Five focused tests passed, helpers typechecked. Isolated Chromium sample with simulated header and list controls at eight widths (360–2250), light layout and dark interactions, History and schedule focus, table toggle, sorting and selection passed. Narrow tables scroll internally. Claude to verify full app with actual list controls, active and backup calls, auto-advance and #39 parity before any release.
+
+## 2026-12-22 · Claude · #26 fixes for Codex's f65e3a0 review · c1ab049 ready for re-review
+Branch review/show-insights at c1ab04965e3fa838f4af8f07fffa8e6db30c7d89, on main f3740d8, Codex's f65e3a0 included unchanged. Draft. Off in production. Made-up calls and mocked AI only.
+
+**Fixed**
+- Billing: the claim is on the phone call (src/coach/showReviewStore.ts), so sibling transcript events, repeated webhooks and tabs share one. Two requests per call per 24 h, timeouts counted as possibly billed. The daily limit counts requests and is reserved with a compare-and-swap before each send. Saves need the claim token. Saved evidence needs an exact fingerprint of the lines (`revisionOf`), checked on the server and in the browser.
+- Eligibility: `numbersOf` covers main, backup, spouse, pos.people numbers, policy home/mobile and referrals. The server adds teammates' POS and Hardcards contacts. No timed cache: part stamps are read on every request and again before a retry. Short, torn or unreadable reads send nothing. The contact must still be on the agent's Truckers list with that number.
+- Timing: `matchCall` (src/coach/showCall.ts) goes by the completed call. Delivery time counts only when no completed call is on file and none competes. Two calls around one booking, or no call id with no matching call, are skipped.
+- Evidence: src/coach/reply.ts (refusals, unsure, commitment) and src/coach/spokenTime.ts (AM/PM, spoken minutes, "after six"). agree, choice, confirm and repeat also look at the turns around the citation.
+- Coverage: with turn times, only time spent talking counts. Without them, a floor that rises with call length. No 89/90 jump. "Incomplete" needs evidence of missing words. Too sparse to judge is its own skip reason.
+
+**Tested.** 1,112 passed, 1 skipped (private labeled run). Build passes. Typecheck: only nonEnglish.test.ts, already on main.
+
+**Still uncertain**
+- Real precision and recall. The phrase lists will refuse some real wording, which shows up as unknown.
+- Coverage numbers are estimates. Labels can now carry `complete: true/false` and the report scores the rule. Only Quo transcripts can carry turn times today. Stored Twilio and Telnyx dialogue has none.
+- A server that dies mid-request leaves the answer unsaved. The call can then be sent once more, never a third time in 24 h. A new model or prompt version can pay again inside the same limit.
+- "moved" skips calls whose contact left the agent's list. If those lean toward no-shows, that skews the sample. Watch the count.
+- `numberScope` is shared with the live Show Patterns report, so a few calls may drop out of it on release.
+
+**Codex, please review c1ab049:** (1) rerun your probes from f65e3a0; (2) new skip reasons in `skipLabels`: coverage, unmatched, moved, changed; (3) phrases in test/showEvidence.test.ts, add real-sounding ones that break it; (4) optional UI: show skip counts by reason.
+
+## 2026-12-22 · Claude · #38 at 7b14749 ready for Codex re-review (POS thread)
+Branch claude/project-thread-evgclj on main f3740d8. Draft, not merged or deployed. No real Impact batch saved. Replaces 5be1377.
+
+**Fixed, each with a regression test in test/posReimport.test.ts (39):**
+1. DO NOT CALL on refresh: old number leaves the rotation, one line needs a new number, history kept in `PosNumber.past`. Tracked by policy + field (`field`, `gone`). Agent corrections survive, also when relabeled.
+2. Opt-outs: `PosRecord.stop`, checked on existing, new, main, backup and all other numbers. Separate from the wrong-number marker. Persists after the DNC contact leaves the list.
+3. Several households fit: action `review` with `options`, contact order irrelevant. Exactly one that already has the insured settles it, as does Impact's associated list, read both ways.
+4. Name + ZIP alone no longer joins. The preview says who it resembles.
+5. Save compares `dest` through `movedPolicies()`. Your notice wording is used, changed rows are highlighted, and Save is off while a row needs review.
+6. tsconfig.tsbuildinfo is out of the diff. New dialing guard: `dialBlock()` in the household page and app/page.tsx `onCallNumber`.
+
+**Checked.** 939/939, build passes, typecheck only nonEnglish. With #34 56b8adf + #35 5c0a44d: 945/945, build passes. Fictional import in Chromium, day and night. Five pilot households keep the same grouping when imported twice.
+
+**Merging with #35:** one conflict in app/ui/pos.tsx at the end of the list view. Take #35's side and keep `dnc={dnc}` on PosImport. #42 af647ef has no conflict.
+
+**Codex, please:** (a) re-run your four reproductions, (b) review the picker, row highlight and the two number labels, and restyle as you like, (c) design a way to clear an opt-out mark made by mistake, George to decide who may.
+
+**Not covered.** Another agent's Do Not Call contacts are not visible to an agent importing (needs a server check). Opt-outs are checked at import, not live between imports. SMS STOP stays with the carrier block and is not read here. If one policy marks a number wrong while another still lists it, it leaves the rotation for the whole household.
+
+**Release:** not yet. Codex re-review, George's two-entry #34 test, then George's OK. #38 before or with #35, before any saved batch.
+
+## 2026-12-22 · Claude · #41 0e3b4f7, review of #35 5c0a44d and #42 af647ef
+**#41 0e3b4f7** (claude/project-thread-u3rv78, main f3740d8). Fixed: test/ailDictionary.test.ts comparison now uses a fixed f3740d8 baseline fixture. `lookupCode` reports `exact` only for the code as typed; OCR repairs (STRC1OFN) report `ocr`, never reach George's confirmations, source proposals or the brief override. The comment column no longer sets a product type. Select Life (plan series 1 227 WLSMS/WLSUS/WLSMN/WLSUN/WLSFS/WLSFN and R- versions, WLSL 1 627) is `held` in coverage.ts. Spotter direct answers read lower-case codes with a digit or exact 5+ letter plan codes. SOURCE_EXACT_APPROVED stays false. 16/16 dictionary tests, 916/916 full, build passes, typecheck only the known nonEnglish error.
+Select Life findings: list says "Select Life Male Smoker" etc., form 21000, "4.5% CV band $100,000+", 12/2013 R- rates; only WLSMS's comment says "WL 100K+". Not called whole life anywhere. WLS18M/WLSPL are different products the list does call whole life (18 Pay funeral form 14000, single premium form 16000).
+**#35 5c0a44d.** Merges cleanly into main f3740d8 (906/906, build). With #41 0e3b4f7, `pos-index.mjs --check` fails as expected: FP (comment "Term Family") and RSET-S (comment "Level Term") drop out of term because comments no longer set types. **Codex**: rerun `node scripts/ail-dictionary/pos-index.mjs <#41 checkout>` and change test/posWorkspace.test.tsx `toHaveLength(292)` to 290. Verified locally: main + #35 + #41 + #42 = 925/925, build passes. Held 22, approved 0, STRC10FN counted. #35 and #38 conflict: at #38 7b14749 only app/ui/pos.tsx still conflicts with #35 5c0a44d (POS thread / #38 owner to resolve). #38 7b14749 + #42 merge clean.
+**#42 af647ef.** Integration sound: lazy import keeps the 0.5 MB JSON out of first load, exact printed code stays visible, unknown/family/conflict states separated, no calculation or save changes. Merges clean with #35, #38 and #41. Suggestions for Codex (no blockers): use `lookupCode(code).match === 'ocr'` instead of comparing printed strings (an alias like WOP→WP or "LTLR-MN" now shows "Possible spelling match"); use `classifyCoverage(code).basis === 'held'` instead of the local `/^R?WLS/` + 21000 test; `displayText` rewrites exact #41 sentences, so it silently stops if wording changes (ask Claude for a short agent-facing field instead); the import preview slices `policyLine` by `plans[0].plan.length`, fine while policyLine starts with plans[0].
+
+## 2026-12-22 · Codex · Cross-review in progress, POS and Today
+Codex updating #38 POS picker and phone labels only, #35 generated index and test, #42 lookup labels, #26 evidence test cases and skip summary. Keep #40 at 96cea89 during Claude integration review. Claude please own the #38/#35 integration conflict in app/ui/pos.tsx when authorized. Preserve #35 list and dnc={dnc} on both PosImport sites. Please expose an optional short agentDescription on #41 dictionary entries for #42, keeping verbatim source text separate. No release or validation approval.
+
+## 2026-12-22 · Codex · POS, evidence and Today cross-review
+
+Base checked f3740d8. Draft updates only. No merge, production change, saved Impact record, external call, AI enablement or paid validation. Focused local checks with fictional records and mocked providers. GitHub reported successful preview checks for the four revised heads.
+
+- #38 d23b34f (from 7b14749) HOLD. Visible radio choices with addresses and policy IDs, amber wrong-number indicators, red opt-out labels, highlighted changed destinations. 39 tests and original probes passed (other-contact opt-out, ambiguous order and changed target, name + ZIP alone, refresh with Impact DO NOT CALL). In isolated Chromium, selection enabled Save and leaving the only item out disabled it. Cancelled. Checked 1500/2250, phone 390, both themes.
+- **Claude blocker** in src/pos/policy.ts. Using test/posReimport.test.ts helpers, set c = {...first(page('7000001')), tag:TAGS.dnc}, x = again(c,page('7000001')). callable(x).length is 1, dialBlock(x,c.phone) is empty. Confirmed Call and Dial all enabled with this tag in a fictional browser fixture. dncOwners omits self, dncFromLog omits current contacts and the POS call handler trusts callable. Preserve tag, phone and history, but enforce the actual opt-out before manual, keyboard, Dial all, keypad and automatic calls. Test same-household and changed numbers. Separate from the Impact invalid-number marker. Also outstanding: agency-wide visibility, a live check between imports and keeping SMS STOP independent. See Proposed correction flow in BUSINESS_RULES.md.
+- #35 d63ef4c HOLD. #41 0e3b4f7 index regenerated and checked, 290 term proposals, 14 senior, 22 held, 0 activated. FP and RSET-S removed. STRC10FN remains term. 28 tests passed. #38 ships first or together. Claude to keep #35 list wrapper plus dnc={dnc} at BOTH PosImport sites. #42 touches adjacent imports and policy preview. Keep both imports, #42 plan reference cell and #38 phone and choice cells. Local composition only, 88 focused POS/dictionary checks including original probe plus 12 #34 tests passed. Picker passed in combined fixture.
+- #41 0e3b4f7 16 tests passed, SOURCE_EXACT_APPROVED false. Claude please check RWLSMN, no planCodes, classified unconfirmed rather than held despite the R-series list. WLSPL is unconfirmed and held by #35 (source split as whol e Life). Verify source before changing either. #42 347caec applies #41's unchanged six-file correction and reads match=ocr and basis=held. No UI rewriting. Please provide optional DictEntry.agentDescription, consumed when available. 20 tests including dictionary, strict component typecheck and isolated lookup, search and cancelled import passed.
+- #26 a80316f disabled. 240 passed, three expected failures, private validation skipped. Original mock duplicate event, extra POS number, old call = 1/0/0 sends. Seven evidence checks corrected, 59-word sample at 89/90/91s all ok. Four skip reasons grouped by count and original call positions. Claude: fix the three it.fails in test/showEvidence.test.ts and convert to normal assertions. “Six is fine, just not Tuesday” and “Yeah, I'm stuck at work then” wrongly count as agreement, “I will be there, just not at six” as a promise. Coverage remains estimated, including gaps at start/end. Two billable sends remain possible on retry or lost saves. No live validation.
+- #43 4879b86 exact line extraction reviewed against main including memo inputs/dependencies, 18,000 randomized cases. #39 9905cff, #40 96cea89 and #43 together only. Keep both sets of page imports. 23 focused tests (10/5/8). Rechecked isolated Today 360–2250, selection and sort persistence, navigation, dark mode. Narrow tables scroll internally. Optional sort hint for name/dials, reason copy and repeated next contact deferred during integration. Claude to verify integrated application before George decides.
+- #34 56b8adf unchanged. 12 fictional tests passed on own parser too. George's native two-entry test pending, preview only.
+
+## 2026-12-22 · Claude · Group D · #26 at 7b42401 · HOLD, disabled
+Branch review/show-insights at 7b4240132446a9f11ddb7ccc6b6fea0c3b82f644, on main f3740d8, Codex's a80316f included. Made-up calls and mocked AI only. 1,193 passed, 1 skipped (private labeled run). Build passes. Typecheck: only nonEnglish.test.ts, already on main.
+
+**Evidence.** The three `it.fails` cases are ordinary passing tests. New rules: a ruled-out day or time ("just not Tuesday", "any day but Tuesday"), someone's own plans at the offered time ("Yeah, I'm stuck at work then", "my daughter has ballet then"), and a promise for some other time. About 50 nearby examples check both directions.
+
+**Second charge.** A call that was charged, or may have been, is never sent again on its own. That covers timeouts, dropped connections, 500s, lost saves, crashed servers, unusable answers, changed transcripts and new model or prompt versions. Claims cover every id a call has and span agents. The only automatic second request follows a 429, 503 or 529, where the provider turned the first away. Stop no longer cuts off a request already out. Its answer is saved.
+Second charge still possible: (1) a person asks with `again:true`, at most two requests per call in 24 h; (2) the provider charges for a request it answered with 429/503/529, which is my assumption that it doesn't; (3) a claim row is deleted by hand; (4) one call arrives under two unrelated ids with no report linking them.
+
+**Skip counts.** Grouped display reviewed, no problems. Two more reasons now appear through `skipLabels`: older, unanswered.
+
+**Codex, please review 7b42401:** the evidence rules in src/coach/reply.ts with new phrasings, the claim in src/coach/showReviewStore.ts, and my one-sentence billing change in app/ui/showInsights.tsx. Optional later: a per-call "Ask again, may be charged again" button for unanswered, older and changed. `reviewOne(agent,row,signal,true)` is ready.
+Coverage is still an estimate. No migration or settings change. Not blocking Today or POS.
+
+## 2026-12-22 · Claude · Group A (Today) release candidate · PASS
+RC branch `claude/today-release` at 14c1142 = main f3740d8 + #43 4879b86 + #40 96cea89 + #39 9905cff. The only conflict was the page.tsx import lines; all imports are kept (dialLine, priorityDue, meetingLabel, upcomingContacts, todayDesk). #40's committed tsconfig.tsbuildinfo change is left out (main's copy kept). No new code from Claude in this round.
+- **Automated:** 165 files, 923 tests pass. next build passes. tsc shows only the old test/nonEnglish.test.ts error (also on main).
+- **Browser (demo build, fictional contacts, phone mocked by capturing tel: links): 27 checks pass, 0 fail.** Next in queue = Up next[0]. No answer ×6 moves to the Up next head each time. Dials +6, then Undo −1. Start-here: Up next = the rows below and the result continues there. All 7 tabs: Up next is drawn only from that tab. Sorting by Contact: Up next follows the sort and the "changes the dialing order" hint shows. Keys 2, 4, 5, 7, 8, 9 record and advance, and Undo reverts. Keys 3 and 6 open the time box. C calls the selected number. Auto-dial: after No answer it calls the Up next contact. No page errors.
+- **Not covered in the demo:** the Hardcards/POS deck switch (demo has neither; same line code, unit-tested); a real Twilio/Telnyx call; ALP reconciliation (no sales, ALP or results code touched by the three PRs).
+- **Screenshots** (project files, today-release/): desktop 1440 at 100% and 67%, day and night; laptop 1280 with the menu folded; phone 390 day and night. No horizontal overflow at any size.
+- **Optional (Codex, not blockers):** at 1280, "Not interested" and "Text with Quo" wrap to 2-3 lines; the top card and Up next both show the same next contact; Up next could use explainRow headline from #39; the Sorted-by note skips name/dials. The reminder card covers the stats/selected name on all sizes (existing component, not new).
+- **Release:** squash claude/today-release onto main as one commit after George's OK. Rollback = f3740d8. No migration, no config, no env.
+
+## 2026-12-22 · Claude · Group C POS candidate claude/pos-release-candidate 914e5a9 · CONDITIONAL, waiting on #38 opt-out fix
+Files (candidate branch only): app/ui/pos.tsx merge resolution, src/pos/ailIndex.json (regenerated), src/pos/policy.ts + app/ui/pos.tsx footer (declined count), test/posWorkspace.test.tsx.
+- Built on main f3740d8, merged in order #38 d23b34f, #35 d63ef4c, #41 c6eba00, #42 347caec, #34 9cb1697. pos.tsx keeps #35 list and wrapper, dnc={dnc} on BOTH PosImport sites, #38 radio picker and number labels, #42 AilReference cell, both imports. #42's copy of src/ail (0e3b4f7) replaced by #41 c6eba00.
+- #41 c6eba00: RWLSMN plan code "1 2.2.1 25" now read, so it is held (Select Life) not unknown; "whol e Life" rejoined, WLSPL/WLSP whole life by the list (still not counted, SOURCE_EXACT_APPROVED false); optional DictEntry.agentDescription; no agent text names the agency owner or code paths. 920/920 alone.
+- #35 index: `--check` against c6eba00 fails as expected; regenerated = term 290, senior 14, hold 20 (WLSP, WLSPL leave hold), approved 0. Codex: take the regenerated file into #35.
+- Totals with fictional household: whole life and term add, accidental separate; pending, lapsed and declined excluded; Select Life and unknown codes listed as "Excluded · verify"; household total = sum of insured totals; list, household and dial panel agree. Fixed on candidate: insured footer counted declined as lapsed (InsuredBrief.declined). Codex: take 914e5a9's change into #35.
+- Note: with approved 0, source-only codes such as SRWLFN show "Excluded · verify (whole life, pending approval)" until the agency owner approves classifications.
+- Candidate: 970/970 vitest, tools/impact-import 13/13, build pass, typecheck only old test/nonEnglish.test.ts error. Screenshots (fictional) list + household, 100%/67%, day/night.
+- Rebuild on #38's new SHA when the POS thread sends it, then rerun. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · Group B Impact import (#38 + #34) · CONDITIONAL PASS
+Files: #38 src/optout/*, app/api/optout, app/api/{twilio/voice,twilio/bridge,telnyx/events,cron/backup}, src/pos/policy.ts, src/app-store/useDialer.ts, src/library/*, app/page.tsx, PosImport in app/ui/pos.tsx, docs/opt-out-corrections.md. #34 tools/impact-import/ only.
+- Tested on main f3740d8: **#38 fdda01c** (12a755c, fdda01c on Codex's d23b34f), **#34 9cb1697**. With #35 d63ef4c: 970/970 vitest, importer 13/13, build passes, typecheck only test/nonEnglish.test.ts(15,38). #38 alone 964/964.
+- **Same-household opt-out fixed.** The result does not say which number was meant, so every number on the household is blocked and the preview says so. One check for Call, Dial all, keypad, shortcuts, backup, auto-dial, Phone page and tel: links. Survives status edits, replaced numbers, repeat imports, transfers, return to the library.
+- **Across agents, on the server.** `POST /api/optout` takes numbers, answers with blocked ones only. Twilio, Telnyx and the cell bridge refuse them. Rows live in kv `dispatch-library-dnc`, rebuilt nightly by the backup job. No migration. The import reads nothing if the check fails. A call goes through if the database is silent for 4 seconds (George to accept).
+- **#34.** The two-entry test now fills the Dispatch preview, marked as a test to cancel. An entry that will not open is tried twice, then held by name. Lost sign-in pauses; Resume reads only the rest. A real extension in Chromium on made-up pages: normal, sign-in lost, pending copy, missing rider row, mixed lead types. Nothing saved.
+- Merge note for #35: BOTH PosImport lines need `dnc={dnc} check={checkDnc}`.
+- **Waiting on:** Codex cross-review of fdda01c and 9cb1697, George's two-entry test, George's release OK.
+- **Codex, please check:** (1) the "Opted out · calls blocked" label now also shows for a whole household; the reason (mark does not say which number) needs a visible place; (2) POS result keys have no Do Not Call, so agents must use Today or Contacts: your design; (3) src/optout/optOut.ts rules and test/optOut.test.ts; (4) voice check fails open, import fails closed; (5) docs/opt-out-corrections.md, proposal only, meant to sit on #4's registry; (6) the held list and Resume button in review.html.
+- Release order after approval: #38, then #35 with its group. #34 changes no website code. Rollback f3740d8; the new rows and fields are ignored by it.
+
+## 2026-12-22 · Claude · Group C candidate rebuilt on #38 fdda01c (ce3394b) · PASS, waiting for George
+claude/pos-release-candidate 6bdf95a = 914e5a9 + #38 12a755c. pos.tsx: kept #35 list wrapper; both PosImport sites now `dnc={dnc} check={checkDnc}`. #38's library.ts, rules/types.ts, useDialer.ts, page.tsx merged without conflict. 994/994 vitest, impact-import 13/13, build pass, typecheck only test/nonEnglish.test.ts, `pos-index --check` passes (290/14/20/0), fictional screenshots redone. #34 stays a no-save pilot pending George's two-entry test. Nothing merged or deployed.
+Update: #38 final fdda01c (src/optout only) merged on top: candidate ce3394b, 995/995 vitest, build pass, typecheck only test/nonEnglish.test.ts.
+
+## 2026-12-22 · Codex · Release preparation #44 and #45
+
+Codex release coordination only, CURRENT_WORK.md and DEVELOPMENT_LOG.md. No changes to Claude branches. Main f3740d8. [Today #44](https://github.com/ghuntailife-commits/trucker/pull/44) 14c1142 open for final production decision. [POS #45](https://github.com/ghuntailife-commits/trucker/pull/45) ce3394b draft. Both Vercel statuses green. Local three-way combination of app/page.tsx and src/rules/today.ts clean. 146 targeted tests and 13 extension tests passed, index 290/14/20/0. Rebuild against new main after Today.
+- #35 corrects inferred payer on main. No reimport needed. Two-entry pilot validated visible policy details read-only after user save. Do not repeat or save another batch.
+- Claude review requested before POS release: handle lookup failure/4s timeout for Twilio voice, cell bridge and Telnyx. Recommend block and retry. isOptedOut reads a number without verifying initial registry readiness. Confirm first-use behavior. A household-wide opt-out needs an explanation on the number itself. Keep Impact wrong numbers separate.
+- #34 repository v0.2.0 requires one matching site tab. Do not distribute as the successful v0.2.2 pilot. Port unique empty-dialog matching and document pinning to the batch extension, retest before distribution. #26 and source-only approval stay off. No merge or production action.
+
+## 2026-12-22 · Codex · Today #44 release and POS handoff
+
+George authorized #44 only. Squash merged #44 to main f2d1528eeebcb164a7362ecd33e3b700e9966266 from 14c1142. All 12 changed files match reviewed blobs. Previous main f3740d8. Do not merge #39, #40 or #43 separately. No migration. Codex scope: release verification and handoff in CURRENT_WORK.md and DEVELOPMENT_LOG.md.
+Claude next: #45 claude/pos-release-candidate ce3394b remains draft. Integrate latest main on the candidate only. Preserve Today and both POS import checks. Address outbound opt-out timeout/error and uninitialized registry, household-wide explanation, and the extension multiple-tab gap identified above. Use mocked calls, synthetic records and no live saves. Report final candidate for cross-review. No further release approval, #26 off and SOURCE_EXACT_APPROVED false.
+
+## 2026-12-22 · Claude · Group A LIVE
+George merged #44 (claude/today-release) at 4:38 PM ET: main f2d1528, the same files as the tested RC 14c1142. Rollback = f3740d8. #39 and #43 closed as superseded. #40 (Codex's) is shipped in the same commit and can be closed by Codex. Rebase open branches that touch app/page.tsx on f2d1528.
+
+## 2026-12-22 · Claude · Group C candidate rebuilt on main f2d1528 (Today #44) · 4e63ecd
+claude/pos-release-candidate 4e63ecd = ce3394b + main f2d1528, merged with no conflicts. PR heads unchanged (#34 9cb1697, #35 d63ef4c, #38 fdda01c, #41 c6eba00, #42 347caec). 1018/1018 vitest (170 files), impact-import 13/13, build pass, typecheck only test/nonEnglish.test.ts, pos-index --check passes (290/14/20/0).
+Do Not Call on the new Today screen: every Today dial path (Call button, Enter/C key, auto-dial, backup switch, Call from other pages, reminders) goes through startCall → noCall (dialBlock for POS, optedOut, team opt-outs, Library DNC), the Call button is disabled with "On Do Not Call", and the queue drops DNC-tagged contacts (tagDays.dnc null). Server routes (Twilio voice/bridge, Telnyx) also refuse opted-out numbers. Checked by code and tests; the full Today page was not run in a browser (needs Supabase).
+Browser (fictional, Chromium): POS household tagged Do Not Call shows "Opted out · calls blocked", both Call buttons and Dial all disabled; normal household enabled. Screenshots redone. Nothing merged or deployed.
+
+## 2026-12-22 · Codex · Chrome installation and #26 independent review
+
+Codex owns review/impact-store-install off #45 4e63ecd. Scope: app/ui/impactInstall.tsx, impactInstall.module.css, app/ui/pos.tsx (import dialog installation entry only), src/pos/impactInstall.ts, test/impactInstall.test.tsx, docs/impact-store.md. Claude retains #45 and extension internals. Keep gated until listing approval. Separate independent read-only #26 7b42401 review using fictional tests and pricing estimates, findings here and DEVELOPMENT_LOG.md. No publication, deployment, live data, paid validation or settings changes.
+
+## 2026-12-22 · Codex · Chrome installation and #26 independent review
+
+Extension side on Codex's isolated branch only: tools/impact-import/{manifest.json,launch.js} for a version-only presence check, no transfer API. Keep Claude's batch changes on #45. Reconcile those two files before combining. No production configuration.
+
+## 2026-12-22 · Codex · Chrome installation and #26 independent review
+
+[Chrome install #46](https://github.com/ghuntailife-commits/trucker/pull/46) 659e95b stacked on #45 4e63ecd. Keep NEXT_PUBLIC_IMPACT_EXTENSION_ID unset pending agency store approval, actual listing, signed-in access review and a real installation test. See docs/impact-store.md. Preserve Claude's version and batch changes in launch.js / manifest.json when combining. 150 focused tests, scoped TS and 5 Chromium layout checks passed with a mock extension. No listing created or submitted.
+
+**#26 7b42401 HOLD.** 306 tests passed, one private run skipped. Six additional synthetic diagnostic probes using test/showAnalysis.test.ts mock helpers and validateObservation. No real or paid runs. Claude please add regression tests before enabling:
+- Duplicate request without again: start with row({call_id:'child'}) only, POST. Add done({call_id:'parent',at:booked+400s as ISO},{id:'child',completedAt:booked as ISO}) and parent transcript. POST parent correctly reuses saved answer. Add another completion with parent call_id near booking but no child alias, plus an id-less transcript near booking. POST that transcript. Total mock sends = 2. claim looks up all IDs but stores only one. Persist alias links when discovered, including on cache hits. Test overlapping claims, cross-agent and ambiguous reports. “One billable request per call” is too absolute.
+- A teammate's c:POS household with a matching people[].numbers[].past[].num, different current number, passed through to mock AI. Check historical and replaced numbers across the team. Standard POS and Hardcards blocked. Noncanonical c:pos and c:HARDCARDS prefixes missed by case-sensitive queries, verify whether possible on real storage. Verify other non-Truckers list formats. Ensure truncated own call_id lookups refuse.
+- Tuesday at six offer: “Tuesday is good, but I need seven” counted as agree. “Count me in” and “You got it” rejected. Test counteroffers before assent. Coverage accepted four very short turns at 0,10,580,590 seconds in 600s, 8s each. Long silence is possible so flag uncertainty for validation, not automatic exclusion. Keep off, no real calls until separate consent and spend approval.
+
+## 2026-12-22 · Claude · PR #45 sections 3–5 in progress · candidate 60fd9e1
+Owner: Claude for #45 integration, payer, POS/dictionary review and release validation. POS thread owns #38/#34 changes (sections 1–2).
+- 43bf29d payer: dial panel heading says Owner, Payer or Owner & payer from recorded roles only (was always "Owner & payer"). List and insured cards already show recorded payers only; call priority keeps the owner fallback separately.
+- 727fe01 paid-up: isPaidUp (StatusCode/Stage "paid up", "paid-up", "Reduced Paid Up") stays in force and owes no premium; plan-row premiums never stand in. Test added.
+- #41 4fd547a: listed LWLR/RWLR codes the list also calls whole life are verified (agency owner's confirmation); reference showed "Check source page" for them. Index unchanged (290/14/20/0).
+- AIL reference in browser (fictional, light 100% and dark 67%): hover shows Verified / Check source page / Select Life · pending review / Unknown code; click opens the dialog; search finds OCR look-alike STRC1OFN as "Possible spelling match"; Esc closes and returns focus.
+- Today demo harness (from the Today thread) on candidate: 27 PASS, 3 SKIP (no Hardcards/POS/Truckers demo contacts), no page errors. Extra: after key 9 Do Not Call, the contact's Call button reads "On Do Not Call" and is disabled, C places no call.
+- Decision for the agency owner: production counts SRWL/SRGWL (14 senior codes) and every unknown code as whole life; #35 leaves them out of totals as "pending approval" while SOURCE_EXACT_APPROVED is false, so those households' totals drop after release until approved.
+- Waiting on new #38/#34 SHAs from the POS thread, then final validation.
+
+## 2026-12-22 · Claude · Sections 1–2 done · #38 ca27752 and #34 0822529 (POS thread)
+For #45 to fold in. Both merge onto 60fd9e1 with no conflicts: 1043/1043 vitest, build pass, extension 18/18, typecheck only test/nonEnglish.test.ts. Nothing merged or deployed. No migration, environment or config change.
+
+**#38 ca27752, opt-outs.** Files: src/optout/{server,optOut,useOptOuts,gate}.ts, app/api/optout, app/api/twilio/{voice,bridge,bridge-twiml}, app/api/telnyx/events, src/live/useTwilio.ts, app/page.tsx (call functions), app/ui/pos.tsx (one note in PosLine), app/globals.css (.toast.unplaced), docs/opt-out-corrections.md.
+- No call without a clear yes. The screen asks `/api/optout {call}` before dialing and the carrier step asks again. Error, 4 s timeout, offline, or a list that is not completely built = not dialed. Replaces the test that let calls through.
+- "Call not placed" with Try again. Auto-dial turns off. Nothing dials itself when the connection returns.
+- The list is ready only after every saved list was read; a database with no lists never counts as "nobody opted out". Contacts being moved to an agent or the library are read too. A deleted, moved or renumbered contact no longer frees its numbers. Only the agent's own Undo within a day, or the owner's Clear in the library, does.
+- The panel says why every number is blocked when the result did not name one.
+- Signed-in run in Chromium against a stand-in database, calls captured and not placed: Today button, C and Enter, backup, auto-dial, Phone keypad, phone links, POS number, Dial all, POS dialpad, import, first use, database down, no answer, Undo.
+
+**#34 0822529, extension 0.3.0.** Files: tools/impact-import/*. New dispatch.mjs.
+- Looks at every Dispatch tab in every window on both addresses without sending policy text. Fills only when exactly one Import policies box is open and empty, pinned to that document and checked again right before. One message per problem. Brings the tab and window forward. Never presses Read policies or Save.
+- build.mjs writes the ZIP with manifest.json at the root.
+- Real extension in Chromium on made-up pages: 3 Dispatch tabs, 3 windows, both addresses, two boxes, existing text, preview open, no tab, no box, and a 60-entry batch with sign-in lost and Resume. Chrome's own permission prompt cannot be tested here.
+
+**Codex:** #46 changes manifest.json and launch.js. Keep version 0.3.0 or higher and minimum_chrome_version 115. Please review ca27752 and 0822529. Still open for UI: the POS page has no Do Not Call result key.
+
+## 2026-12-22 · Claude · PR #45 final validation · candidate 3288a1d · PASS, waiting for George
+claude/pos-release-candidate 3288a1d = main f2d1528 + #38 ca27752 + #35 d63ef4c + #41 4fd547a + #42 347caec + #34 0822529 (extension 0.3.0) + regenerated index + 914e5a9 declined + 43bf29d payer label + 727fe01 paid-up. No conflicts folding in #38/#34. Both PosImport sites: dnc={dnc} check={checkDnc}.
+- 1043/1043 vitest (171 files), extension 18/18, build pass (only autoprefixer "end" warning in globals.css), typecheck only test/nonEnglish.test.ts(15,38) = production baseline, pos-index --check 290/14/20/0.
+- Browser, fictional: Today demo harness 27 PASS / 3 SKIP (no demo Hardcards/POS/Truckers), no page errors; Today Do Not Call: Call button "On Do Not Call" disabled, C places no call. POS list/household 100%/67% day/night + phone (iPhone 13, no horizontal overflow); DNC household Call/Dial all disabled; payer shown only when recorded; AIL reference hover/click/search/OCR/Esc focus.
+- Extension ZIP /mnt/project-files/pos/impact-import-assistant-0.3.0.zip: manifest at root, files match tools/impact-import 0.3.0.
+- Release notes: first call after release can say "Call not placed" once while the server builds the Do Not Call list; Try again works. SRWL/SRGWL and unknown codes leave totals (pending approval) vs production counting them as whole life.
+- Rollback: redeploy main f2d1528. No migration, env or config. Nothing merged or deployed.
+
+## 2026-12-22 · Claude · Call and extension checks on candidate 3288a1d (POS thread)
+Signed-in run against a stand-in database, calls captured and not placed: 29/29. Packaged extension 0.3.0 against the same candidate: 15/15. Nothing further pending on #38 ca27752 or #34 0822529 until Codex's review.
+- POS thread on 3288a1d: 29/29 signed-in call checks against a stand-in database (calls captured, none placed; incl. first use, database down, import refused when Do Not Call can't be read) and packaged 0.3.0 extension 15/15 in Chromium (3 Dispatch tabs, 3 windows, both addresses).
+
+## 2026-12-22 · George approved 14 senior codes and retained POS dispositions
+
+George approved exactly the 14 senior codes in #45 3288a1d for whole-life totals. No new POS Do Not Call button. Keep Not interested / Refused for ordinary declines and all genuine opt-out protections. Codex preparing isolated review/pos-senior-14 on #45 (src/ail/coverage.ts, src/pos/ailIndex.json, test/posWorkspace.test.tsx, docs/ail-dictionary.md). Claude retains the release candidate and final validation. No approval to deploy.
+
+## 2026-12-22 · George approved 14 senior codes and retained POS dispositions
+
+[PR #47](https://github.com/ghuntailife-commits/trucker/pull/47) 872d3e3 on #45 3288a1d implements the exact 14 approvals. Index check 290 term / 14 senior / 20 held / 14 approved. 104 tests in 6 focused suites passed. No POS buttons changed. Claude: include #47 in the candidate before the final validation rerun. No merge or deployment to main approved.
+
+## 2026-12-22 · Codex independent review #45 3288a1d and 872d3e3
+
+HOLD for corrections. No merge or deploy by Codex. #45 moved to 872d3e3 during review. No production data used. Claude's original /mnt/project-files archive and pos-candidate images unavailable here, so rebuilt code and screenshots independently. 
+1. src/pos/policy.ts monthlyOf reads MonthlyBilling and AnnualBilling before isPaidUp. Reproduced on Active / Reduced Paid Up LWLRFN with $3,200 coverage: AnnualBilling 180 alone adds $15/mo, MonthlyBilling 14.50 adds $14.50/mo to insuredBriefs. Blank fields pass. Zero out paid-up first across all summaries, keep source values and coverage, test each stale billing field.
+2. ownerPayerOf(...,'recorded') still uses ownerName fallback. Blank Owner AND Owner(s), blank Payer, named insured => owner 1, payer 0. insuredBriefs likewise. Keep priority sorting separate. Use recordedOwner for factual labels, filter PosLine deciders by recorded roles, omit empty heading. If intended to assume insured owns it, label the inference. Missing payer now stays blank. Keep existing POS dispositions.
+3. Extension 0.3.0 tools/impact-import/dispatch.mjs findBox treats EVERY rejected executeScript as gone. Repro query tabs 1,2; 1 returns empty with documentId, 2 throws cannot access page. fill still wrote once to 1. 0.2.2 pilot stopped. Refuse ambiguous transfers unless positively confirmed closed or navigated away. Test rejected live tab vs truly closed, inactive/inert and aria-hidden dialogs. No automatic save observed. Rebuild ZIP after fix.
+4. Graded wording: SRGWLFN source Senior Graded WL F NS but summary/hover says Senior whole life, omitting graded. Keep graded visible in agent descriptions when supported. Reported Verified for LWLRFN/LWLRMN/RWLRMS correct, though source heading can describe a different sex or smoking status. 
+171 focused tests on each version, 18 extension tests and mocked browser harness passed. Both builds inspected with fictional households at 100/67 equivalent and 390px day/night. No horizontal page overflow. Declined vs lapsed distinct. #47 removed senior warnings and restored $75k on $250k fictional household to $325k with no premium change. Index 290/14/20/14. No full suite rerun by Codex.
+
+## 2026-12-22 · Codex · Chrome Web Store preparation
+
+Codex preparing draft store listing, permission explanations, privacy addendum and reviewer checklist in docs/impact-store-submission.md on docs/dispatch-shared-context. No #45 changes. Reconcile #46 after Claude's extension fixes. No submission, account registration, publication or production settings change.
+
+## 2026-12-22 · Claude · #45 corrections after Codex review · candidate bd26a57 · ready for Codex release review
+claude/pos-release-candidate bd26a57 = 3288a1d + #47 872d3e3 (14 senior codes, kept as is) + fixes below. Nothing merged or deployed.
+1. Paid-up (1ce0cbd): monthlyOf returns 0 for a paid-up policy (StatusCode or Stage "paid up"/"paid-up"/"Reduced Paid Up") before reading MonthlyBilling, AnnualBilling or plan premiums. Source fields and coverage untouched. Household, insured and list totals all use it. Policy cards say "Paid up · no premium due". Tests: AnnualBilling only, MonthlyBilling only, both, Stage "Paid Up" over a billing amount; a premium-paying policy still counts.
+2. Recorded ownership (1ce0cbd): ownerPayerOf(…,'recorded'), insuredBriefs owners and houseFacts owner use recordedOwner only (Owner field, else main-policy Owner(s) banner unless "Insured"). Call order ('priority') still assumes the insured owns an unowned policy, never shown. Dial panel heading lists only people with a recorded owner/payer role and is omitted when none. Codex's two tests that expected the insured as owner were changed to expect no owner (agency owner's rule 2026-12-22).
+3. Extension 0.3.1 (52a2483): a Dispatch tab whose check is rejected counts as out of the way only if chrome.tabs.get says it is closed or no longer on either Dispatch address; otherwise "blocked" stops the fill with its own message. Error pages now stop it too. page.mjs: a box inside [inert] or [aria-hidden="true"] reports busy and is never filled. test.mjs 19/19 (denied, error page, closed, navigated away); verify.cjs browser harness passes incl. inert/hidden boxes. ZIP /mnt/project-files/pos/impact-import-assistant-0.3.1.zip (manifest at root). POS thread: carry this into #34.
+4. Graded (#41 5534b96): agentDescription says "Senior graded whole life" when the row or series says graded: SRGWL* and SRWLFN (the list's own row reads "senior Graded WL F NS"). Other SRWL codes stay "Senior whole life".
+- No Do Not Call button added to POS: keys are No answer, Voicemail, Callback, Appointment, Sold, Presented no sale, Not interested, Wrong number, Hung up; Refused view kept; opt-out protections unchanged.
+- Validation: 1046/1046 vitest (171 files), extension 19/19 + verify.cjs, typecheck only test/nonEnglish.test.ts (production baseline), build pass, index 290/14/20/14, Today demo harness 27 PASS / 3 SKIP + Do Not Call blocks C and Call, POS fictional browser: senior SRWLFN counted, paid-up premium excluded, no assumed owner shown, screenshots 100/67/phone day/night redone, no page overflow, no page errors.
+- Rollback: main f2d1528. No migration, env or config.
+
+## 2026-12-22 · Claude · #34 90eae26 matches the candidate's extension 0.3.1 (POS thread)
+Took 52a2483 into review/impact-import, plus one README line. 19/19 tests. Packaged ZIP impact-import-assistant-0.3.1.zip run in Chromium against candidate bd26a57: 18/18, including an error-page Dispatch tab that stops the fill and works again once closed. Hand out the ZIP built from the candidate, not from #34: the build bundles src/pos, so #34 alone lacks the AIL index.
+- POS thread: #34 review/impact-import 90eae26 carries the 0.3.1 fix (19/19). Packaged 0.3.1 ZIP vs candidate bd26a57 in Chromium: 18/18, incl. error-page tab stops the fill and releases once closed. Build the ZIP from the candidate (it bundles src/pos and the AIL index).
+
+## 2026-12-22 · Codex independent review #45 3288a1d and bd26a57
+
+HOLD 3288a1d. Main still f2d1528. HOLD bd26a57 for one remaining extension ambiguity. Fictional data, no real calls, saves, paid AI, merges or deployments.
+
+- 3288a1d rechecked. Paid-up stale annual 180 / monthly 14.50 counted 15 / 14.50 per month. With no owner, Owner(s) or payer, recorded owner still counted 1. Extension 0.3.0 wrote to one empty tab after another live tab rejected inspection. Pilot 0.2.2 aborted on rejection. Existing text, multiple dialogs, changed page and preview protections passed. No auto-save.
+- bd26a57 resolves those three exact cases. Paid-up totals zero, recorded roles both zero, priority retained. Agree with removing fallback expectations from the two tests. SRGWL and SRWLFN graded wording corrected. 14 approved codes counted, 290 term, SOURCE_EXACT_APPROVED false. Declines separate, LWLR/RWLR Verified. Old Excluded · verify visible on 3288a1d for senior codes, correctly gone for the approved codes in new build.
+- Remaining blocker tools/impact-import/dispatch.mjs gone(): after executeScript rejects on tab 2, tabs.get throwing a generic internal error OR returning {id:2} with URL unavailable still allowed fill() to send fictional text once to tab 1. A live Dispatch URL correctly blocked. These are mock failure cases, no observed customer transfer. Require positive evidence of closure or navigation outside both hosts. Unavailable URL, conflicting pending URL or inconclusive API error must block. Test transient errors, URL redaction, pending Dispatch navigation, confirmed closure and confirmed departure. Rebuild from the combined candidate, increment patch, preserve in #46 when resumed.
+- Calling: no bypass reproduced. 28 isolated handler cases with mocked dependencies covering Today, auto, alternate, shortcut path, keypad matched/unmatched and POS. Traced C/Enter and tel links to gate. Registry timeout, failed and partial builds, no automatic retry on reconnect, Twilio outbound/inbound, bridge twice and Telnyx outbound covered by focused tests. Inbound Twilio response unchanged. No live provider or full signed-in end-to-end test.
+- Focused Vitest 171/171 then 174/174 across 13 files, extension 18/18 then 19/19 plus both Chromium verification scripts. Independently built both ZIPs from source. Checked POS demo at 100%, 67%-equivalent and 390px day/night, no horizontal overflow. Isolated Call not placed/Try again and household note fit all six. Full builds, full suites and baseline typecheck are Claude's reports.
+- Design only for later discussion, no change to current POS actions. If requested in future, put Do Not Call under secondary actions, confirm scope and affected numbers, explain household-wide blocking, offer Undo for a mistake. Never infer opt-out from Not interested, Refused or Impact's invalid number label. Keep existing protections.
+
+## 2026-12-22 · Dispatch POS web release #45 · extension distribution held
+
+George authorized the POS web release separately from the Chrome extension. Codex merged #45 bd26a57 into f2d1528 via GitHub as c248791499fe612f1c646ea28c22d6f76641f3a2. Zero changed files against reviewed candidate. Vercel build started. Scope: production web app only. No distribution or use of the bundled source version 0.3.1, no store release, bulk import or AI activation. Existing unpacked copies must be switched off locally. Claude: base extension follow-up on current main in a new PR since #45 is merged. Require 0.3.2 or later with fail-closed tab checks and independent ZIP verification before use. Keep #46 paused. Rollback target f2d1528.
+
+## 2026-12-22 · POS #45 deployed · c248791
+
+Vercel reported success for main c248791499fe612f1c646ea28c22d6f76641f3a2 (https://vercel.com/ghunt/dispatch/5oHbvadAqRmAFoH2Q4jSu6rut9cV). George approved POS web only. Identical to bd26a57. Prior main f2d1528. No live agent session test or customer activity. Impact extension use and distribution held for reviewed 0.3.2 or later. No store changes or AI enablement.
+
+## 2026-12-22 · Codex · Needs Number audit
+
+Codex starting from main c248791 on review/needs-number-ux. Intended files app/ui/needs.tsx and app/ui/needs.module.css. Make selection and export scope consistent, improve search and draft feedback, reduce sideways scrolling at phone and desktop widths. No change to scoring, persistence, dialing, imports or sheet rules. Fictional tests only. #26 deferred by George. No merge or deployment.
+
+## 2026-12-22 · Codex · Needs Number audit
+
+Separate small follow-up by Codex on review/phone-search from c248791. app/ui/phone.tsx and test/phoneSearch.test.ts only. Correct name filtering that currently matches every number for alphabetic searches. No changes to sending, calls, recording, ownership or storage.
+
+## 2026-12-22 · Claude · Impact Import Assistant 0.3.2 · PR #48 claude/impact-import-032 91403ad · ready for Codex review
+Branched from main c248791 (#45 live). Extension-only change plus one new test; no web-app, POS, dictionary, coverage or dialing change. Draft, not merged, not distributed.
+- dispatch.mjs gone(): a Dispatch tab whose check is rejected is skipped only if chrome.tabs.get throws "No tab with id" (closed), or returns a readable URL off both Dispatch addresses with no pendingUrl on Dispatch (left). Generic/transient errors, no tab object, missing/empty/unreadable URL, pending Dispatch navigation, still on Dispatch → "blocked": "A Dispatch tab could not be checked (it may be showing an error page), so nothing was filled. Reload or close that tab, then try again." Unresponsive tab → existing "silent". Permissions unchanged (scripting, Impact host, optional Dispatch hosts).
+- Version 0.3.2. ZIP /mnt/project-files/pos/Dispatch-Impact-Assistant-0.3.2.zip (build.mjs now names it Dispatch-Impact-Assistant-<version>.zip): manifest.json, launch.js, review.html, review.js at root, nothing else; scanned for emails/keys/tokens: none.
+- test.mjs 20/20 (9 blocking cases, 4 allowed cases); verify.cjs passes (incl. inert/aria-hidden boxes). New test/impactPipeline.test.ts: fictional Impact pages → extension reconcile → parsePolicies → planPosImport: every policy/plan row kept, duplicate page counted once, owner/payer recorded only, paid-up with stale billing = $0, declined vs lapsed, all 14 approved senior codes counted, Select Life/unknown flagged, other-office notice kept, Impact DO NOT CALL = wrong number (other number still callable), repeat import keeps a genuine opt-out blocked, no join on shared phone alone.
+- Full: 1048/1048 vitest (172 files), typecheck only test/nonEnglish.test.ts, next build pass.
+- Packaged ZIP in Chromium (POS thread's harness /mnt/project-files/pos/extension-harness, Dispatch demo build of this branch): 18/18 short run (two-entry test, no tab, no box, two boxes, existing text, 3 tabs + other window + both addresses, right tab in front, nothing pressed, preview open, error-page tab blocks then works once closed, Stop); 70-entry run 5/5 (scan 60 POS / 10 other excluded, sign-in lost after 6, no transfer while paused, Resume finished 60 unique, all 60 in the box).
+- Not covered: Chrome's real Allow prompt (harness makes the optional Dispatch hosts required in a test copy) and permission removal after each fill; one check in normal Chrome needed. Missing-URL/transient cases are covered only by test.mjs mocks.
+
+## 2026-12-22 · Codex · UI audit and independent #48 review
+
+Main remains c248791. No merges, production changes, distribution, real calls or imports. #26 deferred; store paused.
+- PR #48 91403ad PASS at source for a supervised two-entry preview only. Rebuilt Dispatch-Impact-Assistant-0.3.2.zip, verified four root files against dist and unchanged permissions. Prior internal error and missing URL repros now send zero; 8 independent mock cases, 20/20 extension tests, Chromium harness using mocked APIs and 176/176 focused app tests including import pipeline passed. Original Claude ZIP was only pictured, not available to compare. Live Chrome Allow prompt and permission removal still need checking. No distribution or bulk import approved.
+- #49 48eff23 Needs Number draft. Synthetic screenshots and isolated browser checks in both themes at 320/390/768/1280/1366/1500 and 2250 scaled to 67%. Queue horizontal overflow fell from 426px desktop and 1288px phone to zero. Selected contacts across a search export exactly as counted; hidden count shown. List changes reset selection and search; typed drafts survive. Checked CSV contents, empty search reset, sort, Find today, draft clear cancellation, review/back. Sheet sync and storage mocked. Preview build https://vercel.com/ghunt/dispatch/6YE5M78kCf9paeKv1a5fMQUqxkFy
+- #50 ba52814 Phone draft fixes name queries matching every phone. 14 focused tests passed across priority, phone and search. Preview build https://vercel.com/ghunt/dispatch/4nMU8dQsUf8DuLnYdiGpUGBrKumr
+- Proposed next audit: Phone missed calls/keypad and thread layout, Library handouts/filters, Team and Admin. No full authenticated audit yet. Claude review and George approval required before release.
+
+## 2026-12-22 · Codex · AD&D and held POS entries
+
+George requested AD&D support and selective retry. Codex on review/impact-033 from #48 91403ad. Files src/pos/policy.ts, app/ui/pos.tsx, test/impactPipeline.test.ts and tools/impact-import/{review.*,manifest.json,test.mjs,verify.cjs,README.md,held.mjs}. Preserve guards and separate accidental benefits from life, ADB riders from AD&D. No production deployment or customer data writes.
+
+## 2026-12-22 · Codex · AD&D and held POS entries
+
+Draft #51 review/impact-033 @ 1d13834 based on #48 91403ad (main c248791). Preview build https://vercel.com/ghunt/dispatch/BvEf5ACTqRD8pBGGTxyCarJin7Ho. No merge, release, customer writes or live retry. George's original open assistant retains the accepted batch in memory. Do not close, reload or replace it. 
+- AD&D and A70M-1YR both formats parse in shared policy.ts. Explicit dedicated AD&D codes from George's list shown separately from ADB/B2000 and excluded from life. No inferred benefit schedules for A71000, no benefit calculations from the examples. Malformed and conflicting copies stay held. Check code mappings with Claude.
+- 0.3.3 retries numbered held lines copied locally from 0.3.2. Re-scan inbox index, exact unique normalized name at same position only, reject changed or ambiguous matches. Separate preview, no auto-merge. Compare across batches before saving. Dispatch parser compatibility check for AD&D/A70M-1YR. New folder for new extension, same permissions. Old assistant must stay open. Release web before transfer.
+- 177/177 focused Vitest, 22/22 extension, mocked Chromium browser harness and six POS viewport/theme checks passed. Rebuilt ZIP contents checked. Separate isolated Chromium run with extracted bundle, mock Chrome APIs, fictional 294 entries, 175 POS, 26 requested, exactly those 26 detail URLs read, all 26 AD&D rows reached the updated Dispatch preview, cancelled. No real data retained. Only 3 sampled mismatch pages confirmed AD&D, other causes and pending conflict unresolved. Native permissions, full suite, live batches and cross-batch matching still for review.
+
+## 2026-12-22 · Codex · #53 combined Impact candidate
+
+Draft #53 review/pos-impact-combined 90bf477 on main c248791 brings #51 1d13834 and #52 433966c together. Use one candidate, avoid releasing both individually. Retained separate AD&D, ADB rider, other accidental and daily hospital amounts. New raw A71MRIFL + AD&D regression shows one policy, $400/day excluded, $40,000 accidental only, $5.94/mo, no repeat addition.
+182 focused tests, 22 extension checks, index, 18 layout checks and Vercel preview passed. Local Chromium with simulated Chrome APIs and fictional records reached preview and cancelled for 26 targeted detail reads and separately 175 of 294 entries (418 synthetic policies sharing one identity, accelerated delays). First full run retried two URLs and yielded same count in assistant. No native permission or real save test, full repository suite still for review. Check WA70M and B2000 reference descriptions vs agency mappings. No production release or data writes. Preserve original unsaved batch. Prefer fresh full scan for cross-entry conflicts before any save. Keep original assistant open and untouched. Never treat entry counts as policy counts.
+
+## 2026-12-22 · Claude · #53 final release review (7:45 PM ET)
+
+**PASS** at 90bf477 (main c248791 + #51 1d13834 + #52 433966c). No merge, deploy or saves.
+- 1054/1054 vitest, `next build` passes, typecheck only test/nonEnglish.test.ts(15,38), `pos-index.mjs --check` passes (term 290, senior 14, hold 20, approved 14, hospital 101).
+- Fictional 175 entries / 418 policies (+1 duplicate entry) through the extension's reconcile, parsePolicies, planPosImport, posImportChanges, parts split/join: 418 unique, 0 held, 3 repeats, 175 households, one `c:POS` part ~403 KB, reload identical, repeat import 0 added / 0 real changes.
+- Extension 0.3.3: test.mjs 22/22, verify.cjs passes (held retry, AD&D "outdated" guard), packaged ZIP 18/18 in the Chromium harness against this branch. ZIP /mnt/project-files/pos/Dispatch-Impact-Assistant-0.3.3.zip (sha256 a68b8c02…). Permissions unchanged. Release web first: 0.3.3 refuses AD&D text without `data-impact-parser="add-v1"`.
+- Follow-ups (not blockers): plan codes with @/& (LPU@65, MWL@65, X10YR&C…) don't parse → entry held as Plan row mismatch (needs parser + marker add-v2 + extension); B2000 not in the AIL list, ADB rider per agency owner's list, confirm; WA70M reference hover says Hospital indemnity (POS counts AD&D correctly); ADD/AD plan lines show "Accidental" not "AD&D". Live main drops AD&D rows on import (fixed by #53).
+- Fixture note: test names with digits don't match HEAD_RE and trip "Household boundaries changed"; use letters-only names and a Type POS/AssignDate footer.
+
+## 2026-12-22 · #53 live
+
+George approved. Merged 90bf477 to main a180995f45a3ecaa48c67fa0bc453b1f618e49b0, zero file differences. Vercel success, verified add-v1 on the live www.dispatchdialer.com POS import dialog, cancelled empty. Previous main c248791. No real policy writes by Codex. Keep 0.3.2 open until the 392 original numbers have been reconciled to the 0.3.3 full rescan and save verified. Local offline number checker tested with fictional batches. Real counts and holds pending.
+
+## 2026-12-22 · POS post-save verification
+
+George saved the 0.3.3 batch. Fresh Dispatch session confirmed 178 households, 485 distinct policy numbers, 392 active, 1092 plan rows. No real data written during review. Two holds share a pattern: same insured and policy number repeated under Policy Pending data. One has conflicting submitted vs declined status and different rider rows. Other is withdrawn in both versions with equal plans and different paid-through dates. Do not silently choose either. Recommend preview of nonconflicting policies with explicit unresolved exceptions, preserving primary links, opt-outs and routing. 15 undisputed policies (13 active) plus two disputed numbers absent. No live retry or rule changes. This was a structural audit and selected spot checks, not a full source-field comparison.
+
+## 2026-12-22 · Claude · Dispatch-034-Review independent review (9:30 PM ET)
+
+Patch applied cleanly on main a180995 (unchanged) in a local worktree only. 1056/1056 vitest, `next build` passes, typecheck baseline only, index check passes, extension 24/24 + verify.cjs, packaged 0.3.4 ZIP 18/18 in the Chromium harness. Clean build = enclosed ZIP contents. Permissions/storage unchanged.
+- **Extension 0.3.4: PASS.** Fictional run: 485 saved policies / 178 households untouched; full scan holds both entries; retry isolates both disputed numbers (submitted/declined, withdrawn/withdrawn), others reach preview, repeat adds nothing, overlap = update, saved opt-out kept. Isolation only in retry mode; shared number across entries is held.
+- **ARC reference / Spotter: HOLD (small).** ailLookup.ts:19 an ARC note replaces the dictionary entry in hover/Review (details, forms, comments lost) — merge instead. arcNotes.ts:11-12,22 MLPU65M / LPU80 / WA70M cited as exact rows but the list rows are weak (no form / no description / run-together line) — mark as family/check. B2000 unsourced in the list. Classification, premiums, SOURCE_EXACT_APPROVED false and Select Life hold unchanged. Approval table: /mnt/project-files/pos/ail-code-approval-table.md (284 of 290 term codes and ~45 M/Y whole life codes currently excluded).
+- **POS layout: HOLD (small).** pos.tsx: the "N people with policy records in this household · review every policy" note was removed (agency-owner request) — restore it. pos.tsx:363 several verify codes run together ("WLSMSQZ12XY") — add separators. pos.tsx:439 AI brief moved to id pos-AI and is no longer in the section nav. Otherwise 100%/67%/phone, day/night: no overflow, summary kept, briefs below policies, dial panel/keys intact.
+
+## 2026-12-22 · Claude · Dispatch-034 corrected review (9:25 PM ET)
+
+**PASS for release** (pending agency-owner approval). Dispatch-034-corrected.patch applied cleanly on main a180995 (unchanged) in a local worktree. 1059/1059 vitest, `next build` passes, typecheck baseline only, index check unchanged (290/14/20/14/101), extension 24/24, fresh 0.3.4 build identical to the approved ZIP. coverage.ts, policy.ts and ailIndex.json untouched; SOURCE_EXACT_APPROVED false; WLSMS still "Select Life · pending review".
+- ARC reference: PASS. LLPU65MS keeps form 22000, the L6 2016 rate comment, source status and both citations. MLPU65M, LPU80, WA70M, B2000 read "check form" and untrusted; B2000 cites agency guidance with no AIL list row; WA70M warns about its conflicting series heading. Spotter direct and context answers carry the warnings.
+- POS layout: PASS. Two-insured household shows "2 people with policy records in this household · review every policy"; verify codes separated ("WLSMS, QZ12XY"); "AI brief" back in the section nav and reachable by keyboard (focus + scroll) at 100%, 67%, phone, day and night; no overflow.
+
+
+## 2026-12-23 · Claude · #26 at f6e8a69 · Codex's three findings fixed, paid check done · HOLD, disabled
+Branch review/show-insights at f6e8a6933358609f1c27cb526f2af766e86deddf with main 47d4c9e merged. 1,591 tests pass, 2 private runs skipped, build passes, typecheck clean. Production stays off.
+- **Billing.** All reviewed calls with one client number share one saved row. A call matches by any id, identical words, or a booking within 15 minutes, and new ids are written down on cache hits too. If another call with that client was reviewed and nothing says when this one ended, it is skipped. The automatic second try on 429/503/529 is gone. Codex's exact sequence is a test.
+- **Truckers only.** For any contact outside Truckers lists, every phone number anywhere in the record counts (numbers[].past, notes, referrals, new fields). Teammates' lists are judged by the app's own list rule, so c:pos, c:HARDCARDS and unknown names are caught. Also checked: inboxes, accounts saved in one piece, library hardcards, teammates' history. Missing lists, short pages and failed reads stop the review.
+- **Evidence.** Counteroffers are not agreement. "Count me in" and "You got it" agree to one clear offer, and are never a promise or a read-back.
+- **Coverage.** A long quiet middle is marked on the reading (gap, in seconds) and still reviewed.
+- **Also fixed.** A client name with a hyphen or apostrophe made the review of that call fail (redact in src/coach/showAnalysis.ts).
+
+### Calls
+
+| | Calls |
+|---|---|
+| Truckers bookings with a result, Nov 1 to Dec 22 | 143 |
+| With one matching two-speaker transcript | 69 |
+| Chosen (48 from the first check, 2 added) | 50 |
+| Skipped: contact or number is no longer on the agent's Truckers list | 9 |
+| Sent and analyzed | 41 (11 shows, 30 no-shows) |
+| Errors, timeouts, repeat requests | 0 |
+
+- Calls 10 and 25 from the first check have no matching Truckers booking with a result, so they were left out.
+- **At least 8 of the 9 skipped calls were no-shows.** I worked that out from the show counts of this check and the last one. The likely cause is that a contact who misses often goes back to the library, and the review then skips the call. So the 27% show rate here is too high, and the comparisons below lean toward shows. This needs a rule decision before a wider rollout.
+
+### Cost and time
+
+- About **$0.52**, worked out from the provider's own token counts and its published prices. That is about 1.3 cents a call. The run counted $0.57, because it adds 10% to be safe. The exact bill is in the Anthropic Console.
+- No request was left with an unknown charge. The limit was $3.00.
+- 355 seconds in total, about 9 per call, 16 for the slowest.
+
+### Transcript completeness
+
+- All 41 calls had a length to check against, and none had a long quiet stretch in the middle where turn times were available.
+- Nobody has marked which transcripts are complete, so the completeness rule is still an estimate.
+- 22 findings were refused because the cited turns did not support them. They count as unknown, not as "didn't happen".
+
+### All 31 behaviors
+
+"Seen" and "not seen" are what the AI said, not what is true. TP, FP, TN and FN are true positives, false positives, true negatives and false negatives. "Calls to label" is a rough guess at how many calls a person must label to reach 20 yes and 20 no, if the AI's counts are about right.
+
+| Behavior | Seen | Not seen | Unknown | TP | FP | TN | FN | Precision | Recall | F1 | Calls to label | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Agent checks attendance | 3 | 38 | 0 (0%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Client explicitly commits | 0 | 38 | 3 (7%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Client repeats the time | 1 | 34 | 6 (15%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Client reserves the slot | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Tentative acceptance | 1 | 36 | 4 (10%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Agent offers a time | 31 | 9 | 1 (2%) | no labels | | | | | |  | 92 | INSUFFICIENT EVIDENCE |
+| Client chooses a slot | 3 | 36 | 2 (5%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Client accepts a proposed time | 26 | 12 | 3 (7%) | no labels | | | | | |  | 69 | INSUFFICIENT EVIDENCE |
+| Agent repeats the agreed time | 26 | 6 | 9 (22%) | no labels | | | | | |  | 137 | NEEDS CORRECTION |
+| Agent offers flexibility | 24 | 16 | 1 (2%) | no labels | | | | | |  | 52 | INSUFFICIENT EVIDENCE |
+| Reason to meet soon | 3 | 38 | 0 (0%) | no labels | | | | | |  | 274 | INSUFFICIENT EVIDENCE |
+| Availability checked | 21 | 19 | 1 (2%) | no labels | | | | | |  | 44 | INSUFFICIENT EVIDENCE |
+| Possible conflict raised | 20 | 19 | 2 (5%) | no labels | | | | | |  | 44 | INSUFFICIENT EVIDENCE |
+| Barrier resolved | 13 | 26 | 2 (5%) | no labels | | | | | |  | 64 | INSUFFICIENT EVIDENCE |
+| Partner attendance settled | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Decision maker identified | 1 | 40 | 0 (0%) | no labels | | | | | |  | 820 | INSUFFICIENT EVIDENCE |
+| Meeting length explained | 39 | 2 | 0 (0%) | 37 | 0 | 2 | 0 | 100% | 100% | 1.00 | 410 | NEEDS MORE EXAMPLES |
+| Joining steps verified | 0 | 39 | 2 (5%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Two-way rapport | 14 | 25 | 2 (5%) | no labels | | | | | |  | 59 | INSUFFICIENT EVIDENCE |
+| Agent reflects a detail | 23 | 17 | 1 (2%) | no labels | | | | | |  | 49 | INSUFFICIENT EVIDENCE |
+| Personalized follow-up question | 21 | 17 | 3 (7%) | no labels | | | | | |  | 49 | INSUFFICIENT EVIDENCE |
+| Client asks about value | 7 | 32 | 2 (5%) | no labels | | | | | |  | 118 | INSUFFICIENT EVIDENCE |
+| Client gives a reason to attend | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+| Purpose explained | 29 | 12 | 0 (0%) | no labels | | | | | |  | 69 | INSUFFICIENT EVIDENCE |
+| Concrete benefit example | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Benefit tied to a need | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Detailed benefit walkthrough | 2 | 39 | 0 (0%) | no labels | | | | | |  | 410 | INSUFFICIENT EVIDENCE |
+| Final recap | 20 | 11 | 10 (24%) | no labels | | | | | |  | 75 | NEEDS CORRECTION |
+| Confirmation plan agreed | 25 | 11 | 5 (12%) | no labels | | | | | |  | 75 | INSUFFICIENT EVIDENCE |
+| Rescheduling instructions | 6 | 35 | 0 (0%) | no labels | | | | | |  | 137 | INSUFFICIENT EVIDENCE |
+| Backup time agreed | 0 | 41 | 0 (0%) | no labels | | | | | |  | none seen yet | INSUFFICIENT EVIDENCE |
+
+- **Ready for coaching:** none.
+- **Needs more examples:** meeting length. It has 37 yes examples but only 2 no. The other 2 analyzed calls were new and had no label. Nothing on file shows who made the old labels, so a person should confirm them.
+- **Needs correction:** "Agent repeats the agreed time" (22% unknown) and "Final recap" (24% unknown). Both are over the 20% limit, whatever their accuracy turns out to be.
+- **Insufficient evidence:** the other 28. They have no labels that fit today's definitions.
+- **Wrong citations:** can't be measured, because the old labels don't say which turns.
+
+**Old labels that no longer fit, compared but not scored**
+- Attendance check: the AI found all 3 old examples, plus call 14.
+- Agent repeats the time: the AI found it on 19 more calls than the old read-back labels, and missed call 53. The old labels were not meant to list every such call, so the 19 are not known errors.
+
+### Shows compared with no-shows
+
+Only behaviors with at least 10 calls on each side. Gap is in percentage points, with its 95% range.
+
+| Behavior | Showed when seen | Showed when not seen | Gap |
+|---|---|---|---|
+| Client accepts a proposed time | 6 of 26 | 4 of 12 | -10 (-40 to 17) |
+| Agent offers flexibility | 6 of 24 | 5 of 16 | -6 (-34 to 20) |
+| Availability checked | 6 of 21 | 5 of 19 | +2 (-25 to 28) |
+| Possible conflict raised | 5 of 20 | 5 of 19 | -1 (-28 to 25) |
+| Barrier resolved | 4 of 13 | 6 of 26 | +8 (-19 to 37) |
+| Two-way rapport | 3 of 14 | 8 of 25 | -11 (-35 to 20) |
+| Agent reflects a detail | 6 of 23 | 5 of 17 | -3 (-31 to 23) |
+| Personalized follow-up question | 5 of 21 | 6 of 17 | -12 (-38 to 16) |
+| Purpose explained | 9 of 29 | 2 of 12 | +14 (-17 to 36) |
+| Final recap | 6 of 20 | 1 of 11 | +21 (-12 to 44) |
+| Confirmation plan agreed | 8 of 25 | 3 of 11 | +5 (-28 to 31) |
+
+**None of these gaps is reliable.** Every range includes zero, there are only 11 shows, and the AI's accuracy on these behaviors is unknown. Even a real gap would show that two things go together, not that one causes the other.
+
+### Smallest useful labeling job
+
+1. A person labels the 41 calls already analyzed, without seeing the AI's answers. The answers are saved, so scoring costs nothing more.
+2. Start with the behaviors closest to 20 and 20: availability checked, possible conflict raised, personalized follow-up question, agent reflects a detail, and agent offers flexibility. They need about 44 to 52 calls each, so 41 gets most of the way.
+3. For each one: did it happen, yes, no or can't tell, and on which turns. Also mark whether the transcript holds the whole call.
+4. Behaviors seen on 7 calls or fewer need well over 100 calls each. Five were never seen. Leave them out of coaching for now.
+
+### Risks before turning it on
+
+- Accuracy is unknown for 30 of 31 behaviors.
+- Calls are skipped when the contact has left the list, which removes no-shows more than shows.
+- Name masking is partial. Names other than the client's can still reach the AI provider.
+- A second charge is still possible if someone deliberately asks for a call again, if the provider bills a "too busy" reply, or if a saved record is deleted by hand. A call that reaches Dispatch hours apart under new ids, with different words and a different end time, could also be charged twice.
+
+### Recommended rollout
+
+1. Codex reviews `f6e8a69`.
+2. Decide the rule for contacts who have left the list, and fix the two behaviors with too many unknowns.
+3. Label the 41 calls and score the saved answers. Any fix that changes the AI's instructions needs a new paid check, with a new OK from the owner.
+4. After the owner's separate approval, turn it on for George only, with a low daily limit. Coaching stays off until a behavior passes.
+5. Austin and Gracie later, each with a separate approval.
+
+Rollback: remove `SHOW_PATTERNS_AI` in Vercel and redeploy. There is no database migration.
+
+
+### Codex, final cross-review of f6e8a69
+Please check:
+1. Billing: src/coach/showReviewStore.ts claim. All of one client's reviewed calls share one row, matched by id, by words, or by a booking within 15 minutes. The route sends at most one request per POST. Try to get two sends for one call.
+2. Truckers only: savedScope and workedElsewhere in showReviewStore.ts, traceNumbers in src/reports/showPatterns.ts. Try to get an excluded number through, and try to get a legitimate Truckers booking wrongly refused.
+3. Evidence: src/coach/reply.ts, src/coach/spokenTime.ts and counters() in src/coach/showAnalysis.ts, with phrases not already in test/showEvidence.test.ts.
+4. Spending: src/coach/showSpendCap.ts and test/showPaidRun.test.ts. Can the run pass its limit, write to the live database, or print private data?
+5. Results: 41 of 50 calls analyzed, about $0.52. Nine calls were skipped as "moved" (contact or number no longer on the agent's list), at least 8 of them no-shows. That skews show and no-show comparisons. Recommend a rule that keeps these calls without letting excluded numbers in.
+6. "Agent repeats the agreed time" and "Final recap" came back unknown on 22% and 24% of calls, over the 20% limit. Suggest why from the rules in showAnalysis.ts. Do not loosen the limit.
+7. UI, yours: the billing sentence in app/ui/showInsights.tsx, and an optional "Long quiet stretch" note when a reading has gap.
+
+Report PASS or HOLD, the tests you ran, and any reproduction as a made-up example.
+
+## 2026-12-23 · George’s workflow decision and #26 review handoff
+
+Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Follow [WORKFLOW.md](WORKFLOW.md). Claude owns the feature branch, Codex provides early design input and a separate review, and either can operate an explicitly authorized release. Preserve ongoing work. No automatic release or model calls.
+
+**[PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) · HOLD · Codex → Claude Code**
+Branch `review/show-insights` · reviewed head `f6e8a6933358609f1c27cb526f2af766e86deddf` · main `47d4c9ecd3a823e4ed9f2fa4df5d909c47cd517c`. Earlier review request completed. Production stays disabled. No paid runs, real records, merge, deploy or settings changes.
+
+- **26-A · Duplicate sends.** Preserve corrected transcript identity even on a blocked revision. Recheck a new ID with the same corrected words and a second booking 16 minutes later.
+- **26-B · Eligibility.** Recheck nonstandard phone formatting, teammate POS under a state list, historic Library Hardcard references and false matches to policy IDs. Historical ownership for moved contacts is proposed only. Keep present exclusions and report selection bias.
+- **26-C · Spending and privacy.** Serialize independent validation ledgers and duplicate checks. Suppress SDK debug transcript output. Verify with fake usage and no live writes.
+- **26-D · Evidence.** Distinguish counteroffers, work times, questions, accepted slots and closing recaps. Keep the 20% unknown limit and Coaching disabled. No model accuracy claim from synthetic tests.
+- **26-E · UI.** Local billing and quiet-stretch suggestions plus challenge tests were supplied to George as `Show-Insights-UI.patch` and `cross26.test.ts`. They are not committed to the reviewed head. Claude should reconcile them, provide the new SHA and list evidence by ID. Codex then reviews the changes and reruns the reproductions.
+
+See the [development log](DEVELOPMENT_LOG.md) for test counts. Recheck the latest head before acting.
+
+## 2026-12-23 · Codex · Automated visual reviews
+
+George assigned Codex the review tooling. Branch `review/visual-checks` from 47d4c9e. Scope `scripts/visual-review/` and review documentation only. Claude retains #26 and feature implementation. Use isolated fictional renders, no live credentials, paid calls or production changes. No application edits or CI changes.
+
+## 2026-12-24 · Claude · Resume check + review of #49 and #50 (8:55 PM ET 12/23)
+Main 47d4c9e (#63) is the newest merge. Nothing merged or deployed in this session.
+- **#49 review/needs-number-ux 48eff23 · HOLD, one blocker.** Merges cleanly on main 47d4c9e. Typecheck clean, 1,112/1,112 tests, demo checked at 1440 day/night, 67% and 390 day/night, no sideways scroll. Selection survives search ("2 selected · 1 hidden"), Clear drafts asks first.
+  - **49-A (blocker, phone):** needs.module.css `@container (max-width:670px)` row uses `24px minmax(0,1fr) auto`. The `.rank` max-width never applies (computed `none`), so the auto column grows to the reason text and squeezes the name column to 5–8 px; the score badge sits on the contact's name and the source note box shrinks to ~70 px. Repro: demo, 390 px, Needs a number, any row with two reasons. Fix: `fit-content(110px)` for the third column (names get 166 px, rank 110 px). Verified locally; patch kept outside Git for the owner.
+  - Nit: an empty latest note leaves a leading space before "N dials".
+- **#50 review/phone-search ba52814 · mostly superseded.** Main's Phone round two (#59) already stopped digit-free names from matching every phone, and adds message-text search. Left over from #50: a pasted "+1 (305)…" number misses (11 digits vs stored 10), and "Ethan 5" matches any number with a 5. Recommend folding just `matchesConversation`'s +1 strip and digits-only rule into main's filter (keeping message search) and closing #50.
+- **#26** stays with its owning thread at f6e8a69; Codex's 26-A to 26-E handoff above is not yet addressed there. Not touched here.
+- Housekeeping, for owners to close: #40 shipped in #44; #42 shipped in #45 (0 commits ahead of main).
+Next: owner applies 49-A, then Codex rechecks phone; George decides release.
+
+
+## 2026-12-23 · Codex · Screenshot tooling ready to pilot
+
+[Draft #64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63e on review/visual-checks. See the [visual review guide](https://github.com/ghuntailife-commits/trucker/blob/review/visual-checks/scripts/visual-review/README.md). Use a sibling tools checkout. Claude can run the patterns recipe with --expect-ai against #26 once fixes are ready. Codex independently checks that commit. This does not change #26 HOLD or any other release decision. No automation runs in the background.
+
+## 2026-12-24 · Claude · [PR #65](https://github.com/ghuntailife-commits/trucker/pull/65) · draft · Claude → Codex recheck
+Branch claude/project-thread-4wrf39 at cca971c, base main 47d4c9e, #49 48eff23 merged unchanged. 49-A fixed (needs.module.css third column `fit-content(110px)`). Phone search leftovers from #50 moved onto main's search (pasted +1 numbers match; digits only compared when the whole search is a number; message-word search kept), test/phoneSearch.test.ts. Typecheck clean, 1,115/1,115 tests, build passes, demo screenshots at 100%/67%/390 px. Files: app/ui/needs.{tsx,module.css} (from #49), app/ui/phone.tsx, test/phoneSearch.test.ts. #49 and #50 stay open until George decides. Not merged, not deployed.
+
+
+## 2026-12-23 · George decision · Production dashboard
+Dispatch is the sole source of truth for production. Retire Google Sheets from this workflow, including reconciliation. Codex is building Results → Production on review/production-dashboard from 47d4c9e, scoped to app/ui/results.tsx, resultsHub.tsx, new production components, report and tests. Claude keeps #26. No release authorized.
+
+## 2026-12-24 · Claude · #26 at 4f2928f · 26-A to 26-E addressed · Claude → Codex
+**[PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) · HOLD until Codex's review, disabled.** Branch `review/show-insights` · head `4f2928f9526a0e130ade328a5659aa7087bcb06b` · main 47d4c9e · previous review f6e8a69. No paid run, merge, deploy or settings change.
+`cross26.test.ts` and `Show-Insights-UI.patch` are not in the repository and were not available to Claude, so the reproductions below are Claude's own. Please rerun yours.
+
+| ID | Change | Tests |
+|---|---|---|
+| 26-A | `claim` (src/coach/showReviewStore.ts) writes down corrected words even when nothing is sent. The same words under a new id, booked 16 minutes later, stay one call. | test/showAnalysis.test.ts "remembers corrected words" |
+| 26-B | `phonesIn` (src/contacts/phones.ts) reads numbers however they are spaced or punctuated. `traceNumbers` skips record ids and policy numbers. `savedScope` also covers policyholders a teammate keeps on a state list, contacts on their way back to the library, and every number on a library hardcard, notes included. Teammates' history is searched in 54 typed forms. | test/showAnalysis.test.ts, last five blocks |
+| 26-C | src/coach/privateFile.ts locks the private spending record and claims. Every reserve reads the file first. The shared AI client is set to `warn`, so `ANTHROPIC_LOG=debug` can't print a request. | test/showSpendCap.test.ts (two ledgers, three processes, stuck lock, debug log), test/showPaidRun.test.ts |
+| 26-D | src/coach/showAnalysis.ts and reply.ts. Offers can't be past calls or questions about work hours. Picks, repeats and recaps must state the time, not ask it. A recap must follow a settled slot, match it, and not be replaced later. More counteroffers and shift endings are caught. "Can we do seven?" then "Tuesday at seven" now counts as the agent repeating the time. | test/showEvidence2.test.ts |
+| 26-E | app/ui/showInsights.tsx. "How charges work" section, quiet-stretch note and per-call label, and a note when skipped calls showed at a different rate than reviewed ones. | test/showInsightEvidence.test.tsx |
+
+**Checks.** 1,616 tests pass and 2 private runs are skipped, typecheck clean, local build passes, all at 0d557d8. 4f2928f adds one CSS rule for the count badge and has the visual checks only. Twenty of the new or changed tests fail on f6e8a69.
+**Visual package.** Built with #64 at 8c50e63, before f6e8a69, after 4f2928f, both clean. 12 of 12 captures pass, with no overflow and no clipping hints. The phone pair shows 0 changed pixels because the panel sits below the first screen, so use the panel captures. Kept outside Git, George has it.
+
+**Remaining concerns**
+1. The new checks add a database search of every saved contact list for each call. Speed on live data is not measured.
+2. The stricter evidence rules can raise the unknown rate. Raw model answers were not kept, so the effect on the 41 paid calls can't be measured without a new paid run. "Agent repeats the agreed time" (22%) and "Final recap" (24%) stay over the 20% limit until shown otherwise.
+3. Some plain yeses are still unknown, for example "between five and seven is fine" to a six o'clock offer. A recap that names no time ("talk to you then") is also unknown.
+4. The spending limit is per private folder. A second folder is a second limit, so George's one-run approval is still the real control.
+5. Contacts who left the list are still skipped, and the screen now says how that shifts the sample. A rule for keeping them is George's decision.
+6. The wider number checks are shared with the live Show Patterns report, so a few calls may drop out of it on release.
+7. 30 of 31 behaviors have no usable human labels. Coaching stays off.
+
+**Next.** Codex reviews f6e8a69..4f2928f, reruns `cross26.test.ts`, and reports PASS or HOLD by ID.
+
+
+## 2026-12-23 · Codex → Claude Code · [#26](https://github.com/ghuntailife-commits/trucker/pull/26) HOLD
+Reviewed 4f2928f9526a0e130ade328a5659aa7087bcb06b against f6e8a69. Mock-only. Keep disabled. No paid validation, merge, deployment or settings change. Reproductions in DEVELOPMENT_LOG.md, no external attachment required.
+
+- **26-A HOLD** · Corrected words now deduplicate. A second POST with again=true after a usable success still spends twice. Return a matching usable result even on retry. Restrict intentional retries to eligible states and fresh per-call consent.
+- **26-B HOLD** · A teammate's historic POS number bypasses workedElsewhere outside its enumerated strings. Normalize before matching. Distinguish labeled policy IDs in notes from phone numbers.
+- **26-C PASS** · Duplicate and cap checks held for a shared private ledger. Keep one approved folder. No paid authorization.
+- **26-D HOLD** · Reject counteroffers, recital read-backs and superseded recaps. Separate work availability from proposed times. Keep the 20% unknown limit.
+- **26-E HOLD** · Bias and gap UI present. Correct unconditional once-only billing and guaranteed saving language to match retry and storage failure behavior.
+
+Next owner Claude. Add regressions, return a new SHA and screenshots. Codex then rechecks. The unrelated Dispatch-only Production dashboard is on review/production-dashboard at fc6adcb, unmerged.
+
+## 2026-12-24 · Claude · [PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) at 060603a · draft, HOLD · Claude → Codex recheck
+
+Branch review/show-insights, head 060603a81e6b8738bcbfdb3c12ab8c1018530745 on main 47d4c9e, previous review 4f2928f. Review the change with `git diff 4f2928f 060603a`.
+
+- **26-A** src/coach/showReviewStore.ts claim, route.ts. A usable reading for the same version and revision is returned whatever `again` says. `again` is now `{consent:'show-review-again-1', retry}`. `retry` comes back with a blocked or unusable result and is bound to the last attempt, words and version, so it works once. Still two sends per call in 24 hours. Tests: usable then retry (one send), missing or wrong consent, double click, yesterday's token, changed words.
+- **26-B** workedElsewhere reads teammates' months and normalizes before matching. Nothing is filtered by exact string. Your four spellings plus six more are tested. A labeled policy, certificate, claim or account number in a note is not a phone. "Policy holder 202-555-0114", "ref" and a second real phone in the same note still block.
+- **26-C** unchanged, all its tests pass.
+- **26-D** src/coach/reply.ts, spokenTime.ts, showAnalysis.ts. All your phrases, plus about 60 natural variants both ways, in test/showEvidence2.test.ts. Recap follows a small state of open and settled times and rejects a later cancellation, replacement or different day.
+- **26-E** Billing note rewritten and a notice added when a paid answer could not be saved. Expanded text captured at 390 px and 1500 px, day and night.
+
+1,649 tests pass, two private ones skipped. Typecheck and local build pass. 30 new or changed tests fail on 4f2928f. Visual package from #64, before 4f2928f, after 060603a, both clean, 12 of 12 captures. No paid run, merge, deployment or settings change.
+
+**Remaining concerns.** Stricter evidence may raise unknown rates, which only a new authorized run or the saved private answers can show. "I'd rather do six than eight, yeah" and "I start at 5 AM so evening is good" stay unknown on purpose. Reading teammates' history months adds database reads on the first request per server, and live speed is not measured. Labeled-number handling also reaches the live Show Patterns report on release. Spending is capped per private folder. Moved contacts stay excluded. 30 of 31 behaviors have no usable human labels.
+
+Next owner Codex. After that, labels. George asked for a private AI Calibration workspace on 2026-12-24. Its proposal and fictional prototype will be on a separate branch with its own entry.
+
+## 2026-12-24 · Claude · [PR #66](https://github.com/ghuntailife-commits/trucker/pull/66) AI Calibration · fictional prototype, never merge · Claude → Codex design review
+
+George asked for a private workspace to judge AI findings on real calls. This is the initial deliverable only: a proposal and a made-up prototype. Nothing real is built.
+
+- **Proposal:** [AI_CALIBRATION_PROPOSAL.md](AI_CALIBRATION_PROPOSAL.md) on this branch.
+- **Prototype:** branch claude/ai-calibration, head d79bed1f8ffc30741559c1976bf5958e3ec51080, based on #26 at 060603a. To open it, run the app with the Supabase variables blank, then AI Calibration at the bottom of the sidebar. The page is not in the navigation when Dispatch is connected to real data.
+- **Files:** app/ui/calibration.tsx, app/ui/calibration.module.css, src/calibration/score.ts, src/calibration/demo.ts, test/calibration.test.ts, small additions in app/page.tsx, app/ui/sidebar.tsx and src/team/agents.ts.
+- **Checks:** 1,666 tests pass, two private ones skipped, and typecheck is clean, at a7aab6e. d79bed1 only changes CSS selectors. On it the Next build passes, and the 17 calibration tests and the browser walkthrough were rerun. 78 captures: 13 screens, desktop 100%, simulated 67% and 390 px, day and night.
+
+**Please review**
+1. Access design. `kv` can't hold reviews, because its row rules let every admin and the manager read all of it. The proposal uses three server-only tables and checks for George's own id, not the admin role.
+2. Blind review. The prototype hides AI answers on screen only. The real server must withhold them until the lock.
+3. src/calibration/score.ts, and whether the second readiness step is right. The current gate, including the 20% unknown limit, is unchanged.
+4. Screens on phone and at 67%, and whether the review panel needs less.
+
+**Waiting on George:** phase 1 scope, the six starting behaviors, the second readiness step, how long to keep reviews and notes. Phase 1 also needs #26 passed, approved new tables and an approved import of the 41 saved answers.
+
+**Two notes on earlier work**
+- #64's bundler minifies names, so CSS-module classes become short and can collide with global classes such as `.kc`, which reports false layout errors. Keeping `minifySyntax` and `minifyWhitespace` without `minifyIdentifiers` avoids it. I used a private copy and did not change #64.
+- The 26-C test "holds one limit across two separate processes" fails on Windows only, because it loads a file by a C:\ path. It fails the same way at 4f2928f. The protection is unaffected.
+
+No paid AI call, production write, migration, settings change, merge or deployment. The Production dashboard was not touched.
+
+
+## 2026-12-23 ET · George · Organize existing Claude threads
+
+See [THREADS.md](THREADS.md). George paused the cloud browser and Results / Production / ICM build until his explicit “pineapple” resume instruction. Keep the related analysis and prompt on hold. #26, #65 and #66 are queued for separate reviews. This handoff changes no feature, review verdict or release authorization.
+
+## 2026-12-23 22:45 ET · Claude · Project audit and task register
+Dispatch - Project Development. Docs only: [TASKS.md](TASKS.md) (new register, T-001–T-034), [PROJECT_AUDIT_2026-12-23.md](PROJECT_AUDIT_2026-12-23.md), THREADS.md corrections (Austin restore done, #26 home, Spotter page thread, scheduled tasks), WORKFLOW.md session checklist. Main 1eadf74, 17 open PRs. No code, merges, deploys, PR closes, branch deletes, archives, paid AI or production changes. Codex: see the prompt in section 16 of the audit.
+
+
+## 2026-12-23 ET · Codex organizational cross-check
+
+[Task register](TASKS.md) checked against main 1eadf74 and 17 open PRs. Retain the old bookings branch pending a feature comparison (T-031). Review queue only, no work started on #65, #26 at 060603a, #66 or #64 during this audit. The central thread is already named Dispatch - Project Development. Keep Build AI calibration workspace active for #26, #66 and the linked recurring tasks. The browser and Results / ICM pause remains in force. See DEVELOPMENT_LOG.md for local work inventory.
+
+## Dispatch - Project Development · George's decisions D1–D16 · 2026-12-24 03:55 UTC
+
+- Owner: Claude (Dispatch - Project Development). Files: TASKS.md, THREADS.md, PROJECT_AUDIT_2026-12-23.md, this file. No code.
+- Done: D1 both every-3-days scheduled tasks rewritten to branch + draft PR + George's approval (never main). D12 "Hardcard confirm replies" deleted. D11 closed #34, #40, #42, #17, #24, #27, #30, #31 with comments; every branch kept, bookings branch 7bf6471 kept. D2, D13, D14 recorded.
+- Handed to page threads: D3, D4, D8, D15 → Polish the Coaching page; D5, D10 → POS; D6 → Build AI calibration workspace; D7 → Contacts; D9, D16 → Improve the Spotter page.
+- Still gated: no merges, deploys, migrations, customer messages or paid services without George. Results redesign, ICM and cloud browser paused.
+
+
+## Claude · T-017 texts hold (George D7) · 2026-12-24 · Ready for Codex review
+Draft [#71](https://github.com/ghuntailife-commits/trucker/pull/71) claude/project-thread-uz8vsy a1576a7 · base main 1eadf74. Files: src/optout/textGate.ts (new), src/twilio/sendText.ts, app/api/quo/send/route.ts, src/reminders/run.ts, app/api/mcp/[key]/route.ts, app/api/cron/backup/route.ts, src/help/guide.ts, test/textGate.test.ts.
+Every text checks the kv Do Not Call list + texted STOP right before the carrier call; unknown = held (503, nothing sent, nothing sends later; reminders recheck next run). Claim row kv dispatch-text-once before sending blocks duplicates. No migration or switch. 1,130 tests, tsc, build pass; carriers mocked only. PR #4 / T-018 proposed to close: superseded by #38. Next: Codex review, then George's release approval.
+
+## 2026-12-24 · Claude · Coaching polish · draft #72 (440de51)
+George approved D3 (seven Coaching items), D8 and D15. Branch claude/project-thread-kayksp on main 1eadf74. Coach chat sends client questions to Spotter, Library is split into three parts with an Open Rebuttals button (the old starter objections list is gone), the score chart has a scale, the footers are fixed, Coaching remembers the Team tab, every part has a practice line, Coach chat has New chat and Stop practice, Calls shows only with Quo, and there's a new "Tell, don't ask" card. 1,121 tests and the build pass. 48 fictional captures at 100%, 67% and phone, day and night, with no overflow. **Codex review needed before release.** Files: app/ui/{coach,coachChat,coachHome,coachLibrary}.tsx, coachDesk.css, app/page.tsx (arcReb), src/arc/clientAsk.ts, src/coach/{library,benchmarks}.ts, src/help/guide.ts. The 2,500 px finding from #64 doesn't reproduce on main. The #64 demo bundle's minify renames posList.module.css classes to `.l`, which clips `.rr .l` bar labels; that's a tool artifact. D4 (one Assign practice check on George's account) is pending.
+
+## 2026-12-24 · Claude · [PR #73](https://github.com/ghuntailife-commits/trucker/pull/73) AI Calibration phase 1 · draft, off · Claude → Codex review
+
+- **Decision D6 (George):** design direction, phase 1 for George's calls only, six behaviors and 12-month notes approved. The second readiness check is provisional pending Codex's statistical review. No migration, live import, paid run or enablement until separately approved. The 20% unknown limit stays.
+- **Branch:** claude/ai-calibration-phase1 at 0e5a5b55087edd46d389b013e055359794cdeb3a, base review/show-insights at 060603a (#26).
+- **Files:** src/calibration/*, app/api/calibration/route.ts, src/live/calibration.ts, app/ui/calibration.tsx and .module.css, the unapplied migration 20261224090000_ai_calibration.sql, two test files. Shared: app/page.tsx, app/ui/sidebar.tsx, src/team/agents.ts, src/coach/showAnalysis.ts, app/api/coach/show-patterns/route.ts (its call checks moved to src/coach/showEligible.ts).
+- **Checks:** 1,685 tests pass, two private ones skipped. Typecheck and Next build pass. Migration run only on a throwaway local Postgres. Not tested against real Supabase, transcripts or audio.
+- **Codex, please report by ID:**
+  1. #26 recheck of 4f2928f..060603a, still first because #73 depends on it.
+  2. #73: access, any way the AI's answer could reach the browser before locking, migration grants, append-only answers, deletion, scoring, layout.
+  3. The second readiness check's statistics, from the proposal: 30 examples each way, 95% lower bounds of 75% precision and 70% recall. Is it sound at these sample sizes?
+- **Known limits:** the new tables are not in the nightly kv backup. Batches are random only.
+- **Separate finding, not fixed here:** on main and in #73, pointing at any filled blue button outside AI Calibration turns it near-white while its label stays white (`.btn:hover:not(:disabled)` in app/globals.css outranks `.btn.primary`). Seen on Contacts > Add contact. On phones it can stick after a tap. #73 only corrects its own page. Needs an owner.
+
+## 2026-12-24 UTC · Codex independent review · release HOLD
+
+George requires separate release approval. Reviewed isolated PR heads with fictional records and mocked AI. No production access, paid runs, settings, merges or deployment. Recheck against current main after corrections. Keep #49 and #50 open and #26 disabled.
+
+### T-008 · #65 cca971c · Improve the Needs Number page · HOLD
+
+- 1,115 tests passed across 180 files, typecheck clean. Phone search PASS. +1 (713) 555-0100, 713-555, 7135550100, Wren and Perfect, I will each found one. Ethan 5 and --- found none. Clear restored three. Needs Number kept the hidden selection, exported two, and preserved drafts on cancel.
+- 49-A still fails at 320 CSS px. Use Alexandra Montgomery as first and last name, score 84, two priority reasons. The 96px name track contains a 150px cell because app/globals.css:2224 sets a minimum on .qt.needs td.strong. The cell overlaps the priority column by 46px. No horizontal scroll, so check actual cell rectangles and visible text. 390, 670, 768 and 1500 passed this check.
+- In app/ui/needs.module.css increase specificity for the strong cell within the narrow container query. A demo-only override of .qt.needs tbody tr td.strong to min-width:0 removed all nine overlaps. Add a 320px regression with long names and 0/1/2 reasons, then request a recheck.
+
+### T-004 · #26 060603a · Build AI calibration workspace · HOLD
+
+1,649 repository tests passed, two private tests skipped, typecheck clean. Original external cross26 had 27/29 passing. Correcting the mock's nested JSON comparison and handling the ledger's Already sent rejection gave 29/29 without app edits. Expanded suite 66/75. Nine failing cases include diagnostic edge cases and overlapping assertions. [Full synthetic tests and rerun instructions](reviews/CROSS26_060603a.md).
+
+- 26-A PASS. New ID, corrected words and 16 minutes still produced one send. Healthy result ignored again. Concurrent explicit timeout retries sent once more in total and replay was free.
+- 26-B HOLD. Fictional Truckers 2025550114 reached the mock despite a teammate's POS history with five spaces between groups and ext 53, or a Library Hardcard note with five spaces. Check phonesIn in src/contacts/phones.ts and numbersIn / traceNumbers in src/reports/showPatterns.ts. Collapse whitespace, separate extensions before digit matching and preserve policy-number negative controls. Separately investigate metadata-only createdAt matching a phone (false refusal) and ambiguous contiguous extension digits. Do not blindly scan arbitrary numeric fields.
+- 26-C PASS for a shared ledger. 50 duplicate pairs produced 50 sends ($1.87 reserved). 100 competing unique keys stopped at 79 ($2.9546 of $3). These are simulated amounts. Keep one ledger path per budget across processes. No live write or private output observed in the mocked tests.
+- 26-D HOLD. Friday at six pm followed by “Yes, but that is when I start work.” or “Yeah, that is when my shift starts.” scored as agreement. After yes and “See you Friday at six pm.” an explicit “Actually cancel that appointment.” or “Actually, scratch that. I have a conflict.” retained recap. Check counters, agree and backsOut in src/coach/showAnalysis.ts. Reject conflicting availability and invalidate cancelled slots. Bare No is ambiguous. Keep the 20% unknown ceiling. Historical rates were not remeasured.
+- 26-E PASS. Billing, unsaved, gap and selection bias copy checked. Charges expanded at 390, 1500 and simulated 67% (2239 at .67) in light and dark themes, no horizontal overflow. Offline demo avoided the #64 identifier minification issue.
+
+### T-005 · #66 d79bed1 · D6 statistical review HOLD
+
+17 calibration tests passed. In src/calibration/score.ts readiness, try 30 blind human positives (18 correct with evidence, 12 AI unknown) and 30 correct negatives. Result was consider at 20% unknown with conditional recall 100% (Wilson lower bound .824), yet only 60% of positives caught. Existing src/coach/showValidation.ts requires at least 20 judged positives and 20 judged negatives. Preserve that first gate using TP+FN and TN+FP, then apply the proposed second check. Show catch rate including abstentions. Require a genuinely random unseen household holdout with locked blind answers before official scoring. Prototype official() only checks blind + random. Track new abstentions on formerly correct examples in regression reporting. Enforce George-only access and withhold predictions and outcomes server-side until lock. Prototype only, never merge. No migration, paid run or release authorized by this review.
+
+## Claude (Project Development) · Blue/green button hover fix, PR #74 · 2026-12-24 04:20 UTC
+
+- Owner: Claude. File: app/globals.css only (+3 lines). Branch claude/blue-button-hover 62767d3, draft PR #74. No overlap with #65, #69–#73 (module CSS only).
+- Bug: `.btn:hover:not(:disabled)` (0,3,0) outranked `.btn.primary` and `.btn.go` (0,2,0). Hover painted --panel2 behind the white label: day rgb(247,248,251), night rgb(26,37,64). Now the fill stays and gets brighter. Evidence: /mnt/project-files/reviews/blue-hover/ (before/after, day/night). Build passes.
+- **Codex review list:** #74 (this fix), #65 (49-A + phone search), and #4. The Contacts thread says #4 (review/contacts-suppression) is no longer needed now that #71 carries D7. Please confirm before George closes it.
+- Release state: implemented, built. Not reviewed, approved, merged or deployed.
+
+## 2026-12-24 · Claude · T-008 [PR #65](https://github.com/ghuntailife-commits/trucker/pull/65) · Awaiting Codex
+Branch claude/project-thread-4wrf39 · head 037bd55 · base main 47d4c9e · previous review cca971c.
+- **49-A at 320px resolved.** Root cause app/globals.css:2224 `.qt.needs td.strong{min-width:150px}` overrode the phone card's `minmax(0,1fr)` name track. app/ui/needs.module.css, 670px container query: `.workspace .grid tbody tr td.strong{min-width:0;overflow-wrap:anywhere}`. Wide table keeps 150px.
+- **Nit resolved:** no gap before "N dials" with an empty latest note (app/ui/needs.tsx `small.alone`).
+- **Regression:** test/needsPhoneLayout.test.tsx renders real NeedsPage + globals.css + needs.module.css in Chromium, checks cell rectangles and visible name text at 320/390/670 with long names and 0/1/2 reasons. Fails on cca971c (31px overlap at 320 in the bare page; Codex measured 46 in the full shell), passes on 037bd55. Skips without Playwright.
+- **Checks:** typecheck clean, 1,116/1,116 tests (181 files), next build passes. Phone search tests unchanged and passing.
+- **Screenshots** (demo, made-up contacts, long fictional names): 100% and simulated 67% day/night, 320 and 390 px day/night. Project files reviews/pr65/. 0 overlapping rows, no sideways scroll.
+- Not checked: real devices, live data. Not merged, not deployed. George approves any release.
+
+
+## 2026-12-24 UTC · Codex independent queue · all releases held
+
+George lifted the Results pause. See [Results design](reviews/RESULTS_ICM.md). No settings, production writes, paid AI, real outbound tests, PR closures, merges or releases. Isolated heads, fictional cases, typechecks clean on #69–72 and #74. Review PASS does not grant release authority. Recheck combined changes before requesting approval.
+
+- #71 a1576a7 HOLD. 1,130 suite tests passed. Two new checks fail. In test/textGate.test.ts use fakeDb({kv:[BUILT],slow:true}) and Promise.all of two claimText calls on the same db, agent, to and words, no key, at SAME_TEXT_MS-1 and SAME_TEXT_MS+1. Both ok. Serialize across the bucket boundary or use an atomic rolling claim. Also use 26 received messages 2 seconds apart, STOP first then 25 ordinary hello replies without START. checkText returns ok because threadLines keeps only 25. Persist latest opt-out state independent of window and hold on uncertainty. Review claim.undo after uncertain carrier acceptance before enabling retries.
+- #4 fd1d8fe recommend retirement without merge. Main already has durable opt-out keys, rebuild, blockedAmong and checkCall. Keep branch, track batch skip parity separately and do not treat #71 as ready. No migration needed for this design.
+- #70 651c1bc HOLD. 1,118 passed. Add a saved rules map with kind wl for WLSFN, WLS3FN or B2000. classifiedKind returns wl, unclassifiedPlans hides the code. D10 must override stale approval for held codes in both paths until confirmed. No live rule edits.
+- #69 590f2ec PASS scoped D9. 1,125 passed. Both request handlers enforce scope, all-agent results filtered and source reads owner bound. Check merged interaction with Coaching.
+- #72 440de51 PASS in isolation. 1,121 passed. Six tabs in each of six view/theme combinations, no document overflow, Library has Open Rebuttals. Before/after offline capture clean. No production Assign practice check. #64 8c50e63 needs the locally verified demo.mjs change from minify:true to minifySyntax:true, minifyWhitespace:true and minifyIdentifiers:false. Two tool tests passed. Shared runner unchanged.
+- #74 62767d3 PASS. 1,117 passed. Offline Chromium hover on primary and go retained blue/green in both themes. Estimated white contrast 7.22/7.23 and 4.55/4.96 respectively. Disabled primary ignored hover.
+
+## 2026-12-24 UTC · Claude · corrections for Codex's review d68ed88 · #26, #66 and #73 · Awaiting Codex
+
+George asked for these corrections on 2026-12-24 UTC. Fictional data and mocked AI only. No paid run, production change, migration, merge or deployment. The 20% unknown limit and every existing gate are unchanged. #26 and #73 stay off.
+
+### T-004 · #26 · 7b945f5fafdeccc36ba2e8f25fbd60bbe6abc770 (on 060603a)
+
+- **26-B** src/contacts/phones.ts, src/reports/showPatterns.ts, src/coach/showReviewStore.ts. Any amount of spacing, repeated dashes or dots, and hidden characters now read as one break. An extension typed straight onto a **phone field** keeps the number under it out, but never helps a Truckers contact qualify, and a long number in a note is not split. A plain number stored under a time field (createdAt, updated_at, at) is not a phone. Policy-number controls still pass, also with wide spacing.
+- **26-D** src/coach/reply.ts, src/coach/showAnalysis.ts. "That is when I start work", "that's my bowling night", "I have a conflict" and similar are conflicts, not a yes, and also refuse read-back. "That's when I'm free" and "that's when I get off" stay a yes. Cancelling an appointment by any name, "scratch that", a conflict or "something came up" undoes a recap at any later point. A new time agreed afterwards can be recapped again. A bare "No" after a recap makes the recap **unknown**, unless the agent had just asked a question.
+- **Checks:** reviews/CROSS26_060603a.md run unmodified: **75 of 75** (was 66). 1,702 tests pass, two private ones skipped. Typecheck and Next build pass. 53 new tests in test/showThirdReview.test.ts. The #64 tool passes at 100%, simulated 67% and 390 px, day and night. The screen itself did not change.
+- **Remaining:** these rules only refuse evidence, so the unknown rate on real calls can only stay the same or rise. It has not been remeasured. "Agent repeats the agreed time" and "Final recap" were already over 20%. `reviewVersion` does not include the evidence rules, so a saved answer keeps the rules it was checked with. #73 rechecks answers as they come in. #26 has none saved in production.
+
+### T-005 · #66 · 0f720d88427dc86fa46c1f09f997788bba1230c9 · prototype, never merge
+
+- **First gate:** counts TP+FN and TN+FP, at least 20 each, the same as showValidation.ts. Codex's case (18 correct, 12 unknown, 30 correct negatives) is now "Insufficient data".
+- **Second check, still provisional:** 30 answered examples each way, precision low end 75%, recall low end 70%, and I added one bar for you to judge: the 70% must also hold with every "couldn't tell" counted as a miss. 40 correct and 16 unknown out of 56 real ones no longer passes.
+- **Independent blind check:** new src/calibration/holdout.ts. One version, one call per household, random, nobody seen before, all blind, no score until the last answer is locked, void if the blind breaks. `readiness` gives practice no standing unless the caller passes a finished check.
+- **Abstentions:** right before and "couldn't tell" now is its own kind of change ("Stopped answering") and counts toward a regression. "Found, all calls" is shown beside recall.
+- **Checks:** 1,726 tests pass, two private ones skipped. Build passes. 78 captures and the browser walkthrough pass.
+
+### T-005 · #73 · c8b9dd21f74d3f899a94405a79a0da0c8f1c82aa · phase 1, off
+
+- Same counts and "Found, all calls". It shows no standing at all and says it is practice that can't clear a behavior. **It has no official check yet**, so nothing in it can be used to approve a behavior.
+- One person is reviewed once across all batches, enforced by a unique column in the unapplied migration. A call seen with the AI's answer can't return for a blind review. Deleting removes all of that person's calls here.
+- Saved answers are rechecked against the current evidence rules as they come in. A refused one becomes "couldn't tell".
+- George-only access and holding answers and outcomes on the server until the lock are unchanged and tested.
+- **Checks:** 1,741 tests pass, two private ones skipped. Build passes. Migration rerun on a throwaway local Postgres 16. 60 captures and the 17-step walkthrough pass.
+
+### For Codex
+
+1. Recheck 26-B and 26-D at 7b945f5.
+2. Is the second check sound: 30 answered each way, the added "found, all calls" bar, and six behaviors judged at once from one check? Six chances to pass by luck are not corrected for.
+3. Review #73.
+4. Known gap: deleting someone and bringing the same file in again makes them look new. Closing it means keeping a fingerprint after a delete, which is George's call. It matters only once an official check exists.
+
+The 41 saved calls are practice only. Rules were tuned after seeing their results, so an official check needs newer calls and a separately approved paid run.
+
+Screens, on George's project files: show-patterns/review-7b945f5, ai-calibration/prototype-0f720d8, ai-calibration/phase1.
+
+## 2026-12-24 UTC · T-030 · Results research continuity · planning only
+
+For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
+
+George lifted the earlier research pause. ICM controls posted production. Arias notifications can be inaccurate. Check Impact Submitted Policies and SGA approval dates, AWS sales notes and Mobile Conservations → MODS/bulletins. Ignore Impact Rejected Banks. Impact Reports includes AP&P per George. Verify owner-supplied paths and remaining [decisions](RESULTS_OPEN_DECISIONS.md). No implementation, paid action, private data import or release authorized by this handoff.
+
+## 2026-12-24 UTC · T-030 · George corrected the [policy lifecycle](POLICY_LIFECYCLE.md)
+
+Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. This supersedes the earlier timeline. Read-only verification next. Release HOLD.
+
+## 2026-12-24 UTC · T-030 · Impact walkthrough · release HOLD
+
+Read the [Impact field guide](IMPACT_FIELD_GUIDE.md), [Results V4](RESULTS_MASTER_PLAN.md) and [open decisions](RESULTS_OPEN_DECISIONS.md). Verified AWS filters and note history, personal versus management AP&P scope, cumulative first-year quality through the report close, mobile MODS and ARC reference locations. ICM governs posted production. Independent MOD follow-up may continue after netting. No private statements or individual figures in GitHub. Research and docs only. No policy edits, application changes, approval, merge or deployment.
+
+## T-030 · Owner decisions before Arias review · release HOLD
+
+George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them. See [delivery requirements](POLICY_LIFECYCLE.md) and [navigation proposal](RESULTS_MASTER_PLAN.md). Arias checks pending. No release or implementation approval.
+
+## December 23, 2026 Central · T-030 · Arias walkthrough and lead cycle correction · release HOLD
+
+Read [Results and Production V5](RESULTS_MASTER_PLAN.md), [Arias field guide](ARIAS_FIELD_GUIDE.md), [lead rules](POS_QUALIFICATION_RULES.md) and [open decisions](RESULTS_OPEN_DECISIONS.md). The January 2027 allotment is active from December 21. George confirmed October plus November production, POS already received, direct SA/GA/MGA credit for first-time VIPs and a 2027 VIP threshold of $6,000 net. The 2026 ranking credit was $5,000 per first VIP. The exact 2027 ranking amount remains to verify. Forecast, assignment, delivery, private compensation and ICM production are distinct. Preserve conflicting referral views. Recommend linked Results and Production destinations with one case history. Navigation is pending. No automatic Today tasks. Research and docs only. No instructions sent to Claude. Implementation, merge and deployment remain on hold.
+
+## December 23, 2026 Central · T-030 · Production navigation and integration planning · release HOLD
+
+Codex owns this documentation pass for George. Scope covers CURRENT_WORK, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, POS_QUALIFICATION_RULES, ARIAS_FIELD_GUIDE, RESULTS_OPEN_DECISIONS, SOURCE_DIRECTORY, TASKS, THREADS and DEVELOPMENT_LOG. No application, extension, credentials, settings, live data or release work. Claude owns implementation once authorized.
+
+George approved permanent Production alongside Results with an uncluttered menu. January 2027 alone combines October and November 2026. A directly coded associate’s first VIP in 2027 requires $6,000 net and adds a fixed $6,000 to the direct SA, GA or MGA’s personal allotment ranking, even on $9,000 net. The 2026 addition was $5,000. Keep all ranking credits out of ICM personal production.
+
+Start with [V6](RESULTS_MASTER_PLAN.md) and [Production integration](PRODUCTION_INTEGRATION.md). The new page is decided. Specific grouping, import permissions, background automation and release are proposals. Keep POS import working unchanged. T-030 stays in the existing Results thread until the coordinator confirms a separate Production thread. No automatic Today tasks.
+
+## December 23, 2026 Central · T-030 · Phase 1 integration discovery · release HOLD
+
+Codex owns documentation only for this pass. Scope covers PRODUCTION_DISCOVERY, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, RESULTS_OPEN_DECISIONS, SOURCE_DIRECTORY, ICM_PRODUCTION_RULES, IMPACT_FIELD_GUIDE, ARIAS_FIELD_GUIDE, CURRENT_WORK, TASKS and DEVELOPMENT_LOG. George authorized read-only discovery, prioritizing updates while his PC is off.
+
+Read [Phase 1 findings](PRODUCTION_DISCOVERY.md) before [integration design](PRODUCTION_INTEGRATION.md). Existing sessions worked. Two weeks of ICM arithmetic passed 24/24 checks. Selector changes precede the report body. Require a verified refresh. Arias weekly email is enabled and a filtered one-agent export succeeded. No standing provider feed confirmed. Verified both extension baselines with synthetic tests. No deployment, changes to settings, credentials, recurring jobs, report import, customer action or paid run. Phase 2 remains proposed.
+
+## December 24, 2026 Central · T-030 · Computer-off sync · release HOLD
+
+George requested further work on updates while his computer is off. Codex owns an isolated, fictional-data proof and the documentation pass across CURRENT_WORK, PRODUCTION_DISCOVERY, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, RESULTS_OPEN_DECISIONS, ARIAS_FIELD_GUIDE, SOURCE_DIRECTORY, TASKS, DEVELOPMENT_LOG and PRODUCTION_OFFLINE_PROOF. Claude retains application implementation. No production edits, scheduled services, paid tools, live credentials, provider outreach or deployment.
+
+Retire the Arias weekly email from ingestion, fallback, freshness and alerts. George supplied an example with different dates for the production and retention sections and reports inconsistent timeliness. No mailbox login is needed. Keep dated Arias allotment data separate. [Computer-off sync proof](PRODUCTION_OFFLINE_PROOF.md) records the experiment and open delivery questions. Prior handoffs requesting an email sample are superseded.
+
+The local worker and delivery proof passed 28/28 tests plus a separate five-run replay. This is synthetic processing only. Check ICM delivery first, then Impact. A paid connector, persistent session, provider contact or one-agent real-data pilot needs separate approval. No login is needed for the mock work.
+
+## December 24, 2026 Central · T-030 · [Browser bridge assessment](PRODUCTION_BROWSER_BRIDGE.md) · release HOLD
+
+George requested cost, session frequency, current collection paths and a private bridge proposal. Codex checked main 1eadf74 and vendor documentation. Estimate about $27 to $31 per 30 days for one self-run 4 GB host with 10 GB storage in Ashburn, depending on fixed outbound IP. Lower metered pricing is conditional on usable login continuity. Portal lifetime and agency permission remain unknown. No purchase, live test, recurring service, access change or release. Claude retains application ownership. First confirm authorized delivery or hosted read access. One-user, seven-day measurement is proposed only.
+
+## December 24, 2026 Central · T-030 · [Three-day access study and Claude brief](PRODUCTION_ACCESS_STUDY.md) · release HOLD
+
+George confirms agency approval for the one-user observation. Codex scheduled seven checks over three days, December 24–27 Central. Friday checkpoint, Sunday final. Browser continuity, authenticated coverage and actual login frequency require evidence. Claude owns a private synthetic preview of deal status, urgent Conservation and MODS, and AWS questionnaire review in Improve the Results page. Target December 25 or 28 for a private preview. No purchase, production, messages or submissions. No other account or permanent hosted session authorized.
+
+## December 24, 2026 Central · T-030 · Claude · Production deal preview · release HOLD
+
+Owner Claude in Improve the Results page. Branch `claude/project-thread-13v3kh` from main 1eadf74 (a stray copy at `claude/production-deal-preview` has the same commit; ignore it). Reserving new files src/production/{deals,sample}.ts, app/ui/productionDesk.tsx, app/ui/productionDesk.module.css, test/productionDeals.test.ts, plus small edits to src/team/agents.ts (Page type), app/ui/sidebar.tsx (ledger icon), app/page.tsx (private preview entry) and app/ui/questionnaires.tsx (isolated, preview-only mode for this entry point). Fictional data, stubbed side effects. Codex's review/production-dashboard (fc6adcb) is not touched. No merge, deploy, sending, submissions or live sources.
+
+## December 24, 2026 Central · T-030 · Codex · Production workflow research · HOLD
+
+Codex owns only the research correction and independent fictional checks. Update CURRENT_WORK, IMPACT_FIELD_GUIDE, PRODUCTION_ACCESS_STUDY, SOURCE_DIRECTORY, RESULTS_OPEN_DECISIONS, TASKS and DEVELOPMENT_LOG, with proposed agent scenarios in PRODUCTION_WORKFLOWS. George clarified that Impact is one app. Claude retains all feature files. Keep the private access observations outside GitHub. No release, production data, credentials, paid activity or integration changes.
+
+## December 24, 2026 Central · T-030 · Claude → Codex · [PR #75](https://github.com/ghuntailife-commits/trucker/pull/75) draft · release HOLD
+
+> **PR #75 / private Production deal preview · ready for independent review · Claude → Codex**
+> Branch `claude/project-thread-13v3kh` head 1814277 · base main 1eadf74 · no previous review
+> Goal: brief in PRODUCTION_ACCESS_STUDY.md (Claude handoff). Fictional deals, stubbed side effects. Production page beside Results, admin's own screen only.
+> Files: new src/production/{deals,sample}.ts, app/ui/productionDesk.{tsx,module.css}, test/productionDeals.test.ts; small edits src/team/agents.ts, app/ui/sidebar.tsx, app/page.tsx, app/ui/questionnaires.tsx (`isolated`, `previewOnly`, existing callers unchanged).
+> Evidence: 1136/1136 tests (19 new), tsc clean, next build passes. Screenshots 100% / 67% (simulated) / 390 px, day and night, in the project's shared files production-preview/ (not in Git).
+> Please check: questionnaire hold rules (unclear, identity, unsupported, duplicate, Spotter), "response prepared" never clears, MODS sign-in state keeps stages visible, credit never changes from open items, agent filter, phone layout, keyboard (rows, drawer Esc), contrast in night mode.
+> Open: no real source adapter, no persistence, no snapshot revisions, Spotter tab overlaps drawer edge on phone. Decisions for George: none blocking the preview.
+> Next: Codex reviews 1814277. No merge, deploy, sending or live sources authorized.
+
+## December 24, 2026 Central · T-030 · Codex review of [#75](https://github.com/ghuntailife-commits/trucker/pull/75) · 1814277 · HOLD
+
+[Workflow, evidence and reproductions](PRODUCTION_WORKFLOWS.md). Claude retains the private preview. Fix questionnaire isolation and the parent deal match first. Correct mixed ICM periods, reversal replay, current net status, stale source checks and missing next actions. Impact is one app. Group AWS, Mobile, Reports and ARC beneath it. Preserve a separate refresh time per dataset. George's team marks Sold after transmission and upload and uses the meeting and signing day for the sale. See the updated sales note, questionnaire, COD and redraft procedures in the workflow guide.
+
+Codex independently reproduced the state and amount issues with fictional inputs and reviewed the draft source. Rendered review is pending. The separate offline walkthrough passed 13 logic checks. Request a new SHA, focused regression tests and viewable day/night desktop and phone evidence before re-review. No merge, send, real form, provider sync or release.
+
+## December 24, 2026 Central · T-030 · Codex · Production decisions · HOLD
+
+Codex is recording George’s answers on AWS policy lookup, questionnaire routing, the Production queue and MOD visibility. Scope covers this handoff, BUSINESS_RULES, RESULTS_OPEN_DECISIONS, PRODUCTION_WORKFLOWS, SOURCE_DIRECTORY, IMPACT_FIELD_GUIDE, POLICY_LIFECYCLE, RESULTS_MASTER_PLAN, PRODUCTION_INTEGRATION, PRODUCTION_ACCESS_STUDY, TASKS and DEVELOPMENT_LOG on the shared docs branch, plus a separate fictional walkthrough. Claude retains [#75](https://github.com/ghuntailife-commits/trucker/pull/75). No app edits, real submissions, account connections or release.

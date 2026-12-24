@@ -1,4 +1,8 @@
-# Trucker dialer
+# Dispatch · Shared development documentation
+
+Start with [current work](CURRENT_WORK.md) and [workflow](WORKFLOW.md). See [Claude Code](CLAUDE.md), [Codex](AGENTS.md) and the [restart guide](DISPATCH_HANDOFF.md). This branch contains handoffs. Check main and production separately.
+
+## Original project notes
 
 The next generation of the George Truckers dialing system: a web app with one shared database for every agent.
 
