@@ -11,6 +11,7 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import * as R from '../../src/reports/results';
 import { reachByDial } from '../../src/rules/stats';
 import { PeriodNav } from './homeExec';
+import { Production } from './production';
 import { PeriodReview } from './periodReview';
 import { prodMonth, productionWindow } from '../../src/rules/prodMonth';
 import { addDays, parts, startOfDay } from '../../src/rules/time';
@@ -31,14 +32,14 @@ type DrillT = { title: string; sub?: string; sales: number[]; noSales: number[] 
 type Pick = (title: string, s?: ((x: SaleRecord) => boolean) | null, n?: ((x: NoSaleRecord) => boolean) | null, sub?: string) => void;
 const dayOf = (t: number) => startOfDay(t, TZ);
 const wdOf = (t: number) => (parts(t, TZ).wd + 6) % 7;
-type Tab = 'shows' | 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
+type Tab = 'production' | 'shows' | 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'history';
 /** True when Results shows a group of people (George, 2026-12-20): their numbers added up, nothing to edit. */
 export const TeamView = createContext(false);
 /** In a team view, the name of the agent a record belongs to (contact ids there are 'agent:id'). */
 export const AgentOf = createContext((id: string) => id.split(':')[0]);
 type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['shows','Show patterns'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
-const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['production', 'Production'], ['sales', 'Sales'], ['pres', 'Presentations'], ['shows','Show patterns'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
+const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['production', 'Production'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
 const mdShort = f({ month: 'short', day: 'numeric' }), wdMd = f({ weekday: 'short', month: 'numeric', day: 'numeric' });
 const wkLabel = (a: number, b: number) => { const e = parts(b - 1, TZ).d; return e === parts(a, TZ).d ? mdShort.format(a) : `${mdShort.format(a)}–${e}`; };
@@ -48,7 +49,7 @@ const MIN = 30;   // trust a rate once it has about 30 dials
 type OnMail = (c: Contact, kind: 'sale' | 'forms' | 'cv') => void;
 export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, onText, onMail, head, team, title }: { evidenceAgent?:string; homeReport?: { range?: R.Range } | null; d: D; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail;
   /** the Me / Team switch and the people picker (George, 2026-12-20) */ head?: ReactNode;
-  /** set when showing a team: the Team overview and daily history panels */ team?: { overview: ReactNode; daily: ReactNode }; title?: string }) {
+  /** set when showing a team: the Team overview and daily history panels */ team?: { productionStatus?: string; overview: ReactNode; daily: ReactNode }; title?: string }) {
   const key = team ? 'dispatch-results-tab-team' : 'trucker-results-tab';
   const tabs = team ? TEAM_TABS : evidenceAgent ? TABS : TABS.filter(([id])=>id!=='shows');
   const [tab0, setTab] = useState<Tab>(() => { if (homeReport) return 'overview'; try { return (localStorage.getItem(key) as Tab) || tabs[0][0]; } catch { return tabs[0][0]; } });
@@ -69,6 +70,13 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
   const range = useMemo(() => rk === 'home' && homeReport?.range ? homeReport.range :
     rk === 'month' && !pm.current ? { from: pm.start, to: pm.next, label: pm.title } :
     R.rangeFor(rk === 'home' ? 'month' : rk, d.now, TZ, first), [rk, d.now, first, homeReport, pm.current, pm.start, pm.next, pm.title]);
+  const productionRange = useMemo(() => {
+    if (rk !== 'all') return range;
+    let from = range.from;
+    for (const s of d.sales) from = Math.min(from, pAt(s));
+    for (const e of d.log) from = Math.min(from,e.at);
+    return { ...range, from:startOfDay(from,TZ) };
+  }, [rk,range,d.sales,d.log]);
   const period = rk === 'month' ? pm.label + ' ' + pm.y + ' · Production month' : range.label;
   const bounds = (at: number) => f({ month: 'short', day: 'numeric', year: 'numeric' }).format(at);
   const lastDay = addDays(range.to, -1, TZ);
@@ -111,7 +119,7 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
     <div className="respage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{tab === 'history' || tab === 'team' ? 'Results' : <>{period} · {bounds(range.from)}{lastDay > range.from && ' – ' + bounds(lastDay)}</>}</div>
+          <div className="eyebrow">{tab === 'history' || tab === 'team' ? 'Results' : <>{period} · {bounds(tab==='production'?productionRange.from:range.from)}{lastDay > (tab==='production'?productionRange.from:range.from) && ' – ' + bounds(lastDay)}</>}</div>
           <h1>{title ?? 'Results'}</h1>
           {rk === 'month' && tab !== 'history' && tab !== 'team' && <PeriodNav now={d.now} selected={selectedMonth}
             select={value => { selectMonth(value); setRk('month'); }} context={tab === 'sales' ? 'Sales ledger' : 'Results'} />}
@@ -139,6 +147,10 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
       {activity && <Activity detail={activity} d={d} r={activity.range??range} close={()=>inspect(null)}/>}
       {dd !== d && <div className="hint">Filtered by contact list. The production month total and sales ledger include all lists. <button className="linkish" onClick={()=>setKind('all')}>Show all contacts</button></div>}
       <div className="rgrid">
+        {tab === 'production' && (team?.productionStatus
+          ? <div className="empty span4" role="status">{team.productionStatus}</div>
+          : <Production key={rk+'-'+productionRange.from} sales={d.sales} log={d.log} range={productionRange}
+              goal={rk==='month' && pm.current ? d.goal : 0} open={drillFor(d)} team={!!team} />)}
         {tab === 'team' && team?.overview}
         {tab === 'overview' && rk === 'month' && <PeriodReview key={pm.start} period={pm} sales={d.sales} tz={TZ} goal={d.goal} open={drillFor(d)} />}
         {team && tab==='overview' && <AgentComparison d={dd} r={range} pick={pickR}/>}

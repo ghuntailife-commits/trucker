@@ -1,0 +1,296 @@
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  --prod: #219b82;
+  --try: #d99a44;
+}
+.hero,
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 20px;
+  min-width: 0;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1.4fr;
+  align-items: center;
+  background: linear-gradient(115deg, #15294a, #204878);
+  color: white;
+  gap: 20px;
+  box-shadow: 0 4px 14px #10254814;
+}
+.hero h2 {
+  font: 600 clamp(27px, 3.3cqw, 44px)/1.25 var(--serif);
+  color: white;
+  margin: 3px 0;
+}
+.cap {
+  letter-spacing: 0.13em;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #c5daef;
+}
+.hero button,
+.sources button,
+.chart button {
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  padding: 0;
+}
+.hero button:enabled:hover,
+.sources button:hover b {
+  text-decoration: underline;
+}
+.hero .metric,
+.goal {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  border-left: 1px solid #ffffff30;
+  padding-left: 20px;
+}
+.hero strong,
+.activity strong {
+  font-size: clamp(19px, 2cqw, 27px);
+  line-height: 1.25;
+  display: block;
+  font-weight: 600;
+}
+.hero small,
+.hero .link {
+  color: #d5e6f9;
+  font-size: 13px;
+}
+.goal progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #52daba;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.goal progress::-webkit-progress-bar {
+  background: #ffffff30;
+}
+.goal progress::-webkit-progress-value {
+  background: #53d9b3;
+}
+.dashboard i {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+.standard,
+.track span {
+  background: var(--prod);
+}
+.trial {
+  background: var(--try);
+}
+.hero .standard {
+  background: #53d9b3;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+  gap: 14px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.card header,
+.card footer,
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.card h3 {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 0;
+}
+.card small,
+.legend,
+.card footer,
+.dashboard details {
+  color: var(--muted);
+  font-size: 13px;
+}
+.card footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: auto;
+}
+.legend {
+  justify-content: flex-start;
+  gap: 16px;
+}
+.legend span:last-child {
+  margin-left: auto;
+}
+.scroll {
+  overflow-x: auto;
+}
+.chart {
+  display: flex;
+  gap: 2px;
+  background: repeating-linear-gradient(to bottom, var(--line2) 0 1px, transparent 1px 40px);
+}
+.chart button {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  grid-template-columns: 100%;
+  text-align: center;
+}
+.chart button:enabled:hover {
+  background: var(--cur);
+}
+.chart small {
+  background: var(--panel);
+  width: 100%;
+  font-size: 12px;
+  white-space: nowrap;
+  padding-top: 8px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 160px;
+  width: 68%;
+  max-width: 62px;
+  overflow: hidden;
+}
+.stack span:first-child,
+.stack span[style*='height: 0%'] + span {
+  border-radius: 5px 5px 0 0;
+}
+.sources {
+  max-height: 234px;
+  overflow: auto;
+}
+.sources button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 16px;
+  padding: 9px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.sources small,
+.sources b {
+  text-align: right;
+}
+.track,
+.track span {
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+}
+.track {
+  background: var(--line2);
+}
+.activity {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  font-size: 14px;
+}
+.activity strong {
+  padding: 6px 0;
+}
+.dashboard summary {
+  cursor: pointer;
+  color: var(--link);
+  margin-bottom: 6px;
+}
+@container (max-width:950px) {
+  .hero {
+    grid-template-columns: 1.2fr 1fr 1fr;
+  }
+  .goal {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border: 0;
+    padding: 0;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .activity {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@container (max-width:580px) {
+  .hero,
+  .card {
+    padding: 14px;
+  }
+  .hero {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 8px;
+  }
+  .hero > div:first-child {
+    grid-column: 1/-1;
+  }
+  .hero .metric {
+    padding: 0;
+    border: 0;
+  }
+  .goal {
+    border-top: 1px solid #ffffff30;
+    padding-top: 10px;
+  }
+  .activity {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .legend {
+    gap: 8px;
+  }
+  .legend span:last-child {
+    margin-left: 0;
+  }
+  .sources button {
+    gap: 5px 8px;
+  }
+}
+.plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 172px;
+  margin-top: -6px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+.chart button:disabled,
+.hero button:disabled {
+  opacity: 1;
+  cursor: default;
+}

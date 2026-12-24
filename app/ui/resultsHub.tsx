@@ -51,13 +51,15 @@ export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, 
 
   // everyone's numbers, loaded once when Team is first opened (this screen's own come straight from the dialer)
   const [data, setData] = useState<Partial<Record<AgentId, Seed>>>({});
+  const [failed,setFailed] = useState<Set<AgentId>>(new Set());
   const team = canTeam && mode === 'team';
   useEffect(() => {
     if (!team) return;
     let alive = true;
     const need = visible.filter(a => a.id !== agent && !data[a.id]);
-    Promise.all(need.map(async a => [a.id, await loadAgentData(a.id, d.now, TZ).catch(() => ({ contacts: [], log: [], sales: [], noSales: [] }) as Seed)] as const))
-      .then(rows => { if (alive && rows.length) setData(x => ({ ...x, ...Object.fromEntries(rows) })); });
+    const missing = new Set<AgentId>();
+    Promise.all(need.map(async a => [a.id, await loadAgentData(a.id, d.now, TZ).catch(() => { missing.add(a.id); return { contacts: [], log: [], sales: [], noSales: [] } as Seed; })] as const))
+      .then(rows => { if (alive && rows.length) { setFailed(old=>new Set([...old, ...missing])); setData(x => ({ ...x, ...Object.fromEntries(rows) })); } });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [team, visible.map(a => a.id).join()]);
@@ -78,10 +80,10 @@ export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, 
 
   if (!team) return <ResultsPage evidenceAgent={!t.person || t.person.agent_id===agent || t.person.role==='admin' ? agent : undefined} homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
   if (!ready) return <ResultsPage d={d} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
-    team={{ overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
+    team={{ productionStatus: "Loading team production…", overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
   return <AgentOf.Provider value={nameOf}>
     <ResultsPage d={merged} onDial={noop} onResult={noop as unknown as OnResult} head={head} title={picked.length === visible.length ? 'Team results' : `Results · ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`}
-      team={{ overview: <TeamPage t={t} now={d.now} onViewAs={onViewAs} embedded={{ view: 'overview', data: all, only }} />,
+      team={{ productionStatus: picked.some(a=>a.id!==agent && failed.has(a.id)) ? "Team production unavailable. Reload to retry missing records." : undefined, overview: <TeamPage t={t} now={d.now} onViewAs={onViewAs} embedded={{ view: 'overview', data: all, only }} />,
         daily: <TeamPage t={t} now={d.now} onViewAs={onViewAs} embedded={{ view: 'daily', data: all, only }} /> }} />
   </AgentOf.Provider>;
 }
