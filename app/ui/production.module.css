@@ -244,7 +244,7 @@
 @container (max-width:580px) {
   .hero,
   .card {
-    padding: 14px;
+    padding: 14px 26px 14px 14px;
   }
   .hero {
     grid-template-columns: 1fr 1fr;
