@@ -6,6 +6,12 @@
 
 George clarified that his current score covers all production since coding through the evaluated close. Confirmed by comparing personal Agent Retention monthly history, AP&P past 12 months and YTD, and ICM WGB. This first-year example cannot establish lifetime scoring after the window rolls. Report percentages as displayed in each source. Do not infer rounding policy or a POS qualification result from different precision. AP&P printed current, PROJ+1 and PROJ+2 six-month cohorts. No eligible submitted ALP means unavailable. No Agent 13 Month Retention dates were selectable in the checked window.
 
+## Arias cross-check · December 23, 2026
+
+[Personal Retention](https://agents.ariaslife.com/production?section=pnp) displayed monthly P&P, current, YTD and past-12-month ratios, a first-13-month NTG tile and two projected four-month rates. How Retention works describes the bonus column as Y in months 1–4, then 84% in months 5–6 and 80% in months 7–12 on the past 12 months, followed by a 76% four-month test. The walkthrough also uses 85% green and 70% amber for four-month display colors. These are separate from the [POS requirements](POS_QUALIFICATION_RULES.md) and the detailed WGB payout table. The Allotment n2g tooltip said YTD. Preserve these labels independently until a period with different bases resolves the score actually applied.
+
+ARC Agency lists 3.8 Potential VIPs, 3.9 Actual VIPs and 3.10 Direct Manager VIP Bonus. Distinguish a paid manager bonus from an agency ranking addition for the first VIP and from credited referrals. No compensation should be computed from the lead ranking value.
+
 ## Quality
 
 - Code month is working month one, including partial, zero production or A&H-only months. Count calendar months from original coding date. Recruiting and bonus-associate clocks can differ.

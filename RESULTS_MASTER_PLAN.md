@@ -1,36 +1,79 @@
-# Dispatch Results · master plan V4 · Impact and ICM
+# Dispatch Results and Production · master plan V5
 
-T-030 · Planning only · 2026-12-24 UTC · George retains release approval. [Source directory](SOURCE_DIRECTORY.md) · [Open decisions](RESULTS_OPEN_DECISIONS.md) · [Earlier design](reviews/RESULTS_ICM.md)
+T-030 · Planning only · December 23, 2026 Central time · George retains release approval. [Source directory](SOURCE_DIRECTORY.md) · [Open decisions](RESULTS_OPEN_DECISIONS.md) · [Earlier design](reviews/RESULTS_ICM.md)
 
-Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. The prior design placed Production inside Results. George raised the distinction between the two. Evaluate separate destinations with a shared ledger and deep links. Results covers activity, conversion and original sales. Production covers credit, casework, qualification and compensation. Keep one compact cross-linked summary in Results. Navigation is a recommendation pending George’s decision.
+Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. Separate navigation remains a proposal for George. The current page thread owns planning until a new assignment is agreed.
 
 George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them.
 
-Track conditional delivery requirements, including COD and signed letters, as actions with dates, source, response and confirmed outcomes in the [lifecycle](POLICY_LIFECYCLE.md).
+Track conditional delivery requirements, including COD and signed RT-99 where eligible, as actions with dates, source, response and confirmed outcomes. Use the [lifecycle](POLICY_LIFECYCLE.md) to distinguish a Policy Issue reopen from a POS reinstatement.
 
 Read the [written-to-posted policy lifecycle](POLICY_LIFECYCLE.md) first. Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. Allow “Netted · MOD open” in Sales and include it in the action queue. Ignore Impact Rejected Banks. Use ICM for actual postings.
 
-## Verified design changes · [Impact field guide](IMPACT_FIELD_GUIDE.md)
+## Recommended experience · two destinations, one sale
+
+| Destination | First question | Primary date and evidence | Default view |
+|---|---|---|---|
+| **Results** | How effectively am I turning activity into sales? | Dispatch activity, presentation and close dates, written or submitted date as labelled | Activity funnel, sales, original ALP, conversion, targets, source performance and trends. Preserve existing Results and Team workflows. |
+| **Production** | What posted, what changed and what should I act on? | ICM credited period and report week, requirement due dates and individual qualification windows | Personal gross and net ALP, changes since last check, outstanding cases and the active and next lead cycles. Earnings are private. |
+
+A single sale can have multiple insured policies. Retain the presentation, sale, and each policy as linked records. An adjustment affects the credited period, preserving the original result. Link both ways to the same case panel, carrying the agent, date basis and return position. Do not ask agents to enter the sale twice. Keep a compact posted summary on Results with its own month and verification date. A missing report shows “Check ICM.” The existing navigation stays in place pending George’s decision. Both views can use this separation even under one menu item.
+
+**Illustrative case.** An agent closes $1,200 of ALP on Monday. Results counts the close that day. Production first shows pending, then $1,200 gross and net when posted. A later MOD adds an action. A subsequent IPNS2 and a single signed reversal reduce the credited amounts once when confirmed. Keep the original presentation, sale and written ALP. An open item alone never reverses credit.
+
+## Production workspace
+
+1. **Overview.** Use a quiet “as of” line for the ICM week, month, agent scope and update source. Show posted gross and net with signed changes since the last same-period report. Open “What changed?” to list releases, returned premiums, revisions and losses, with any unexplained amount shown separately. Let agents switch from period changes to the original selling cohort. Never subtract unrelated months.
+2. **Policies and actions.** One filterable ledger and shared case panel. Include pending sales notes, SGA approved awaiting ICM, held, posted, NOPRD, withdrawals, cancellations, failed drafts, open MODS, delivery requirements and confirmed resolution. A single policy may show “Netted · MOD open.” Sort by due date and expose the next action and source. Keep original and revised amounts. Count actions and unique affected policies separately. See [lifecycle](POLICY_LIFECYCLE.md) and [code explanations](ICM_TRANSACTION_CODES.md).
+3. **Quality and leads.** Display reported NTG or retention with source, level, evaluation date, basis, applicable rule and margin. Show a small month strip with the qualifying month, receiving month and status for each offer. Open one month to see ranking, actual or projected category, career test, quality, validated referrals, recovery options, VIP credits, actual allocation and drops. Keep expected ALP for bonus requests in its own progress line. [Lead rules](POS_QUALIFICATION_RULES.md) · [Arias walkthrough](ARIAS_FIELD_GUIDE.md).
+4. **Earnings.** Personal access only, enforced on the server and in exports. Show private estimates, assumptions, date and confidence separately from actual advances, chargebacks, WGB benchmark and payments. Use “Needs verification” when rates or inputs are missing. No compensation in team responses, shared screenshots or activity feeds. See [compensation](RETENTION_AND_COMPENSATION.md).
+
+## Active lead cycle and next forecast
+
+Show the current allotment even when its label is next calendar month. January 2027 started December 21, 2026 and uses October and November 2026 combined. George already has POS. Show “Active · POS received” for that confirmed case. Use separate labels for eligibility, allocation and delivery. Show February as projected until assigned.
+
+An expandable **How was this calculated?** line should show each qualifying month, personal gross for the cycle, first-time VIP ranking credit and final personal allotment ALP. Select a month to inspect the source. Select VIP credit to inspect the qualifying direct relationship, first achievement and evidence. Restrict this detail to authorized users. Preserve the displayed result if it already includes VIPs. Use the 2026 $5,000 credit for the observed cycle. Store George's 2027 $6,000 net qualification guidance independently of the still-unverified 2027 addition. [Cycle and VIP rules](POS_QUALIFICATION_RULES.md).
+
+## Using Arias evidence
+
+- Use the assigned Allotment row to report the portal’s decision. Keep projected group, actual assignment, lead type preferences and received mix separate. Allow a projected full allotment while the assignment table is empty. Never infer lead entitlement from a subset of the team.
+- Distinguish direct credited referrals, VIP referral credit, the source-month group target and any two-month make-up. Compare the dashboard and row with their own windows. A full decision can coexist with conflicting counts. Surface a dated explanation and a lead-team check. A shortfall changes quantity, independently of early or bonus requests.
+- Keep personal ICM credit, monthly ranking input, VIP additions, projected approved ALP, Standard ALP strategy and expected ALP on drops separate. Published quality thresholds are inclusive. Month 13 and exact score source need verification. Dashboard placeholder zeros must never override a measured value.
+- When opening the lead strip, show the actual drop calendar. Category amounts are mixed. A January drop can occur in December. Distinguish a drop number from a day of the month. Record closed requests and actual sent status. No requests, eligibility enforcement or changes to other systems.
+
+## Using the [Impact field guide](IMPACT_FIELD_GUIDE.md)
 
 - Show official WGB NTG, its evaluation close and scope. For a first-year agent whose entire history fits, show “Since coding” through the close. Preserve AP&P past 12 months and Agent Retention precision in details. Never substitute current-month yield.
 - Separate “Submitted during” and “SGA approved during” filters in Sales. Show matched, submitted-only and approved-only records. A difference may reflect timing. Keep approval, export, financial credit and underwriting action separate.
 - Surface AWS sales notes pending and post-upload MODS in separate queues. Use Complete By, assigned role, pending requirement, status and source. Keep “Netted · MOD open” visible in both the ledger and action queue. Distinguish action count from unique policies and deduplicate exposure. An open item is not a confirmed loss.
 - Include a source-check drawer with selected date basis, level, period, last verified time, matched count, unresolved differences and proposed updates. Offer direct authenticated entry points without secret URLs. Review the individual changes before saving. Test AP&P level order and coverage, two equal-sized AWS lists with different keys and a later MOD on credited business.
 
-## Product goals
+## Shared details and interactions
 
-Answer what was written, what was credited, what is at risk, which qualifications are on track and which action matters next. Dispatch supplies sales and activity. ICM governs posted amounts and reported quality. Keep official figures, provisional calculations and planning assumptions visually distinct.
+Keep confirmed figures, entered observations and estimates visibly distinct. Use text labels and dates alongside color. Carry selections across linked charts, lists, policy detail and back navigation.
 
-1. Overview and Sales. Preserve primary submitted ALP, goal progress, Standard/Trial, funnel, existing charts, presentations, Show Patterns, dialing and history. Add a quiet ICM line for gross, net, credited month and as-of date. Optional 66% submitted-to-net estimate stays secondary. Show both period labels when clocks differ.
-2. Update ICM drawer or mobile sheet. Manual personal gross/net snapshots first. Support signed cents, zero versus missing, previous month corrections, change preview, confirmation, audit history and undo. Keep cumulative totals separate from transactions. [Accounting rules](ICM_PRODUCTION_RULES.md).
+1. Overview and Sales. Preserve primary written and submitted measures with explicit labels, goal progress, Standard/Trial, funnel, existing charts, presentations, Show Patterns, dialing and history. Add a quiet ICM line for gross, net, credited month and as-of date. Optional 66% submitted-to-net estimate stays secondary. Show both period labels when clocks differ.
+2. Update ICM drawer or mobile sheet. Manual personal gross/net snapshots first. Allow separate, reversible case annotations for “Showing in ICM,” “Netted,” “Insufficient funds,” “Withdrawn” and “Canceled.” Identify who entered them and when. Verify posting effects from ICM. Support signed cents, zero versus missing, previous month corrections, change preview, confirmation, audit history and undo. Keep cumulative totals separate from transactions. [Accounting rules](ICM_PRODUCTION_RULES.md).
 3. Sales side sheet. Stable policy-level matching, separate spouse policies, one presentation. Preserve original amount and close even if credited ALP is zero. Track policy status, production credit, payment concerns, compensation and quality independently. Show a dated event history, reason, credit, actions and [code explanations](ICM_TRANSACTION_CODES.md) linked to Spotter. An issue alone never modifies an official total.
-4. Production Health. Show official metric, report scope, evaluation date, required threshold and margin in percentage points. Track original code date, working month, upcoming transition, four- and thirteen-month measures and relevant [compensation](RETENTION_AND_COMPENSATION.md). Offer scenario calculations only for known comparable periods. Account for both gross and net changing. Keep personal pay private.
-5. [Upcoming leads](POS_QUALIFICATION_RULES.md). Show target distribution month and qualifying month, confirmed or provisional group, personal history check, referral progress and recovery actions. Do not infer entitlement from a partial agency roster.
+4. Production health. Track original code date, working month, upcoming transition and four- and thirteen-month measures. Limit scenarios to known comparable periods. Allow both gross and net to change.
+5. Lead activity. Show the active allocation, progress on sent drops and next forecast. An expanded explanation should state the qualifying period, referral target and recovery option. Make uncertain inputs visible before an agent acts.
 6. Interactive trends. Navy submitted, teal gross, green net with selectable series, dated explanations and links to source sales. Quality trends with thresholds and transitions. At-risk queue with holds, NSF and requirements. Mutually exclusive loss breakdown. Compare yield, net per presentation, net per 100 dials, processing time and projected month-end by source when matching supports it.
 7. Team. Server-enforced authorized tree, read-only drilldowns and explicit coverage counts. No missing values treated as zero. Separate personal and agency results. Optional manager review of coaching opportunities, with no assumptions about a client’s intent or automatic outreach.
 
 ## Build sequence when approved
 
-Verify rules and representative reports → manual reconciliation and history → deterministic PDF/retention spreadsheet preview → Results and Sales redesign → qualification and optional bonus projections → evaluate permitted extension or API → manager and Coaching features. Earlier Impact Import Assistant is a possible starting point. No confirmed automated integration. Preserve normal authentication. Never store passwords or bypass 2FA. Require permission and data handling review before any automated access.
+1. Verify representative report layouts, compare mockups of both destinations and agree navigation with George.
+2. Start with personal manual snapshots, reconciliation, update history and a shared policy panel. Preserve existing Results, sales, charts and filters.
+3. Explore deterministic PDF or authorized report export previews with field-level matching. Require explicit review before saving. Provide a matched, ambiguous and unmatched count, duplicate checks, corrections and rollback. Keep manual entry available when a format changes.
+4. Add lead-cycle and quality views, then private earnings estimates as rules are verified. Extend authorized manager views separately.
+5. Evaluate a permitted extension or official API. The existing Impact Import Assistant is a possible starting point. No automatic ICM feed has been established. Preserve normal sign-in and 2FA. Keep credentials and session data out of Dispatch. Require authorization for any persistent integration.
 
-Test period boundaries, revised prior months, duplicate uploads, corrected reports, held releases, split policies, negative production, partial matches, first and second NSF, NOPRD changes, reopening, reinstatement, cohort rollover, tenure and permission boundaries. Use fictional fixtures. Provide before/after and interaction checks at 100%, simulated 67%, mobile, light and dark. Check actual text overlap. Preserve independent review and George's approval before release.
+## Review before release
+
+Use fictional fixtures for all checks.
+
+- Verify that a closed sale survives an NSF, a later withdrawal and a zero-impact loss row. Cover split policies, releases, NOPRD, revisions, negative amounts, a MOD after posting, reopening and reinstatement.
+- Test two source months feeding an active December 21 drop. For example, $7,000 plus $6,000 plus two first-time VIPs at $5,000 yields $23,000 for ranking and $13,000 personal gross across the two source months. Reopening the same snapshot must not duplicate the VIP addition. Keep source-month ICM values unchanged. Also test repeat VIPs, indirect managers and unknown 2027 credit amounts.
+- Cover a projected month with no assigned rows, conflicting referral counts, trial conversion, matching Impact lead, half quantity with a bonus already earned, drop dates crossing calendar months, NTG 85, retention 76, unknown month 13 and quality window rollover.
+- Check incomplete imports, duplicate uploads, revised earlier months, team scope and private earnings isolation including responses and exports.
+- Provide before/after screenshots at 100%, 67% and mobile in light and dark, using fictional data. Identify any simulated zoom. Check long labels, keyboard controls, signed amounts, drilldowns, return state and touch targets. Codex independently reviews the result. George approves release separately.
