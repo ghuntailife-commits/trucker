@@ -67,8 +67,12 @@
   .actions>*:last-child:nth-child(odd) {grid-column:1/-1}
   .grid tbody tr {grid-template-columns:24px minmax(0,1fr) fit-content(110px);gap:8px}
   .grid .rank {grid-column:3;grid-row:1;max-width:110px}
+  /* 49-A at 320 px: globals.css gives .qt.needs td.strong a 150px minimum for the wide table. In the phone card that
+     minimum pushed the name over the priority column, so the name cell here may shrink and wraps long names instead. */
+  .workspace .grid tbody tr td:global(.strong) {min-width:0;overflow-wrap:anywhere}
   .grid .job,.grid .history {grid-column:1/-1}
   .grid .job small,.grid .history small {display:inline;margin-left:6px}
+  .grid .history small.alone {margin-left:0}
   .grid .numbers {grid-column:1/-1}
   .grid .source {grid-column:1/3}
   .grid input:not([type=checkbox]) {font-size:16px}

@@ -207,6 +207,7 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
               <tbody>
                 {rows.slice(0, limit).map(c => {
                   const e = draft[c.id] ?? blank(c.id), p = score(c);
+                  const latest = (notesNewestFirst(c.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ') || (c.tag ? `Bad: ${c.phone}` : '');
                   return (
                     <tr key={c.id} data-selected={picked.has(c.id)} className={[typed(e) ? 'typed' : '', canDrag ? 'dragrow' : '', dragN && picked.has(c.id) ? 'dragging' : ''].join(' ').trim()}>
                       {tab !== 'cannotFind' && <td className="pickc">{onSheet.has(c.id) ? <span className="onsheet" title="Waiting on the number sheet">✓</span>
@@ -216,7 +217,7 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
                       <td className={ui.job}>{c.company || '—'}<small>{c.job}</small></td>
                       <td className={ui.rank} title={p.why.join(' · ')} {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd } : {})}><b>{p.score}</b><div className="why" title={p.why.join(' · ')}>{p.why.filter(w => w !== 'LinkedIn').slice(0, 2).map(w => <span key={w} className={/^Not licensed|^Missing|^No state/.test(w) ? 'bad' : ''}>{w}</span>)}</div></td>
 
-                      <td className={ui.history} title={c.notes}>{(notesNewestFirst(c.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ') || (c.tag ? `Bad: ${c.phone}` : '')}<small>{c.dials} {c.dials === 1 ? 'dial' : 'dials'}{c.addedAt ? ' · Assigned ' + md(c.addedAt, TZ) : ''}</small></td>
+                      <td className={ui.history} title={c.notes}>{latest}<small className={latest ? undefined : ui.alone}>{c.dials} {c.dials === 1 ? 'dial' : 'dials'}{c.addedAt ? ' · Assigned ' + md(c.addedAt, TZ) : ''}</small></td>
                       {tab === 'cannotFind'
                         ? <td className="num"><button className="btn sm" onClick={() => setConfirmReturn([c])}>Return</button></td>
                         : <><td className={ui.numbers}>
