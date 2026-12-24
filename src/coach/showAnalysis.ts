@@ -2,7 +2,7 @@ import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } fro
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
 import { daysConflict,saidTimes,sameClock,sameSlot,type Clock,type Said } from './spokenTime';
-import {backsOut, accepts,asksFor,cancels,commits,moves,notesDown,ownPlans,partOnly,refuses,ruledOut,stated,takenBy,unsure,withoutRuledOut } from './reply';
+import {backsOut,bareNo, accepts,asksFor,cancels,commits,moves,notesDown,ownPlans,partOnly,refuses,ruledOut,stated,takenBy,unsure,withoutRuledOut } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -181,7 +181,11 @@ function settledBefore(all:Cited[],n:number):{open?:Slot;settled?:Slot;off?:true
   let spare:Slot|undefined,open:Slot|undefined,by:boolean|undefined,settled:Slot|undefined,off:true|undefined;
   for(const t of all){
     if(t.n>=n)break;
-    if(cancels(t.text)&&(C(t)||/\bcancel(?:l?ed|l?ing)?\b/i.test(t.text))){open=settled=undefined;off=true;continue}
+    if(cancels(t.text)&&(C(t)||/\bcancel(?:l?ed|l?ing)?\b/i.test(t.text))){
+      open=settled=undefined;off=true;
+      // "I have a conflict, can we do Saturday at six?" also puts a new time forward.
+      if(!C(t)||!ASKS_FOR.test(t.text)||/\b(?:we|you|i) (?:just )?cancel/i.test(t.text))continue;
+    }
     if(C(t)&&refuses(t.text)&&!named(t).length&&!t.said.days.length){open=undefined;continue}
     // A spare time in case the first falls through doesn't replace it.
     const now=puts(t),same=(x:Slot)=>!!spare&&now.clock.length>0&&fitsSlot({...now,times:[]},spare);
@@ -250,7 +254,7 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
     // With no time said before, the slot may have been settled on an earlier call.
     if(!restates(t)||(earlier.some(dated)?!earlier.some(c=>settles(c,all)):OPEN.test(t.text)))return false;
     // Turned down in the next breath. "No, that's it" only answers "anything else?".
-    if(next&&C(next)&&backsOut(next.text))return false;
+    if(next&&C(next)&&(backsOut(next.text)||(bareNo(next.text)&&!t.text.includes('?'))))return false;
     const was=settledBefore(all,t.n),end=settledBefore(all,Infinity);
     if(was.settled?!fitsSlot(t.said,was.settled):was.open&&!fitsSlot(t.said,was.open))return false;
     return !end.off&&(!end.settled||fitsSlot(t.said,end.settled))&&!all.some(x=>x.n>t.n&&C(x)&&(counters(x,t)||(ASKS_FOR.test(x.text)&&daysConflict(x.said.days,t.said.days))));
