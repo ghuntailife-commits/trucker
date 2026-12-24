@@ -569,3 +569,7 @@ Documented a possible browser-free link between submission copies and quoted rep
 ## December 24, 2026 Central · T-030 · Codex · [ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) · HOLD
 
 Identified the AIL ICM Web Reports contact route, multiple writers per Global ID, GlobeIQ’s nightly tracker and the CAS 30-day NTO exception query. Verified only the GlobeIQ AIL login screen. Tested a synthetic dual-month correction and independent policy actions. Review caught a detail-week mismatch and an impossible pre-submission posting. Fixed both in the isolated experiment and passed 42 tests from the archive. No account changes, outreach, carrier connections, jobs, release or study changes.
+
+## December 24, 2026 Central · T-030 · Claude · Gmail integration for Production receipts · HOLD
+
+Built a disabled, read-only receipts reader on `claude/project-thread-fo1bbi` at f247e82 from main 1eadf74. It finds mail in pages, verifies the sender from Gmail's own result, separates copies, replies, automatic replies, reopen requests and accepted questionnaires, compares all ten fields and lists what still needs proof. Fictional mail only. 62 focused tests, tsc clean. See the handoff in [current work](CURRENT_WORK.md). No live mailbox, permission, schedule, migration, preview, merge or release.
