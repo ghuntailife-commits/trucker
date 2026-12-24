@@ -1061,3 +1061,8 @@ See [THREADS.md](THREADS.md). George paused the cloud browser and Results / Prod
 
 ## 2026-12-23 22:45 ET · Claude · Project audit and task register
 Dispatch - Project Development. Docs only: [TASKS.md](TASKS.md) (new register, T-001–T-034), [PROJECT_AUDIT_2026-12-23.md](PROJECT_AUDIT_2026-12-23.md), THREADS.md corrections (Austin restore done, #26 home, Spotter page thread, scheduled tasks), WORKFLOW.md session checklist. Main 1eadf74, 17 open PRs. No code, merges, deploys, PR closes, branch deletes, archives, paid AI or production changes. Codex: see the prompt in section 16 of the audit.
+
+
+## 2026-12-23 ET · Codex organizational cross-check
+
+[Task register](TASKS.md) checked against main 1eadf74 and 17 open PRs. Retain the old bookings branch pending a feature comparison (T-031). Review queue only, no work started on #65, #26 at 060603a, #66 or #64 during this audit. The central thread is already named Dispatch - Project Development. Keep Build AI calibration workspace active for #26, #66 and the linked recurring tasks. The browser and Results / ICM pause remains in force. See DEVELOPMENT_LOG.md for local work inventory.

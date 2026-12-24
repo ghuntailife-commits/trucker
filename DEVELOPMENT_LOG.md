@@ -468,3 +468,12 @@ Proposal and fictional prototype at d79bed1, based on #26 060603a. 1,666 tests a
 ## 2026-12-23 ET · Thread inventory
 
 Indexed all 17 open PRs against main 1eadf74 and George’s Claude thread screenshots in [THREADS.md](THREADS.md). Recorded pending decisions, suggested destinations and the browser and Results build pause. No Claude sessions, PR states, app code, Drive files or settings changed. No release.
+
+
+## 2026-12-23 ET · Codex inventory for coordinator audit §16
+
+- Verified GitHub main 1eadf74, open PR heads and all 17 open numbers. No independent access to Claude conversation contents or scheduled task configuration. GitHub status alone does not verify production behavior.
+- Retain review/dispatch-bookings-and-insights. Commit 7bf6471 is outside both #16 head 790ba11 and main. Main has a reminder stack, but app/ui/bookingConflict.tsx, src/calendar/bookingCheck.ts and test/dispatchBookingReview.test.ts are absent under those paths. Check equivalents and remaining differences before retiring. No blanket merge.
+- Available local-only work includes cross26.test.ts and review26/test/recheck26.test.ts (synthetic route, spending and evidence challenges), Show-Insights-UI.patch and scratch edits to audit/app/ui/showInsights.tsx and audit/test/showInsightEvidence.test.tsx. These target older heads. Reproductions are in the prior handoff. Adapt mocks to the new retry contract before interpreting results. Do not apply old patches over Claude's changes.
+- The Production prototype is on GitHub at fc6adcb, with review captures saved separately. It was a reference for the existing Overview, not approval for a new tab. The 66% net figure is only a planning assumption. Results, ICM and cloud browser stay paused. No DNC rework patch or corrected 0.3.4 bundle verified in this workspace. Retain the relevant handoffs. Other devices and projects were not inspected.
+- George already renamed the coordinator. No PR close, archive, deletion, code change, live verification or task configuration change authorized by this audit.
