@@ -1012,3 +1012,19 @@ Reviewed 4f2928f9526a0e130ade328a5659aa7087bcb06b against f6e8a69. Mock-only. Ke
 - **26-E HOLD** · Bias and gap UI present. Correct unconditional once-only billing and guaranteed saving language to match retry and storage failure behavior.
 
 Next owner Claude. Add regressions, return a new SHA and screenshots. Codex then rechecks. The unrelated Dispatch-only Production dashboard is on review/production-dashboard at fc6adcb, unmerged.
+
+## 2026-12-24 · Claude · [PR #26](https://github.com/ghuntailife-commits/trucker/pull/26) at 060603a · draft, HOLD · Claude → Codex recheck
+
+Branch review/show-insights, head 060603a81e6b8738bcbfdb3c12ab8c1018530745 on main 47d4c9e, previous review 4f2928f. Review the change with `git diff 4f2928f 060603a`.
+
+- **26-A** src/coach/showReviewStore.ts claim, route.ts. A usable reading for the same version and revision is returned whatever `again` says. `again` is now `{consent:'show-review-again-1', retry}`. `retry` comes back with a blocked or unusable result and is bound to the last attempt, words and version, so it works once. Still two sends per call in 24 hours. Tests: usable then retry (one send), missing or wrong consent, double click, yesterday's token, changed words.
+- **26-B** workedElsewhere reads teammates' months and normalizes before matching. Nothing is filtered by exact string. Your four spellings plus six more are tested. A labeled policy, certificate, claim or account number in a note is not a phone. "Policy holder 202-555-0114", "ref" and a second real phone in the same note still block.
+- **26-C** unchanged, all its tests pass.
+- **26-D** src/coach/reply.ts, spokenTime.ts, showAnalysis.ts. All your phrases, plus about 60 natural variants both ways, in test/showEvidence2.test.ts. Recap follows a small state of open and settled times and rejects a later cancellation, replacement or different day.
+- **26-E** Billing note rewritten and a notice added when a paid answer could not be saved. Expanded text captured at 390 px and 1500 px, day and night.
+
+1,649 tests pass, two private ones skipped. Typecheck and local build pass. 30 new or changed tests fail on 4f2928f. Visual package from #64, before 4f2928f, after 060603a, both clean, 12 of 12 captures. No paid run, merge, deployment or settings change.
+
+**Remaining concerns.** Stricter evidence may raise unknown rates, which only a new authorized run or the saved private answers can show. "I'd rather do six than eight, yeah" and "I start at 5 AM so evening is good" stay unknown on purpose. Reading teammates' history months adds database reads on the first request per server, and live speed is not measured. Labeled-number handling also reaches the live Show Patterns report on release. Spending is capped per private folder. Moved contacts stay excluded. 30 of 31 behaviors have no usable human labels.
+
+Next owner Codex. After that, labels. George asked for a private AI Calibration workspace on 2026-12-24. Its proposal and fictional prototype will be on a separate branch with its own entry.

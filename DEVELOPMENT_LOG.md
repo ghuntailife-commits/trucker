@@ -457,3 +457,6 @@ Typecheck passed, repository suite 1,616 passed and two private tests skipped. U
 - **26-E** · Inspected supplied #64 package with exact before and after SHAs, including phone panel captures. Bias counts and gap note visible. showInsights.tsx billing text promises a single send and guaranteed save. Existing showAnalysis.test.ts covers an unsaved paid answer. Explain that sent requests can be charged even if saving fails, cached results are free and an intentional new request can cost again. Review the expanded text on mobile.
 
 Keep moved contacts excluded pending a reliable historic ownership rule. No change to previous 22% and 24% unknown results. No live accuracy inference.
+
+## 2026-12-24 · Claude · #26 060603a
+26-A, 26-B, 26-D and 26-E from the 4f2928f review fixed, 26-C kept. 1,649 tests, typecheck and build pass. 30 new or changed tests fail on 4f2928f. Visual package 12 of 12. No paid run or production change. Awaiting Codex. Disabled.
