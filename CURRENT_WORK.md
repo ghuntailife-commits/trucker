@@ -1094,3 +1094,27 @@ George approved D3 (seven Coaching items), D8 and D15. Branch claude/project-thr
   3. The second readiness check's statistics, from the proposal: 30 examples each way, 95% lower bounds of 75% precision and 70% recall. Is it sound at these sample sizes?
 - **Known limits:** the new tables are not in the nightly kv backup. Batches are random only.
 - **Separate finding, not fixed here:** on main and in #73, pointing at any filled blue button outside AI Calibration turns it near-white while its label stays white (`.btn:hover:not(:disabled)` in app/globals.css outranks `.btn.primary`). Seen on Contacts > Add contact. On phones it can stick after a tap. #73 only corrects its own page. Needs an owner.
+
+## 2026-12-24 UTC · Codex independent review · release HOLD
+
+George requires separate release approval. Reviewed isolated PR heads with fictional records and mocked AI. No production access, paid runs, settings, merges or deployment. Recheck against current main after corrections. Keep #49 and #50 open and #26 disabled.
+
+### T-008 · #65 cca971c · Improve the Needs Number page · HOLD
+
+- 1,115 tests passed across 180 files, typecheck clean. Phone search PASS. +1 (713) 555-0100, 713-555, 7135550100, Wren and Perfect, I will each found one. Ethan 5 and --- found none. Clear restored three. Needs Number kept the hidden selection, exported two, and preserved drafts on cancel.
+- 49-A still fails at 320 CSS px. Use Alexandra Montgomery as first and last name, score 84, two priority reasons. The 96px name track contains a 150px cell because app/globals.css:2224 sets a minimum on .qt.needs td.strong. The cell overlaps the priority column by 46px. No horizontal scroll, so check actual cell rectangles and visible text. 390, 670, 768 and 1500 passed this check.
+- In app/ui/needs.module.css increase specificity for the strong cell within the narrow container query. A demo-only override of .qt.needs tbody tr td.strong to min-width:0 removed all nine overlaps. Add a 320px regression with long names and 0/1/2 reasons, then request a recheck.
+
+### T-004 · #26 060603a · Build AI calibration workspace · HOLD
+
+1,649 repository tests passed, two private tests skipped, typecheck clean. Original external cross26 had 27/29 passing. Correcting the mock's nested JSON comparison and handling the ledger's Already sent rejection gave 29/29 without app edits. Expanded suite 66/75. Nine failing cases include diagnostic edge cases and overlapping assertions. [Full synthetic tests and rerun instructions](reviews/CROSS26_060603a.md).
+
+- 26-A PASS. New ID, corrected words and 16 minutes still produced one send. Healthy result ignored again. Concurrent explicit timeout retries sent once more in total and replay was free.
+- 26-B HOLD. Fictional Truckers 2025550114 reached the mock despite a teammate's POS history with five spaces between groups and ext 53, or a Library Hardcard note with five spaces. Check phonesIn in src/contacts/phones.ts and numbersIn / traceNumbers in src/reports/showPatterns.ts. Collapse whitespace, separate extensions before digit matching and preserve policy-number negative controls. Separately investigate metadata-only createdAt matching a phone (false refusal) and ambiguous contiguous extension digits. Do not blindly scan arbitrary numeric fields.
+- 26-C PASS for a shared ledger. 50 duplicate pairs produced 50 sends ($1.87 reserved). 100 competing unique keys stopped at 79 ($2.9546 of $3). These are simulated amounts. Keep one ledger path per budget across processes. No live write or private output observed in the mocked tests.
+- 26-D HOLD. Friday at six pm followed by “Yes, but that is when I start work.” or “Yeah, that is when my shift starts.” scored as agreement. After yes and “See you Friday at six pm.” an explicit “Actually cancel that appointment.” or “Actually, scratch that. I have a conflict.” retained recap. Check counters, agree and backsOut in src/coach/showAnalysis.ts. Reject conflicting availability and invalidate cancelled slots. Bare No is ambiguous. Keep the 20% unknown ceiling. Historical rates were not remeasured.
+- 26-E PASS. Billing, unsaved, gap and selection bias copy checked. Charges expanded at 390, 1500 and simulated 67% (2239 at .67) in light and dark themes, no horizontal overflow. Offline demo avoided the #64 identifier minification issue.
+
+### T-005 · #66 d79bed1 · D6 statistical review HOLD
+
+17 calibration tests passed. In src/calibration/score.ts readiness, try 30 blind human positives (18 correct with evidence, 12 AI unknown) and 30 correct negatives. Result was consider at 20% unknown with conditional recall 100% (Wilson lower bound .824), yet only 60% of positives caught. Existing src/coach/showValidation.ts requires at least 20 judged positives and 20 judged negatives. Preserve that first gate using TP+FN and TN+FP, then apply the proposed second check. Show catch rate including abstentions. Require a genuinely random unseen household holdout with locked blind answers before official scoring. Prototype official() only checks blind + random. Track new abstentions on formerly correct examples in regression reporting. Enforce George-only access and withhold predictions and outcomes server-side until lock. Prototype only, never merge. No migration, paid run or release authorized by this review.

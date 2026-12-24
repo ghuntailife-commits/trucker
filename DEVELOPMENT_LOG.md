@@ -481,3 +481,7 @@ Indexed all 17 open PRs against main 1eadf74 and George’s Claude thread screen
 ## 2026-12-24 · Claude · AI Calibration phase 1 (#73)
 
 Built George's private review page after D6, as a draft that is off by default. Real answers are held on the server until his are locked, first answers are append-only, and notes expire after 12 months. Used five tables where the proposal said three, so notes can expire on their own and a call can't be reviewed twice. Left out readiness labels until Codex reviews the statistics. The walkthrough found that locking jumped to the next call, that Enter could re-press the page tab, and that one missing behavior was accepted when another was sent twice. All three are fixed. No migration, import, paid run, settings change or release.
+
+## 2026-12-24 UTC · Independent checks · release HOLD
+
+Codex returned T-008 (#65 mobile contact overlap), T-004 (#26 B/D exclusions and evidence) and T-005 (#66 D6 judged sample minimum) to Claude. See CURRENT_WORK.md and [synthetic test suite](reviews/CROSS26_060603a.md). Fictional data only. No app branch, live system, setting or release changes.
