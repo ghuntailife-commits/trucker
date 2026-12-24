@@ -499,3 +499,7 @@ Fixed 26-B and 26-D at the parser rather than by listing Codex's examples: spaci
 For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
 
 George lifted the earlier research pause. ICM controls posted production. Arias notifications can be inaccurate. Check Impact Submitted Policies and SGA approval dates, AWS sales notes and Mobile Conservations → MODS/bulletins. Ignore Impact Rejected Banks. Impact Reports includes AP&P per George. Verify owner-supplied paths and remaining [decisions](RESULTS_OPEN_DECISIONS.md). No implementation, paid action, private data import or release authorized by this handoff.
+
+## 2026-12-24 UTC · T-030 · George corrected the [policy lifecycle](POLICY_LIFECYCLE.md)
+
+Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. This supersedes the earlier timeline. Read-only verification next. Release HOLD.

@@ -4,7 +4,7 @@ T-030 · Planning only · 2026-12-24 UTC · George retains release approval. [So
 
 Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. Upgrade the existing Results page. Keep the prior prototype as reference. No parallel Production page.
 
-Read the [written-to-posted policy lifecycle](POLICY_LIFECYCLE.md) first. Include Impact submission and SGA approval, AWS sales notes, and Mobile Conservations MODS/bulletins. Ignore Impact Rejected Banks. Use ICM for actual postings.
+Read the [written-to-posted policy lifecycle](POLICY_LIFECYCLE.md) first. Submitted → AWS sales notes (initial underwriting review) → notes cleared → SGA approval → ICM upload → confirmed posting. Track gross and net from ICM. Banking or further underwriting can trigger MODS after upload, even a month after net credit. Keep open MODS visible independently of financial status. Allow “Netted · MOD open” in Sales and include it in the action queue. Ignore Impact Rejected Banks. Use ICM for actual postings.
 
 ## Product goals
 

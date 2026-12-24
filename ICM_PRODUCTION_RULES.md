@@ -2,7 +2,7 @@
 
 [Source directory](SOURCE_DIRECTORY.md) · [Transaction codes](ICM_TRANSACTION_CODES.md) · [Plan](RESULTS_MASTER_PLAN.md) · Research snapshot 2026-12-24 UTC
 
-For pre-posting evidence use the [policy lifecycle](POLICY_LIFECYCLE.md). Impact Rejected Banks has no bearing on credit.
+For pre-approval and post-credit evidence use the [policy lifecycle](POLICY_LIFECYCLE.md). Impact Rejected Banks has no bearing on credit. A later MOD opens a follow-up without altering ICM balances.
 
 ## Repeatable read-only check
 
