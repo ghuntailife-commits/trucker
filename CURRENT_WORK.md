@@ -1073,3 +1073,8 @@ Dispatch - Project Development. Docs only: [TASKS.md](TASKS.md) (new register, T
 - Done: D1 both every-3-days scheduled tasks rewritten to branch + draft PR + George's approval (never main). D12 "Hardcard confirm replies" deleted. D11 closed #34, #40, #42, #17, #24, #27, #30, #31 with comments; every branch kept, bookings branch 7bf6471 kept. D2, D13, D14 recorded.
 - Handed to page threads: D3, D4, D8, D15 → Polish the Coaching page; D5, D10 → POS; D6 → Build AI calibration workspace; D7 → Contacts; D9, D16 → Improve the Spotter page.
 - Still gated: no merges, deploys, migrations, customer messages or paid services without George. Results redesign, ICM and cloud browser paused.
+
+
+## Claude · T-017 texts hold (George D7) · 2026-12-24 · Ready for Codex review
+Draft [#71](https://github.com/ghuntailife-commits/trucker/pull/71) claude/project-thread-uz8vsy a1576a7 · base main 1eadf74. Files: src/optout/textGate.ts (new), src/twilio/sendText.ts, app/api/quo/send/route.ts, src/reminders/run.ts, app/api/mcp/[key]/route.ts, app/api/cron/backup/route.ts, src/help/guide.ts, test/textGate.test.ts.
+Every text checks the kv Do Not Call list + texted STOP right before the carrier call; unknown = held (503, nothing sent, nothing sends later; reminders recheck next run). Claim row kv dispatch-text-once before sending blocks duplicates. No migration or switch. 1,130 tests, tsc, build pass; carriers mocked only. PR #4 / T-018 proposed to close: superseded by #38. Next: Codex review, then George's release approval.
