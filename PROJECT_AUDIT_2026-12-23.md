@@ -68,6 +68,8 @@ Resolve-only (Claude threads can be hidden, not deleted). Nothing archived by Cl
 | Add READING ICM folder to Spotter | George's Drive move of 12 PDFs (T-024) | Build up Spotter's training knowledge | Done in TASKS.md | Move the files |
 | Extract POS knowledge for new project | 13 F3 questions | Separate POS Knowledge Base project | Doc link in memory + TASKS T-026 | Answer in doc |
 
+**Update 2026-12-23 23:00 ET:** all five transfers are done in TASKS.md and project memory. Every new thread reads both before starting. Fix missing morning reminder text is resolved (D2 decided). The other four can be resolved; resolving keeps their history.
+
 ## 6 · Keep active (RED)
 
 Dispatch - Project Development · Build AI calibration workspace (#26, #66, scheduled tasks) · Polish the Coaching page (open polish questions) · Build POS policyholder dialing tab · Build up Spotter's training knowledge · Improve the Needs Number page (#65) · and the empty page threads (Home, Today, Contacts and library, Calendar, Phone, Results, Admin and Settings, Spotter page), which are permanent homes.
