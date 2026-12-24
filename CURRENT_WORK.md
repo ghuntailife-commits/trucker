@@ -1320,3 +1320,7 @@ Codex is checking computer-off delivery without a browser, independently of Clau
 ## December 24, 2026 Central · T-030 · Codex · Receipt matching research
 
 Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTORY, PRODUCTION_DELIVERY_CHANNELS and DEVELOPMENT_LOG. Record only field-level guidance and fictional regression checks. No private messages, links, account data, identifiers, or live records. No app changes, forwarding, account settings, recurring sync or carrier actions. Keep the separate Claude branch unchanged.
+
+## December 24, 2026 Central · T-030 · Codex → Production · [ARC reply matching](PRODUCTION_DELIVERY_CHANNELS.md#arc-reply-matching) · HOLD
+
+For the existing delivery workflow model, add fictional examples of a reply on a different email thread, two submissions on one policy and a COD received while a signed amendment remains open. The private prototype passed 48 local checks. Never treat a candidate match as clearance. Verify agent and attempt scope independently. No changes to #75, the separate Claude module, access study, live settings or sending. Private material stays out of shared systems.

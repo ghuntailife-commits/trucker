@@ -35,6 +35,20 @@ The independent package Dispatch-Delivery-Checks.zip passed 48 synthetic Node 24
 
 Only fictional fixtures exercise the prototype. The live metadata cross-check used independent connections. No real reader, credential, provider delivery, safe parser, encrypted store, deployed scheduler or application change is included. Verify authorization and actual bytes again before consuming an object. An unchanged file check must never advance the report’s effective date.
 
+## ARC reply matching
+
+**December 24 · Proposed private pilot.** A delivery form copy is useful evidence of an attempted ARC submission. Policy Issue replies can quote the original form even when the email conversation and direct message references differ. Reopen requests use a separate template. Keep the Monday Arias summary excluded.
+
+- Start with a trusted mailbox connection and a verified source. A subject, a sender name or a successful check on a mail service’s domain alone is insufficient. Separate original copies, forwarded messages, Policy Issue replies and automated acknowledgements before extracting any fields.
+- Restrict processing to authorized agent and writer scope. Detect the exact delivery form. Preserve the policy number as text and require agreement between subject and body. Compare policy, agent number, insured, request type, call date, call time, COD amount as printed, recode flag, advance flag and billing-change flag. Use only authorized transient comparisons. Never log form values, email bodies or banking information. Never rely on the requesting mailbox to establish writer identity.
+- Compare all earlier copies in the permitted scope. Missing, ambiguous or contradictory evidence goes to review. A later attempt can be a different requirement. Never select by recency alone. A unique candidate links a reply to a possible attempt. Independently verify the target insured, MOD, revision and attempt before any case action. Keep multiple replies and deduplicate per account and immutable message ID. Thread ID is an unreliable join.
+- Read the current response separately from quoted history. Keep a received COD and an outstanding signed amendment independently visible. Distinguish acknowledgment, routed for review, extra documents requested and processing confirmed. An email never automatically clears the MOD, changes credit or causes a repeat submission. Preserve Complete By and flag review if a deadline is approaching.
+- Keep original case material out of Spotter, notifications and AI processing. The isolated matcher passed 48 synthetic checks including reversed order, missing or repeated fields, reply conflicts, different mailboxes and identical submissions. Require unseen examples and independent verification of dispositions and case links before expanding. No production importer exists.
+
+**Unattended option.** Keep the current send-only grant separate. For a future pilot prefer an approved dedicated intake mailbox with an explicit allowlist. A Gmail label filters results but does not make a mailbox-wide grant label-only. Header access supports discovery but cannot compare quoted fields. Use approved read-only body access only in the isolated mailbox or have an authorized agency receiver supply the minimum required evidence. Never enable inbox forwarding by default. [Gmail API discovery schema](https://github.com/googleapis/google-api-python-client/blob/66adda091c795bee356fa5289e3093226c92ad7d/googleapiclient/discovery_cache/documents/gmail.v1.json).
+
+Use one server scheduler and paginated label reads for a small pilot. [Watch](https://developers.google.com/workspace/gmail/api/guides/push) can later signal changes with renewal and a catch-up scan. Commit the [history cursor](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list) after all pages and durable receipts. On an expired cursor perform a bounded resync with deduplication. A notification proves no case outcome. Keep ICM and AWS source freshness independent.
+
 ## Specific upstream test
 
 Unsent question for the AIL or agency ICM administrator, subject to George's approval before contact.

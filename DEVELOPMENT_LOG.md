@@ -561,3 +561,7 @@ Verified the Print Letter control on a completed requirement, separate optional 
 ## December 24, 2026 Central · T-030 · Codex · [Browser-free delivery checks](PRODUCTION_DELIVERY_CHANNELS.md)
 
 A read-only aggregate check found the existing training-folder scan with zero pending and failed files. Three reference files matched saved timestamps and remained stable across two metadata passes. Independently tested a browser-free discovery and evidence prototype on 48 synthetic cases. Confirmed Gmail send response handling on main 1eadf74. File arrival from the carrier, access isolation of a future importer and a real PC-off correction remain unverified. No changes to live sources or the access study.
+
+## December 24, 2026 Central · T-030 · Codex · [ARC reply matching](PRODUCTION_DELIVERY_CHANNELS.md#arc-reply-matching) · HOLD
+
+Documented a possible browser-free link between submission copies and quoted reply forms. The separate local candidate matcher passed 48 synthetic tests after extraction. One submission may have several responses, and one policy may have multiple attempts. Require independent evidence for resolution. Only design guidance is shared. No private records, schedules, external communications, carrier writes or release.
