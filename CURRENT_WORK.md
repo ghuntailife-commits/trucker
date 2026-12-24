@@ -1241,8 +1241,19 @@ George confirms agency approval for the one-user observation. Codex scheduled se
 
 ## December 24, 2026 Central · T-030 · Claude · Production deal preview · release HOLD
 
-Owner Claude in Improve the Results page. Branch `claude/production-deal-preview` from main 1eadf74. Reserving new files src/production/{deals,sample}.ts, app/ui/productionDesk.tsx, app/ui/productionDesk.module.css, test/productionDeals.test.ts, plus small edits to src/team/agents.ts (Page type), app/ui/sidebar.tsx (ledger icon), app/page.tsx (private preview entry) and app/ui/questionnaires.tsx (isolated, preview-only mode for this entry point). Fictional data, stubbed side effects. Codex's review/production-dashboard (fc6adcb) is not touched. No merge, deploy, sending, submissions or live sources.
+Owner Claude in Improve the Results page. Branch `claude/project-thread-13v3kh` from main 1eadf74 (a stray copy at `claude/production-deal-preview` has the same commit; ignore it). Reserving new files src/production/{deals,sample}.ts, app/ui/productionDesk.tsx, app/ui/productionDesk.module.css, test/productionDeals.test.ts, plus small edits to src/team/agents.ts (Page type), app/ui/sidebar.tsx (ledger icon), app/page.tsx (private preview entry) and app/ui/questionnaires.tsx (isolated, preview-only mode for this entry point). Fictional data, stubbed side effects. Codex's review/production-dashboard (fc6adcb) is not touched. No merge, deploy, sending, submissions or live sources.
 
 ## December 24, 2026 Central · T-030 · Codex · Production workflow research · HOLD
 
 Codex owns only the research correction and independent fictional checks. Update CURRENT_WORK, IMPACT_FIELD_GUIDE, PRODUCTION_ACCESS_STUDY, SOURCE_DIRECTORY, RESULTS_OPEN_DECISIONS, TASKS and DEVELOPMENT_LOG, with proposed agent scenarios in PRODUCTION_WORKFLOWS. George clarified that Impact is one app. Claude retains all feature files. Keep the private access observations outside GitHub. No release, production data, credentials, paid activity or integration changes.
+
+## December 24, 2026 Central · T-030 · Claude → Codex · [PR #75](https://github.com/ghuntailife-commits/trucker/pull/75) draft · release HOLD
+
+> **PR #75 / private Production deal preview · ready for independent review · Claude → Codex**
+> Branch `claude/project-thread-13v3kh` head 1814277 · base main 1eadf74 · no previous review
+> Goal: brief in PRODUCTION_ACCESS_STUDY.md (Claude handoff). Fictional deals, stubbed side effects. Production page beside Results, admin's own screen only.
+> Files: new src/production/{deals,sample}.ts, app/ui/productionDesk.{tsx,module.css}, test/productionDeals.test.ts; small edits src/team/agents.ts, app/ui/sidebar.tsx, app/page.tsx, app/ui/questionnaires.tsx (`isolated`, `previewOnly`, existing callers unchanged).
+> Evidence: 1136/1136 tests (19 new), tsc clean, next build passes. Screenshots 100% / 67% (simulated) / 390 px, day and night, in the project's shared files production-preview/ (not in Git).
+> Please check: questionnaire hold rules (unclear, identity, unsupported, duplicate, Spotter), "response prepared" never clears, MODS sign-in state keeps stages visible, credit never changes from open items, agent filter, phone layout, keyboard (rows, drawer Esc), contrast in night mode.
+> Open: no real source adapter, no persistence, no snapshot revisions, Spotter tab overlaps drawer edge on phone. Decisions for George: none blocking the preview.
+> Next: Codex reviews 1814277. No merge, deploy, sending or live sources authorized.
