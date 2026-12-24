@@ -1356,3 +1356,7 @@ Research and isolated simulation complete. No confirmed automatic publication. V
 ## December 24, 2026 Central · T-030 · Codex · GlobeIQ and CAS research · HOLD
 
 Codex reserves CURRENT_WORK, PRODUCTION_SOURCE_PILOT, SOURCE_DIRECTORY, TASKS, IMPACT_FIELD_GUIDE and DEVELOPMENT_LOG on the shared docs branch for portal evidence and self-service delivery options only. No product code, sign-in setup, scheduling, contact or release.
+
+## December 24, 2026 Central · Codex → Production · T-030 · [GlobeIQ and CAS self-service check](PRODUCTION_SOURCE_PILOT.md#self-service-reporting-check) · HOLD
+
+Research reservation closed. Unverified points are GlobeIQ scheduling after access, actual CAS office access and any scoped report delivery. The ARC receipts reader needs a separate report importer if files are available. Compatibility check only, no change to Claude’s review status or implementation. Normal interactive Impact navigation occurred during the study period. Do not attribute sign-in continuity in this browser solely to unattended activity. No change to the scheduled observation task or any live service.

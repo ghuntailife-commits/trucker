@@ -573,3 +573,7 @@ Identified the AIL ICM Web Reports contact route, multiple writers per Global ID
 ## December 24, 2026 Central · T-030 · Claude · Gmail integration for Production receipts · HOLD
 
 Built a disabled, read-only receipts reader on `claude/project-thread-fo1bbi` at f29ce40 from main 1eadf74. It finds mail in pages, verifies the sender from Gmail's own result, separates copies, replies, automatic replies, reopen requests and accepted questionnaires, compares all ten fields and lists what still needs proof. Fictional mail only. 62 focused tests, tsc clean. See the handoff in [current work](CURRENT_WORK.md). No live mailbox, permission, schedule, migration, preview, merge or release.
+
+## December 24, 2026 Central · Codex · T-030 · [GlobeIQ and CAS self-service check](PRODUCTION_SOURCE_PILOT.md#self-service-reporting-check) · HOLD
+
+Checked Impact Manage, Agency Reports, the Resource Center catalogs, AIL’s portal guides and connected Gmail for scheduled delivery. Confirmed access to the CAS documentation only and a separate GlobeIQ sign-in screen. A seven-message, fictional compatibility test against f29ce40 confirmed that report examples cannot be imported by the ARC receipts reader. No mailbox changes, actual report ingestion, carrier writes, external requests for setup or deployment.

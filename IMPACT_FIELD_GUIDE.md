@@ -64,3 +64,7 @@ George reports that requests for questionnaires almost always come through AWS s
 ## December 24 · Separate underwriting and delivery checks
 
 [ICM and AWS delivery pilot](PRODUCTION_SOURCE_PILOT.md) links AIL’s MK-117 guide. GlobeIQ → AIL → Data Exchange → Underwriting refreshes nightly. Same-day AWS notes still require AWS. Agency CAS → Reports → Standard Queries → Applications That Will NTO In Next 30 Days can identify COD, RT99 and signed amendment risks per the NTO guide. Current permissions, publication times and automatic delivery remain unverified.
+
+## December 24 · CAS Helpdesk and current report controls
+
+[GlobeIQ and CAS self-service check](PRODUCTION_SOURCE_PILOT.md#self-service-reporting-check) records the distinction between AIL’s office software documentation and the agent’s report menu. Impact → Agent Resource Cntr → CAS Helpdesk is a support site. For persistent MODs, the Policy Issue FAQ identifies CAS Requirements for unresolved items. Keep that evidence separate from the NTO risk list. Neither subscription nor direct CAS access has been verified.
