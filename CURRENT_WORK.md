@@ -1267,3 +1267,7 @@ Codex independently reproduced the state and amount issues with fictional inputs
 ## December 24, 2026 Central · T-030 · Codex · Production decisions · HOLD
 
 Codex is recording George’s answers on AWS policy lookup, questionnaire routing, the Production queue and MOD visibility. Scope covers this handoff, BUSINESS_RULES, RESULTS_OPEN_DECISIONS, PRODUCTION_WORKFLOWS, SOURCE_DIRECTORY, IMPACT_FIELD_GUIDE, POLICY_LIFECYCLE, RESULTS_MASTER_PLAN, PRODUCTION_INTEGRATION, PRODUCTION_ACCESS_STUDY, TASKS and DEVELOPMENT_LOG on the shared docs branch, plus a separate fictional walkthrough. Claude retains [#75](https://github.com/ghuntailife-commits/trucker/pull/75). No app edits, real submissions, account connections or release.
+
+## December 24, 2026 Central · Codex · Dispatch sprint planning through January 3
+
+George requested a broader plan across open projects. Codex owns the proposed SPRINT_2026-12-24.md, THREADS.md and coordination entries in CURRENT_WORK, TASKS and DEVELOPMENT_LOG. Reconcile the live pull request heads, dependencies, approvals and review order. Existing feature owners remain in place. Planning only.
