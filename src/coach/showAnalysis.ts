@@ -16,6 +16,12 @@ export function linesOf(payload:unknown){
   return turnsOf(payload).map(turn=>transcriptText({data:{object:{dialogue:[turn]}}},ours)
     .replace(/\s+/g,' ').trim()).filter(Boolean);
 }
+/** When each of those lines starts, in seconds, or null where the transcript doesn't say. Same numbering as linesOf. */
+export function turnTimes(payload:unknown):(number|null)[]{
+  const ours=quoParts(payload)?.ours??'';
+  return turnsOf(payload).filter(turn=>transcriptText({data:{object:{dialogue:[turn]}}},ours).trim())
+    .map(turn=>{const at=(turn as {start?:unknown}).start;return at!=null&&Number.isFinite(Number(at))?Number(at):null});
+}
 
 const AGENT_TALK=/\b(?:i(?:'m| am) (?:calling|with|reaching out)|calling (?:from|about|regarding)|your (?:union )?benefits|(?:text|send) you (?:the|a|my) (?:link|text|confirmation)|we(?:'ll| will) go over|do you have a pen)\b/gi;
 /** Why we can't trust who said what, or null. A finding against the wrong speaker is worse than no finding.
@@ -303,6 +309,14 @@ export function validateObservation(input:unknown,lines:string[]):Result{
   for(const k of keys)if(unclear.includes(k))unknown.add(k);
   const kept=findings.filter(f=>!unknown.has(f.key));
   return {reading:{...wordStats(lines),findings:kept,...(dropped?{dropped}:{}),...(unknown.size?{unknown:[...unknown]}:{})}};
+}
+
+/** Raise this with any change to the evidence rules above, so answers checked under different rules aren't mixed. */
+export const EVIDENCE_RULES='e3';
+/** A saved reading under today's evidence rules. It can only lose findings, which become unknown. No AI involved. */
+export function recheck(r:Reading,lines:string[]):Reading{
+  const now=validateObservation({usable:true,findings:r.findings.map(({key,turns})=>({key,turns})),unclear:r.unknown??[]},lines);
+  return 'reading' in now?now.reading:r;
 }
 
 // Kept for the original offline validation harness.

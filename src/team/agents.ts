@@ -10,7 +10,7 @@ export type Role = 'admin' | 'lead' | 'agent' | 'boss' | 'manager';
 /** Agent IDs are first names in lowercase (the roster in roster.ts); the database uses its own UUIDs. */
 export type AgentId = string;
 export type ViewerId = AgentId | 'boss';
-export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'pos' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin';
+export type Page = 'home' | 'today' | 'phone' | 'appts' | 'contacts' | 'pos' | 'needs' | 'results' | 'coach' | 'arc' | 'team' | 'library' | 'settings' | 'status' | 'admin' | 'calibrate';
 /** Pages reached from the profile menu, not the top bar. */
 export const MENU_PAGES: Page[] = ['settings', 'status'];
 
