@@ -20,14 +20,16 @@ export function truckerList(name:string){
 }
 /** The numbers in one phone field, however it was typed. Falls back to the last ten digits, as the rest of the app reads it. */
 export const numbersIn=(x:string)=>{const ns=phonesIn(x),d=digits10(x);return ns.length?ns:d.length===10?[d]:[]};
+/** The same field, for someone who must stay out: also the number under an extension typed straight onto it. */
+export const keepOut=(x:string)=>[...new Set([...numbersIn(x),...phonesIn(x,true)])];
 /** Every number saved anywhere on a contact: main, backup, spouse, and for a POS household everyone on it, the numbers
  *  on its policies and its referrals. Numbers marked wrong still count, because they still tie a call to that household. */
-export function numbersOf(c:Contact){
+export function numbersOf(c:Contact,read=numbersIn){
   const all=[c.phone,c.backup,c.spouse?.phone,
     ...(c.pos?.people??[]).flatMap(p=>(p.numbers??[]).map(n=>n.num)),
     ...(c.pos?.policies??[]).flatMap(p=>[p.home,p.mobile]),
     ...(c.pos?.service?.referrals??[]).map(r=>r.phone)];
-  return [...new Set(all.flatMap(x=>numbersIn(x??'')))];
+  return [...new Set(all.flatMap(x=>read(x??'')))];
 }
 export const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
 const traces=new WeakMap<Contact,string[]>();
@@ -36,6 +38,8 @@ const traces=new WeakMap<Contact,string[]>();
 const LABEL='\\b(?:policy|pol|certificate|cert|claim|account|acct)\\b\\.?\\s*',NUMBER='(?:(?:numbers?|num|nos?|nbr|id)\\b\\.?|#)';
 const LABELED=new RegExp(LABEL+'(?:'+NUMBER+'(?:\\s*(?:is|was))?\\s*[:#=-]*\\s*\\+?[a-z]{0,3}[\\s-]?\\(?\\d{3}\\)?[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{4}|(?:'+NUMBER+')?\\s*[:#=-]*\\s*[a-z]{0,3}\\d{8,})(?!\\d)','gi');
 const ID_FIELD=/^(?:id|assocOf|(?:policy|certificate|cert|claim|account|acct)[\s_]*(?:number|num|no|id|#)s?\.?)$/i;
+// When something happened, as a plain number. A date in seconds has ten digits too. Written with breaks it is still read.
+const WHEN=/(?:^|[a-z]_?)(?:At|_at|Time|_time|Timestamp|_timestamp|Date|_date|Until|_until)$|^(?:at|ts|time|timestamp|date|until|created|updated|modified)$/;
 /** Every phone number written anywhere in a contact's record: numbers it had before, notes, referrals, and fields added
  *  later. Used for contacts that must stay out, where one number too many is safe and one too few is not. Record ids and
  *  policy numbers are not phone numbers, even with ten digits. */
@@ -46,15 +50,15 @@ export function traceNumbers(c:Contact){
   const out=new Set<string>();
   const walk=(v:unknown,key=''):void=>{
     if(typeof v==='string'||typeof v==='number'){
-      if(ID_FIELD.test(key))return;
+      if(ID_FIELD.test(key)||(WHEN.test(key)&&/^\s*\d+(?:\.\d+)?\s*$/.test(String(v))))return;
       // A policy number is saved without breaks, so "202-555-0114" still counts even if it matches one.
-      const text=String(v).replace(LABELED,' | ').replace(/\d{10,}/g,d=>policies.has(d)?'|':d);
+      const text=String(v).replace(/\s+/g,' ').replace(LABELED,' | ').replace(/\d{10,}/g,d=>policies.has(d)?'|':d);
       for(const n of phonesIn(text))out.add(n);
     }else if(Array.isArray(v))for(const x of v)walk(x,key);
     else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){walk(k);walk(x,k)}
   };
   walk(c);
-  const all=[...new Set([...numbersOf(c),...out])];
+  const all=[...new Set([...numbersOf(c,keepOut),...out])];
   traces.set(c,all);
   return all;
 }
@@ -77,7 +81,7 @@ export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[
     for(const n of numbers)mark(n,c.id,allowed);
   }
   for(const c of elsewhere)if(!truckerContact(c))for(const n of traceNumbers(c))excludedNumbers.add(n);
-  for(const e of log)for(const n of numbersIn(e.phone??''))mark(n,e.contactId,truckerList(e.list));
+  for(const e of log){const ok=truckerList(e.list);for(const n of (ok?numbersIn:keepOut)(e.phone??''))mark(n,e.contactId,ok)}
   return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1,
     /** This agent still has the contact, on a Truckers list, with this number. */
     holds:(id:string,phone:string)=>!!now.get(id)?.has(phone)};

@@ -10,7 +10,15 @@ const FRIENDLY=[
 ];
 // The first few are a yes in their own right. The rest say nothing either way.
 const clear=(s:string)=>FRIENDLY.reduce((t,re,i)=>t.replace(re,i<5?' okay ':' '),plain(s));
+// "Yeah, that's when my shift starts", "Okay, but that's my bowling night": the time on offer is taken. "That's when I'm
+// free" and "that's when I get off" are not.
+const THAT="\\b(?:that|it)(?:'s| is|'ll be| will be| would be|'d be) (?:(?:right|exactly|usually|normally|about|also|actually|kind of|just) )*";
+const TAKEN=new RegExp(THAT+"(?:when (?!you\\b|(?:i|we)(?:'m| am|'re| are|'ll be| will be| get| usually get| normally get) (?:usually |normally |always |all )?(?:off|home|done|free|back|out|available|open|around|finished|here|ready|not)\\b|(?:i|we) (?:was|were|can|could|would|prefer|want|wanted|like|hoped|meant|said|have (?:the )?time|don't)\\b|(?:we|we'll|we're|we are|we will) (?:be |going to )?(?:meet|talk|meeting|talking|doing (?:it|this))\\b|(?:it|that) works\\b|(?:the|our|my) (?:meeting|call|appointment|zoom)\\b)"
+  +"|(?:in the middle of|during|while|the same time as) |(?:my|our|his|her|their) (?!(?:\\w+ )?(?:good|best|only|free|favorite|day|time|schedule|number|cell|phone|email|address|name|appointment|meeting|call|zoom|preference|plan|off)\\b))"
+  +"|\\b(?:conflicts?|overlaps?|interferes?|clash(?:es)?) with\\b");
+const CONFLICT=/(?<!(?:n't|\b(?:not|never|no|without|any)) )\b(?:have|having|has|got|there's|there is|is) (?:a |another |some )?(?:(?:schedul\w+|time|work|family) )?conflicts?\b|\b(?:something|(?:an |family )?emergency) (?:else )?(?:just |has |has just |'s |'s just )?(?:came|come) up\b/;
 const REFUSES=[
+  TAKEN,CONFLICT,
   /(?:^|[.?!] )(?:(?:uh|um|well|oh|sorry|actually|yeah|ah|hmm|hey)[,. ]+)*(?:no|nope|nah)\b/,
   /\b(?:can'?t|cannot|can not|couldn'?t|won'?t|will not|wouldn'?t|don'?t think|doesn'?t|does not|isn'?t going|not (?:going to|gonna|able|available|free|good|interested|really)|unable|no good|too (?:early|late)|instead|rather|another (?:time|day)|some other|have to cancel|need to cancel|reschedule)\b/,
   /\b(?:absolutely|definitely|certainly|probably|of course|maybe) not\b|\bnot (?:coming|joining|there|doing|happening|sure)\b|\bnever\b|\bdon'?t (?:want|know|need|like|have time)\b/,
@@ -80,11 +88,17 @@ const BOOKED=new RegExp("\\b(?:my|our|the) (?:appointment|meeting|call|zoom)\\b|
 const EVENT=/(?:\bis|'s) (?:when\b|(?:my|our|his|her|their|a|an|the) (?!(?:good|great|perfect|fine|date|deal|plan|time|day|one|best|appointment|meeting|call)\b))/;
 /** Clauses that say the time is taken by something else: "Friday at six is my daughter's recital". */
 export const takenBy=(s:string)=>plain(s).split(/[;!?]+|[,.](?=\s|$)|\b(?:but|and|so|because|cause)\b/).filter(x=>EVENT.test(x)||/\b(?:i|he|she|they|my (?!schedule|day|calendar|time)\w+) works?(?= *$| (?:then|late|nights?|that|till|until)\b)/.test(x)||(ownPlans(x).length>0&&!BOOKED.test(x)));
-const CANCEL=/\bcancel(?:l?ing|l?ed)?(?: (?:it|that|this|(?:the|my|our) (?:appointment|meeting|call|zoom)|on you|please|the whole thing))?(?=\s*(?:[.,!?]|$|for|then|please|altogether|instead))|\bnever ?mind\b|\bforget (?:it|about it|the whole)\b|\bcall (?:it|this|that|the whole thing) off\b|\bchanged my mind\b|\b(?:not|no longer) interested\b|\btake me off\b|\bdon'?t (?:want|need) (?:it|this|to do (?:it|this)|the (?:meeting|appointment))\b|\b(?:can'?t|cannot|won'?t|not going to|not gonna) (?:be able to )?(?:make (?:it|that)|do (?:it|that|this)|be there)\b|\b(?:that|it) won'?t work\b/;
+const CANCEL=/\bcancel(?:l?ing|l?ed)? (?:that|this|the|my|our) (?:(?!(?:old|other|last|insurance|policy)\b)\w+ ){0,2}?(?:appointment|appt|meeting|call|zoom|visit|booking|slot)\b|\bcancel(?:l?ing|l?ed)?(?: (?:it|that|this|(?:the|my|our) (?:appointment|meeting|call|zoom)|on you|please|the whole thing))?(?=\s*(?:[.,!?]|$|for|then|please|altogether|instead))|\bnever ?mind\b|\bforget (?:it|about it|the whole)\b|\bcall (?:it|this|that|the whole thing) off\b|\bchanged my mind\b|\b(?:not|no longer) interested\b|\btake me off\b|\bdon'?t (?:want|need) (?:it|this|to do (?:it|this)|the (?:meeting|appointment))\b|\b(?:can'?t|cannot|won'?t|not going to|not gonna) (?:be able to )?(?:make (?:it|that)|do (?:it|that|this)|be there)\b|\b(?:that|it) won'?t work\b/;
 // "If I have to cancel I'll text you", "What if I can't make it?", "I won't cancel", "Never mind the dog": nothing is called off.
 const SUPPOSING=/\b(?:if|unless|in case|before you|do i|can i|could i|how do|would i|won'?t cancel|not cancel|don'?t cancel|never cancel|other|insurance)\b|\bnever ?mind (?:the|my|that noise|him|her|them)\b/;
 const said=(s:string)=>(plain(s).match(/[^.?!]+[.?!]*/g)??[]).filter(x=>!SUPPOSING.test(x));
+// "Actually, scratch that." On its own it takes the plan back. "Scratch that, make it seven" only corrects it, and is read as a move.
+const SCRATCH=/^\W*(?:(?:oh|ah|um|uh|well|no|wait|actually|sorry|hold on|hang on|you know what|okay|ok|so|and|but|hey)\W+)*(?:let's |we can |you can |just |go ahead and )*(?:scratch|strike|scrap|forget|drop) (?:that|it|this)\b/;
+const NAMES=new RegExp("\\b(?:"+DAYNAME+"|"+HOURS+")\\b",'g');
+const scratches=(s:string)=>SCRATCH.test(plain(s))&&!(plain(s).match(NAMES)??[]).some(x=>x!=='one');
 /** Calls the appointment off. */
-export const cancels=(s:string)=>said(s).some(x=>CANCEL.test(x));
+export const cancels=(s:string)=>said(s).some(x=>CANCEL.test(x)||CONFLICT.test(x))||scratches(s);
+/** Only "No." It answers a question, or turns the time down. The words can't say which. */
+export const bareNo=(s:string)=>/^\W*(?:(?:uh|um|oh|well)\W+)*(?:no|nope|nah)(?:,? (?:no|nope|sir|ma'am))*\W*$/.test(plain(s));
 /** Turns down what was just recapped, leaving out what they only suppose. */
-export const backsOut=(s:string)=>refuses(said(s).join(' ').replace(/^\W*(?:no|nope|nah)\b[,.\s]*/i,''));
+export const backsOut=(s:string)=>cancels(s)||refuses(said(s).join(' ').replace(/^\W*(?:no|nope|nah)\b[,.\s]*/i,''));

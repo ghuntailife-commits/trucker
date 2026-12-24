@@ -3,7 +3,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact,LogEvent } from '../rules/types';
-import { numberScope,numbersIn,truckerList } from '../reports/showPatterns';
+import { keepOut,numberScope,truckerList } from '../reports/showPatterns';
 import { AFTER,BEFORE } from './showCall';
 import { LIBRARY_KEY } from '../live/parts';
 import type { Reading,SkipReason } from '../reports/showInsights';
@@ -139,7 +139,7 @@ async function workedElsewhere(db:SupabaseClient,months:Part[]):Promise<Set<stri
       const {data,error}=await db.from('kv').select('key,part,updated_at,value').eq('key',r.key).in('part',r.ps.map(p=>p.part));
       const rows=(data??[]) as (Part&{value:unknown})[];
       if(error||r.ps.some(p=>!rows.some(x=>x.part===p.part&&Array.isArray(x.value)))){ok=false;return}
-      for(const x of rows)histories.set(id(x),{stamp:x.updated_at,numbers:[...new Set((x.value as LogEvent[]).filter(e=>!truckerList(e.list)).flatMap(e=>numbersIn(e.phone??'')))]});
+      for(const x of rows)histories.set(id(x),{stamp:x.updated_at,numbers:[...new Set((x.value as LogEvent[]).filter(e=>!truckerList(e.list)).flatMap(e=>keepOut(e.phone??'')))]});
     }
   }));
   if(!ok)return null;
