@@ -86,7 +86,7 @@ Dispatch - Project Development · Build AI calibration workspace (#26, #66, sche
 | # | Decision | Why it matters | Recommendation | Alternatives and consequences | Blocks | Thread |
 |---|---|---|---|---|---|---|
 | D1 (P1) | Fix the two scheduled tasks that push to main | They can put code live without your tap | Change both to "branch + draft PR + ask George" | Pause them: library stops growing. Leave as is: risk of unreviewed releases | T-001 | Project Development |
-| D2 (P1) | Which system sends appointment reminders | Two systems; the AI one missed Skylar | Dispatch's fixed-rule reminders for you, pause the Quo "TEXTS" task at the same moment, add the team after a day | Keep Quo task: occasional misses, replies land in Quo. Both on: clients get double texts | T-003 | Calendar |
+| ~~D2~~ DECIDED 12-23: keep Dispatch reminders off, Quo task keeps sending | Which system sends appointment reminders | Two systems; the AI one missed Skylar | Dispatch's fixed-rule reminders for you, pause the Quo "TEXTS" task at the same moment, add the team after a day | Keep Quo task: occasional misses, replies land in Quo. Both on: clients get double texts | T-003 | Calendar |
 | D3 (P1) | Coaching polish 1–7 | Page still rough | Build 1–7 as one release | Pick some; or none | T-012 | Coaching |
 | D4 (P1) | Check Assign practice saves live | #63 needs a database table that may not exist | 30-second check by you | — | T-014 | Coaching |
 | D5 (P1) | POS code approvals | 284 term + ~45 whole life codes are left out of totals | Decide in Admin > code decisions; term: count only proven codes | Leave out: totals stay low | T-019 | POS |
