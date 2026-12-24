@@ -64,7 +64,7 @@ Keep confirmed figures, entered observations and estimates visibly distinct. Use
 
 ## Phase 1 evidence and recommendation
 
-Read [Production discovery](PRODUCTION_DISCOVERY.md). The portals were accessible in existing sessions. ICM MTD arithmetic passed 24 of 24 checks across two report weeks. Verify report completion after every selection. No standing financial feed is confirmed. Design a common intake for private authorized delivery and signed-in browser reads. Keep source dates visible when a computer is off. The Arias Monday email is a candidate for secondary weekly information pending inspection. Private processing and delivery permissions are separate from interactive availability.
+Read [Production discovery](PRODUCTION_DISCOVERY.md). The portals were accessible in existing sessions. ICM MTD arithmetic passed 24 of 24 checks across two report weeks. Verify report completion after every selection. No standing financial feed is confirmed. Design a common intake for private authorized delivery and signed-in browser reads. Keep source dates visible when a computer is off. The Arias Monday email is excluded from imports, fallback and alerts. Preserve dated web lead assignments separately. [Computer-off processing](PRODUCTION_OFFLINE_PROOF.md) passed synthetic tests and still needs a supported upstream feed. Private processing and delivery permissions are separate from interactive availability.
 
 ## Build sequence when approved
 

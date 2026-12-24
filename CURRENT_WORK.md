@@ -1222,3 +1222,11 @@ Start with [V6](RESULTS_MASTER_PLAN.md) and [Production integration](PRODUCTION_
 Codex owns documentation only for this pass. Scope covers PRODUCTION_DISCOVERY, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, RESULTS_OPEN_DECISIONS, SOURCE_DIRECTORY, ICM_PRODUCTION_RULES, IMPACT_FIELD_GUIDE, ARIAS_FIELD_GUIDE, CURRENT_WORK, TASKS and DEVELOPMENT_LOG. George authorized read-only discovery, prioritizing updates while his PC is off.
 
 Read [Phase 1 findings](PRODUCTION_DISCOVERY.md) before [integration design](PRODUCTION_INTEGRATION.md). Existing sessions worked. Two weeks of ICM arithmetic passed 24/24 checks. Selector changes precede the report body. Require a verified refresh. Arias weekly email is enabled and a filtered one-agent export succeeded. No standing provider feed confirmed. Verified both extension baselines with synthetic tests. No deployment, changes to settings, credentials, recurring jobs, report import, customer action or paid run. Phase 2 remains proposed.
+
+## December 24, 2026 Central · T-030 · Computer-off sync · release HOLD
+
+George requested further work on updates while his computer is off. Codex owns an isolated, fictional-data proof and the documentation pass across CURRENT_WORK, PRODUCTION_DISCOVERY, PRODUCTION_INTEGRATION, RESULTS_MASTER_PLAN, RESULTS_OPEN_DECISIONS, ARIAS_FIELD_GUIDE, SOURCE_DIRECTORY, TASKS, DEVELOPMENT_LOG and PRODUCTION_OFFLINE_PROOF. Claude retains application implementation. No production edits, scheduled services, paid tools, live credentials, provider outreach or deployment.
+
+Retire the Arias weekly email from ingestion, fallback, freshness and alerts. George supplied an example with different dates for the production and retention sections and reports inconsistent timeliness. No mailbox login is needed. Keep dated Arias allotment data separate. [Computer-off sync proof](PRODUCTION_OFFLINE_PROOF.md) records the experiment and open delivery questions. Prior handoffs requesting an email sample are superseded.
+
+The local worker and delivery proof passed 28/28 tests plus a separate five-run replay. This is synthetic processing only. Check ICM delivery first, then Impact. A paid connector, persistent session, provider contact or one-agent real-data pilot needs separate approval. No login is needed for the mock work.

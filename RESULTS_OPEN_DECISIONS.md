@@ -21,7 +21,7 @@ Production is approved as a permanent page alongside Results. Limit menu clutter
 
 - Live Lead Pack Info confirms personal gross sales history and inclusive 85+ NTG or 76%+ retention. Locate the authoritative career total, exact POS score, precision, cutoff and transition at exactly 13 months. Check YTD versus trailing 12 on rollover.
 - Verify “reaches” versus “exceeds” for early or bonus requests and the distinction between approved and exported. Do not block read-only design on these lookups.
-- [Phase 1](PRODUCTION_DISCOVERY.md) verified the extension baseline and visible account controls. Inspect a redacted Arias Monday report. Confirm which providers allow read-only delivery or authorized hosted automation and what stable identity links older sales. Test separate access for earnings. Automatic Today tasks remain undecided.
+- [Phase 1](PRODUCTION_DISCOVERY.md) verified the extension baseline and visible account controls. George supplied a Monday sample. Exclude it. The [computer-off test](PRODUCTION_OFFLINE_PROOF.md) used fictional deliveries. Confirm which providers allow read-only delivery or authorized hosted automation and what stable identity links older sales. Test separate access for earnings. Automatic Today tasks remain undecided.
 - Keep prior T-024 archive/file cleanup separate. A change in research scope does not authorize moving or deleting source documents.
 
 When resolved, record evidence, scope, decision date and remaining limitations here and update the topic file. Preserve previous decisions as historical context.

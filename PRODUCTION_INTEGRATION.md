@@ -4,7 +4,7 @@ T-030 · December 23, 2026 Central · [Master plan](RESULTS_MASTER_PLAN.md) · [
 
 George approved a permanent Production page and prefers the fewest possible manual steps. The integration itself is proposed. No development, permissions, persistent connections or deployment are authorized by this document.
 
-[Phase 1 evidence](PRODUCTION_DISCOVERY.md) records the portal checks, stale-week reproduction, extension comparison and server delivery options. Start with ICM as the financial preview and a sample of the already-enabled Monday Arias report as a separate delivery check.
+[Phase 1 evidence](PRODUCTION_DISCOVERY.md) records the portal checks, stale-week reproduction, extension comparison and server delivery options. Start with the ICM financial preview. [Computer-off processing](PRODUCTION_OFFLINE_PROOF.md) passed a fictional restart exercise. Actual unattended delivery remains unverified.
 
 ## What an agent would do
 
@@ -37,9 +37,9 @@ Checked [main 1eadf74](https://github.com/ghuntailife-commits/trucker/tree/1eadf
 
 ## Three ways to collect the data
 
-**Supported scheduled delivery or API.** Check each provider for an authorized read-only feed, structured exports or narrowly scoped scheduled report delivery. Verify data terms, available fields, cadence and account scope before building. A server-side feed can run with Chrome closed after authorization. No such connection has been confirmed for these accounts. A scheduled summary email is useful only if it contains enough data for the intended check.
+**Supported scheduled delivery or API.** Check each provider for an authorized read-only feed, structured exports or narrowly scoped scheduled report delivery. Verify data terms, available fields, cadence and account scope before building. A server-side feed can run with Chrome closed after authorization. No such connection has been confirmed for these accounts. Exclude the Arias Monday digest from all calculations, fallback, alerts and freshness. No mailbox connection is needed.
 
-**Signed-in Chrome assistant.** The practical first experiment. Add a separate Production action. Limit access to approved source origins and the expected report view. Confirm account, page, scope, filters, schema and pagination before accepting data. Extract only required fields locally. The original site handles sign-in and 2FA. Never forward portal credentials, cookies or authentication codes. Test each surface separately, including frames, viewers, navigation and session expiry. Use supported reports or exports if a page cannot be reliably read.
+**Signed-in Chrome assistant.** Keep as a user-assisted fallback when a PC is running. Add a separate Production action. Limit access to approved source origins and the expected report view. Confirm account, page, scope, filters, schema and pagination before accepting data. Extract only required fields locally. The original site handles sign-in and 2FA. Never forward portal credentials, cookies or authentication codes. Test each surface separately, including frames, viewers, navigation and session expiry. Use supported reports or exports if a page cannot be reliably read.
 
 After permission and reliability testing, explore checking for new reports on Chrome startup, when a source is opened, or on a reasonable schedule in an active Chrome profile where permitted. Sleep, expired sign-in and revoked access can delay work. Resume on the next authorized opportunity. A desktop extension alone cannot guarantee unattended service.
 
@@ -62,7 +62,7 @@ After permission and reliability testing, explore checking for new reports on Ch
 
 ## First proof and review
 
-Start with synthetic fixtures and a read-only single-agent preview. Test two consecutive ICM weeks including a revised prior month, one AWS application and one later MOD. Prove the amounts reconcile to the cent and a repeat is a no-op. Deliberately break a page, include a duplicate and a valid repeated line, switch accounts, interrupt a session and replay a completed request. Demonstrate no cross-agent data and no duplicate credit. Where stable matching is absent, show the one-time choice.
+The local fixture tests are a starting point. Request authorization before a read-only single-agent preview. Test two consecutive ICM weeks including a revised prior month, one AWS application and one later MOD. Prove the amounts reconcile to the cent and a repeat is a no-op. Deliberately break a page, include a duplicate and a valid repeated line, switch accounts, interrupt a session and replay a completed request. Demonstrate no cross-agent data and no duplicate credit. Where stable matching is absent, show the one-time choice.
 
 Next validate a permitted representative report from each source before enabling any saves. Measure exact matches, unresolved records, missing pages, unexplained cents, run duration and required clicks. Add quality, leads and private earnings after these controls pass. Compare each source with its own report. A mismatch should disable automatic updates for that source while retaining the last verified data.
 

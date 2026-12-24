@@ -523,3 +523,9 @@ George approved a distinct Production destination alongside Results, the single 
 ## December 23, 2026 Central · T-030 · Phase 1 report and automation discovery · HOLD
 
 [Findings](PRODUCTION_DISCOVERY.md). Reviewed active sessions, visible reports and delivery controls. ICM MTD 24/24 arithmetic checks across two weeks with a reproducible stale-body delay. One-agent Arias export acknowledged and weekly report setting already enabled. The 0.3.4 extension was reconstructed from its saved patch in isolated scratch and compared with the approved ZIP. Synthetic baseline tests 24/24 on original inputs, 24/24 on current 1eadf74 inputs. Two policy dependencies account for review.js drift. No unattended financial feed confirmed. No settings change, release, message, paid run or standing integration.
+
+## December 24, 2026 Central · T-030 · Computer-off processing · release HOLD
+
+George ruled out the Monday Arias summary. The supplied example used two cutoffs and a rounded production figure. Retire the earlier request to inspect a sample. No email permissions are needed. Dated assignments and rules on Arias remain separate.
+
+Codex ran a [fictional delivery and processing experiment](PRODUCTION_OFFLINE_PROOF.md). All 28 tests passed, including timeouts, interrupted receipts, incomplete files and duplicate returns. A five-process replay produced identical results when rerun from the extracted package. This verifies local behavior with invented input. No actual delivery, application change, provider contact, paid run, infrastructure or live schedule. Verify provider options for ICM, then Impact. George retains approval.

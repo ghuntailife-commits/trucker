@@ -2,7 +2,7 @@
 
 T-030 · Read-only walkthrough on December 23, 2026 Central time · [Source directory](SOURCE_DIRECTORY.md) · [Lead rules and dated sources](POS_QUALIFICATION_RULES.md) · [Plan](RESULTS_MASTER_PLAN.md)
 
-[Phase 1](PRODUCTION_DISCOVERY.md) confirmed that the filtered Allotment export produced a browser download and one-agent acknowledgment. File columns and tooltip coverage remain untested. Utilities → Notifications → Weekly Production Reports was already enabled. The help tour says Monday mornings for leaders. Check a redacted message before treating it as a data source. Utilities → Integrations displayed Discord. No production subscription was verified through that screen.
+[Phase 1](PRODUCTION_DISCOVERY.md) confirmed that the filtered Allotment export produced a browser download and one-agent acknowledgment. File columns and tooltip coverage remain untested. Utilities → Notifications → Weekly Production Reports was already enabled. The help tour says Monday mornings for leaders. George provided a sample December 24. It shows production as of December 16 and retention as of November 30. George reports unreliable timeliness. Exclude the digest from financial or quality imports, fallback, alerts and freshness even if a rounded amount happens to match an earlier ICM statement. Keep the dated web allotment and lead rules as separate evidence. [Next checks](PRODUCTION_OFFLINE_PROOF.md). Utilities → Integrations displayed Discord. No production subscription was verified through that screen.
 
 ## Repeatable checks after normal sign-in
 
