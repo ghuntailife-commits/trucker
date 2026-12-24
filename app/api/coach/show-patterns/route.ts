@@ -1,15 +1,11 @@
 import {APIConnectionError,APIError} from '@anthropic-ai/sdk';
-import {truckerList} from '../../../../src/reports/showPatterns';
 import {RETRY_CONSENT,REVIEW_CONSENT,revisionOf} from '../../../../src/reports/showInsights';
-import {digits10} from '../../../../src/contacts/phones';
-import {tagKind} from '../../../../src/rules/tags';
 import {adminDb,whoIsCalling} from '../../../../src/live/server';
-import {phoneForms} from '../../../../src/twilio/server';
 import {aiClient} from '../../../../src/ai/spend';
-import {linesOf,prompt,readResponse,reviewRequest,skip,speakerProblem} from '../../../../src/coach/showAnalysis';
-import {claim,every,reviewModel,reviewOn,reviewVersion,savedScope,type Held} from '../../../../src/coach/showReviewStore';
-import {coverage,longestGap,matchCall,type CallRow} from '../../../../src/coach/showCall';
-import type {LogEvent} from '../../../../src/rules/types';
+import {prompt,readResponse,reviewRequest,skip} from '../../../../src/coach/showAnalysis';
+import {claim,reviewModel,reviewOn,reviewVersion,type Held} from '../../../../src/coach/showReviewStore';
+import {longestGap} from '../../../../src/coach/showCall';
+import {eligibleCall} from '../../../../src/coach/showEligible';
 // One long wait for an answer, plus the lookups.
 export const maxDuration=120;
 const WAIT=80_000;
@@ -48,42 +44,10 @@ export async function POST(req:Request){
     const {booked,index}=body;
     if(!Number.isSafeInteger(index)||index<0||index>2147483647||
        !Number.isSafeInteger(booked)||booked<=0||booked>8640000000000000)return reply(skip('scope'));
-    const {data,error}=await db.from('quo_events').select('id,agent_id,payload,at,phone,call_id').eq('agent_id',agent)
-      .eq('type','call.transcript.completed').eq('id',id).maybeSingle();
-    if(error)return reply({error:'Could not read this call.'},502);
-    if(!data||data.agent_id!==agent)return reply(skip('unavailable'));
-    const month=new Date(booked).toISOString().slice(0,7);
-    const log=await db.from('kv').select('booking:value->'+index)
-      .eq('key','dispatch-agent-'+agent).eq('part','l:'+month).maybeSingle();
-    if(log.error)return reply({error:'Could not verify the booking.'},502);
-    const event=(log.data as unknown as {booking?:LogEvent}|null)?.booking;
-    const number=digits10(data.phone??'');
-    if(!event||event.kind!=='Tag'||tagKind(event.tag)!=='scheduled'||!truckerList(event.list)||
-       event.at!==booked||number.length!==10||digits10(event.phone)!==number)return reply(skip('scope'));
-    const eligible=async()=>{
-      // A list saved between the two reads makes the first look inconclusive. Look once more, then give up.
-      const scope=await savedScope(db,agent)??await savedScope(db,agent);
-      if(!scope)return null;
-      return scope.excludedContacts.has(event.contactId)||!scope.unique(number)?'scope' as const:scope.holds(event.contactId,number)?'ok' as const:'moved' as const;
-    };
-    const may=await eligible();
-    if(!may)return reply({error:'Could not verify who has this number.'},502);
-    if(may!=='ok')return reply(skip(may));
-    // Read to the last row. A short answer could hide a second call, or another name for this one.
-    // Every report of a call with this client counts, whenever it came in: a late one can carry the name that ties two together.
-    const calls=(col:string,values:string[])=>every<CallRow>((from,to)=>db.from('quo_events').select('id,call_id,at,phone,payload',{count:'exact'})
-      .eq('agent_id',agent).eq('type','call.completed').in(col,values).order('id').range(from,to));
-    const [around,own]=await Promise.all([calls('phone',[...phoneForms(number),data.phone??'']),data.call_id?calls('call_id',[data.call_id]):[]]);
-    if(!around||!own)return reply({error:'Could not verify call timing.'},502);
-    const call=matchCall(data,[...new Map([...around,...own].map(r=>[r.id,r])).values()],number,booked);
-    if(!call)return reply(skip('unmatched'));
-    const lines=linesOf(data.payload);
-    if(lines.length<4)return reply(skip('short'));
-    if(lines.length>450)return reply(skip('long'));
-    if(speakerProblem(data.payload,lines,number))return reply(skip('speakers'));
-    const covers=coverage(data.payload,lines,call.seconds);
-    if(covers==='incomplete')return reply(skip('incomplete'));
-    if(covers==='unclear')return reply(skip('coverage'));
+    const got=await eligibleCall(db,agent,{id,booked,index});
+    if('error' in got)return reply({error:got.error},502);
+    if('skip' in got)return reply(skip(got.skip));
+    const {data,event,number,call,lines,covers}=got;
     const gap=longestGap(data.payload,call.seconds);
     const content=prompt(lines,[event.first??'',event.last??'']);
     if(content.length>26000)return reply(skip('long'));
