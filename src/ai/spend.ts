@@ -85,5 +85,6 @@ export function aiClient(feature: Feature, agent?: string | null): Anthropic {
     }
     return r;
   };
-  return new Anthropic({ fetch: f });
+  // Warnings only, whatever ANTHROPIC_LOG says: its debug level prints whole requests, and those hold what clients said.
+  return new Anthropic({ fetch: f, logLevel: 'warn' });
 }

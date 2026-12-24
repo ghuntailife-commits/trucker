@@ -1,9 +1,9 @@
 import {db} from './supabase';
-import {transcriptText} from '../quo/events';
+import {linesOf} from '../coach/showAnalysis';
 import {digits10} from '../contacts/phones';
 import type {Booking,Evidence} from '../reports/showPatterns';
 
-// Read only the viewer's scoped event stream. Never cache, log or send text to a model.
+// Read only the viewer's scoped event stream. This automatic step never sends data to an AI provider.
 export async function showEvidence(agent:string,rows:Booking[],signal:AbortSignal){
   const eligible=rows.filter(r=>r.phone);
   if(!eligible.length)return [];
@@ -35,7 +35,7 @@ export async function showEvidence(agent:string,rows:Booking[],signal:AbortSigna
         const seconds=Number(o.duration??(Date.parse(o.completedAt)-Date.parse(o.answeredAt))/1000);
         out.push({...common,type:'call',call:row.call_id,note:row.ai_note,seconds:Number.isFinite(seconds)?seconds:undefined});
       }else if(row.type==='call.transcript.completed'){
-        out.push({...common,type:'transcript',call:row.call_id,note:row.ai_note,text:transcriptText(row.payload,'')});
+        out.push({...common,type:'transcript',call:row.call_id,note:row.ai_note,text:linesOf(row.payload).join('\n')});
       }else{
         out.push({...common,type:row.type==='message.received'?'in':'out',text:String(o.text??o.body??o.content??row.payload?.text??'')});
       }
