@@ -59,8 +59,8 @@ export const notesDown=(s:string)=>{
 // Taking the day or the idea while asking for something else: "Tuesday is good, but I need seven", "Sure, a little later though".
 const HOURS='(?:1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::[0-5]\\d| (?:thirty|fifteen|forty[ -]five|o.?clock))?';
 const COUNTED='(?! ?(?:%|percent|dollars?|bucks|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|kids?|children|people|times|more|other|questions?|things?|of (?:us|them|you)|or two))';
-const WANTS=new RegExp("\\b(?:need|want|prefer|rather|like|do|make|say|take|try|than|to) (?:it |that |to be |to do |it to |to make it |more like |closer to |at |for |around |about )*("+HOURS+")\\b"+COUNTED+"|\\b("+HOURS+")\\b (?:instead|is better|works better|would be better|be better|(?:is |would be )?(?:easier|best))",'g');
-const BUSY_TILL=new RegExp("\\b(?:till|until|after|off at|off around|home at|home around|home by|back at|back around|there at|by|around|about) ("+HOURS+")\\b"+COUNTED,'g');
+const WANTS=new RegExp("\\b(?:need|want|prefer|rather|like|do|make|say|take|try|than|(?:has|have|needs|need|got|gotta|gonna have) to be|to) (?:it |that |to be |to do |it to |to make it |more like |closer to |at |for |around |about )*("+HOURS+")\\b"+COUNTED+"|\\b("+HOURS+")\\b (?:instead|is better|works better|would be better|be better|(?:is |would be )?(?:easier|best))",'g');
+const BUSY_TILL=new RegExp("\\b(?:till|until|after|between|from|(?:off|out|done|over|ends?|finish(?:es|ed)?|home|back) (?:work )?(?:at|around|about|by)|there at|by|around|about) ("+HOURS+")\\b"+COUNTED+"|\\b("+HOURS+")\\b (?:or (?:later|after)|on(?! (?:the dot|\\w+day|to\\w+)\\b)|is when i(?:'m| am| get| can))",'g');
 const STARTS=new RegExp("\\b(?:start|starts|go in|leave|leave for work|clock in|be at work|have to be there) (?:work )?(?:at|around|by) ("+HOURS+")\\b",'g');
 const hours=(re:RegExp,s:string)=>[...plain(s).matchAll(re)].map(m=>m[1]??m[2]).filter(h=>h!=='one');
 /** Hours a client names without quite proposing a slot: ones they ask for, when they get free, and when work starts. */
@@ -68,3 +68,8 @@ export const asksFor=(s:string)=>({wants:hours(WANTS,s),freeAt:hours(BUSY_TILL,s
 const MOVES=/\bnot (?:until|till|before) |\b(?:(?:a )?(?:little|bit|hour|half hour|tad|couple hours|few hours|day|week) (?:bit )?(?:later|earlier|sooner|after|before)|(?:later|earlier|sooner) (?:is|would be|works|than that|in the (?:day|week|evening|morning|afternoon)|that (?:day|week|night)|if|though|on)|(?:can|could|would|do|have|got|need|want|make) (?:\w+ ){0,4}(?:later|earlier|sooner)(?! (?:on )?(?:today )?to )|(?:next|the following) week|week after|(?:different|other|another) (?:day|time|night)|push (?:it|that)|move (?:it|that)|switch (?:it|that)|change (?:it|that|the time|the day)|weekend(?:s)? (?:is|are|would be|works?) better)\b/;
 /** Wants the time moved. "See you later" and "I'll call you later" are goodbyes. */
 export const moves=(s:string)=>MOVES.test(plain(s).replace(/\b(?:see|talk to|call|text|catch|speak to) (?:you|ya|me|y'all) (?:a (?:little|bit) )?later\b|\b(?:text|send|call|email|remind) [^.?!]{0,30}later\b/g,' '));
+const PART_ONLY=/\bonly (?:in the |on |the )?(morning|afternoon|evening|night)s?\b|\b(morning|afternoon|evening|night)s? (?:is|are|would be|works?|work) (?:a lot |much )?(?:better|best|easier)\b/g;
+/** The part of the day a client says it has to be: "only in the morning", "mornings are better". */
+export const partOnly=(s:string)=>[...plain(s).matchAll(PART_ONLY)].map(m=>m[1]??m[2]);
+/** What someone states rather than asks. "Tuesday at six, right?" still states it. "Tuesday at six?" does not. */
+export const stated=(s:string)=>(s.replace(/,?\s*\b(?:right|okay|ok|correct|yeah|all right|alright|sound good|sounds good|got it|then)\s*\?/gi,'.').match(/[^.?!]+[.?!]*/g)??[]).filter(x=>!x.includes('?')).join('');

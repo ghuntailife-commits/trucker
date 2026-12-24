@@ -5,9 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact,LogEvent } from '../rules/types';
 import { numberScope,truckerList } from '../reports/showPatterns';
 import { AFTER,BEFORE } from './showCall';
-import { digits10,fmtPhone } from '../contacts/phones';
+import { digits10 } from '../contacts/phones';
 import { LIBRARY_KEY } from '../live/parts';
-import { phoneForms } from '../twilio/server';
 import type { Reading,SkipReason } from '../reports/showInsights';
 import { observationTool,system } from './showAnalysis';
 
@@ -36,10 +35,11 @@ const listOf=(part:string)=>part.slice(2).split('~~')[0];
 /** Contacts inside an account or inbox saved in one piece. An edit still waiting in an inbox doesn't say which list it is
  *  for, so its numbers stay out until the agent's screen has taken it in. */
 function waiting(v:unknown):unknown{
-  const b=(v??{}) as {contacts?:unknown;changed?:unknown;patches?:unknown};
-  const {contacts=[],changed=[],patches=[]}=b;
-  if(![contacts,changed,patches].every(Array.isArray))return null;
-  return [...contacts as Contact[],...changed as Contact[],...(patches as {set?:object}[]).map(p=>({...p.set,list:''}))];
+  const b=(v??{}) as {contacts?:unknown;changed?:unknown;patches?:unknown;items?:unknown};
+  const {contacts=[],changed=[],patches=[],items=[]}=b;
+  if(![contacts,changed,patches,items].every(Array.isArray))return null;
+  // items: contacts on their way back to the library, each with the contact inside.
+  return [...contacts as Contact[],...(items as {contact?:Contact}[]).flatMap(x=>x?.contact??[]),...changed as Contact[],...(patches as {set?:object}[]).map(p=>({...p.set,list:''}))];
 }
 /** Every row the query matches, or null if any page failed or the count doesn't add up. A short read must never look like
  *  "nobody else has this number". */
@@ -55,7 +55,8 @@ export async function every<T>(page:(from:number,to:number)=>PromiseLike<{data:u
 }
 /** The shared-number rule the report uses, from what is saved right now. The list of parts and their stamps is read every
  *  time, and only parts that changed are read again. Also covers every teammate's contacts outside Truckers lists,
- *  whatever the list is called, and contacts waiting in someone's inbox.
+ *  whatever the list is called, policyholders a teammate keeps on a state list, union hardcards in the library, and
+ *  contacts waiting in someone's inbox or on their way back to the library.
  *  Null means something was missing or unreadable, so nothing may be sent. */
 export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|null>{
   const own=TEAM+agent;
@@ -63,11 +64,14 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
     const q=db.from('kv').select('key,part,updated_at',{count:'exact'}).like('key',prefix+'%');
     return (part?q.like('part',part):q).order('key').order('part').range(from,to);
   });
-  const [mine,team,whole,inbox,orders]=await Promise.all([
+  // Lists holding at least one contact with these fields. The database looks inside, so other lists needn't be loaded.
+  const having=(key:string,field:object)=>every<Part>((from,to)=>db.from('kv').select('key,part,updated_at',{count:'exact'}).like('key',key).like('part','c:%')
+    .or('value.cs.'+JSON.stringify(JSON.stringify([field]))).order('key').order('part').range(from,to));
+  const [mine,team,whole,inbox,back,policies,cards,orders]=await Promise.all([
     every<Part>((from,to)=>db.from('kv').select('key,part,updated_at',{count:'exact'}).eq('key',own).order('key').order('part').range(from,to)),
-    list(TEAM,'c:%'),list(TEAM,'all'),list('dispatch-inbox-'),
+    list(TEAM,'c:%'),list(TEAM,'all'),list('dispatch-inbox-'),list('dispatch-libreturn-'),having(TEAM+'%',{pos:{}}),having(LIBRARY_KEY,{hardcard:true}),
     every<{key:string;order:unknown}>((from,to)=>db.from('kv').select('key,order:value->order',{count:'exact'}).like('key',TEAM+'%').eq('part','rest').order('key').range(from,to))]);
-  if(!mine?.length||!team||!whole||!inbox||!orders)return null;
+  if(!mine?.length||!team||!whole||!inbox||!back||!policies||!cards||!orders)return null;
   const wanted=mine.filter(p=>/^(?:c:|l:|rest$)/.test(p.part));
   if(!wanted.some(p=>p.part==='rest'))return null;
   // Names are compared the way the app reads them, not as the database spells them.
@@ -79,7 +83,7 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
     if(o.order.some(l=>!(o.key!==own&&truckerList(String(l)))&&!has.has(o.key+'\n'+String(l))))return null;
   }
   if(!orders.some(o=>o.key===own))return null;
-  const others=[...theirs,...whole.filter(p=>p.key!==own),...inbox];
+  const others=[...theirs,...policies.filter(p=>p.key!==own&&truckerList(listOf(p.part))),...cards,...whole.filter(p=>p.key!==own),...inbox,...back];
   const sig=JSON.stringify([...wanted,...others].map(p=>[p.key,p.part,p.updated_at]));
   const hit=scopes.get(agent);
   if(hit?.sig===sig)return hit.scope;
@@ -107,7 +111,9 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
   for(const [k,v] of got)parts.set(k,v);
   const contacts:Contact[]=[],log:LogEvent[]=[],elsewhere:Contact[]=[];
   for(const {p,v} of values){
-    if(p.key!==own)elsewhere.push(...v as Contact[]);
+    // A library hardcard has no list of its own yet, so it reads as outside Truckers. Other library contacts don't count.
+    if(p.key===LIBRARY_KEY)elsewhere.push(...(v as (Contact&{hardcard?:boolean})[]).filter(c=>c.hardcard).map(c=>({...c,list:'Hardcards'})));
+    else if(p.key!==own)elsewhere.push(...v as Contact[]);
     else if(p.part.startsWith('l:'))log.push(...v as LogEvent[]);
     else contacts.push(...v as Contact[]);
   }
@@ -116,16 +122,15 @@ export async function savedScope(db:SupabaseClient,agent:string):Promise<Scope|n
   scopes.set(agent,{sig,scope});
   return scope;
 }
-/** Whether this number was ever worked from a list outside Truckers by anyone on the team, or belongs to a union
- *  hardcard in the library. Covers contacts since deleted or moved, which only the history still shows. Null = couldn't tell. */
+/** Whether this number was ever worked from a list outside Truckers by anyone on the team, however the
+ *  number was typed. Covers contacts since deleted or moved, which only the history still shows. Null = couldn't tell. */
 export async function workedElsewhere(db:SupabaseClient,agent:string,number:string):Promise<boolean|null>{
-  const forms=[...new Set([fmtPhone(number)??number,...phoneForms(number),number.replace(/(...)(...)(....)/,'$1-$2-$3')])];
-  const any=(fields:string[],more:object={})=>forms.flatMap(f=>fields.map(k=>'value.cs.'+JSON.stringify(JSON.stringify([{[k]:f,...more}])))).join(',');
-  const [log,cards]=await Promise.all([
-    db.from('kv').select('part,value',{count:'exact'}).like('key',TEAM+'%').like('part','l:%').neq('key',TEAM+agent).or(any(['phone'])),
-    db.from('kv').select('part',{count:'exact'}).eq('key',LIBRARY_KEY).like('part','c:%').or(any(['phone','backup'],{hardcard:true}))]);
-  if(log.error||cards.error||!log.data||!cards.data||log.count!==log.data.length||cards.count!==cards.data.length)return null;
-  if(cards.data.length)return true;
+  const [a,b,c]=[number.slice(0,3),number.slice(3,6),number.slice(6)];
+  const plain=[number,`${a}-${b}-${c}`,`${a}.${b}.${c}`,`${a} ${b} ${c}`,`${a}/${b}/${c}`,`(${a}) ${b}-${c}`,`(${a})${b}-${c}`,`(${a}) ${b} ${c}`,`${a} ${b}-${c}`];
+  const forms=['','1','+1','1-','+1 ','1 '].flatMap(p=>plain.map(x=>p+x));
+  const log=await db.from('kv').select('part,value',{count:'exact'}).like('key',TEAM+'%').like('part','l:%').neq('key',TEAM+agent)
+    .or(forms.map(f=>'value.cs.'+JSON.stringify(JSON.stringify([{phone:f}]))).join(','));
+  if(log.error||!log.data||log.count!==log.data.length)return null;
   return (log.data as {value:unknown}[]).some(r=>!Array.isArray(r.value)||(r.value as LogEvent[]).some(e=>digits10(e.phone??'')===number&&!truckerList(e.list)));
 }
 
@@ -212,7 +217,8 @@ export async function claim(db:SupabaseClient,agent:string,w:Which,version:strin
     const old=mine.length?mine.sort((a,b)=>a.at-b.at).reduce((a,b):Call=>({...a,...b,ids:add(a.ids,...b.ids),booked:add(a.booked,...b.booked),revs:add(a.revs,...b.revs),
       sent:[...a.sent,...b.sent],...(a.open||b.open?{open:true as const}:{}),results:{...a.results,...b.results},
       ...(a.state==='running'&&now-a.at<STALE?{state:a.state,holder:a.holder,at:a.at}:{})})):undefined;
-    const known=old&&{...old,ids:add(old.ids,...ids),booked:add(old.booked,w.booked)};
+    // Corrected words are written down even when nothing is sent, so the same words under a new id are still this call.
+    const known=old&&{...old,ids:add(old.ids,...ids),booked:add(old.booked,w.booked),revs:add(old.revs,w.rev)};
     const stop=(out:{saved:Outcome}|{blocked:'busy'|'attempts'|'changed'|'older'|'unanswered'})=>
       ({calls:mine.length>1||JSON.stringify(known)!==JSON.stringify(old)?[...rest,known!]:null,out});
     if(old?.state==='running'&&now-old.at<STALE)return stop({blocked:'busy'});

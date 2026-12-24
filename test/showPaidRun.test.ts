@@ -6,11 +6,12 @@
 // records go to a file in the private folder, and any other write stops the run. The site's switch is never touched.
 // It prints counts only. Transcripts, numbers, names and call ids stay in the private folder or are never written at all.
 import {createHash} from 'node:crypto';
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import {expect,it,vi} from 'vitest';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {changeFile} from '../src/coach/privateFile';
 
 const MODE=process.env.SHOW_RUN,DIR=process.env.SHOW_RUN_DIR??'',SAMPLE=process.env.SHOW_RUN_SAMPLE??'';
 const LIMIT=3,MAX_CALLS=50,AGENT='george',MODEL='claude-sonnet-5-5',STOP_AFTER_UNKNOWN=3;
@@ -22,22 +23,25 @@ vi.mock('../src/ai/spend',async o=>({...await o<object>(),aiClient:()=>({message
 
 /** The live database, read only. The review's claims and daily count are kept in a private file instead. */
 export function readOnly(real:SupabaseClient,path:string){
-  const kept:Row[]=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):[];
-  const save=()=>writeFileSync(path,JSON.stringify(kept),{mode:0o600});
+  // Read from the file every time, so a second run sees the first one's claims.
   const ours=(key:unknown)=>String(key).startsWith('dispatch-show-ai-');
   const refuse=()=>{throw Error('This run may not write to the live database')};
   return {from:(table:string)=>({
     insert:async(row:Row)=>{
       if(table!=='kv'||!ours(row.key))refuse();
-      if(kept.some(r=>r.key===row.key&&r.part===row.part))return {error:{code:'23505'}};
-      kept.push(structuredClone(row));save();return {error:null};
+      return changeFile<Row,{error:null|{code:string}}>(path,kept=>{
+        if(kept.some(r=>r.key===row.key&&r.part===row.part))return {error:{code:'23505'}};
+        kept.push(structuredClone(row));return {error:null};
+      });
     },
     update:(patch:object)=>{
       const where:Record<string,unknown>={},q={eq:(k:string,v:unknown)=>{where[k]=v;return q},select:async()=>{
         if(table!=='kv'||!ours(where.key))refuse();
-        const hit=kept.filter(r=>r.key===where.key&&r.part===where.part&&r.value.token===where['value->>token']);
-        for(const r of hit)Object.assign(r,structuredClone(patch));
-        save();return {data:hit.map(r=>({part:r.part})),error:null};
+        return changeFile<Row,{data:{part:string}[];error:null}>(path,kept=>{
+          const hit=kept.filter(r=>r.key===where.key&&r.part===where.part&&r.value.token===where['value->>token']);
+          for(const r of hit)Object.assign(r,structuredClone(patch));
+          return {data:hit.map(r=>({part:r.part})),error:null};
+        });
       }};
       return q;
     },
@@ -46,7 +50,7 @@ export function readOnly(real:SupabaseClient,path:string){
       const query=real.from(table).select(...a),eq=query.eq.bind(query);
       query.eq=((k:string,v:unknown)=>{
         if(table!=='kv'||k!=='key'||!ours(v))return eq(k,v as string);
-        const q={eq:(_:string,part:unknown)=>({maybeSingle:async()=>({data:structuredClone(kept.find(r=>r.key===v&&r.part===part)??null),error:null})})};
+        const q={eq:(_:string,part:unknown)=>({maybeSingle:async()=>({data:changeFile<Row,Row|null>(path,kept=>kept.find(r=>r.key===v&&r.part===part)??null,false),error:null})})};
         return q;
       }) as unknown as typeof query.eq;
       return query;
@@ -69,6 +73,10 @@ it('lets the private run read, and stops it from writing anywhere but its own fi
   expect(await first.attempt()).toBe('ok');
   expect(await first.finish({skipped:true,reason:'no_tool'})).toBe(true);
   expect(await claim(db as unknown as SupabaseClient,'a',w,'v')).toEqual({saved:{skipped:true,reason:'no_tool'}});
+  // A second run on the same folder sees the first one's claims, even if both had already started.
+  const path=join(mkdtempSync(join(tmpdir(),'run-')),'claims.json'),[one,two]=[readOnly(real,path),readOnly(real,path)];
+  const both=await Promise.all([one,two].map(d=>claim(d,'a',w,'v')));
+  expect(both.filter(x=>'claimed' in x)).toHaveLength(1);expect(both).toContainEqual({blocked:'busy'});
 });
 
 it.skipIf(MODE!=='dry'&&MODE!=='live')('runs the private validation once',async()=>{
@@ -105,7 +113,7 @@ it.skipIf(MODE!=='dry'&&MODE!=='live')('runs the private validation once',async(
   const chosen=[...labeled,...selectCases(pool.filter(c=>!number.has(sha(c.id))),MAX_CALLS-labeled.length)];
   expect(chosen.length).toBeLessThanOrEqual(MAX_CALLS);expect(new Set(chosen.map(c=>c.id)).size).toBe(chosen.length);
 
-  const ledger=openLedger(join(dir,'ledger.json'),LIMIT),real=MODE==='live'?new Anthropic({apiKey:process.env.ANTHROPIC_API_KEY,baseURL:'https://api.anthropic.com',maxRetries:0}):null;
+  const ledger=openLedger(join(dir,'ledger.json'),LIMIT),real=MODE==='live'?new Anthropic({apiKey:process.env.ANTHROPIC_API_KEY,baseURL:'https://api.anthropic.com',maxRetries:0,logLevel:'off'}):null;
   let current='',capped=false,wouldSend=0,worst=0;
   h.send=async(request:Parameters<typeof mostItCanCost>[0],options:object)=>{
     wouldSend++;worst+=mostItCanCost(request);
@@ -139,7 +147,7 @@ it.skipIf(MODE!=='dry'&&MODE!=='live')('runs the private validation once',async(
   };
   const count=(xs:(string|undefined)[])=>xs.reduce<Record<string,number>>((m,x)=>x?{...m,[x]:(m[x]??0)+1}:m,{});
   const report={mode:MODE,model:MODEL,frozenFound:labeled.length,frozenMissing:frozen.filter(f=>!byHash.has(f[1])).map(f=>f[0]),bookings:cohort.rows.length,sharedNumbers:cohort.ambiguous,unmatched:cohort.unmatched,pool:pool.length,chosen:chosen.length,added:chosen.length-labeled.length,
-    analyzed:reviewed.length,shows:reviewed.filter(r=>r.sample.shown).length,outcomeChanged:known.filter(o=>frozen.find(f=>String(f[0])===o.n)![3]!==o.shown).map(o=>o.n),skipped:count(out.map(o=>o.skip)),skippedCalls:out.filter(o=>o.skip&&o.skip!=='would send').map(o=>[o.n,o.skip]),
+    analyzed:reviewed.length,shows:reviewed.filter(r=>r.sample.shown).length,leftOut:{calls:out.length-reviewed.length,shows:out.filter(o=>!o.reviewed&&o.shown).length},outcomeChanged:known.filter(o=>frozen.find(f=>String(f[0])===o.n)![3]!==o.shown).map(o=>o.n),skipped:count(out.map(o=>o.skip)),skippedCalls:out.filter(o=>o.skip&&o.skip!=='would send').map(o=>[o.n,o.skip]),
     wouldSend,worstIfAllSent:+worst.toFixed(3),spend:{confirmed:+ledger.confirmed().toFixed(4),committed:+ledger.committed().toFixed(4),unconfirmed:ledger.unconfirmed().length,requests:ledger.lines.length,limit:LIMIT,capped,
       tokens:ledger.lines.reduce((t,l)=>({input:t.input+(l.usage?.input_tokens??0),cached:t.cached+(l.usage?.cache_read_input_tokens??0),written:t.written+(l.usage?.cache_creation_input_tokens??0),output:t.output+(l.usage?.output_tokens??0)}),{input:0,cached:0,written:0,output:0})},
     seconds:{total:Math.round(out.reduce((n,o)=>n+o.ms,0)/1000),slowest:Math.round(Math.max(...out.map(o=>o.ms))/1000)},

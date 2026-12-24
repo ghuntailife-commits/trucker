@@ -47,3 +47,11 @@ it('counts each skip reason and keeps original call numbers',()=>{
   expect(skipGroups(rows)).toEqual([[skipLabels.moved,[5,9]],[skipLabels.coverage,[1]],[skipLabels.unmatched,[3]],[skipLabels.changed,[7]]]);
   expect(skipGroups([])).toEqual([]);
 });
+
+import {leftOut} from '../app/ui/showInsights';
+it('says when the skipped calls turned out differently from the reviewed ones',()=>{
+  const calls=(shows:number,n:number)=>Array.from({length:n},(_,i)=>({shown:i<shows})),read=(shows:number,n:number)=>calls(shows,n).map(sample=>({sample}));
+  expect(leftOut(read(11,41),calls(1,9))).toEqual({text:'1 of 9 skipped calls showed, compared with 11 of 41 reviewed.',uneven:true});
+  expect(leftOut(read(5,10),calls(5,10))!.uneven).toBe(false);
+  expect(leftOut([],calls(1,2))).toBeNull();expect(leftOut(read(1,2),[])).toBeNull();
+});

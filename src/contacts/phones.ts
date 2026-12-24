@@ -23,3 +23,21 @@ export const digits10 = (s: string) => String(s ?? '').replace(/\D/g, '').slice(
 
 /** Lowercase letters and digits only, for comparing names and companies. */
 export const norm = (s: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Every ten-digit US number written in a text, however it is spaced or punctuated: "202.555.0114 x12", "+1 (202) – 555 0114",
+ *  "202 555 01 14". Digits split by a letter or a "|" are not one number. */
+export function phonesIn(s: string): string[] {
+  const out = new Set<string>();
+  for (const run of String(s ?? '').normalize('NFKC').matchAll(/\d+(?:[^\p{L}\d|]{1,4}\d+)*/gu)) {
+    const groups = run[0].match(/\d+/g)!;
+    for (let i = 0; i < groups.length; i++) {
+      let d = '';
+      for (let j = i; j < groups.length && d.length < 13; j++) {
+        d += groups[j];
+        const n = d.replace(/^(?:00|011)?1(?=\d{10}$)/, '');
+        if (/^[2-9]\d\d[2-9]\d{6}$/.test(n)) out.add(n);
+      }
+    }
+  }
+  return [...out];
+}

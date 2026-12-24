@@ -72,9 +72,17 @@ function subset(row:Reviewed,i:number){
     row.sample.messages?.['Confirmation reply']===false][i];
 }
 function demoRead(rows:Case[]):Reviewed[]{
-  return rows.map(row=>({...row,...wordStats(row.lines),findings:exampleDialogue(Number(row.id.slice(1))).findings}));
+  return rows.map((row,i)=>({...row,...wordStats(row.lines),findings:exampleDialogue(Number(row.id.slice(1))).findings,...(i%9===4?{gap:140+i}:{})}));
 }
 
+/** Whether the calls left out turned out differently from the ones reviewed. Contacts who miss an appointment often leave
+ *  the list, and their calls are then skipped, so the reviewed calls can look better than all bookings do. */
+export function leftOut(reviewed:{sample:{shown:boolean}}[],skipped:{shown:boolean}[]){
+  if(!reviewed.length||!skipped.length)return null;
+  const shows=skipped.filter(x=>x.shown).length,seen=reviewed.filter(x=>x.sample.shown).length;
+  return {text:`${shows} of ${skipped.length} skipped calls showed, compared with ${seen} of ${reviewed.length} reviewed.`,
+    uneven:Math.abs(shows/skipped.length-seen/reviewed.length)>=.1};
+}
 export function skipGroups(rows:{number:number;label:string}[]){
   const groups=new Map<string,number[]>();
   for(const {label,number} of rows){
@@ -101,12 +109,15 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
     return ()=>c.abort();
   },[agent]);
   const chosen=LIVE?selectCases(all,limit):all;
-  const reviewed=LIVE?chosen.flatMap(row=>{const r=done.get(row.id);return r&&typeof r!=="string"?[{...row,...r}]:[]}):demoRead(all);
+  // The demo leaves out a few missed appointments, to show what that note looks like.
+  const demoSkips=useMemo(()=>new Set(LIVE?[]:all.filter(r=>!r.sample.shown).slice(0,3).map(r=>r.id)),[all]);
+  const reviewed=LIVE?chosen.flatMap(row=>{const r=done.get(row.id);return r&&typeof r!=="string"?[{...row,...r}]:[]}):demoRead(all.filter(r=>!demoSkips.has(r.id)));
   const pending=chosen.filter(r=>!done.has(r.id));
   const skipped=chosen.flatMap((row,i)=>{
-    const value=done.get(row.id);
-    return typeof value==='string'?[{number:i+1,label:skipLabels[value]}]:[];
+    const value=demoSkips.has(row.id)?'moved':done.get(row.id);
+    return typeof value==='string'?[{number:i+1,label:skipLabels[value],shown:row.sample.shown}]:[];
   });
+  const bias=leftOut(reviewed,skipped),quiet=reviewed.filter(r=>r.gap).length;
   const dropped=reviewed.reduce((n,r)=>n+(r.dropped??0),0);
   const run=async()=>{
     if(ctrl.current||!LIVE||!consent)return;
@@ -131,8 +142,14 @@ export function ShowInsights({samples,agent}:{samples:Sample[];agent:string}){
           {[10,20,30,40,50,60,100].map(n=><option key={n} value={n}>Up to {n} calls</option>)}</select>
         {busy?<button className="btn" onClick={()=>ctrl.current?.abort()}>Stop review</button>:pending.length>0?<button className="btn" disabled={!consent} onClick={run}>{done.size?'Continue with ':'Analyze '}{pending.length} calls</button>:null}
         <span role="status">{chosen.length-pending.length} / {chosen.length} processed · {reviewed.length} usable</span>
-      </div><p>Each call is sent once and usually charged once. If no answer comes back it may still have been charged, so it is not sent again. If we can’t tell which call a transcript belongs to, it is skipped. Start with 20 to check transcript quality. This view clears when you leave or change dates. Saved results can be reused for the same transcript and review version. Use 60 or more for comparisons. Stop cancels remaining requests.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
+      </div><p>Start with 20 to check transcript quality. Use 60 or more for comparisons. This view clears when you leave or change dates, but results are saved, so opening the same calls again is free.</p></>:<p>No eligible two-speaker transcripts. Try a longer date range.</p>}
       {error&&<p role="alert">{error}</p>}</>}
+    {(!LIVE||all.length>0)&&<details><summary>How charges work</summary>
+      <p>Each call is sent to Claude once, and you pay for that one request. Calls already reviewed and calls we skip before sending cost nothing.</p>
+      <p>If no answer comes back, the call may still have been charged. We mark it and don’t send it again. Stop cancels the calls that haven’t been sent. One already on its way still finishes and is saved.</p>
+    </details>}
+    {bias&&<p className={bias.uneven?s.notice:undefined}>{bias.text}{bias.uneven&&' The comparisons below may not reflect all of your bookings.'}</p>}
+    {quiet>0&&<p>{quiet} reviewed {quiet===1?'call has':'calls have'} a long quiet stretch in the middle. It may be a hold, or words that were never written down. Check the call before relying on “not detected”.</p>}
     {!!skipped.length&&<details><summary>{skipped.length} skipped · View reasons</summary>
       {skipGroups(skipped).map(([label,calls])=><p key={label}>
         <strong>{calls.length} · {label}</strong><br/>
@@ -228,7 +245,7 @@ function Explore({reviewed,chosen}:{reviewed:Reviewed[];chosen:Case[]}){
         {!relevant.length&&<p>No matching examples in this selection.</p>}
         <div className={s.examples}>{relevant.map(r=>{
           const turns=r.findings.find(f=>f.key===selected)!.turns;
-          return <details key={r.id+selected}><summary>{r.sample.shown?'Showed':'No-show'} · Call {chosen.findIndex(x=>x.id===r.id)+1} · {Math.round(r.clientShare*100)}% client words</summary>
+          return <details key={r.id+selected}><summary>{r.sample.shown?'Showed':'No-show'} · Call {chosen.findIndex(x=>x.id===r.id)+1} · {Math.round(r.clientShare*100)}% client words{r.gap?` · Quiet for ${r.gap<90?r.gap+' sec':Math.round(r.gap/60)+' min'}`:''}</summary>
           {r.lines.map((line,j)=>turns.some(n=>Math.abs(n-j-1)<=1)?<p key={j} className={turns.includes(j+1)?s.cited:''}><small>#{j+1}</small> {line}</p>:null)}
           </details>
         })}</div>

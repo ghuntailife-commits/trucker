@@ -4,17 +4,17 @@ import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {GET,POST} from '../app/api/coach/show-patterns/route';
 import {forgetScopes,reviewOn} from '../src/coach/showReviewStore';
 import {REVIEW_CONSENT} from '../src/reports/showInsights';
-const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,eventMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null)=>boolean)}));
+const h=vi.hoisted(()=>({actor:vi.fn(),send:vi.fn(),events:[] as Record<string,unknown>[],kv:[] as Record<string,unknown>[],log:[] as string[],fail:'',pageMax:1000,eventMax:1000,failWhen:undefined as undefined|((table:string,cols:string,patch:Record<string,unknown>|null,asked:string)=>boolean)}));
 vi.mock('../src/ai/spend',()=>({aiClient:(f:string,a:string)=>{h.log.push('client '+f+' '+a);return {messages:{create:h.send}}}}));
 vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(table:string)=>{
   h.log.push('read '+table);
   type R=Record<string,unknown>;
   const where:((r:R)=>boolean)[]=[];
-  let cols='',patch:R|null=null,count=false,from=0,to=Infinity;
+  let cols='',asked='',patch:R|null=null,count=false,from=0,to=Infinity;
   const col=(r:R,k:string)=>k==='value->>token'?(r.value as R)?.token:r[k];
   const pick=(r:R)=>{if(cols==='key,order:value->order')return structuredClone({key:r.key,order:(r.value as R)?.order??null});const m=cols.match(/^booking:value->(\d+)$/);return structuredClone(m?{booking:(r.value as unknown[])[Number(m[1])]}:r)};
   const run=()=>{
-    if(h.fail===table||h.failWhen?.(table,cols,patch))return {data:null,error:{message:'down'}};
+    if(h.fail===table||h.failWhen?.(table,cols,patch,asked))return {data:null,error:{message:'down'}};
     const got=(table==='kv'?h.kv:h.events).filter(r=>where.every(f=>f(r)));
     if(patch)for(const r of got)Object.assign(r,structuredClone(patch));
     return {data:got.slice(from,Math.min(to+1,from+(table==='kv'?h.pageMax:h.eventMax))).map(pick),error:null,...(count?{count:got.length}:{})};
@@ -27,12 +27,12 @@ vi.mock('../src/live/server',()=>({whoIsCalling:h.actor,adminDb:()=>({from:(tabl
     like:(k:string,v:string)=>{where.push(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},
     neq:(k:string,v:unknown)=>{where.push(r=>r[k]!==v);return q},
     // The database's own "contains": some element of the saved list has every field asked for.
-    or:(s:string)=>{const all=JSON.parse('['+s.replaceAll('value.cs.','')+']').map((x:string)=>JSON.parse(x)[0]) as R[];
-      where.push(r=>Array.isArray(r.value)&&all.some(w=>(r.value as R[]).some(e=>Object.entries(w).every(([k,v])=>e?.[k]===v))));return q},
+    or:(s:string)=>{asked=s;const all=JSON.parse('['+s.replaceAll('value.cs.','')+']').map((x:string)=>JSON.parse(x)[0]) as R[];
+      where.push(r=>Array.isArray(r.value)&&all.some(w=>(r.value as R[]).some(e=>Object.entries(w).every(([k,v])=>v&&typeof v==='object'?!!e?.[k]&&typeof e[k]==='object':e?.[k]===v))));return q},
     gte:(k:string,v:string)=>{where.push(r=>String(r[k])>=v);return q},lte:(k:string,v:string)=>{where.push(r=>String(r[k])<=v);return q},
     update:(p:R)=>{patch=p;return q},
     insert:(r:R)=>soon(()=>{
-      if(h.failWhen?.(table,'insert',r))return {error:{message:'down'}};
+      if(h.failWhen?.(table,'insert',r,''))return {error:{message:'down'}};
       if(h.kv.some(x=>x.key===r.key&&x.part===r.part))return {error:{code:'23505',message:'duplicate'}};
       h.kv.push(structuredClone(r));return {error:null}}),
     maybeSingle:()=>soon(()=>{const r=run();return {...r,data:r.data?.[0]??null}}),
@@ -464,7 +464,8 @@ it('sends nothing when any teammate record is missing, torn or unreadable',async
  put('all',{contacts:'torn'},'dispatch-inbox-b');await blocked();
  h.kv=h.kv.filter(r=>r.part!=='all');
  let n=0;h.failWhen=(t,c)=>t==='kv'&&c==='part,value'&&++n>0;await blocked();                      // teammates' history
- h.failWhen=(t,c)=>t==='kv'&&c==='part';await blocked();                                          // library hardcards
+ for(const part of ['hardcard','pos']){h.failWhen=(_t,_c,_p,asked)=>asked.includes('\\"'+part+'\\"');await blocked()}          // library hardcards, teammates’ policyholders
+ put('all',{items:'torn'},'dispatch-libreturn-b');h.failWhen=undefined;await blocked();h.kv=h.kv.filter(r=>r.part!=='all');
  h.failWhen=undefined;forgetScopes();
  expect((await post()).json.reading).toBeTruthy();
 });
@@ -480,4 +481,52 @@ it.each(['O\'Brien','Smith-Jones','D’Angelo','Núñez'])('masks a client named
  expect((await post()).status).toBe(200);
  expect(h.send).toHaveBeenCalledTimes(1);
  expect(JSON.stringify(h.send.mock.calls[0])).not.toContain(last);
+});
+
+// Added after Codex's f6e8a69 review (26-A, 26-B).
+it('remembers corrected words even when it sends nothing, so a new id for them is still the same call',async()=>{
+ await post();
+ h.events=[row({payload:words('Yes, I will be there.')}),done()];
+ expect((await post()).json.reason).toBe('changed');
+ // The same corrected words under an unrelated id, booked again 16 minutes later, with a trusted end time.
+ put('l:2026-12',[event,{...event,at:booked+16*MIN}]);
+ const second={index:1,id:'evt2',booked:booked+16*MIN};
+ h.events=[row({id:'evt2',call_id:'new',at:iso(16*MIN),payload:words('Yes, I will be there.')}),done({id:'d2',call_id:'new',at:iso(16*MIN)},{completedAt:iso(16*MIN)})];
+ expect((await post(second)).json).toEqual({skipped:true,reason:'changed'});
+ expect(h.send).toHaveBeenCalledTimes(1);expect(entries()).toHaveLength(1);
+});
+it.each(['202 – 555 – 0114','202/555/0114','(202)555.0114 x12','+1 (202) 555-0114 ext. 4','1-202-555-0114','202 555 01 14','２０２５５５０１１４','cell:2025550114/2025550199'])('recognizes "%s" on a policyholder',async typed=>{
+ for(const c of [{...HOUSE,phone:typed},{...HOUSE,notes:'Call '+typed+' after 5'}]){
+  put('c:POS',[c],'dispatch-agent-b');
+  expect((await post()).json).toEqual({skipped:true,reason:'scope'});
+ }
+ expect(h.send).not.toHaveBeenCalled();
+});
+it.each(['202.555.0114','202-555-0114','(202)555-0114','1-202-555-0114','+1 202 555 0114','+1 (202) 555-0114','202 555 0114'])('finds "%s" in a teammate’s old POS calls',async typed=>{
+ put('l:2026-11',[{...event,list:'POS',phone:typed}],'dispatch-agent-b');
+ expect((await post()).json.reason).toBe('scope');expect(h.send).not.toHaveBeenCalled();
+});
+it('refuses a policyholder a teammate keeps on a state list, on its way back to the library, or on a union hardcard’s old number',async()=>{
+ const pos=person({id:'n',num:shown,label:'Mobile'});
+ for(const [part,value,key] of [['c:Ohio',[{...pos,list:'Ohio'}],'dispatch-agent-b'],['all',{items:[{contact:pos,by:'b',at:1}]},'dispatch-libreturn-b'],
+   ['c:Ohio',[{id:'L',phone:'2025550188',notes:'Old number '+shown,hardcard:true}],'dispatch-library-v1'],['c:Ohio',[{id:'L',phone:'2025550188',backup:'202.555.0114',hardcard:true}],'dispatch-library-v1']] as const){
+  put(part,value,key);
+  expect((await post()).json,key).toEqual({skipped:true,reason:'scope'});
+  h.kv=h.kv.filter(r=>r.key!==key);
+ }
+ expect(h.send).not.toHaveBeenCalled();
+ // A teammate’s ordinary Ohio contact and an ordinary library contact don’t count.
+ put('c:Ohio',[{id:'o',phone:shown,list:'Ohio',pos:null}],'dispatch-agent-b');put('c:Ohio',[{id:'L',phone:shown},{id:'M',phone:'2025550188',hardcard:true}],'dispatch-library-v1');
+ expect((await post()).json.reading).toBeTruthy();
+});
+it('does not mistake a policy number or a record id for a phone number',async()=>{
+ const policy={policyNumber:phone,home:'2025550188',mobile:'',fields:{'Policy Number':phone},comments:'Replaces '+phone};
+ for(const c of [{...HOUSE,pos:{policies:[policy]}},{...HOUSE,id:phone},{...HOUSE,notes:'Policy # '+phone+' lapsed'},{...HOUSE,importedAt:Number(phone+'000')}]){
+  wipe();h.send.mockResolvedValue(good);
+  put('c:POS',[c],'dispatch-agent-b');
+  expect((await post()).json.reading,JSON.stringify(c)).toBeTruthy();
+ }
+ wipe();h.send.mockResolvedValue(good);
+ put('c:POS',[{...HOUSE,phone:shown,pos:{policies:[policy]}}],'dispatch-agent-b');   // the same digits really are their phone too
+ expect((await post()).json.reason).toBe('scope');
 });

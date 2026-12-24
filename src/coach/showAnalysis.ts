@@ -1,8 +1,8 @@
 import { cues,wordStats,type Finding,type Reading,type SkipReason,type Cue } from '../reports/showInsights';
 import { quoParts,transcriptText } from '../quo/events';
 import { digits10 } from '../contacts/phones';
-import { daysConflict,saidTimes,sameClock,sameSlot,type Said } from './spokenTime';
-import { accepts,asksFor,commits,moves,notesDown,ownPlans,refuses,ruledOut,unsure,withoutRuledOut } from './reply';
+import { daysConflict,saidTimes,sameClock,sameSlot,type Clock,type Said } from './spokenTime';
+import { accepts,asksFor,commits,moves,notesDown,ownPlans,partOnly,refuses,ruledOut,stated,unsure,withoutRuledOut } from './reply';
 
 type Turn={userId?:string|null;identifier?:string;content?:unknown};
 function turnsOf(payload:unknown):Turn[]{
@@ -130,11 +130,27 @@ const counters=(t:Cited,offer:Cited)=>{
   if(moves(t.text))return true;
   const slot=slots(offer);
   if(!slot.length||slots(t).some(x=>slot.some(y=>sameClock(x,y))))return false;
+  if(partOnly(t.text).some(p=>!slot.every(c=>c.half?(c.half==='am')===(p==='morning'):p==='morning'?c.at>=480:c.at<480)))return true;
   const {wants,freeAt,starts}=asksFor(withoutRuledOut(t.text)),at=(h:string)=>saidTimes('at '+h).clock[0]?.at;
   const any=(hs:string[],clash:(h:number,offered:number)=>boolean)=>hs.some(h=>{const x=at(h);return x!=null&&slot.every(y=>clash(x,y.at))});
   // Off at four suits six. Not home till seven doesn't, and neither does starting at five.
   return any(wants,(h,o)=>h!==o)||any(freeAt,(h,o)=>h>o)||any(starts,(h,o)=>h<=o);
 };
+/** Every hour a turn puts forward, including ones only asked for: "Can we do seven?" */
+const LEADS=/^\W*(?:(?:uh|um|well|oh|probably|maybe|yeah|okay)\W+)*(1[0-2]|[2-9]|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\s*(?:[,.!?]|$))/i;
+const named=(t:Cited):Clock[]=>slots(t).length||t.agent?slots(t):[...asksFor(withoutRuledOut(t.text)).wants,...(t.text.match(LEADS)?.slice(1)??[])].flatMap(h=>saidTimes('at '+h.toLowerCase()).clock);
+/** A client turn that can settle a slot: a yes, a pick, or a time of their own. */
+const settles=(c:Cited,all:Cited[])=>C(c)&&!refuses(c.text)&&(named(c).length>0||
+  ((accepts(c.text)||bare(c)||ORDER.test(c.text.toLowerCase())||((c.said.days.length>0||partsOf(c).length>0)&&!ownPlans(c.text).length))&&all.some(t=>t.n<c.n&&A(t)&&dated(t))));
+// The agent asking for a time, or talking about some other one, rather than restating the slot.
+const ASKING=/^\W*(?:(?:so|and|okay|ok|great|perfect|well|all right|alright|now|or|then|but)\W+)*(?:does|do|did|would|could|can|is|are|will|should|how about|what|which|when|want|how)\b[^?]*\?/i;
+const OTHER_PLANS=/\bi(?:'ve| have| had|'ve got| got)? (?:a|an|another|my) (?:\w+ )?(?:meeting|call|appointment|client|family|presentation|class)\b(?! (?:with you|for you|set|open|available))|\bmy (?:last|next|other|first) \w+/i;
+const NOTE=/\b(?:write|jot|put|mark|note|save|remember|block)\b/i,OPEN=/\b(?:open|available|free|opening|works? for you)\b/i;
+/** The agent's turn restates a time, sentence by sentence. */
+const restates=(t:Cited)=>A(t)&&options(t)<2&&(t.text.replace(/’/g,"'").match(/[^.?!]+[.?!]*/g)??[]).some(x=>saidTimes(x).clock.some(c=>!c.loose)&&(!ASKING.test(x)||NOTE.test(x))&&!OTHER_PLANS.test(x));
+const PAST=/(?<!(?:'ve|have) )\bgot\b|\bcalled(?! to )\b|\b(?:received|spoke|spoken|talked|mailed|sent|filled|reached|tried|missed)\b|\b(?:what time|when) (?:do|are|did) you\b|\byou(?:'re| are)? (?:usually |normally )?(?:work|working|off at|get off|get home|start|drive|sleep)\b/i;
+/** Puts a day or time forward. "We spoke Tuesday at six" and "What time are you off Tuesday?" don't. */
+const proposes=(t:Cited)=>A(t)&&t.text.replace(/’/g,"'").split(/[.?!;,]+(?=\s|$)|\b(?:but|so)\b/).some(x=>!PAST.test(x)&&(()=>{const s=saidTimes(x);return s.days.length>0||s.clock.some(c=>!c.loose)})());
 /** The slot on the table before turn n: the last earlier turn that names a clock time, with the day filled in from before it. */
 function onTable(all:Cited[],n:number,who:(t:Cited)=>boolean=()=>true):Said|undefined{
   const before=all.filter(t=>t.n<n&&who(t)),last=lastOf(before,timed);
@@ -146,15 +162,16 @@ const JUST_THE_SLOT=/^(?:(?:so|then|let's say|make it|at|on|in|the|this|next|o'c
 /** What the cited words must show, beyond the right speakers. ts is what was cited, all is the whole call.
  *  These only refuse evidence, which makes that behavior unknown for the call. They never add a finding. */
 const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
-  offer:ts=>ts.some(t=>A(t)&&dated(t)),
+  offer:ts=>ts.some(proposes),
   choice:ts=>{
     const pick=lastOf(ts,C);
     if(!pick||refuses(pick.text))return false;
     const offers=ts.filter(t=>A(t)&&t.n<pick.n&&(dated(t)||options(t)>1));
     if(!offers.length||(offers.length===1&&options(offers[0])<2))return false;
     if(offers.every(o=>elsewhere(pick,o)))return false;
-    const hours=slots(pick).length,days=pick.said.days.length,parts=partsOf(pick).length;
+    const hours=named(pick).length,days=pick.said.days.length,parts=partsOf(pick).length;
     if(hours>1||days>1||parts>1)return false;   // named both, so no pick
+    if(!stated(pick.text).trim())return false;   // "Seven?" asks
     return hours+days+parts>0||ORDER.test(pick.text.toLowerCase());
   },
   agree:(ts,all)=>{
@@ -167,17 +184,32 @@ const evidence:Partial<Record<Cue,(ts:Cited[],all:Cited[])=>boolean>>={
   },
   confirm:(ts,all)=>{
     const last=ts[ts.length-1],before=ts.slice(0,-1),yes=lastOf(before,C);
-    if(!A(last)||!timed(last)||!yes||refuses(yes.text))return false;
-    const slot=onTable(all,last.n);
-    return !slot||sameSlot(last.said,slot);
+    if(!restates(last)||!yes||!settles(yes,all))return false;
+    const table=onTable(all,last.n),asked=named(yes);
+    // The hour the client asked for is the slot, unless a newer one came up since.
+    if(asked.length&&!all.some(t=>t.n>yes.n&&t.n<last.n&&timed(t)))
+      return sameSlot(last.said,{times:[],clock:asked,days:yes.said.days.length?yes.said.days:table?.days??[]});
+    // "I can do Wednesday": their day, the hour already on the table.
+    return !table||sameSlot(last.said,yes.said.days.length&&!all.some(t=>t.n>yes.n&&t.n<last.n&&dated(t))?{...table,days:yes.said.days}:table);
   },
   repeat:(ts,all)=>{
     const last=ts[ts.length-1],before=ts.slice(0,-1);
     if(!C(last)||!timed(last)||!last.said.days.length||refuses(last.text)||!before.some(A))return false;
+    const says=saidTimes(withoutRuledOut(stated(last.text)));
+    if(!says.clock.some(c=>!c.loose)||!says.days.length)return false;   // "Tuesday at six?" asks
     const slot=lastOf(before,t=>A(t)&&timed(t)),latest=onTable(all,last.n,A);
     return !!slot&&sameSlot(last.said,slot.said)&&!!latest&&sameSlot(last.said,latest);
   },
-  recap:ts=>ts.some(t=>A(t)&&timed(t)),
+  recap:(ts,all)=>ts.some(t=>{
+    // Comes after the client settled on a time, says that same time, and nothing newer replaced it.
+    const earlier=all.filter(x=>x.n<t.n),next=all.find(x=>x.n>t.n);
+    // With no time said before, the slot may have been settled on an earlier call.
+    if(!restates(t)||(earlier.some(dated)?!earlier.some(c=>settles(c,all)):OPEN.test(t.text)))return false;
+    // Turned down in the next breath. "No, that's it" only answers "anything else?".
+    if(next&&C(next)&&refuses(next.text.replace(/^\W*(?:no|nope|nah)\b[,.\s]*/i,'')))return false;
+    const same=(x:Cited)=>sameSlot(t.said,{...x.said,clock:named(x)}),before=earlier.filter(x=>named(x).length);
+    return (!before.length||before.some(same))&&!all.some(x=>x.n>t.n&&(A(x)?restates(x)&&!same(x):counters(x,t)||(named(x).length>0&&!same(x)&&!refuses(x.text))));
+  }),
   fallback:ts=>ts.some(dated)&&!ts.some(t=>C(t)&&refuses(t.text)),
   duration:ts=>ts.some(t=>A(t)&&/\b(?:minutes?|mins?|hours?)\b/i.test(t.text)),
   promise:(ts,all)=>{
