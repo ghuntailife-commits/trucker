@@ -92,13 +92,23 @@ function when(at: number, now: number, tz: string) {
 }
 const dayLabel = (at: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' }).format(at);
 
+/** Phone search: name, message words, or a number typed any way ("+1 (305) 555-0101", "555-0101").
+ *  Digits only match the number when the search is a number, so "Ethan 5" doesn't list every phone with a 5. */
+export function matchesConversation(c: { phone: string; who?: { name?: string } | null; msgs: { text: string }[] }, query: string): boolean {
+  const term = query.trim().toLowerCase();
+  if (!term) return true;
+  if ((c.who?.name ?? '').toLowerCase().includes(term) || c.msgs.some(m => m.text.toLowerCase().includes(term))) return true;
+  if (!/^[+().\s\d-]+$/.test(term)) return false;
+  const digits = term.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  return digits.length > 0 && c.phone.includes(digits);
+}
+
 function Messages(p: PhoneProps & { fromCalls:string|null; convos: Convo[]; who: (p: string) => Who | null; open: string | null; setOpen: (p: string | null) => void }) {
   const [q, setQ] = useState('');
   const [newTo, setNewTo] = useState<string | null>(null);
   const [filter,setFilter]=useState<'All'|'Unread'|'They texted last'>('All');
-  const term=q.trim().toLowerCase(), digits=term.replace(/\D/g,'');
   const list=p.convos.filter(c=>filter==='All'||(filter==='Unread'?c.unread>0:!c.last.mine))
-    .filter(c=>!term||c.msgs.some(msg=>msg.text.toLowerCase().includes(term))||(c.who?.name??'').toLowerCase().includes(term)||(!!digits&&c.phone.includes(digits)));
+    .filter(c=>matchesConversation(c,q));
   const cur = p.open ? p.convos.find(c => c.phone === p.open) ?? { phone: p.open, who: p.who(p.open), msgs: [], last: null, unread: 0 } : null;
   // opening a conversation marks it read
   useEffect(() => {
