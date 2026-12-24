@@ -1316,3 +1316,7 @@ Codex is checking computer-off delivery without a browser, independently of Clau
 ## December 24, 2026 Central · T-030 · Agency integrations · Codex handoff · HOLD
 
 [Browser-free delivery checks](PRODUCTION_DELIVERY_CHANNELS.md) documents the verified server-side Drive reference path, 3/3 metadata matches and 48 synthetic intake checks. The questionnaire sender already returns an ID on Gmail acceptance. Preserve it with the exact request after review. A carrier-side scheduled test is still needed. Main 1eadf74 and #75 1814277 unchanged by this work. Keep Claude’s isolated MOD review separate. No provider contact, inbox read, production import, access change or deployment.
+
+## December 24, 2026 Central · T-030 · Codex · Receipt matching research
+
+Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTORY, PRODUCTION_DELIVERY_CHANNELS and DEVELOPMENT_LOG. Record only field-level guidance and fictional regression checks. No private messages, links, account data, identifiers, or live records. No app changes, forwarding, account settings, recurring sync or carrier actions. Keep the separate Claude branch unchanged.
