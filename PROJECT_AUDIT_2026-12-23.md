@@ -70,6 +70,8 @@ Resolve-only (Claude threads can be hidden, not deleted). Nothing archived by Cl
 
 **Update 2026-12-23 23:00 ET:** all five transfers are done in TASKS.md and project memory. Every new thread reads both before starting. Fix missing morning reminder text is resolved (D2 decided). The other four can be resolved; resolving keeps their history.
 
+**George's decisions, 2026-12-23 21:46 CT:** D1 yes (done). D2 confirmed. D3 yes, all seven Coaching items, screenshots, Codex review (Coaching thread). D4 yes, one controlled check on George's account (Coaching thread). D5 hold bulk approvals, make a review table by family (POS thread). D6 approve direction, phase 1 George-only, six behaviors, 12-month notes; second readiness check provisional pending Codex's statistics review; no migration, import, paid run or enablement yet (AI calibration thread). D7 yes, hold texts when DNC can't be verified, recheck before send, no duplicates (Contacts thread). D8 hide Calls for agents without Quo; evaluate unified Calls later (Coaching thread). D9 Victor: own clients plus agents he leads, server-side, tested (Spotter thread). D10 keep B2000/Select Life flagged. D11 done (branches kept; #49/#50 wait for #65). D12 done. D13 parked. D14 dropped. D15 yes (Coaching thread). D16 hold; proposal first (Spotter thread).
+
 ## 6 · Keep active (RED)
 
 Dispatch - Project Development · Build AI calibration workspace (#26, #66, scheduled tasks) · Polish the Coaching page (open polish questions) · Build POS policyholder dialing tab · Build up Spotter's training knowledge · Improve the Needs Number page (#65) · and the empty page threads (Home, Today, Contacts and library, Calendar, Phone, Results, Admin and Settings, Spotter page), which are permanent homes.

@@ -1066,3 +1066,10 @@ Dispatch - Project Development. Docs only: [TASKS.md](TASKS.md) (new register, T
 ## 2026-12-23 ET · Codex organizational cross-check
 
 [Task register](TASKS.md) checked against main 1eadf74 and 17 open PRs. Retain the old bookings branch pending a feature comparison (T-031). Review queue only, no work started on #65, #26 at 060603a, #66 or #64 during this audit. The central thread is already named Dispatch - Project Development. Keep Build AI calibration workspace active for #26, #66 and the linked recurring tasks. The browser and Results / ICM pause remains in force. See DEVELOPMENT_LOG.md for local work inventory.
+
+## Dispatch - Project Development · George's decisions D1–D16 · 2026-12-24 03:55 UTC
+
+- Owner: Claude (Dispatch - Project Development). Files: TASKS.md, THREADS.md, PROJECT_AUDIT_2026-12-23.md, this file. No code.
+- Done: D1 both every-3-days scheduled tasks rewritten to branch + draft PR + George's approval (never main). D12 "Hardcard confirm replies" deleted. D11 closed #34, #40, #42, #17, #24, #27, #30, #31 with comments; every branch kept, bookings branch 7bf6471 kept. D2, D13, D14 recorded.
+- Handed to page threads: D3, D4, D8, D15 → Polish the Coaching page; D5, D10 → POS; D6 → Build AI calibration workspace; D7 → Contacts; D9, D16 → Improve the Spotter page.
+- Still gated: no merges, deploys, migrations, customer messages or paid services without George. Results redesign, ICM and cloud browser paused.

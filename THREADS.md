@@ -41,7 +41,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 
 - **Task register:** [TASKS.md](TASKS.md). **Audit 2026-12-23:** [PROJECT_AUDIT_2026-12-23.md](PROJECT_AUDIT_2026-12-23.md).
 - **Improve the Spotter page** is Spotter's software home (#68 lives there). Build up Spotter’s training knowledge stays content-only.
-- **Scheduled tasks** "Coaching knowledge base research" and "Grow Morning Wisdom library" wake the original main thread (now titled Build AI calibration workspace). Both prompts still say push to main; see TASKS T-001.
+- **Scheduled tasks** "Coaching knowledge base research" and "Grow Morning Wisdom library" wake the original main thread (now titled Build AI calibration workspace). Since D1 (12-23) both open a dedicated branch and draft PR and wait for Codex review and George's approval; neither pushes to main. "Hardcard confirm replies" was deleted (D12). The account-level "TEXTS" task keeps sending George's Quo reminders (D2).
 
 - **Polish the Coaching page** owns Coaching. [#63](https://github.com/ghuntailife-commits/trucker/pull/63) and [#67](https://github.com/ghuntailife-commits/trucker/pull/67) merged. Check for remaining work in the active conversation before starting another edit.
 - **Build up Spotter’s training knowledge** owns reference material. [#68](https://github.com/ghuntailife-commits/trucker/pull/68) merged for client transcript answers. Keep private client questions separate from training content.
