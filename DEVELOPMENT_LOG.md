@@ -463,3 +463,8 @@ Keep moved contacts excluded pending a reliable historic ownership rule. No chan
 
 ## 2026-12-24 · Claude · Draft #66 AI Calibration
 Proposal and fictional prototype at d79bed1, based on #26 060603a. 1,666 tests and typecheck pass at a7aab6e, build passes at d79bed1. Demo only, never merge. No server route, table, migration, paid run or production change. Awaiting Codex's design review and George's decisions.
+
+
+## 2026-12-23 ET · Thread inventory
+
+Indexed all 17 open PRs against main 1eadf74 and George’s Claude thread screenshots in [THREADS.md](THREADS.md). Recorded pending decisions, suggested destinations and the browser and Results build pause. No Claude sessions, PR states, app code, Drive files or settings changed. No release.

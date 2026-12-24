@@ -4,6 +4,8 @@ Effective December 23, 2026. This replaces the old frontend and backend ownershi
 
 ## Start or resume
 
+Use [THREADS.md](THREADS.md) to locate the existing Claude conversation, outstanding decisions and paused work. Update it when a job changes hands.
+
 1. Fetch the latest shared branch. Read the opening and newest relevant entry of [CURRENT_WORK.md](CURRENT_WORK.md) first. Use the PR number to find earlier decisions. Then read this workflow and the matching [Claude](CLAUDE.md) or [Codex](AGENTS.md) guide. Use [project context](PROJECT_CONTEXT.md), [business rules](BUSINESS_RULES.md), [design](DESIGN_SYSTEM.md) and [recent log](DEVELOPMENT_LOG.md) as needed.
 2. Verify the repository, local changes, current main, active branch, PR base and exact head, including comments and checks. Fetch the docs separately from the code. With Git use `git fetch origin main docs/dispatch-shared-context` and `git show origin/docs/dispatch-shared-context:CURRENT_WORK.md`. With a connector, specify the branch explicitly. Never switch away from someone else's work.
 3. Resume the requested task from the last verified decision. State what's changed, who's editing and the next useful action. Do not ask George to reconstruct a thread or paste a diff that GitHub already has. If the handoff conflicts with the code, identify the mismatch before acting.

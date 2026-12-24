@@ -1,5 +1,7 @@
 # Dispatch handoff
 
+[Thread map and open jobs](THREADS.md) · Check the active holds and next owner before starting a job.
+
 **Current workflow · December 23, 2026.** Claude Code leads UI/UX design and full-stack implementation. Codex contributes design ideas early and independently reviews the rendered experience and engineering. George owns business decisions and final release approval. Read the newest relevant entry below and [WORKFLOW.md](WORKFLOW.md). Older ownership assignments are historical. Check GitHub main, PR heads and live evidence separately.
 
 ## Files reserved before the split · Codex
@@ -1051,3 +1053,8 @@ George asked for a private workspace to judge AI findings on real calls. This is
 - The 26-C test "holds one limit across two separate processes" fails on Windows only, because it loads a file by a C:\ path. It fails the same way at 4f2928f. The protection is unaffected.
 
 No paid AI call, production write, migration, settings change, merge or deployment. The Production dashboard was not touched.
+
+
+## 2026-12-23 ET · George · Organize existing Claude threads
+
+See [THREADS.md](THREADS.md). George paused the cloud browser and Results / Production / ICM build until his explicit “pineapple” resume instruction. Keep the related analysis and prompt on hold. #26, #65 and #66 are queued for separate reviews. This handoff changes no feature, review verdict or release authorization.

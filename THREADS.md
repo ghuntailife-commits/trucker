@@ -1,0 +1,56 @@
+# Dispatch · Thread map and open work
+
+December 23, 2026 ET · GitHub main 1eadf74 · 17 open PRs at inventory. Claude task names and unanswered prompts come from George's screenshots. GitHub cannot show unsent or local Claude work. Confirm status in the source chat before retiring it.
+
+**George paused the cloud browser and the Results / Production / ICM build until he explicitly says “pineapple” to resume.** A mention in docs or a copied prompt is not a resume instruction. Keep ICM analysis and the Results prompt on hold. This inventory authorizes organization only.
+
+## Start here
+
+Use one existing Claude conversation per area. Use **Resume Dispatch development** for coordination and the project-wide queue. Read [CURRENT_WORK.md](CURRENT_WORK.md) first, then this map and [WORKFLOW.md](WORKFLOW.md). Check the latest branch head before acting. A pending review is not a release approval.
+
+| Next owner | Existing Claude thread | Job and next action |
+|---|---|---|
+| Codex | Improve the Results page · Show Patterns | [#26](https://github.com/ghuntailife-commits/trucker/pull/26) at 060603a supersedes the review of 4f2928f. HOLD and disabled. Independent review of 26-A through E is queued. Keep the original [#26](https://github.com/ghuntailife-commits/trucker/pull/26) branch and owner until acknowledged. This is a separate job from the paused dashboard. |
+| Codex + George | Build AI calibration workspace | [#66](https://github.com/ghuntailife-commits/trucker/pull/66) at d79bed1 is a fictional prototype based on [#26](https://github.com/ghuntailife-commits/trucker/pull/26). Never merge it. Review access, blind mode, scoring and layout. Four decisions below. Keep separate from Coaching. |
+| Codex | Improve the Needs Number page | [#65](https://github.com/ghuntailife-commits/trucker/pull/65) at cca971c already combines the [#49](https://github.com/ghuntailife-commits/trucker/pull/49) layout work and selected [#50](https://github.com/ghuntailife-commits/trucker/pull/50) search changes. Recheck narrow rows and Phone search on the same branch. The Phone thread should link here. No second implementation. |
+| George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
+| Codex | Resume Dispatch development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
+| George | Build POS policyholder dialing tab | [#46](https://github.com/ghuntailife-commits/trucker/pull/46) Chrome Web Store path parked. Confirm whether publication is still wanted. Check the local 0.3.4 patch and held-entry retry status separately. No publication or live retry authorized. |
+| George | Improve the Results page | Production prototype fc6adcb is reference only. Update existing Overview when resumed. No additional Production tab. Dispatch remains the reporting source. |
+| Shared | Resume Dispatch development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
+
+## Questions waiting on George
+
+- **Calibration** · See [proposal](AI_CALIBRATION_PROPOSAL.md). Decide phase 1 scope after review, the six behaviors, the proposed second readiness threshold and retention. The proposal suggests acceptance, client read-back, agent repeat, attendance check, commitment and final recap. It proposes 30 examples each way with 95% lower bounds of 75% precision and 70% recall, judgments until deletion and notes for 12 months. These are proposals. Preserve the 20% unknown ceiling. Tables and importing prior answers need separate permission.
+- **DNC** · If the registry cannot be reached, should texts wait? Recommendation is to hold texts until eligibility is confirmed. No policy change made.
+
+## Move the outstanding task, preserve the original discussion
+
+| Source thread | Destination | What must survive |
+|---|---|---|
+| Build AIL policy dictionary | Build POS policyholder dialing tab | Keep dictionary decisions and [#41](https://github.com/ghuntailife-commits/trucker/pull/41), [#48](https://github.com/ghuntailife-commits/trucker/pull/48) and [#52](https://github.com/ghuntailife-commits/trucker/pull/52) history. [#52](https://github.com/ghuntailife-commits/trucker/pull/52) was included in [#53](https://github.com/ghuntailife-commits/trucker/pull/53). Check outstanding code questions. |
+| Same dictionary thread | Improve the Today page | Verify whether Austin's Today restoration is still outstanding. Do not restore or overwrite anything during consolidation. |
+| Add READING ICM folder to Spotter | Build up Spotter’s training knowledge | [#36](https://github.com/ghuntailife-commits/trucker/pull/36) and [#37](https://github.com/ghuntailife-commits/trucker/pull/37) merged. Check whether the 12-PDF organization task remains open. Preserve the AIL plan codes exception. No file moves. |
+| Pull training video transcripts from Spotter | Build up Spotter’s training knowledge | Check for remaining videos, keep the completed transcript index and source links. |
+| Add DNC registry to Dispatch | Improve Contacts and the library | Keep [#4](https://github.com/ghuntailife-commits/trucker/pull/4) and the unresolved text decision together. Phone owns only the related UI. |
+| Fix missing morning reminder text | Improve the Calendar page | Verify the unsent reminder separately from a rule-based skip. Phone can help check delivery. Do not resend messages. |
+| Resume Dispatch development | Improve the Needs Number page | Transfer [#65](https://github.com/ghuntailife-commits/trucker/pull/65) review context once. Improve the Phone page tracks the search checks by link. Keep Resume as the coordination thread. |
+| Extract POS knowledge for new project | Separate POS Knowledge Base project | Preserve the handoff document and remaining questions. Keep POS training separate from Dispatch implementation and other sales processes. |
+
+## Other existing homes
+
+- **Polish the Coaching page** owns Coaching. [#63](https://github.com/ghuntailife-commits/trucker/pull/63) and [#67](https://github.com/ghuntailife-commits/trucker/pull/67) merged. Check for remaining work in the active conversation before starting another edit.
+- **Build up Spotter’s training knowledge** owns reference material. [#68](https://github.com/ghuntailife-commits/trucker/pull/68) merged for client transcript answers. Keep private client questions separate from training content.
+- **Improve Admin and Settings** owns permissions, settings and integrations. **Improve the Home page** owns Home. No standalone open PR identified for either.
+- **Improve the Phone page** owns calls, messages and search. **Improve the Calendar page** owns appointments and reminder scheduling. **Improve the Today page** owns queue and dialing work.
+
+## PRs to keep out of the active build queue
+
+- [#40](https://github.com/ghuntailife-commits/trucker/pull/40) was included in [#44](https://github.com/ghuntailife-commits/trucker/pull/44). [#34](https://github.com/ghuntailife-commits/trucker/pull/34) and [#42](https://github.com/ghuntailife-commits/trucker/pull/42) were included in [#45](https://github.com/ghuntailife-commits/trucker/pull/45). Verify any subsequent differences before retiring old branches.
+- [#49](https://github.com/ghuntailife-commits/trucker/pull/49) and [#50](https://github.com/ghuntailife-commits/trucker/pull/50) overlap [#65](https://github.com/ghuntailife-commits/trucker/pull/65). Keep open until George decides after review.
+- [#17](https://github.com/ghuntailife-commits/trucker/pull/17), [#24](https://github.com/ghuntailife-commits/trucker/pull/24), [#27](https://github.com/ghuntailife-commits/trucker/pull/27), [#30](https://github.com/ghuntailife-commits/trucker/pull/30) and [#31](https://github.com/ghuntailife-commits/trucker/pull/31) are sample viewers. Never merge them.
+- Merged means present in GitHub history. Verify deployment independently.
+
+## Handoff rule
+
+Before archiving anything, get the source conversation's latest decisions, outstanding questions, uncommitted work, branch and PR, checks, blockers and exact next action. Confirm the destination has accepted them. Keep one active writer per job. Update this page when ownership or status changes and append evidence to [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md). Never place private records or transcripts here.
