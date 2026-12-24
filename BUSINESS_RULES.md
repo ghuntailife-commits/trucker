@@ -6,6 +6,16 @@ Use the production calendar in `src/rules/prodMonth.ts` for production reporting
 
 Monthly ALP is the usual operating view. Preserve Year and Custom options, standard and trial amounts, and the distinction between a goal and actual results. Retain sales attribution when contacts move.
 
+## Production workflow · December 24, 2026 Central
+
+George confirmed the workflow for T-030. Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed.
+
+- After eApp transmission and upload, find the policy in Impact → AWS → Agent → View Application. Sort by Submitted Date and read Policy Number (Pol#) on the policy row. Preserve the meeting and signing date. A date or list position alone cannot identify a sale.
+- George confirmed the agency eApps mailbox for a requested questionnaire. The exact address is in the private walkthrough. After actual delivery, record the email in the same AWS sales note under General Notes, then Save and Close. This decision grants no sending authority.
+- George has seen handled MODs remain in Conservation and MODs. Treat this as an observation with possible exceptions. List visibility cannot establish who needs to act, whether a response was accepted or what ICM posted.
+
+See [agent workflows](PRODUCTION_WORKFLOWS.md) for proposed matching, follow-up and verification rules. Release remains on hold.
+
 ## Approved scope · Contacts
 
 This supersedes the combined PR #1. Approval of the requirements does not authorize production work. Anything outside these requirements or established behavior on GitHub main is **Proposed**.

@@ -12,7 +12,46 @@ George described the manual process on December 24. The sections below distingui
 
 Use a permanent sale ID, insured component, carrier, writing agent, application reference and policy reference when available. Prefer a verified crosswalk. If multiple people share an application, require explicit evidence at the insured and policy level. Without it, show **Confirm match** once, then remember an audited choice. A match by name, amount, phone or date alone is insufficient. A verified ICM total may contain unmatched movements. Keep those in the total and show an unallocated amount. Never create a new sale to force a match.
 
+### Capturing the AWS policy number
+
+**George’s December 24 clarification.** After transmission and upload, open Impact → AWS → Agent → View Application. Sort by **Submitted Date**, then read **Policy Number (Pol#)** on the policy row. The observed default was SGA Approval Date. Preserve leading zeros. Keep the application reference separate. The date locates candidates and supplies no unique link.
+
+**Proposed matching.** Use the authorized carrier and writer scope. Reuse an existing verified policy link or an explicit source mapping to exactly one sale and insured component. Validate the parent sale, writer and insured, including on joint applications. If Dispatch has no shared identifier on first import, offer one confirmation and remember its source, actor and date. Leave absent or conflicting records pending for the next read or review. Reordering rows must never alter an assignment. Do not guess a questionnaire application number from Pol#.
+
 ## The agent's queue
+
+**George’s December 24 decision.** Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed. Keep any summary private to the agent and derive both links from the same queue.
+
+### Proposed handling when a MOD stays listed
+
+George regularly sees handled items remain in Mobile → Conservation and MODs. This is an observation with possible exceptions. Neither persistence nor disappearance proves an outcome. Retain the source status and last observation alongside the agent’s response and the carrier’s decision.
+
+| Evidence for this item | Production | Today |
+|---|---|---|
+| New, actionable requirement assigned to this agent | Needs action, with Complete By if available | Count once |
+| Agent records handling or a response receipt | Waiting for confirmation. Show who responded, when and what remains due. Preserve the deadline and any follow-up date. | Remove the completed agent step from the action count. Keep a separate deadline warning while confirmation is pending. |
+| Same row seen again, row missing, order changed or refresh incomplete | Preserve prior state. Show stale coverage or conflicting evidence separately. | No duplicate, closure or reopening based on visibility |
+| Explicit resolution of this requirement | Remove from active work and retain history, even if Impact keeps it listed | No action |
+| Verified later denial, request for correction or newly assigned work | Reopen only the affected requirement or add a distinct new item. Show what changed. | Count the current action once |
+
+Use a stable source item ID within the authorized account, writer, policy and source. Keep revisions and their effective times. Process the same revision once, reject stale replays and verify ambiguous identity or conflicting evidence before changing state. A policy may have several MODs. Handle each independently. A draft, a local checkmark and carrier confirmation are separate facts. ICM alone changes posted ALP.
+
+**Acceptance examples.** Two same-day rows arrive in reverse order. A known exact link still wins. An unlinked sale stays pending. Respond to one of two MODs, reread the list, remove the row and restore it. The other MOD stays active. Clear the first explicitly, then replay an older assigned row. Only a genuinely newer correction request brings that work back. Repeating that correction adds no extra count. Test with an approaching deadline, a paused source and a netted policy. Check that Today and the optional Home link open the same filtered list without creating tasks.
+
+### Independent check of the preview · December 24
+
+At [1814277](https://github.com/ghuntailife-commits/trucker/commit/18142777f3e90fa81a2864796d5f7bc20e69c7e8), the queue expects its input to have been reconciled already. Eight synthetic probes used one credited deal in src/production/deals.ts. The prototype has no live importer. These are input cases for the integration boundary.
+
+| Input for one policy | Observed queue | Required behavior |
+|---|---|---|
+| One M1, then the same M1 supplied twice with a later observation time | One entry, then two | Keep one item. Re-reading the list must not create another action. |
+| Two distinct items M1 and M2, then M1 cleared | Both, then M2 only | Preserve this behavior. |
+| M1 missing from the list, or response prepared only | M1 in either case | Preserve this behavior. Add separate evidence for actual handling and move that step to Waiting. |
+| Explicitly cleared M1 still listed, then the cleared and earlier open versions supplied together | Empty, then M1 appears again | Keep M1 closed until a verified newer requirement exists. Never use list order or latest observation alone. |
+
+The credited amount stayed constant in all eight probes. Add the policy number alongside the current application number. Keep a dated agent response distinct from the existing response-prepared timestamp. If the source lacks an item ID or reliable ordering, flag the ambiguity for review, retaining the last verified outcome.
+
+### Agent steps
 
 Every row should answer what changed, who owns it, when it is due, what to do and what evidence will close it. Keep financial credit and requirements independent. Prioritize overdue and due-today items. Group by deal and show separate actions with their own IDs. Count actions and affected policies separately.
 
@@ -21,7 +60,7 @@ Every row should answer what changed, who owns it, when it is due, what to do an
 | Sold and uploaded | Check Impact → AWS → Agent → View Application using Submitted Date. | Show **Submitted in Dispatch** and the meeting date immediately. Add an Impact confirmation when the correct detail arrives. | Source row, writer and insured match. Preserve the actual timestamp if available. |
 | Good to go | Read the sales note, which can appear the following day. | Recognize a clear underwriter GTG or Good to go for that item. Ignore quoted, negated or conditional text and check for other open requests. | Explicit current instruction and its author. No universal next-day guarantee. |
 | Sales note asks a question | Answer in the same AWS thread. Normally choose General Notes, then Save and Close. | Show the question, point to the matching thread and prepare a response for review. Retain the receipt as a separate event. | Response recorded, then clearance or verified progression. An agent's own GTG is insufficient. |
-| Questionnaire requested | Confirm the correct application, insured and current form, complete through the approved process, send to the verified agency eApps mailbox, then note in the same sales-note thread that the questionnaire was emailed. | Give separate steps for form review, confirmed delivery action and thread update. Check the exact destination against the agency directory before enabling any future send. Only state it was sent when there is evidence. | A draft, sent email, AWS update and underwriter acceptance are different facts. Hold conflicting or incomplete requests. No medical data, signatures or live forms in preview. |
+| Questionnaire requested | Confirm the correct application, insured and current form, complete through the approved process, send to the verified agency eApps mailbox, then note in the same sales-note thread that the questionnaire was emailed. | Give separate steps for form review, confirmed delivery action and thread update. George confirmed the agency mailbox on December 24. Use the exact spelling in his private walkthrough. Keep the preview read-only and prevent recipient carryover. Only state it was sent when there is evidence. | A draft, sent email, AWS update and underwriter acceptance are different facts. Hold conflicting or incomplete requests. No medical data, signatures or live forms in preview. |
 | Sales note no longer appears | Check View Application again using SGA Approval Date. | Trigger verification. Show SGA approval when confirmed, even if the exact note clearance time is unknown. | A missing row or a checked box cannot supply clearance, approval or its date. Preserve unresolved discrepancies for review. |
 | SGA approved | Monitor ICM Weekly Submit, then Weekly Advance Details. | Show approved, uploaded, held, released and credited separately. A credit check continues even while another item is open. | The ICM report must actually cover the approval and intended run. A stale report leaves posting unverified. |
 | Failed draft or Bad ACH | Check the current issue, restrictions, eligibility and competing later events. Where appropriate, call to confirm client readiness and permitted timing. Document the outcome in the MOD or notify Policy Issue through the approved route. | Separate first NSF, repeat return, withdrawal and other banking reasons. Read full instructions before proposing a call or a redraft. Keep bank data out. | Never initiate a debit. The code alone cannot establish redraft authority or a financial deduction. Verify monetary impact in ICM. |
@@ -29,7 +68,7 @@ Every row should answer what changed, who owns it, when it is due, what to do an
 | Signed amendment or combined request | Confirm required documents. Choose Signed Amendment Only or C.O.D. AND Signed Amendment as applicable. | Keep amendment and payment requirements visible separately. Distinguish L-86 from an optional RT-99 route. Check current eligibility before offering any alternative. | Never infer from a rating that COD alone is enough. Use current instructions, signature and attachment requirements and explicit outcome. |
 | Later change or closure | Follow the current item plus ICM. | Preserve original premium, coverage and sale date. Show proposed versus confirmed contract changes, revised credit, cancellations, reversals and subsequent reopens as dated events. | Impact or the carrier record supports policy terms and action state. ICM controls financial production. An inbox state alone cannot confirm coverage in force. |
 
-George's normal route for an underwriter question is the AWS sales-note thread. A questionnaire can require both email and that thread update. Avoid making a standalone underwriter email the default for every note. Until separately approved, actions are private review steps only. Automatic Today tasks remain undecided.
+George's normal route for an underwriter question is the AWS sales-note thread. A questionnaire can require both email and that thread update. Avoid making a standalone underwriter email the default for every note. Until separately approved, actions are private review steps only. The Production notification opens the same queue on every visit.
 
 ## What the live controls establish
 

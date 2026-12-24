@@ -4,6 +4,10 @@ December 23, 2026 ET · GitHub main 1eadf74 · 17 open PRs at inventory. Claude 
 
 George resumed Results and ICM research. Planning only. Release approval remains with George. For Results, POS, ICM or policy research, read the [source directory](SOURCE_DIRECTORY.md), [policy lifecycle](POLICY_LIFECYCLE.md) and [Results plan](RESULTS_MASTER_PLAN.md). Record new locations, dates, evidence, exceptions and unresolved conflicts in the relevant shared topic before handoff. Keep private records out of GitHub.
 
+## December 24 · Parallel planning
+
+Use the [December 24 to January 3 sprint plan](SPRINT_2026-12-24.md) for a separate coordination conversation. Agency integrations stay in the current T-030 conversation, with Claude’s implementation in Improve the Results page. Keep [Production workflow decisions](PRODUCTION_WORKFLOWS.md) with that work. The sprint changes no release approvals.
+
 ## Start here
 
 Use one existing Claude conversation per area. Use **Dispatch - Project Development** for coordination and the project-wide queue. Read [CURRENT_WORK.md](CURRENT_WORK.md) first, then this map and [WORKFLOW.md](WORKFLOW.md). Check the latest branch head before acting. A pending review is not a release approval.
@@ -12,8 +16,8 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 |---|---|---|
 | Codex | Build AI calibration workspace (the original main thread, where #26 was built) · Results owns the Show Patterns report after merge | [#26](https://github.com/ghuntailife-commits/trucker/pull/26) at 7b945f5 fixes 26-B and 26-D from the review of 060603a. HOLD and disabled. Independent review of 26-A through E is queued. Keep the original [#26](https://github.com/ghuntailife-commits/trucker/pull/26) branch and owner until acknowledged. This is a separate job from the paused dashboard. |
 | Codex | Build AI calibration workspace | [#73](https://github.com/ghuntailife-commits/trucker/pull/73) at c8b9dd2 is phase 1, approved by George in D6. Draft, off, based on [#26](https://github.com/ghuntailife-commits/trucker/pull/26). Review access, blind mode, the migration and scoring, plus the statistics of the second readiness check. [#66](https://github.com/ghuntailife-commits/trucker/pull/66) at 0f720d8 is the fictional prototype with the corrected statistics. Never merge #66. |
-| Codex | Improve the Needs Number page | [#65](https://github.com/ghuntailife-commits/trucker/pull/65) at cca971c already combines the [#49](https://github.com/ghuntailife-commits/trucker/pull/49) layout work and selected [#50](https://github.com/ghuntailife-commits/trucker/pull/50) search changes. Recheck narrow rows and Phone search on the same branch. The Phone thread should link here. No second implementation. |
-| George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Resolve the texting decision below. Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
+| Codex | Improve the Needs Number page | [#65](https://github.com/ghuntailife-commits/trucker/pull/65) at 037bd55 already combines the [#49](https://github.com/ghuntailife-commits/trucker/pull/49) layout work and selected [#50](https://github.com/ghuntailife-commits/trucker/pull/50) search changes. Recheck narrow rows and Phone search on the same branch. The Phone thread should link here. No second implementation. |
+| George | Improve Contacts and the library | [#4](https://github.com/ghuntailife-commits/trucker/pull/4) DNC registry. Keep the older registry branch parked. Claude owns the corrections on [#71](https://github.com/ghuntailife-commits/trucker/pull/71). Check what already shipped before reviving this older branch. Coordinate with Phone and Admin. |
 | Codex | Dispatch - Project Development | [#64](https://github.com/ghuntailife-commits/trucker/pull/64) at 8c50e63, local visual review tool. Investigate CSS module name collisions under identifier minification. Keep separate from app PRs. |
 | George | Build POS policyholder dialing tab | [#46](https://github.com/ghuntailife-commits/trucker/pull/46) Chrome Web Store path parked. Confirm whether publication is still wanted. Check the local 0.3.4 patch and held-entry retry status separately. No publication or live retry authorized. |
 | Claude + Codex | Improve the Results page | T-030 · Retain Results and add permanent Production alongside it. See [V6](RESULTS_MASTER_PLAN.md) and [integration plan](PRODUCTION_INTEGRATION.md). Coordinate one shared sale-to-policy link. If a separate Improve the Production page thread is created, record ownership before parallel work. POS import stays with its existing thread. Prototype fc6adcb is reference only. |
@@ -22,7 +26,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 ## Questions waiting on George
 
 - **Calibration** · Decided by George in D6 (12-23): design direction, phase 1 for his own calls only, the six behaviors, notes kept 12 months. The second readiness check (30 examples each way, 95% lower bounds of 75% precision and 70% recall) is provisional until Codex reviews its statistics, and [#73](https://github.com/ghuntailife-commits/trucker/pull/73) does not use it. The 20% unknown ceiling is unchanged. Still needs separate approval: migration, bringing in saved answers, any paid run, turning it on. See [proposal](AI_CALIBRATION_PROPOSAL.md).
-- **DNC** · If the registry cannot be reached, should texts wait? Recommendation is to hold texts until eligibility is confirmed. No policy change made.
+- **DNC** · George decided in D7 to hold texts when the registry is unavailable, recheck before sending and prevent duplicates. See T-017.
 
 ## Move the outstanding task, preserve the original discussion
 
@@ -32,7 +36,7 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | Same dictionary thread | Improve the Today page | **Done.** Claude verified in "Restore Austin's Today tab" 2026-12-23: 1,055 removed, no calls, notes or results touched. Nothing to transfer. |
 | Add READING ICM folder to Spotter | Build up Spotter’s training knowledge | [#36](https://github.com/ghuntailife-commits/trucker/pull/36) and [#37](https://github.com/ghuntailife-commits/trucker/pull/37) merged. Check whether the 12-PDF organization task remains open. Preserve the AIL plan codes exception. No file moves. |
 | Pull training video transcripts from Spotter | Build up Spotter’s training knowledge | Check for remaining videos, keep the completed transcript index and source links. |
-| Add DNC registry to Dispatch | Improve Contacts and the library | Keep [#4](https://github.com/ghuntailife-commits/trucker/pull/4) and the unresolved text decision together. Phone owns only the related UI. |
+| Add DNC registry to Dispatch | Improve Contacts and the library | Keep [#4](https://github.com/ghuntailife-commits/trucker/pull/4) and the D7 decision together. Phone owns only the related UI. |
 | Fix missing morning reminder text | Improve the Calendar page | Verify the unsent reminder separately from a rule-based skip. Phone can help check delivery. Do not resend messages. |
 | Dispatch - Project Development | Improve the Needs Number page | Transfer [#65](https://github.com/ghuntailife-commits/trucker/pull/65) review context once. Improve the Phone page tracks the search checks by link. Keep project coordination in Dispatch - Project Development. |
 | Extract POS knowledge for new project | Separate POS Knowledge Base project | Preserve the handoff document and remaining questions. Keep POS training separate from Dispatch implementation and other sales processes. |

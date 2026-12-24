@@ -9,7 +9,7 @@ Use this procedure to research an individual policy. This is a proposed Dispatch
 | Milestone or evidence | Where to look | What to retain in the authorized application |
 |---|---|---|
 | Written | Dispatch → Results → Sales | Original sale date, source, writer, Standard/Trial, original ALP and separate policy identity for each insured. |
-| Submitted | [Impact](https://impact.ailife.com/home) → AWS → View Application → Submitted Date | Match the application or policy and writer. Capture submitted date and visible processing status. Disregard “Rejected Banks” entirely for this workflow. |
+| Submitted | [Impact](https://impact.ailife.com/home) → AWS → View Application → Submitted Date | Sort by Submitted Date. Capture Policy Number (Pol#) exactly on the policy row and verify the sale, writer and insured. Retain application number separately. Capture submitted date and visible processing status. Disregard “Rejected Banks” entirely for this workflow. |
 | Initial underwriting | AWS → Add/View Note → Notes | Check after submission. Record any requested action, date, response and clearance if documented. Missing notes alone do not prove clearance. |
 | SGA approval | Impact → AWS → View Application → SGA Approval Date | After sales notes clear, record actual SGA approval date when shown. |
 | ICM upload | ICM → Weekly Submit | Verify separately from SGA approval and financial credit. |
@@ -20,6 +20,7 @@ Use this procedure to research an individual policy. This is a proposed Dispatch
 
 ## Practical handling
 
+- **December 24 · George’s direction.** Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed. A MOD may remain visible after handling. See [proposed states and tests](PRODUCTION_WORKFLOWS.md). Keep a response under Waiting, preserve Complete By and track verified clearance, rejection or new instructions separately. List presence and absence alone have no effect on status or credit.
 - AWS submission, SGA approval, ICM posting and MOD submission are distinct. A MOD SGA Date is not evidence of initial SGA approval. Source deadlines from Complete By. Monitor individual items, including those on already netted policies.
 
 - Model milestones, open requirements and actual financial postings separately. An approved policy can have an open bulletin and no posting. Show “SGA approved · awaiting ICM” alongside the action. If an ICM check has not occurred, say “Posting unverified.”

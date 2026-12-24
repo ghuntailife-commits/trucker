@@ -541,3 +541,11 @@ Updated the same observation schedule at George’s request to seven checkpoints
 ## December 24, 2026 Central · T-030 · Agent workflow review · HOLD
 
 Codex recorded the [manual process, source checks, display rules and independent review of #75](PRODUCTION_WORKFLOWS.md). The demo needs an isolated questionnaire checklist and a strict link to the open request. Synthetic cases also exposed mixed reporting periods, duplicate reversals, stale status and queue discrepancies. Independently ran the original local 28 processing and 10 single-deal tests, plus 13 checks on a separate offline walkthrough. These checks do not establish live access, export compatibility, rendering or authorization. No client data in the repository. No deployment, carrier submissions or live intake.
+
+## December 24, 2026 Central · Separate [Dispatch sprint plan](SPRINT_2026-12-24.md)
+
+Checked 16 open PRs and their heads against main 1eadf74. #72 moved from 440de51 to 21c8a3b. Its Calls change needs review with #69. Updated the thread map and stale task references. This is a coordination proposal through January 3, 2027. No new session, automation, feature edit or release.
+
+## December 24, 2026 Central · T-030 · [Agency workflow decisions](PRODUCTION_WORKFLOWS.md) · HOLD
+
+George identified AWS Policy Number under Submitted Date, confirmed questionnaire routing and chose Production with a Today notification. Home remains optional. A handled MOD may remain listed. Eight synthetic probes against #75 at 1814277 exposed duplicate and stale inputs in the queue. The separate fictional walkthrough passed 23 logic checks, ten WebKitGTK layout checks in two themes and interaction sequences on desktop at 100% and 67% plus 390 and 320 px. The preview models one current action per deal. These checks do not verify the rendered PR, a real importer or live synchronization. No live contact or account changes.

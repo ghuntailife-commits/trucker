@@ -4,7 +4,9 @@ T-030 · Planning only · December 23, 2026 Central time · George retains relea
 
 Claude leads implementation and UI in **Improve the Results page** when authorized. Codex contributes design ideas and independent review. Coordinator **Dispatch - Project Development**. George approved permanent Production alongside Results. The current page thread owns planning until the coordinator confirms a separate Production thread. Read [Production integration](PRODUCTION_INTEGRATION.md) for the automation proposal, existing Chrome workflow and proof sequence.
 
-George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them.
+George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments.
+
+**December 24 decision.** Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed. Use the [agent workflow](PRODUCTION_WORKFLOWS.md) for AWS policy matching and handling MODs that remain visible.
 
 Track conditional delivery requirements, including COD and signed RT-99 where eligible, as actions with dates, source, response and confirmed outcomes. Use the [lifecycle](POLICY_LIFECYCLE.md) to distinguish a Policy Issue reopen from a POS reinstatement.
 
@@ -47,7 +49,7 @@ An expandable **How was this calculated?** line should show each qualifying mont
 
 - Show official WGB NTG, its evaluation close and scope. For a first-year agent whose entire history fits, show “Since coding” through the close. Preserve AP&P past 12 months and Agent Retention precision in details. Never substitute current-month yield.
 - Separate “Submitted during” and “SGA approved during” filters in Sales. Show matched, submitted-only and approved-only records. A difference may reflect timing. Keep approval, export, financial credit and underwriting action separate.
-- Surface AWS sales notes pending and post-upload MODS in separate queues. Use Complete By, assigned role, pending requirement, status and source. Keep “Netted · MOD open” visible in both the ledger and action queue. Distinguish action count from unique policies and deduplicate exposure. An open item is not a confirmed loss.
+- Offer separate filters for AWS sales notes and post-upload MODs within the shared Production queue. Retain handled items under Waiting until their outcome is known. Use Complete By, assigned role, pending requirement, status and source. Keep “Netted · MOD open” visible in both the ledger and action queue. Distinguish action count from unique policies and deduplicate exposure. An open item is not a confirmed loss.
 - Include a source-check drawer with selected date basis, level, period, last verified time, matched count, unresolved differences and proposed updates. Offer direct authenticated entry points without secret URLs. Review the individual changes before saving. Test AP&P level order and coverage, two equal-sized AWS lists with different keys and a later MOD on credited business.
 
 ## Shared details and interactions

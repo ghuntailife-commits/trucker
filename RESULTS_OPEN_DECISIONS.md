@@ -11,7 +11,7 @@
 
 ## George’s decisions · December 23, 2026
 
-George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. Automatic Today tasks for open AWS sales notes and MODS are undecided. Do not auto-create them.
+George confirmed the $25,000 personal history test is career cumulative. The $20,000 monthly Standard ALP figure is a strategic ranking target only. The documented referral requirements remain enforced. Include private estimated compensation for the individual agent, clearly separated from actual ICM payments. The Today decision was pending on December 23 and is resolved below.
 
 George confirmed the active January 2027 allotment started December 21, 2026 and uses October plus November production. A directly coded associate's first VIP counts toward the SA, GA or MGA's personal ranking for allotment. Use the observed 2026 $5,000 first-time ranking credit. George confirmed that the combined window is unique to January 2027. In 2027, first-time qualification requires $6,000 net and adds exactly $6,000 to the direct leader’s allotment ranking even on $9,000 net. Version both inputs by achievement date.
 
@@ -21,13 +21,20 @@ Production is approved as a permanent page alongside Results. Limit menu clutter
 
 [Confirmed process and proposed UI](PRODUCTION_WORKFLOWS.md). Sold follows transmission and upload. Keep the sale on the meeting and signing day. Impact is one app. Track its sections separately for completeness. George clarified the AWS response, questionnaire, failed draft and rated COD workflows. Check the carrier's exact instructions per item.
 
+### Answers recorded December 24
+
+- **Matching.** Impact → AWS → Agent → View Application → sort by Submitted Date → Policy Number (Pol#). George identified the field available once a transmitted eApp appears. Verify the actual sale-to-policy link per insured. Do not infer an eApp application number or immediate availability from this.
+- **Questionnaires.** George confirmed the agency eApps recipient. Keep the exact destination in the private walkthrough and future approved configuration. Update that same AWS note after sending. No live mail is authorized.
+- **Accountability.** Production owns one action queue for AWS sales notes and MODs. Today shows a notification linking to that queue. Do not create Today tasks automatically. A compact Home summary is proposed.
+- **MOD visibility.** George has seen handled items remain listed. This may vary. Separate the agent response, latest observation and explicit carrier outcome. See [proposed handling and tests](PRODUCTION_WORKFLOWS.md).
+
 ## Still unresolved
 
-- Confirm the earliest stable reference available to the writer, including joint applications and multiple policies. Verify the current agency eApps recipient and the response route before enabling any future communication. Confirm the authority and meaning of conditional or conflicting codes. Validate the same-session phone handoff before promising unattended recovery.
+- Before live automation, verify the common reference on the Dispatch side for first-time links, including joint applications and multiple policies. Check how AWS notes expose their application key and what event identifies a revised, denied or resolved MOD. Confirm the authority and meaning of conditional or conflicting codes. Validate the same-session phone handoff before promising unattended recovery.
 
 - Live Lead Pack Info confirms personal gross sales history and inclusive 85+ NTG or 76%+ retention. Locate the authoritative career total, exact POS score, precision, cutoff and transition at exactly 13 months. Check YTD versus trailing 12 on rollover.
 - Verify “reaches” versus “exceeds” for early or bonus requests and the distinction between approved and exported. Do not block read-only design on these lookups.
-- [Phase 1](PRODUCTION_DISCOVERY.md) verified the extension baseline and visible account controls. George supplied a Monday sample. Exclude it. The [computer-off test](PRODUCTION_OFFLINE_PROOF.md) used fictional deliveries. Confirm which providers allow read-only delivery or authorized hosted automation and what stable identity links older sales. Test separate access for earnings. Automatic Today tasks remain undecided.
+- [Phase 1](PRODUCTION_DISCOVERY.md) verified the extension baseline and visible account controls. George supplied a Monday sample. Exclude it. The [computer-off test](PRODUCTION_OFFLINE_PROOF.md) used fictional deliveries. Confirm which providers allow read-only delivery or authorized hosted automation and what stable identity links older sales. Test separate access for earnings.
 - Keep prior T-024 archive/file cleanup separate. A change in research scope does not authorize moving or deleting source documents.
 
 When resolved, record evidence, scope, decision date and remaining limitations here and update the topic file. Preserve previous decisions as historical context.

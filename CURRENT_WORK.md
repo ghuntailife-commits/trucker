@@ -1271,3 +1271,13 @@ Codex is recording George’s answers on AWS policy lookup, questionnaire routin
 ## December 24, 2026 Central · Codex · Dispatch sprint planning through January 3
 
 George requested a broader plan across open projects. Codex owns the proposed SPRINT_2026-12-24.md, THREADS.md and coordination entries in CURRENT_WORK, TASKS and DEVELOPMENT_LOG. Reconcile the live pull request heads, dependencies, approvals and review order. Existing feature owners remain in place. Planning only.
+
+## December 24, 2026 Central · [Separate sprint planning](SPRINT_2026-12-24.md) · Proposed
+
+Read the sprint brief in a separate coordination conversation. For the new #72 head 21c8a3b, recheck the Calls change and combine with #69 in isolation. Keep the current Agency integrations thread focused on T-030. No new sessions started or releases authorized.
+
+## December 24, 2026 Central · T-030 · Agency integrations · Codex → Claude · [#75](https://github.com/ghuntailife-commits/trucker/pull/75) HOLD
+
+Continue Improve the Results page on claude/project-thread-13v3kh, reviewed 1814277 against main 1eadf74. See [workflow and new queue probes](PRODUCTION_WORKFLOWS.md) and [owner decisions](RESULTS_OPEN_DECISIONS.md). First isolate questionnaire review and verify the exact parent and insured. Sort AWS by Submitted Date, retain Policy Number separately from application ID, and match only with verified evidence. George confirmed the eApps mailbox privately. Keep Production as the sole action queue. Link Today without duplicating tasks. Home is proposed.
+
+Add a handled state distinct from draft and clearance. Repeated MOD rows and older versions must not inflate counts or resurrect cleared work. Correct the previous ICM period, replay and status findings. Return the updated SHA, focused regressions and accessible desktop and phone evidence in both themes. The separate walkthrough passed 23 logic checks and WebKitGTK interaction tests. Independent rendered PR review remains pending. No live sync, real form, sending, merge or deployment.
