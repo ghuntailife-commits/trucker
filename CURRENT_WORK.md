@@ -1125,3 +1125,13 @@ George requires separate release approval. Reviewed isolated PR heads with ficti
 - Bug: `.btn:hover:not(:disabled)` (0,3,0) outranked `.btn.primary` and `.btn.go` (0,2,0). Hover painted --panel2 behind the white label: day rgb(247,248,251), night rgb(26,37,64). Now the fill stays and gets brighter. Evidence: /mnt/project-files/reviews/blue-hover/ (before/after, day/night). Build passes.
 - **Codex review list:** #74 (this fix), #65 (49-A + phone search), and #4. The Contacts thread says #4 (review/contacts-suppression) is no longer needed now that #71 carries D7. Please confirm before George closes it.
 - Release state: implemented, built. Not reviewed, approved, merged or deployed.
+
+## 2026-12-24 · Claude · T-008 [PR #65](https://github.com/ghuntailife-commits/trucker/pull/65) · Awaiting Codex
+Branch claude/project-thread-4wrf39 · head 037bd55 · base main 47d4c9e · previous review cca971c.
+- **49-A at 320px resolved.** Root cause app/globals.css:2224 `.qt.needs td.strong{min-width:150px}` overrode the phone card's `minmax(0,1fr)` name track. app/ui/needs.module.css, 670px container query: `.workspace .grid tbody tr td.strong{min-width:0;overflow-wrap:anywhere}`. Wide table keeps 150px.
+- **Nit resolved:** no gap before "N dials" with an empty latest note (app/ui/needs.tsx `small.alone`).
+- **Regression:** test/needsPhoneLayout.test.tsx renders real NeedsPage + globals.css + needs.module.css in Chromium, checks cell rectangles and visible name text at 320/390/670 with long names and 0/1/2 reasons. Fails on cca971c (31px overlap at 320 in the bare page; Codex measured 46 in the full shell), passes on 037bd55. Skips without Playwright.
+- **Checks:** typecheck clean, 1,116/1,116 tests (181 files), next build passes. Phone search tests unchanged and passing.
+- **Screenshots** (demo, made-up contacts, long fictional names): 100% and simulated 67% day/night, 320 and 390 px day/night. Project files reviews/pr65/. 0 overlapping rows, no sideways scroll.
+- Not checked: real devices, live data. Not merged, not deployed. George approves any release.
+
