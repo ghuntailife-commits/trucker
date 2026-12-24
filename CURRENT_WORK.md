@@ -1360,3 +1360,7 @@ Codex reserves CURRENT_WORK, PRODUCTION_SOURCE_PILOT, SOURCE_DIRECTORY, TASKS, I
 ## December 24, 2026 Central · Codex → Production · T-030 · [GlobeIQ and CAS self-service check](PRODUCTION_SOURCE_PILOT.md#self-service-reporting-check) · HOLD
 
 Research reservation closed. Unverified points are GlobeIQ scheduling after access, actual CAS office access and any scoped report delivery. The ARC receipts reader needs a separate report importer if files are available. Compatibility check only, no change to Claude’s review status or implementation. Normal interactive Impact navigation occurred during the study period. Do not attribute sign-in continuity in this browser solely to unattended activity. No change to the scheduled observation task or any live service.
+
+## December 24, 2026 Central · Codex · T-030 · GlobeIQ paused at George’s request
+
+GlobeIQ is on hold until George explicitly reopens it. Remove it from active discovery, sign-in, setup, report tests and outreach. The existing ICM and Impact observation and the other Production work are separate. Release remains on hold. Codex reserves CURRENT_WORK, TASKS, PRODUCTION_SOURCE_PILOT, SOURCE_DIRECTORY and DEVELOPMENT_LOG for this documentation-only priority update.
