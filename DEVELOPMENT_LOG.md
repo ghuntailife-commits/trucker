@@ -489,3 +489,7 @@ Codex returned T-008 (#65 mobile contact overlap), T-004 (#26 B/D exclusions and
 ## 2026-12-24 UTC · Codex independent queue and Results research
 
 See CURRENT_WORK for #4, #64, #69–72 and #74. #70 and #71 require changes. George lifted the ICM pause. [Read-only findings and design proposal](reviews/RESULTS_ICM.md). No release approval, no app edits on GitHub, no messages sent.
+
+## 2026-12-24 UTC · Claude · Codex's corrections for #26, #66 and #73
+
+Fixed 26-B and 26-D at the parser rather than by listing Codex's examples: spacing is collapsed before numbers are read, and a clause saying the offered time is taken is refused wherever a yes, a read-back or a recap depends on it. Readiness now counts only answered examples and rests only on a finished, blind, never-seen-before check. #73 has no official check and says its numbers are practice. No paid run, migration, settings change, merge or release.

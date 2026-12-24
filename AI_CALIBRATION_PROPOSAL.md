@@ -82,17 +82,17 @@ Every call belongs to one of three groups, chosen once and never changed.
 - **The 41 analyzed calls go in development and validation.** The final test uses calls no version has been tuned on.
 - **Only blind reviews of random calls set a behavior’s standing.** Picked examples and assisted reviews get their own scores.
 - **Consistency check.** About one call in ten comes back weeks later without saying so. If you disagree with yourself often, the definition needs work before the AI does.
-- **Versions are compared on the same calls.** Each finding is improved, worse, unchanged or became unknown, judged by your saved answers.
+- **Versions are compared on the same calls.** Each finding is improved, worse, unchanged, stopped answering (was right, now can’t tell) or wrong and now unknown, judged by your saved answers. Worse and stopped answering both count toward a regression.
 - **Sales impact is a separate report, later.** It uses only behaviors you’ve approved, shows sample sizes and ranges, and counts calls that were skipped. Moved contacts matter most: at least 8 of the 9 skipped in the paid check were no-shows. It can show that a behavior goes along with better show rates, not that it causes them.
 
 ## Readiness rules
 
-The current gate stays exactly as it is: right at least 85% of the time when it says yes, finds at least 80% of real ones, at most 20% unknown, at most 10% wrong evidence, and at least 20 real examples each way. I propose a second step on top, because 20 examples can pass by luck.
+The current gate stays exactly as it is: right at least 85% of the time when it says yes, finds at least 80% of real ones, at most 20% unknown, at most 10% wrong evidence, and at least 20 real examples each way that the AI gave an answer on. A “couldn’t tell” is not an example, the same as in `showValidation.ts`. I propose a second step on top, because 20 examples can pass by luck.
 
-| Step | Real examples each way | Also needs | Standing |
+| Step | Answered examples each way | Also needs | Standing |
 | --- | --- | --- | --- |
 | Current gate | 20 | 85% / 80% / 20% / 10% | Under validation |
-| Proposed second step | 30, from the final test | Low end of the 95% range at least 75% for “right when it says yes” and 70% for “finds real ones” | Ready for consideration |
+| Provisional second step | 30, from the final test | Low end of the 95% range at least 75% for “right when it says yes”, and 70% for “finds real ones” both as it is and with every “couldn’t tell” counted as a miss | Ready for consideration |
 | Your decision |  | You approve that version of that behavior | Approved for use |
 
 The odds that a behavior which truly finds only some of the real ones would still pass the “finds real ones” test:
@@ -105,7 +105,9 @@ The odds that a behavior which truly finds only some of the real ones would stil
 | 90% | 96% | 82% |
 | 95% | 100% | 98% |
 
-The second step is strict. On the “right when it says yes” test, a behavior that is truly right 90% of the time passes only 41% of the time with 30 yeses from the AI, so aim for 50 when a behavior is close. These odds treat each test alone and assume calls are independent.
+The second step is strict. On the “right when it says yes” test, a behavior that is truly right 90% of the time passes only 41% of the time with 30 yeses from the AI, so aim for 50 when a behavior is close. These odds treat each test alone, assume calls are independent and assume no “couldn’t tell”. With any, the second step is stricter than shown.
+
+**The final test is one official check.** It is set before the first review: one AI version, at least 60 people picked at random, one call each, nobody ever reviewed before in any batch. Every answer is blind. There is no score until the last answer is locked, so nobody can stop early on a good run. If the blind is broken, or someone in it had been seen, the whole check is void. Once its results are seen, those people can’t be the final test of the next version. (Corrected 2026-12-24 after Codex’s review.)
 
 **Rare behaviors take many calls.** One that happens on half of calls needs about 60 random calls to reach 30 each way. One that happens on a tenth needs about 300. Those should wait, or be scored from a mix of picked and random calls that is weighted back to normal, which I’d add in phase 3.
 

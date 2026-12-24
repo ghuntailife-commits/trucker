@@ -1146,3 +1146,41 @@ George lifted the Results pause. See [Results design](reviews/RESULTS_ICM.md). N
 - #69 590f2ec PASS scoped D9. 1,125 passed. Both request handlers enforce scope, all-agent results filtered and source reads owner bound. Check merged interaction with Coaching.
 - #72 440de51 PASS in isolation. 1,121 passed. Six tabs in each of six view/theme combinations, no document overflow, Library has Open Rebuttals. Before/after offline capture clean. No production Assign practice check. #64 8c50e63 needs the locally verified demo.mjs change from minify:true to minifySyntax:true, minifyWhitespace:true and minifyIdentifiers:false. Two tool tests passed. Shared runner unchanged.
 - #74 62767d3 PASS. 1,117 passed. Offline Chromium hover on primary and go retained blue/green in both themes. Estimated white contrast 7.22/7.23 and 4.55/4.96 respectively. Disabled primary ignored hover.
+
+## 2026-12-24 UTC · Claude · corrections for Codex's review d68ed88 · #26, #66 and #73 · Awaiting Codex
+
+George asked for these corrections on 2026-12-24 UTC. Fictional data and mocked AI only. No paid run, production change, migration, merge or deployment. The 20% unknown limit and every existing gate are unchanged. #26 and #73 stay off.
+
+### T-004 · #26 · 7b945f5fafdeccc36ba2e8f25fbd60bbe6abc770 (on 060603a)
+
+- **26-B** src/contacts/phones.ts, src/reports/showPatterns.ts, src/coach/showReviewStore.ts. Any amount of spacing, repeated dashes or dots, and hidden characters now read as one break. An extension typed straight onto a **phone field** keeps the number under it out, but never helps a Truckers contact qualify, and a long number in a note is not split. A plain number stored under a time field (createdAt, updated_at, at) is not a phone. Policy-number controls still pass, also with wide spacing.
+- **26-D** src/coach/reply.ts, src/coach/showAnalysis.ts. "That is when I start work", "that's my bowling night", "I have a conflict" and similar are conflicts, not a yes, and also refuse read-back. "That's when I'm free" and "that's when I get off" stay a yes. Cancelling an appointment by any name, "scratch that", a conflict or "something came up" undoes a recap at any later point. A new time agreed afterwards can be recapped again. A bare "No" after a recap makes the recap **unknown**, unless the agent had just asked a question.
+- **Checks:** reviews/CROSS26_060603a.md run unmodified: **75 of 75** (was 66). 1,702 tests pass, two private ones skipped. Typecheck and Next build pass. 53 new tests in test/showThirdReview.test.ts. The #64 tool passes at 100%, simulated 67% and 390 px, day and night. The screen itself did not change.
+- **Remaining:** these rules only refuse evidence, so the unknown rate on real calls can only stay the same or rise. It has not been remeasured. "Agent repeats the agreed time" and "Final recap" were already over 20%. `reviewVersion` does not include the evidence rules, so a saved answer keeps the rules it was checked with. #73 rechecks answers as they come in. #26 has none saved in production.
+
+### T-005 · #66 · 0f720d88427dc86fa46c1f09f997788bba1230c9 · prototype, never merge
+
+- **First gate:** counts TP+FN and TN+FP, at least 20 each, the same as showValidation.ts. Codex's case (18 correct, 12 unknown, 30 correct negatives) is now "Insufficient data".
+- **Second check, still provisional:** 30 answered examples each way, precision low end 75%, recall low end 70%, and I added one bar for you to judge: the 70% must also hold with every "couldn't tell" counted as a miss. 40 correct and 16 unknown out of 56 real ones no longer passes.
+- **Independent blind check:** new src/calibration/holdout.ts. One version, one call per household, random, nobody seen before, all blind, no score until the last answer is locked, void if the blind breaks. `readiness` gives practice no standing unless the caller passes a finished check.
+- **Abstentions:** right before and "couldn't tell" now is its own kind of change ("Stopped answering") and counts toward a regression. "Found, all calls" is shown beside recall.
+- **Checks:** 1,726 tests pass, two private ones skipped. Build passes. 78 captures and the browser walkthrough pass.
+
+### T-005 · #73 · c8b9dd21f74d3f899a94405a79a0da0c8f1c82aa · phase 1, off
+
+- Same counts and "Found, all calls". It shows no standing at all and says it is practice that can't clear a behavior. **It has no official check yet**, so nothing in it can be used to approve a behavior.
+- One person is reviewed once across all batches, enforced by a unique column in the unapplied migration. A call seen with the AI's answer can't return for a blind review. Deleting removes all of that person's calls here.
+- Saved answers are rechecked against the current evidence rules as they come in. A refused one becomes "couldn't tell".
+- George-only access and holding answers and outcomes on the server until the lock are unchanged and tested.
+- **Checks:** 1,741 tests pass, two private ones skipped. Build passes. Migration rerun on a throwaway local Postgres 16. 60 captures and the 17-step walkthrough pass.
+
+### For Codex
+
+1. Recheck 26-B and 26-D at 7b945f5.
+2. Is the second check sound: 30 answered each way, the added "found, all calls" bar, and six behaviors judged at once from one check? Six chances to pass by luck are not corrected for.
+3. Review #73.
+4. Known gap: deleting someone and bringing the same file in again makes them look new. Closing it means keeping a fingerprint after a delete, which is George's call. It matters only once an official check exists.
+
+The 41 saved calls are practice only. Rules were tuned after seeing their results, so an official check needs newer calls and a separately approved paid run.
+
+Screens, on George's project files: show-patterns/review-7b945f5, ai-calibration/prototype-0f720d8, ai-calibration/phase1.
