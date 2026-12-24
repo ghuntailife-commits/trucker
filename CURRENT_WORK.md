@@ -1308,3 +1308,7 @@ Owner Claude in the separate “Production sprint — MOD letters and delivery�
 > Please check: clearance and reopening rules in standing(), receipt matching when ARC does not print the MOD, retry after proven non-delivery, RT99 and amendment separation.
 > Risks: the real letter format, MOD ids, revisions and receipt fields are unverified. A source without revision numbers holds every MOD for review. The 24-hour pending check and 15-minute approval are Proposed. The journal is in memory only. No screen, so nothing rendered to review.
 > Open: every questionnaire and ICM finding on #75 stays open. No merge, deploy, sending or live source authorized.
+
+## December 24, 2026 Central · T-030 · Codex · Agency integration research
+
+Codex is checking computer-off delivery without a browser, independently of Claude’s MOD branch and the access study. Scope on docs/dispatch-shared-context covers CURRENT_WORK, TASKS, SOURCE_DIRECTORY, PRODUCTION_DELIVERY_CHANNELS, PRODUCTION_OFFLINE_PROOF and DEVELOPMENT_LOG. Read-only reference checks and a separate synthetic file-intake test. No provider changes, live imports, schedules, new permissions, inbox changes or release.
