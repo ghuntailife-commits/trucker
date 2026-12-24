@@ -4,7 +4,7 @@ T-030 · December 23, 2026 Central · [Master plan](RESULTS_MASTER_PLAN.md) · [
 
 George approved a permanent Production page and prefers the fewest possible manual steps. The integration itself is proposed. No development, permissions, persistent connections or deployment are authorized by this document.
 
-[Phase 1 evidence](PRODUCTION_DISCOVERY.md) records the portal checks, stale-week reproduction, extension comparison and server delivery options. Start with the ICM financial preview. [Computer-off processing](PRODUCTION_OFFLINE_PROOF.md) passed a fictional restart exercise. Actual unattended delivery remains unverified.
+[Phase 1 evidence](PRODUCTION_DISCOVERY.md) records the portal checks, stale-week reproduction, extension comparison and server delivery options. Start with the ICM financial preview. [Computer-off processing](PRODUCTION_OFFLINE_PROOF.md) passed a fictional restart exercise. Actual unattended delivery remains unverified. The [private browser assessment](PRODUCTION_BROWSER_BRIDGE.md) maps existing sources, compares monthly infrastructure and proposes how to measure sign-in frequency.
 
 ## What an agent would do
 

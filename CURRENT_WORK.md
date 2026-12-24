@@ -1230,3 +1230,7 @@ George requested further work on updates while his computer is off. Codex owns a
 Retire the Arias weekly email from ingestion, fallback, freshness and alerts. George supplied an example with different dates for the production and retention sections and reports inconsistent timeliness. No mailbox login is needed. Keep dated Arias allotment data separate. [Computer-off sync proof](PRODUCTION_OFFLINE_PROOF.md) records the experiment and open delivery questions. Prior handoffs requesting an email sample are superseded.
 
 The local worker and delivery proof passed 28/28 tests plus a separate five-run replay. This is synthetic processing only. Check ICM delivery first, then Impact. A paid connector, persistent session, provider contact or one-agent real-data pilot needs separate approval. No login is needed for the mock work.
+
+## December 24, 2026 Central · T-030 · [Browser bridge assessment](PRODUCTION_BROWSER_BRIDGE.md) · release HOLD
+
+George requested cost, session frequency, current collection paths and a private bridge proposal. Codex checked main 1eadf74 and vendor documentation. Estimate about $27 to $31 per 30 days for one self-run 4 GB host with 10 GB storage in Ashburn, depending on fixed outbound IP. Lower metered pricing is conditional on usable login continuity. Portal lifetime and agency permission remain unknown. No purchase, live test, recurring service, access change or release. Claude retains application ownership. First confirm authorized delivery or hosted read access. One-user, seven-day measurement is proposed only.
