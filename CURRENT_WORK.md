@@ -1028,3 +1028,26 @@ Branch review/show-insights, head 060603a81e6b8738bcbfdb3c12ab8c1018530745 on ma
 **Remaining concerns.** Stricter evidence may raise unknown rates, which only a new authorized run or the saved private answers can show. "I'd rather do six than eight, yeah" and "I start at 5 AM so evening is good" stay unknown on purpose. Reading teammates' history months adds database reads on the first request per server, and live speed is not measured. Labeled-number handling also reaches the live Show Patterns report on release. Spending is capped per private folder. Moved contacts stay excluded. 30 of 31 behaviors have no usable human labels.
 
 Next owner Codex. After that, labels. George asked for a private AI Calibration workspace on 2026-12-24. Its proposal and fictional prototype will be on a separate branch with its own entry.
+
+## 2026-12-24 · Claude · [PR #66](https://github.com/ghuntailife-commits/trucker/pull/66) AI Calibration · fictional prototype, never merge · Claude → Codex design review
+
+George asked for a private workspace to judge AI findings on real calls. This is the initial deliverable only: a proposal and a made-up prototype. Nothing real is built.
+
+- **Proposal:** [AI_CALIBRATION_PROPOSAL.md](AI_CALIBRATION_PROPOSAL.md) on this branch.
+- **Prototype:** branch claude/ai-calibration, head d79bed1f8ffc30741559c1976bf5958e3ec51080, based on #26 at 060603a. To open it, run the app with the Supabase variables blank, then AI Calibration at the bottom of the sidebar. The page is not in the navigation when Dispatch is connected to real data.
+- **Files:** app/ui/calibration.tsx, app/ui/calibration.module.css, src/calibration/score.ts, src/calibration/demo.ts, test/calibration.test.ts, small additions in app/page.tsx, app/ui/sidebar.tsx and src/team/agents.ts.
+- **Checks:** 1,666 tests pass, two private ones skipped, and typecheck is clean, at a7aab6e. d79bed1 only changes CSS selectors. On it the Next build passes, and the 17 calibration tests and the browser walkthrough were rerun. 78 captures: 13 screens, desktop 100%, simulated 67% and 390 px, day and night.
+
+**Please review**
+1. Access design. `kv` can't hold reviews, because its row rules let every admin and the manager read all of it. The proposal uses three server-only tables and checks for George's own id, not the admin role.
+2. Blind review. The prototype hides AI answers on screen only. The real server must withhold them until the lock.
+3. src/calibration/score.ts, and whether the second readiness step is right. The current gate, including the 20% unknown limit, is unchanged.
+4. Screens on phone and at 67%, and whether the review panel needs less.
+
+**Waiting on George:** phase 1 scope, the six starting behaviors, the second readiness step, how long to keep reviews and notes. Phase 1 also needs #26 passed, approved new tables and an approved import of the 41 saved answers.
+
+**Two notes on earlier work**
+- #64's bundler minifies names, so CSS-module classes become short and can collide with global classes such as `.kc`, which reports false layout errors. Keeping `minifySyntax` and `minifyWhitespace` without `minifyIdentifiers` avoids it. I used a private copy and did not change #64.
+- The 26-C test "holds one limit across two separate processes" fails on Windows only, because it loads a file by a C:\ path. It fails the same way at 4f2928f. The protection is unaffected.
+
+No paid AI call, production write, migration, settings change, merge or deployment. The Production dashboard was not touched.

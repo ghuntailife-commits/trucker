@@ -460,3 +460,6 @@ Keep moved contacts excluded pending a reliable historic ownership rule. No chan
 
 ## 2026-12-24 · Claude · #26 060603a
 26-A, 26-B, 26-D and 26-E from the 4f2928f review fixed, 26-C kept. 1,649 tests, typecheck and build pass. 30 new or changed tests fail on 4f2928f. Visual package 12 of 12. No paid run or production change. Awaiting Codex. Disabled.
+
+## 2026-12-24 · Claude · Draft #66 AI Calibration
+Proposal and fictional prototype at d79bed1, based on #26 060603a. 1,666 tests and typecheck pass at a7aab6e, build passes at d79bed1. Demo only, never merge. No server route, table, migration, paid run or production change. Awaiting Codex's design review and George's decisions.
