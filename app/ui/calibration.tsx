@@ -4,8 +4,9 @@
 import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from 'react';
 import { cues,type Cue } from '../../src/reports/showInsights';
 import { GATE,type Rate } from '../../src/coach/showValidation';
-import { PROPOSED,STATUS,VERDICT,WHY,behavior,callsNeeded,change,clearlyWorse,minutes,readiness,signTest,tally,verdict,type Answer,type Change,type Mode,type Pick,type Prediction,type Status,type Tally,type Verdict,type Why } from '../../src/calibration/score';
-import { BATCH,DONE,FOCUS,HISTORY,LATEST,POOL,VERSIONS,type DemoCall,type Done,type Mine,type Version } from '../../src/calibration/demo';
+import { officialCheck } from '../../src/calibration/holdout';
+import { PROPOSED,STATUS,VERDICT,WHY,behavior,callsNeeded,change,clearlyWorse,minutes,readiness,tally,verdict,type Answer,type Change,type Mode,type Pick,type Prediction,type Status,type Tally,type Verdict,type Why } from '../../src/calibration/score';
+import { BATCH,DONE,FOCUS,HISTORY,HOLDOUT,HOLDOUT_ROWS,waitingOf,LATEST,POOL,VERSIONS,type DemoCall,type Done,type Mine,type Version } from '../../src/calibration/demo';
 import s from './calibration.module.css';
 
 type Tab='overview'|'review'|'accuracy'|'versions';
@@ -34,19 +35,23 @@ function observations(w:Work):Obs[]{
 }
 const score=(o:Obs[],v:Version=LATEST)=>tally(o.map(x=>({mine:x.mine,ai:aiOf(x.call,x.key,v)})));
 const counts=(o:Obs[],a:Version='v3',b:Version=LATEST)=>{
-  const c:Record<Change,Obs[]>={improved:[],regressed:[],unknown:[],same:[]};
+  const c:Record<Change,Obs[]>={improved:[],regressed:[],lost:[],unknown:[],same:[]};
   for(const x of o){const k=change(x.mine,aiOf(x.call,x.key,a),aiOf(x.call,x.key,b));if(k)c[k].push(x)}
   return c;
 };
-const official=(o:Obs[])=>o.filter(x=>x.mode==='blind'&&x.pick==='random');
+// Practice from other batches comes from other people, so nobody in the check had been seen before it.
+const CHECK=officialCheck(HOLDOUT,LATEST,HOLDOUT_ROWS,[...HISTORY.filter(h=>h.pick!=='holdout').map(h=>h.call),...BATCH].map(c=>waitingOf(c).household));
+/** The finished official check, or nothing. Practice, examples and assisted reviews never get in. */
+const official=(o:Obs[])=>CHECK.state==='complete'?o.filter(x=>x.mode==='blind'&&x.pick==='holdout'):[];
+const worse=(c:Record<Change,Obs[]>)=>clearlyWorse(c.improved.length,c.regressed.length+c.lost.length);
 function standing(o:Obs[],key:Cue){
   const mine=official(o).filter(x=>x.key===key),t=score(mine),c=counts(mine);
-  return {t,c,status:readiness(t,{regressed:clearlyWorse(c.improved.length,c.regressed.length)})};
+  return {t,c,status:readiness(t,{official:CHECK.state==='complete',regressed:worse(c)})};
 }
 
 const Icon=({d}:{d:string})=><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
 const I={check:'M5 12.5l4.5 4.5L19 7.5',x:'M6 6l12 12M18 6L6 18',q:'M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18h.01',flag:'M5 21V4h12l-2 4 2 4H5',skip:'M5 5l8 7-8 7zM18 5v14',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z',play:'M7 5l12 7-12 7z',pause:'M8 5v14M16 5v14',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',undo:'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',up:'M12 19V5M6 11l6-6 6 6',down:'M12 5v14M6 13l6 6 6-6',dot:'M12 12h.01',link:'M14 7a5 5 0 0 1 0 10M10 17A5 5 0 0 1 10 7M8 12h8'};
-const LOOK:Record<Status,[string,string]>={none:['quiet',I.dot],few:['quiet',I.q],work:['bad',I.x],validating:['info',I.eye],consider:['good',I.check],approved:['good',I.lock],regressed:['bad',I.down]};
+const LOOK:Record<Status,[string,string]>={none:['quiet',I.dot],practice:['quiet',I.lock],few:['quiet',I.q],work:['bad',I.x],validating:['info',I.eye],consider:['good',I.check],approved:['good',I.lock],regressed:['bad',I.down]};
 const Chip=({status}:{status:Status})=><span className={s.chip+' '+s[LOOK[status][0]]}><Icon d={LOOK[status][1]}/>{STATUS[status].label}</span>;
 const VLOOK:Record<Verdict,[string,string]>={correct:['good',I.check],negative:['good',I.check],evidence:['warn',I.link],false:['bad',I.x],missed:['bad',I.x],unknown:['quiet',I.q],excluded:['quiet',I.dot]};
 const VChip=({v}:{v:Verdict})=><span className={s.chip+' '+s[VLOOK[v][0]]}><Icon d={VLOOK[v][1]}/>{VERDICT[v].label}</span>;
@@ -92,7 +97,7 @@ const left=(w:Work,b:Batch)=>b.calls.filter(id=>!isDone(w,b,id));
 function Overview({w,obs,empty,resume,pick,open,reset}:{w:Work;obs:Obs[];empty:boolean;resume:(id:string)=>void;pick:()=>void;open:(k:Cue)=>void;reset:()=>void}){
   const b=w.batches.find(x=>x.id===w.batch)??w.batches[0],rest=left(w,b),today=Math.min(GOAL,b.calls.length-rest.length);
   const rows=FOCUS.map(key=>({key,...standing(obs,key)})),ready=rows.filter(r=>r.status==='consider').length,blind=new Set(official(obs).map(o=>o.call.id)).size;
-  const order:Status[]=['regressed','work','consider','validating','few','none','approved'];
+  const order:Status[]=['regressed','work','consider','validating','few','practice','none','approved'];
   rows.sort((a,z)=>order.indexOf(a.status)-order.indexOf(z.status));
   const others=cues.filter(c=>!FOCUS.includes(c[0]));
   return <div className={s.over}>
@@ -102,18 +107,18 @@ function Overview({w,obs,empty,resume,pick,open,reset}:{w:Work;obs:Obs[];empty:b
       <div className={s.nowActs}>{!empty&&rest.length>0&&<button className="btn primary" onClick={()=>resume(b.id)}>Pick up at {CALLS.get(rest[0])!.name}</button>}<button className={'btn'+(empty||!rest.length?' primary':'')} onClick={pick}>Start a batch</button></div>
     </section>
     <section className={s.block}>
-      <div className={s.head}><h2>Can the AI be trusted, one behavior at a time</h2><p>{empty?'Nothing has been judged yet.':`From ${blind} calls you judged blind and picked at random. ${ready?plural(ready,'behavior')+' could be considered.':'None can be considered yet.'} Nothing is on for agents.`}</p></div>
-      <div className={s.scroll}><table className={s.table}><thead><tr><th>Behavior</th><th>Standing</th><th>Real examples <small>goal {PROPOSED.yes} each</small></th><th className={s.num}>Right when it says yes</th><th className={s.num}>Found when it happened</th><th className={s.num}>Couldn’t tell</th></tr></thead>
-        <tbody>{rows.map(({key,t,status})=><tr key={key}><td><button className={s.name} onClick={()=>open(key)} disabled={empty}>{behavior(key).name}</button></td><td><Chip status={status}/></td><td><Meter yes={t.yes} no={t.no}/></td><td className={s.num}><Num r={t.precision}/></td><td className={s.num}><Num r={t.recall}/></td><td className={s.num}><span className={(t.unknownRate.value??0)>GATE.unknown?s.over20:undefined}>{pct(t.unknownRate.value)}</span></td></tr>)}</tbody></table></div>
+      <div className={s.head}><h2>Can the AI be trusted, one behavior at a time</h2><p>{empty?'Nothing has been judged yet.':`From one official check: ${blind} people picked at random, never reviewed before, all judged blind before anything was scored. ${ready?plural(ready,'behavior')+' could be considered.':'None can be considered yet.'} Nothing is on for agents.`}</p></div>
+      <div className={s.scroll}><table className={s.table}><thead><tr><th>Behavior</th><th>Standing</th><th>Answered examples <small>goal {PROPOSED.yes} each</small></th><th className={s.num}>Right when it says yes</th><th className={s.num}>Found when it answered</th><th className={s.num}>Found, all calls</th><th className={s.num}>Couldn’t tell</th></tr></thead>
+        <tbody>{rows.map(({key,t,status})=><tr key={key}><td><button className={s.name} onClick={()=>open(key)} disabled={empty}>{behavior(key).name}</button></td><td><Chip status={status}/></td><td><Meter yes={t.judgedYes} no={t.judgedNo}/></td><td className={s.num}><Num r={t.precision}/></td><td className={s.num}><Num r={t.recall}/></td><td className={s.num}><Num r={t.caught}/></td><td className={s.num}><span className={(t.unknownRate.value??0)>GATE.unknown?s.over20:undefined}>{pct(t.unknownRate.value)}</span></td></tr>)}</tbody></table></div>
       <details className={s.others}><summary>{others.length} behaviors not evaluated yet</summary><p>{others.map(c=>c[2]).join(' · ')}</p></details>
     </section>
     {!empty&&<section className={s.block}><div className={s.head}><h2>Your batches</h2></div>
-      <ul className={s.batches}>{w.batches.map(x=>{const n=left(w,x).length;return <li key={x.id}><button onClick={()=>resume(x.id)}><b>{x.name}</b><span>{x.mode==='blind'?'Blind':'Assisted'} · {x.pick==='random'?'random calls':'picked to find examples'}</span><i className={s.bar}><i style={{width:(x.calls.length-n)/x.calls.length*100+'%'}}/></i><em>{x.calls.length-n} of {x.calls.length}</em></button></li>})}</ul>
+      <ul className={s.batches}>{w.batches.map(x=>{const n=left(w,x).length;return <li key={x.id}><button onClick={()=>resume(x.id)}><b>{x.name}</b><span>{x.mode==='blind'?'Blind':'Assisted'} · {x.pick==='random'?'practice, random calls':'practice, picked to find examples'}</span><i className={s.bar}><i style={{width:(x.calls.length-n)/x.calls.length*100+'%'}}/></i><em>{x.calls.length-n} of {x.calls.length}</em></button></li>})}</ul>
       <button className="linkish" onClick={reset}>Reset the prototype</button></section>}
   </div>;
 }
 const Num=({r}:{r:Rate})=><span className={s.fig}>{pct(r.value)}<small>{range(r)}</small></span>;
-const Meter=({yes,no}:{yes:number;no:number})=><span className={s.meter} title={`${yes} calls where it happened, ${no} where it didn’t`}>{([['yes',yes,PROPOSED.yes],['no',no,PROPOSED.no]] as const).map(([k,n,goal])=><span key={k}><i><i data-full={n>=goal||undefined} style={{width:Math.min(1,n/goal)*100+'%'}}/></i>{n} {k}</span>)}</span>;
+const Meter=({yes,no}:{yes:number;no:number})=><span className={s.meter} title={`The AI gave an answer on ${yes} calls where it happened and ${no} where it didn’t`}>{([['yes',yes,PROPOSED.yes],['no',no,PROPOSED.no]] as const).map(([k,n,goal])=><span key={k}><i><i data-full={n>=goal||undefined} style={{width:Math.min(1,n/goal)*100+'%'}}/></i>{n} {k}</span>)}</span>;
 
 /* ---------- Review ---------- */
 function Review({w,save,seal,undo,canUndo,pick,help,blocked,resume}:{w:Work;save:(f:(w:Work)=>Work,undoable?:boolean)=>void;seal:(f:(w:Work)=>Work)=>void;undo:()=>void;canUndo:boolean;pick:()=>void;help:()=>void;blocked:boolean;resume:(id:string)=>void}){
@@ -234,6 +239,7 @@ function NewBatch({close,start,used}:{close:()=>void;start:(b:Batch)=>void;used:
   const [mode,setMode]=useState<Mode>('blind'),[pick,setPick]=useState<Pick>('random'),[size,setSize]=useState(5),[on,setOn]=useState<Cue[]>(FOCUS),[about,setAbout]=useState<Cue>('recap');
   const [ai,setAi]=useState('any'),[outcome,setOutcome]=useState('any'),[quality,setQuality]=useState('any');
   const pool=useMemo(()=>POOL.filter(c=>!used.has(c.id)&&(pick==='random'||((ai==='any'||aiOf(c,about).state===ai)&&(outcome==='any'||(outcome==='show')===c.shown)&&(quality==='any'||c.quality===quality)))),[used,pick,ai,about,outcome,quality]);
+  const fresh=new Set(POOL.filter(c=>!used.has(c.id)).map(c=>waitingOf(c).household)).size;
   const n=Math.min(size,pool.length),mixed=mode==='blind'&&pick==='targeted'?Math.ceil(n/2):0,flip=(k:Cue)=>setOn(v=>v.includes(k)?v.length>1?v.filter(x=>x!==k):v:FOCUS.filter(x=>x===k||v.includes(x)));
   useEffect(()=>{const f=(e:KeyboardEvent)=>{if(e.key==='Escape')close()};window.addEventListener('keydown',f);return ()=>window.removeEventListener('keydown',f)},[close]);
   const go=()=>{
@@ -244,7 +250,7 @@ function NewBatch({close,start,used}:{close:()=>void;start:(b:Batch)=>void;used:
   };
   return <div className="modal-bg" onMouseDown={e=>e.target===e.currentTarget&&close()}><div className={'modal wide '+s.modal} role="dialog" aria-modal="true" aria-label="Start a batch"><h2>Start a batch</h2>
     <div className={s.choice}>{([['blind','Blind','You answer first. The AI’s answers, and whether they showed, stay hidden until you lock yours. This is what measures accuracy.'],['assisted','Assisted','You see the AI’s answers and check them. Faster, but it only measures whether you agree.']] as const).map(([k,l,t])=><button key={k} aria-pressed={mode===k} onClick={()=>setMode(k)}><b>{l}</b><span>{t}</span></button>)}</div>
-    <div className={s.choice}>{([['random','Random calls','A fair sample. Counts toward a behavior’s standing.'],['targeted','Find examples','Goes looking for the calls you need. Scored on its own, never mixed in.']] as const).map(([k,l,t])=><button key={k} aria-pressed={pick===k} onClick={()=>setPick(k)}><b>{l}</b><span>{t}</span></button>)}</div>
+    <div className={s.choice}>{([['random','Random calls','A fair sample for practice. Doesn’t count toward a behavior’s standing.'],['targeted','Find examples','Goes looking for the calls you need. Scored on its own, never mixed in.']] as const).map(([k,l,t])=><button key={k} aria-pressed={pick===k} onClick={()=>setPick(k)}><b>{l}</b><span>{t}</span></button>)}</div>
     {pick==='targeted'&&<div className={s.filters}><label>Behavior<select value={about} onChange={e=>setAbout(e.target.value as Cue)}>{FOCUS.map(k=><option key={k} value={k}>{behavior(k).name}</option>)}</select></label>
       <label>The AI said<select value={ai} onChange={e=>setAi(e.target.value)}><option value="any">Anything</option><option value="yes">It happened</option><option value="no">It didn’t</option><option value="unknown">Couldn’t tell</option></select></label>
       <label>Appointment<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="any">Showed or not</option><option value="show">Showed</option><option value="no">Didn’t show</option></select></label>
@@ -252,6 +258,7 @@ function NewBatch({close,start,used}:{close:()=>void;start:(b:Batch)=>void;used:
     <div className={s.size}><span>How many calls</span><div className="seg mini">{[5,10,20].map(x=><button key={x} className={size===x?'on':''} aria-pressed={size===x} onClick={()=>setSize(x)}>{x}</button>)}</div><input type="number" min={1} max={60} value={size} aria-label="Another number" onChange={e=>setSize(Math.max(1,Math.min(60,+e.target.value||1)))}/></div>
     <fieldset className={s.pack}><legend>What to look for</legend>{FOCUS.map(k=><label key={k}><input type="checkbox" checked={on.includes(k)} onChange={()=>flip(k)}/>{behavior(k).name}</label>)}</fieldset>
     {mode==='blind'&&pick==='targeted'&&<p className="hint">A few other calls are mixed in, and you won’t be told which, so the reason a call was picked can’t give away the answer.</p>}
+    <p className={s.check}><Icon d={I.lock}/><span><b>Official check</b> {fresh} people nobody has reviewed are left, and it needs at least {PROPOSED.yes+PROPOSED.no}. {fresh<PROPOSED.yes+PROPOSED.no?'More calls have to come in first. ':''}It’s always blind and random, and shows no score until every call is locked.</span></p>
     <div className={s.go}><span>{pool.length?`${plural(n+mixed,'call')}${mixed?` (${mixed} mixed in)`:''}, about ${minutes(n+mixed,on.length,mode)} minutes. Uses saved AI answers, so it costs nothing.`:'No calls match. Loosen a filter.'}</span><button className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={!pool.length} onClick={go}>Start</button></div></div></div>;
 }
 function Keys({close}:{close:()=>void}){
@@ -261,14 +268,14 @@ function Keys({close}:{close:()=>void}){
 }
 
 /* ---------- Accuracy ---------- */
-type Sample='random'|'targeted'|'assisted';
-const SAMPLE:Record<Sample,[string,string]>={random:['Blind, random','This is the accuracy that counts. You judged first, on calls picked at random.'],targeted:['Blind, examples','You judged first, but these calls were picked to find examples. The rates don’t describe normal calls.'],assisted:['Assisted','You saw the AI’s answer first, so this shows how often you agreed, not how accurate it is.']};
+type Sample='holdout'|'random'|'targeted'|'assisted';
+const SAMPLE:Record<Sample,[string,string]>={holdout:['Official check','This is the accuracy that counts: people nobody had reviewed, picked at random, all judged blind before any score.'],random:['Blind practice','You judged first, on random calls. Good for learning, but it doesn’t count toward a standing.'],targeted:['Blind examples','You judged first, but these calls were picked to find examples. The rates don’t describe normal calls.'],assisted:['Assisted','You saw the AI’s answer first, so this shows how often you agreed, not how accurate it is.']};
 const inSample=(o:Obs,x:Sample)=>x==='assisted'?o.mode==='assisted':o.mode==='blind'&&o.pick===x;
 type Col='name'|'precision'|'recall'|'unknown'|'n';
 function Accuracy({obs,drill,setDrill}:{obs:Obs[];drill:{key:Cue;show:Verdict|'all'}|null;setDrill:(d:{key:Cue;show:Verdict|'all'}|null)=>void}){
-  const [sample,setSample]=useState<Sample>('random'),[v,setV]=useState<Version>(LATEST),[sort,setSort]=useState<[Col,1|-1]>(['recall',1]);
+  const [sample,setSample]=useState<Sample>('holdout'),[v,setV]=useState<Version>(LATEST),[sort,setSort]=useState<[Col,1|-1]>(['recall',1]);
   const mine=obs.filter(o=>inSample(o,sample)),t=score(mine,v),calls=new Set(mine.map(o=>o.call.id)).size;
-  const rows=FOCUS.map(key=>{const o=mine.filter(x=>x.key===key);return {key,o,t:score(o,v)}}),val=(r:{key:Cue;t:Tally})=>({name:behavior(r.key).name,precision:r.t.precision.value??-1,recall:r.t.recall.value??-1,unknown:r.t.unknownRate.value??-1,n:r.t.yes})[sort[0]];
+  const rows=FOCUS.map(key=>{const o=mine.filter(x=>x.key===key);return {key,o,t:score(o,v)}}),val=(r:{key:Cue;t:Tally})=>({name:behavior(r.key).name,precision:r.t.precision.value??-1,recall:r.t.recall.value??-1,unknown:r.t.unknownRate.value??-1,n:r.t.judgedYes})[sort[0]];
   rows.sort((a,z)=>{const p=val(a),q=val(z);return (p<q?-1:p>q?1:0)*sort[1]});
   const H=({c,children,num}:{c:Col;children:ReactNode;num?:boolean})=><th className={num?s.num:undefined} aria-sort={sort[0]===c?sort[1]>0?'ascending':'descending':'none'}><button onClick={()=>setSort([c,sort[0]===c?-sort[1] as 1|-1:1])}>{children}{sort[0]===c&&<span aria-hidden>{sort[1]>0?' ↑':' ↓'}</span>}</button></th>;
   const totals:[string,ReactNode,string?][]=[['Calls judged',calls],['Judgments',t.reviewed],['False positives',t.fp,'bad'],['Missed',t.fn,'bad'],['Correct no',t.tn],['AI couldn’t tell',pct(t.unknownRate.value),(t.unknownRate.value??0)>GATE.unknown?'bad':undefined],['Right lines cited',pct(t.evidence.value)],['You couldn’t say',pct(t.reviewed?t.excluded/t.reviewed:null)]];
@@ -277,8 +284,8 @@ function Accuracy({obs,drill,setDrill}:{obs:Obs[];drill:{key:Cue;show:Verdict|'a
       <label>AI version<select value={v} onChange={e=>setV(e.target.value as Version)}>{[...VERSIONS].reverse().map(x=><option key={x.id} value={x.id}>{x.name}, {x.day}</option>)}</select></label><p>{SAMPLE[sample][1]}</p></div>
     <dl className={s.totals}>{totals.map(([l,x,tone])=><div key={l}><dt>{l}</dt><dd data-tone={tone}>{x}</dd></div>)}</dl>
     <section className={s.block}><div className={s.head}><h2>Accuracy by behavior</h2><p>There’s no single score on purpose: a good one here can’t vouch for a bad one there. Bars show the 95% range, and the tick is the bar to pass.</p></div>
-      <div className={s.scroll}><table className={s.table+' '+s.plots}><thead><tr><H c="name">Behavior</H><H c="precision">{sample==='assisted'?'Agreed when AI said yes':'Right when it says yes'}</H><H c="recall">{sample==='assisted'?'AI found what you agreed on':'Found when it happened'}</H><H c="unknown" num>Couldn’t tell</H><H c="n" num>Yes / no</H><th className={s.num}>F1</th></tr></thead>
-        <tbody>{rows.map(({key,t:x})=><tr key={key} data-on={drill?.key===key||undefined}><td><button className={s.name} onClick={()=>setDrill({key,show:'all'})}>{behavior(key).name}</button></td><td><Plot r={x.precision} bar={GATE.precision}/></td><td><Plot r={x.recall} bar={GATE.recall}/></td><td className={s.num}><button className={s.cell+((x.unknownRate.value??0)>GATE.unknown?' '+s.over20:'')} onClick={()=>setDrill({key,show:'unknown'})}>{pct(x.unknownRate.value)}</button></td><td className={s.num}>{x.yes} / {x.no}</td><td className={s.num}>{x.f1==null?'—':x.f1.toFixed(2)}</td></tr>)}</tbody></table></div></section>
+      <div className={s.scroll}><table className={s.table+' '+s.plots}><thead><tr><H c="name">Behavior</H><H c="precision">{sample==='assisted'?'Agreed when AI said yes':'Right when it says yes'}</H><H c="recall">{sample==='assisted'?'AI found what you agreed on':'Found when it answered'}</H><H c="unknown" num>Couldn’t tell</H><H c="n" num>Answered yes / no</H><th className={s.num}>Found, all calls</th></tr></thead>
+        <tbody>{rows.map(({key,t:x})=><tr key={key} data-on={drill?.key===key||undefined}><td><button className={s.name} onClick={()=>setDrill({key,show:'all'})}>{behavior(key).name}</button></td><td><Plot r={x.precision} bar={GATE.precision}/></td><td><Plot r={x.recall} bar={GATE.recall}/></td><td className={s.num}><button className={s.cell+((x.unknownRate.value??0)>GATE.unknown?' '+s.over20:'')} onClick={()=>setDrill({key,show:'unknown'})}>{pct(x.unknownRate.value)}</button></td><td className={s.num}>{x.judgedYes} / {x.judgedNo}</td><td className={s.num}><Num r={x.caught}/></td></tr>)}</tbody></table></div></section>
     <div className={s.two}><Bias obs={obs} v={v}/><Trend obs={obs}/></div>
     {drill&&<Drill about={drill.key} show={drill.show} obs={mine.filter(o=>o.key===drill.key)} v={v} sample={sample} set={setDrill}/>}
   </div>;
@@ -289,28 +296,28 @@ function Plot({r,bar}:{r:Rate;bar:number}){
   return <span className={s.plot} title={`${pct(r.value)}, likely between ${range(r).replace('–','% and ')}%`}><span className={s.track}><i style={{left:r.lo*100+'%',width:(r.hi-r.lo)*100+'%'}} data-low={low||undefined}/><b style={{left:r.value*100+'%'}} data-low={low||undefined}/><u style={{left:bar*100+'%'}}/></span><span className={s.fig}>{pct(r.value)}<small>{range(r)}</small></span></span>;
 }
 function Bias({obs,v}:{obs:Obs[];v:Version}){
-  const rows=FOCUS.map(key=>{const f=(x:Sample)=>score(obs.filter(o=>o.key===key&&inSample(o,x)),v).agreement.value;return {key,blind:f('random'),seen:f('assisted')}}),lo=.7,x=(n:number)=>Math.max(0,(n-lo)/(1-lo))*100;
+  const rows=FOCUS.map(key=>{const f=(x:Sample)=>score(obs.filter(o=>o.key===key&&inSample(o,x)),v).agreement.value;return {key,blind:f('holdout'),seen:f('assisted')}}),lo=.7,x=(n:number)=>Math.max(0,(n-lo)/(1-lo))*100;
   const gap=rows.filter(r=>r.blind!=null&&r.seen!=null).map(r=>r.seen!-r.blind!),avg=gap.length?gap.reduce((a,b)=>a+b,0)/gap.length:0;
-  return <section className={s.block}><div className={s.head}><h2>Does seeing the AI’s answer sway you?</h2><p>{avg>.03?`You agree with the AI ${Math.round(avg*100)} points more often when you see its answer first. That’s why only blind reviews count.`:'Not noticeably so far.'}</p></div>
+  return <section className={s.block}><div className={s.head}><h2>Does seeing the AI’s answer sway you?</h2><p>{avg>.03?`You agree with the AI ${Math.round(avg*100)} points more often when you see its answer first. That’s why an assisted review never counts toward a standing.`:'Not noticeably so far.'}</p></div>
     <div className={s.legend}><span><i/>Judged blind</span><span><i data-seen/>Saw the AI first</span></div>
     <div className={s.dumb}>{rows.map(r=>r.blind==null||r.seen==null?null:<div key={r.key}><span>{behavior(r.key).name}</span><span className={s.track}><i style={{left:Math.min(x(r.blind),x(r.seen))+'%',width:Math.abs(x(r.seen)-x(r.blind))+'%'}}/><b style={{left:x(r.blind)+'%'}}/><b data-seen style={{left:x(r.seen)+'%'}}/></span><em>{pct(r.blind)} → {pct(r.seen)}</em></div>)}</div><p className={s.axis}><span>70% agreement</span><span>100%</span></p></section>;
 }
 /** Each behavior under each version, on the same calls. */
 function Trend({obs}:{obs:Obs[]}){
   const o=official(obs);
-  return <section className={s.block}><div className={s.head}><h2>Version by version</h2><p>Share of your blind judgments the AI matched, with “couldn’t tell” counted as not matched.</p></div>
+  return <section className={s.block}><div className={s.head}><h2>Version by version</h2><p>Share of the official check the AI matched, with “couldn’t tell” counted as not matched.</p></div>
     <div className={s.slopes}>{FOCUS.map(key=>{const m=VERSIONS.map(v=>{const x=score(o.filter(y=>y.key===key),v.id);return (x.tp+x.tn)/Math.max(1,x.tp+x.tn+x.fp+x.fn+x.unknown)}),[a,b]=m,Y=(n:number)=>46-(n-.5)/.5*42,down=b<a-.02;
       return <figure key={key} data-down={down||undefined}><figcaption>{behavior(key).name}</figcaption><svg viewBox="0 0 120 50" role="img" aria-label={`${pct(a)} then ${pct(b)}`}><path d={`M6 46H114`}/><polyline points={`12,${Y(a)} 108,${Y(b)}`}/><circle cx="12" cy={Y(a)} r="3.5"/><circle cx="108" cy={Y(b)} r="3.5"/></svg><p><span>{pct(a)}</span><b>{pct(b)} {down?'↓':b>a+.02?'↑':'→'}</b></p></figure>})}</div></section>;
 }
 function Drill({about,show,obs,v,sample,set}:{about:Cue;show:Verdict|'all';obs:Obs[];v:Version;sample:Sample;set:(d:{key:Cue;show:Verdict|'all'}|null)=>void}){
-  const b=behavior(about),t=score(obs,v),st=sample==='random'?standing(obs,about).status:null,seen=obs.map(o=>({o,v:verdict(o.mine,aiOf(o.call,o.key,v))}));
+  const b=behavior(about),t=score(obs,v),st=sample==='holdout'&&v===LATEST?standing(obs,about).status:readiness(t),seen=obs.map(o=>({o,v:verdict(o.mine,aiOf(o.call,o.key,v))}));
   const kinds=(['false','missed','evidence','unknown','correct','negative','excluded'] as Verdict[]).map(k=>[k,seen.filter(x=>x.v===k).length] as const);
   const first=kinds.find(([k,n])=>n&&k!=='correct'&&k!=='negative')?.[0]??'correct',on=show==='all'?first:show,list=seen.filter(x=>x.v===on),[open,setOpen]=useState<string|null>(null);
-  const picked=list.find(x=>x.o.call.id===open)??list[0],need=callsNeeded(t.yes/Math.max(1,t.yes+t.no)),have=t.yes+t.no,ref=useRef<HTMLElement>(null);
+  const picked=list.find(x=>x.o.call.id===open)??list[0],have=t.yes+t.no,need=callsNeeded(t.judgedYes/Math.max(1,have),t.judgedNo/Math.max(1,have)),ref=useRef<HTMLElement>(null);
   useEffect(()=>{ref.current?.focus();const f=(e:KeyboardEvent)=>{if(e.key==='Escape')set(null)};window.addEventListener('keydown',f);return ()=>window.removeEventListener('keydown',f)},[about]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className={s.drawbg} onMouseDown={e=>e.target===e.currentTarget&&set(null)}><section className={s.draw} ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={b.name}>
     <div className={s.dhead}><div><h2>{b.name}</h2>{st&&<Chip status={st}/>}</div><button className="iconbtn" onClick={()=>set(null)} aria-label="Close"><Icon d={I.x}/></button></div>
-    <p className={s.def}>{b.definition}</p>{st&&<p className={s.def}><b>{STATUS[st].next}</b>{(st==='few'||st==='validating')&&Number.isFinite(need)&&need>have?` At this rate, about ${need-have} more random calls.`:''}</p>}
+    <p className={s.def}>{b.definition}</p>{st&&<p className={s.def}><b>{STATUS[st].next}</b>{(st==='few'||st==='validating')&&Number.isFinite(need)&&need>have?` At this rate, a check of about ${need} people.`:''}</p>}
     <div className={s.box4}><table><thead><tr><th/><th>AI: happened</th><th>AI: didn’t</th><th>AI: couldn’t tell</th></tr></thead><tbody><tr><th>You: happened</th><td data-ok>{t.tp}</td><td data-bad>{t.fn}</td><td>{t.unknownYes}</td></tr><tr><th>You: didn’t</th><td data-bad>{t.fp}</td><td data-ok>{t.tn}</td><td>{t.unknown-t.unknownYes}</td></tr></tbody></table>
       <p>Counting “couldn’t tell” as a miss, it found {pct(t.caught.value)} of the {t.yes} real ones.</p></div>
     <div className={s.kinds} role="group" aria-label="Which calls">{kinds.filter(([,n])=>n).map(([k,n])=><button key={k} aria-pressed={on===k} onClick={()=>{setOpen(null);set({key:about,show:k})}}>{VERDICT[k].label} <b>{n}</b></button>)}</div>
@@ -320,19 +327,19 @@ function Drill({about,show,obs,v,sample,set}:{about:Cue;show:Verdict|'all';obs:O
 }
 
 /* ---------- Versions ---------- */
-const CH:Record<Change,[string,string]>={improved:['Improved','good'],regressed:['Got worse','bad'],unknown:['Became unknown','quiet'],same:['Unchanged','quiet']};
+const CH:Record<Change,[string,string]>={improved:['Improved','good'],regressed:['Got worse','bad'],lost:['Stopped answering','warn'],unknown:['Wrong, now unknown','quiet'],same:['Unchanged','quiet']};
 function Versions({obs}:{obs:Obs[]}){
   const o=useMemo(()=>official(obs),[obs]),all=counts(o),[key,setKey]=useState<Cue>('promise'),[kind,setKind]=useState<Change>('regressed');
-  const rows=FOCUS.map(k=>{const c=counts(o.filter(x=>x.key===k));return {k,c,worse:clearlyWorse(c.improved.length,c.regressed.length),p:signTest(c.improved.length,c.regressed.length)}}),max=Math.max(1,...rows.map(r=>Math.max(r.c.improved.length,r.c.regressed.length+r.c.unknown.length)));
+  const rows=FOCUS.map(k=>{const c=counts(o.filter(x=>x.key===k));return {k,c,worse:worse(c)}}),max=Math.max(1,...rows.map(r=>Math.max(r.c.improved.length,r.c.regressed.length+r.c.lost.length+r.c.unknown.length)));
   const calls=new Set(o.map(x=>x.call.id)).size,[a,b]=VERSIONS,list=counts(o.filter(x=>x.key===key))[kind],[open,setOpen]=useState<string|null>(null),picked=list.find(x=>x.call.id===open)??list[0];
   return <div className={s.ver}>
     <div className={s.vs}><div><small>{a.day}</small><b>{a.name}</b><span>{a.note}</span></div><i aria-hidden>→</i><div><small>{b.day}</small><b>{b.name}</b><span>{b.note}</span></div>
-      <dl>{(['improved','regressed','unknown','same'] as Change[]).map(k=><div key={k}><dt>{CH[k][0]}</dt><dd data-tone={CH[k][1]}>{all[k].length}</dd></div>)}<div><dt>Cost per call</dt><dd>{(b.cost*100).toFixed(1)}¢<small> was {(a.cost*100).toFixed(1)}¢</small></dd></div></dl></div>
-    <div className={s.vgrid}><div className={s.stack}><section className={s.block}><div className={s.head}><h2>What changed, by behavior</h2><p>The same {calls} blind calls, scored against your answers. Click a bar to see the calls.</p></div>
-      <div className={s.legend}><span><i data-c="bad"/>Got worse</span><span><i data-c="quiet"/>Became unknown</span><span><i data-c="good"/>Improved</span></div>
+      <dl>{(['improved','regressed','lost','unknown','same'] as Change[]).map(k=><div key={k}><dt>{CH[k][0]}</dt><dd data-tone={CH[k][1]}>{all[k].length}</dd></div>)}<div><dt>Cost per call</dt><dd>{(b.cost*100).toFixed(1)}¢<small> was {(a.cost*100).toFixed(1)}¢</small></dd></div></dl></div>
+    <div className={s.vgrid}><div className={s.stack}><section className={s.block}><div className={s.head}><h2>What changed, by behavior</h2><p>The same {calls} calls from the official check, scored against your answers. Now that you’ve seen these results, they can’t be the official check of the next version.</p></div>
+      <div className={s.legend}><span><i data-c="bad"/>Got worse</span><span><i data-c="warn"/>Was right, now can’t tell</span><span><i data-c="quiet"/>Was wrong, now can’t tell</span><span><i data-c="good"/>Improved</span></div>
       <div className={s.div}>{rows.map(({k,c,worse})=>{const B=({x}:{x:Change})=>c[x].length?<button data-c={CH[x][1]} aria-pressed={key===k&&kind===x} style={{width:c[x].length/max*100+'%'}} aria-label={`${behavior(k).name}: ${CH[x][0]} ${c[x].length}`} onClick={()=>{setKey(k);setKind(x);setOpen(null)}}>{c[x].length}</button>:null;
-        return <div key={k}><span>{behavior(k).name}{worse&&<Chip status="regressed"/>}</span><span className={s.neg}><B x="unknown"/><B x="regressed"/></span><span className={s.posi}><B x="improved"/></span></div>})}</div>
-      <p className="hint">“Regression detected” appears only when chance is an unlikely explanation (under 5%).</p></section>
+        return <div key={k}><span>{behavior(k).name}{worse&&<Chip status="regressed"/>}</span><span className={s.neg}><B x="unknown"/><B x="lost"/><B x="regressed"/></span><span className={s.posi}><B x="improved"/></span></div>})}</div>
+      <p className="hint">“Regression detected” counts both the ones that got worse and the ones it stopped answering, and appears only when chance is an unlikely explanation (under 5%).</p></section>
       <section className={s.block+' '+s.rerun}><div><h2>Try a new version</h2><p>Would send the {calls} judged calls to the AI again, for about ${(calls*b.cost).toFixed(2)}. It needs your yes each time and stops at the limit you set. This is off in the prototype.</p></div><button className="btn" disabled>Ask for a paid run</button></section></div>
       <section className={s.block}><div className={s.head}><h2>{behavior(key).name}: {CH[kind][0].toLowerCase()}</h2><p>{plural(list.length,'call')}</p></div>
         {picked?<div className={s.cases}><ul>{list.map(x=><li key={x.call.id}><button aria-current={picked===x?'true':undefined} onClick={()=>setOpen(x.call.id)}><b>{x.call.name}</b><small>{x.call.day}</small></button></li>)}</ul>

@@ -194,6 +194,7 @@ button.time:hover{color:var(--link)}
 .totals dt{font-size:12px;color:var(--muted);white-space:nowrap}
 .totals dd{margin:2px 0 0;font:600 25px/1.15 var(--serif);font-variant-numeric:lining-nums tabular-nums}
 .page dd[data-tone=bad]{color:var(--bad)}
+.page dd[data-tone=warn]{color:var(--warn)}
 .page dd[data-tone=good]{color:var(--good)}
 .plots td:nth-child(2),.plots td:nth-child(3){min-width:250px}
 .plot{display:flex;align-items:center;gap:14px}
@@ -277,6 +278,7 @@ button.time:hover{color:var(--link)}
 .div button{border:0;border-radius:4px;min-width:24px;font-size:12px;font-weight:600;color:var(--text);padding:0}
 .page [data-c=bad]{background:color-mix(in srgb,var(--bad) 34%,var(--panel))!important}
 .page [data-c=good]{background:color-mix(in srgb,var(--good) 34%,var(--panel))!important}
+.page [data-c=warn]{background:color-mix(in srgb,var(--warn) 42%,var(--panel))!important}
 .page [data-c=quiet]{background:var(--line)!important}
 .div button[aria-pressed=true]{outline:2px solid var(--link);outline-offset:1px}
 .rerun{display:flex;align-items:center;gap:20px;justify-content:space-between}
@@ -313,24 +315,25 @@ button.time:hover{color:var(--link)}
   .table td,.table th{padding:9px 10px}
   /* one behavior per row, its numbers underneath */
   .over .table thead,.acc .table thead{display:none}
-  .over .table tr{display:grid;grid-template-columns:repeat(3,1fr);gap:7px 10px;padding:12px 0;border-bottom:1px solid var(--line2)}
+  .over .table tr{display:grid;grid-template-columns:repeat(2,1fr);gap:7px 10px;padding:12px 0;border-bottom:1px solid var(--line2)}
   .over .table td{padding:0;border:0;text-align:left}
   .over .table td:nth-child(1){grid-column:1/-1;display:flex}
   .over .table td:nth-child(2){grid-column:1/-1}
   .over .table td:nth-child(3){grid-column:1/-1}
   .over .table td:nth-child(n+4)::before,.acc .table td:nth-child(n+2)::before{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
-  .over .table td:nth-child(4)::before{content:'Right on yes'}
-  .over .table td:nth-child(5)::before{content:'Found'}
-  .over .table td:nth-child(6)::before{content:'Couldn’t tell'}
+  .over .table td:nth-child(4)::before{content:'Right when it says yes'}
+  .over .table td:nth-child(5)::before{content:'Found when it answered'}
+  .over .table td:nth-child(6)::before{content:'Found, all calls'}
+  .over .table td:nth-child(7)::before{content:'Couldn’t tell'}
   .over .fig{display:grid;gap:0}.over .fig small{text-align:left}
   .acc .table tr{display:grid;grid-template-columns:repeat(3,1fr);gap:9px 10px;padding:12px 0;border-bottom:1px solid var(--line2)}
   .acc .table td{padding:0;border:0;text-align:left;min-width:0}
   .acc .table td:nth-child(-n+3){grid-column:1/-1}
   .acc .table td:nth-child(2)::before{content:'Right when it says yes'}
-  .acc .table td:nth-child(3)::before{content:'Found when it happened'}
+  .acc .table td:nth-child(3)::before{content:'Found when it answered'}
   .acc .table td:nth-child(4)::before{content:'Couldn’t tell'}
-  .acc .table td:nth-child(5)::before{content:'Yes / no'}
-  .acc .table td:nth-child(6)::before{content:'F1'}
+  .acc .table td:nth-child(5)::before{content:'Answered yes / no'}
+  .acc .table td:nth-child(6)::before{content:'Found, all calls'}
   .totals{grid-template-columns:repeat(2,1fr)}
   .totals div:nth-child(odd){border-left:0}
   .totals div:nth-child(n+3){border-top:1px solid var(--line2)}
@@ -382,3 +385,7 @@ button.time:hover{color:var(--link)}
 .pager button::before{content:'';display:block;height:5px;border-radius:3px;background:var(--line)}
 .pager button[data-done]::before{background:var(--green)}
 .pager button[aria-current]::before{outline:2px solid var(--link);outline-offset:1px}
+
+.check{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--muted);background:var(--panel2);border-radius:8px;padding:10px 12px;margin:12px 0 0}
+.check b{color:var(--text);font-weight:600;margin-right:4px}
+.check svg{flex:none;margin-top:2px}

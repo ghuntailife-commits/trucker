@@ -2,6 +2,7 @@
 // or saved to Dispatch, and no AI is asked.
 import type { Cue } from '../reports/showInsights';
 import { exampleDialogue } from '../../app/ui/showInsights';
+import type { Holdout,Locked,Waiting } from './holdout';
 import type { Answer,Mode,Pick,Prediction,Review,Why } from './score';
 
 /** The six to start with: they decide whether an appointment was really set, and two of them are over the unknown limit. */
@@ -168,7 +169,7 @@ function build(i:number){
   return {c,truth};
 }
 export const HISTORY:Old[]=Array.from({length:104},(_,i)=>{
-  const {c,truth}=build(i),mode:Mode=i<84?'blind':'assisted',pick:Pick=i<68||i>=84?'random':'targeted';
+  const {c,truth}=build(i),mode:Mode=i<84?'blind':'assisted',pick:Pick=i<68?'holdout':i<84?'targeted':'random';
   const done:Done={};
   for(const k of FOCUS){
     const t=truth(k),ai=c.ai[LATEST][k]!,r=rnd(c.id+k+'h');
@@ -180,5 +181,10 @@ export const HISTORY:Old[]=Array.from({length:104},(_,i)=>{
 });
 /** Calls nobody has reviewed, for a new batch. */
 export const POOL:DemoCall[]=Array.from({length:60},(_,i)=>build(110+i).c);
+/** Made up, so each call is a different person. */
+export const waitingOf=(c:DemoCall):Waiting=>({call:c.id,household:'home-'+c.id});
+/** The finished official check of the newest version, set before its first review. */
+export const HOLDOUT:Holdout={version:LATEST,behaviors:FOCUS,calls:HISTORY.filter(h=>h.pick==='holdout').map(h=>waitingOf(h.call)),at:NOW-20*DAY};
+export const HOLDOUT_ROWS:Locked[]=HISTORY.filter(h=>h.pick==='holdout').flatMap(h=>FOCUS.map(k=>({call:h.call.id,behavior:k,answer:h.mine[k]!.answer,turns:h.mine[k]!.turns,mode:h.mode,at:h.at,shown:h.at+1})));
 /** Every judgment as it would be saved: one row each, no words from the call. */
 export const rows=(old:Old[]):Review[]=>old.flatMap(o=>FOCUS.flatMap(k=>o.mine[k]?[{call:o.call.id,behavior:k,answer:o.mine[k]!.answer,turns:o.mine[k]!.turns,mode:o.mode,pick:o.pick,phase:'initial' as const,at:o.at}]:[]));
