@@ -65,7 +65,7 @@
   .actions>* {min-width:0;width:100%;font-size:13px;white-space:normal}
   .actions select {max-width:none}
   .actions>*:last-child:nth-child(odd) {grid-column:1/-1}
-  .grid tbody tr {grid-template-columns:24px minmax(0,1fr) auto;gap:8px}
+  .grid tbody tr {grid-template-columns:24px minmax(0,1fr) fit-content(110px);gap:8px}
   .grid .rank {grid-column:3;grid-row:1;max-width:110px}
   .grid .job,.grid .history {grid-column:1/-1}
   .grid .job small,.grid .history small {display:inline;margin-left:6px}
