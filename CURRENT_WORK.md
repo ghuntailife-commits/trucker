@@ -948,3 +948,7 @@ Branch `review/show-insights` · reviewed head `f6e8a6933358609f1c27cb526f2af766
 - **26-E · UI.** Local billing and quiet-stretch suggestions plus challenge tests were supplied to George as `Show-Insights-UI.patch` and `cross26.test.ts`. They are not committed to the reviewed head. Claude should reconcile them, provide the new SHA and list evidence by ID. Codex then reviews the changes and reruns the reproductions.
 
 See the [development log](DEVELOPMENT_LOG.md) for test counts. Recheck the latest head before acting.
+
+## 2026-12-23 · Codex · Automated visual reviews
+
+George assigned Codex the review tooling. Branch `review/visual-checks` from 47d4c9e. Scope `scripts/visual-review/` and review documentation only. Claude retains #26 and feature implementation. Use isolated fictional renders, no live credentials, paid calls or production changes. No application edits or CI changes.
