@@ -62,7 +62,7 @@ export const GUIDE = `
 - Coaching has tabs: My Coach (what to practice this week, with a line to rehearse; last 7 days; your next appointment; your latest presentation; talking speed; your score week by week out of 10), Game film (a presentation moment by moment), Coach chat (ask the coach, or practice with a pretend client; New chat starts over, Stop practice ends a practice without a debrief), Library and Numbers. Admins also have Team.
 - Library has three parts: What top sellers do (research and team cards), Slide by slide, and the Team Playbook. Objections and what to say are in Ask Spotter > Rebuttals (Library has an Open Rebuttals button).
 - Questions about a client ("What's Maria's draft date?") are answered in Ask Spotter, from Coach chat or the transcript search.
-- Numbers has Presentations, Calls (only for people whose calls come through Quo) and Monday notes, your weekly coaching note.
+- Numbers has Presentations, Calls (every transcribed call, from Dispatch or Quo) and Monday notes, your weekly coaching note.
 
 ## Ask Spotter
 - Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.

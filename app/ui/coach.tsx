@@ -34,7 +34,6 @@ const phoneTxt = (p: string) => { const d = p.replace(/\D/g, '').slice(-10); ret
 export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter, onRebuttals }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
   /** client questions are answered in Spotter now (George, 2026-12-23) */ onSpotter?: (q: string) => void;
   /** opens Spotter on Rebuttals (Library, 2026-12-24) */ onRebuttals?: () => void }) {
-  const quoAgents = agents.filter(a => a.quo);
   const [who, setWho] = useState<string>(me.id);              // an agent id, or 'all' (admin)
   const [days, setDays] = useState<7 | 30 | 365>(7);
   const [calls, setCalls] = useState<CoachCall[] | null>(null);
@@ -45,10 +44,9 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
   type Main = 'team' | 'home' | 'film' | 'chat' | 'library' | 'numbers';
   const [main, setMainRaw] = useState<Main>(() => { try { const v = localStorage.getItem('dispatch-coach-tab'); return ([...(admin ? ['team'] : []), 'home', 'film', 'chat', 'library', 'numbers'].includes(v ?? '') ? v : 'home') as Main; } catch { return 'home'; } });
   const setMain = (m: Main) => { setMainRaw(m); try { localStorage.setItem('dispatch-coach-tab', m); } catch { /* */ } };
-  // the Calls list reads Quo transcripts only, so it shows only to people with Quo (George, 2026-12-24, D8)
-  const showCalls = admin ? quoAgents.length > 0 : !!me.quo;
-  const [subRaw, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
-  const sub = subRaw === 'calls' && !showCalls ? 'pres' : subRaw;
+  // Calls lists every call transcript: Quo, and Dispatch's own Twilio and Telnyx calls, which are saved the same way.
+  // So it shows to everyone (George, 2026-12-24, replacing the Quo-only D8 once that came to light).
+  const [sub, setSub] = useState<'calls' | 'pres' | 'notes'>('pres');
   const tab: 'team' | 'book' | 'calls' | 'pres' | 'film' | 'notes' | 'home' | 'chat' = main === 'numbers' ? sub : main === 'library' ? 'book' : main;
   const setTab = (t: 'film') => setMain(t);
   const [filmPick, setFilmPick] = useState<string | null>(null);
@@ -102,12 +100,12 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
     <div className="respage coachPage">
       <section className="hero">
         <div className="title">
-          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'What top sellers do, the presentation slide by slide, and the team’s Playbook' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone with Quo' : name(who)} · from Claude’s call notes`}</div>
+          <div className="eyebrow">{main === 'team' ? 'Manager view' : main === 'home' ? 'Practice & performance' : main === 'film' ? `${who === 'all' ? 'Everyone' : name(who)} · review a presentation moment by moment` : main === 'chat' ? 'Ask anything, or practice with a client' : main === 'library' ? 'What top sellers do, the presentation slide by slide, and the team’s Playbook' : sub === 'notes' ? 'Each person’s week, from their own numbers' : sub === 'pres' ? `${who === 'all' ? 'Everyone' : name(who)} · Google Meet presentations read by Claude` : `${who === 'all' ? 'Everyone' : name(who)} · from Claude’s call notes`}</div>
           <h1>Coaching</h1>
         </div>
         <div className="rtools">
           {admin && main !== 'team' && main !== 'library' && main !== 'chat' && !(main === 'numbers' && sub === 'notes') && <select className="coachwho" value={who} onChange={e => setWho(e.target.value)} aria-label="Whose coaching">
-            {(main === 'numbers' && sub === 'calls' ? quoAgents : agents).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             {main !== 'home' && <option value="all">Everyone</option>}
           </select>}
           <div className="seg coachtabs" role="tablist" aria-label="Coaching">
@@ -119,7 +117,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {main === 'numbers' && <div className="coachsub">
         <div className="seg mini" role="group" aria-label="Which numbers">
           <button className={sub === 'pres' ? 'on' : ''} onClick={() => setSub('pres')}>Presentations</button>
-          {showCalls && <button className={sub === 'calls' ? 'on' : ''} onClick={() => setSub('calls')}>{admin ? 'Calls' : 'My calls'}</button>}
+          <button className={sub === 'calls' ? 'on' : ''} onClick={() => setSub('calls')}>{admin ? 'Calls' : 'My calls'}</button>
           <button className={sub === 'notes' ? 'on' : ''} onClick={() => setSub('notes')}>Monday notes</button>
         </div>
         {sub !== 'notes' && <div className="seg mini" role="group" aria-label="Date range">
@@ -179,7 +177,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
                   <td className="c-pres">{c.tags?.objections.join(', ')}</td>
                   <td className="muted">{c.note}</td>
                   <td>{url ? <a href={url} target="_blank" rel="noreferrer">Listen</a> : ''}</td></tr>); })}</tbody>
-            </table>{!calls.length && <p className="hint pad16">No transcribed Quo calls in this range yet. Calls need Quo call transcription turned on.</p>}</div>
+            </table>{!calls.length && <p className="hint pad16">No transcribed calls in this range yet. Dispatch and Quo calls show here once they are recorded and transcribed.</p>}</div>
           </Panel>
         </div>
       )}
