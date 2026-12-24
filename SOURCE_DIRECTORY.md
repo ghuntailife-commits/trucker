@@ -8,6 +8,8 @@ Read the [Impact field guide](IMPACT_FIELD_GUIDE.md) for verified screens, filte
 
 For a Production import, start with [Phase 1 evidence](PRODUCTION_DISCOVERY.md), the [computer-off experiment](PRODUCTION_OFFLINE_PROOF.md) and the [integration proposal](PRODUCTION_INTEGRATION.md). Exclude Arias weekly production emails from all automated checks. The checked-in assistant reads POS records only. Report pages observed in this directory establish where to look. Unattended access and export compatibility require separate verification.
 
+[Agent workflows and draft review](PRODUCTION_WORKFLOWS.md) · December 24. George confirmed that Sold follows eApp transmission and upload. Preserve the meeting and signing date. Impact is one app with distinct sections. Use the guide for the sales note thread, eApps follow-up, COD and amendment selection, failed drafts, status evidence and ICM training references.
+
 ## Where to look
 
 | Question | Location and steps | Evidence and limits |

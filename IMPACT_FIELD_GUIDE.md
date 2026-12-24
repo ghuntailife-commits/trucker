@@ -2,7 +2,7 @@
 
 2026-12-24 UTC · T-030 · Read-only walkthrough · [Source directory](SOURCE_DIRECTORY.md) · [Results plan](RESULTS_MASTER_PLAN.md) · [Policy timeline](POLICY_LIFECYCLE.md)
 
-Start at the [Impact launcher](https://impact.ailife.com/home) after normal authentication. The tiles open distinct applications. Mobile and Desktop Production menus cover activity, checkouts, daily/weekly production and averages. For AP&P choose the main **Reports** tile. For submitted applications choose **AWS**. Inspect the current scope before relying on any value.
+Start at the [Impact launcher](https://impact.ailife.com/home) after normal authentication. George confirmed Impact is one app. The tiles lead to sections within it. Keep separate read times and reporting scopes for their datasets. Mobile and Desktop Production menus cover activity, checkouts, daily/weekly production and averages. For AP&P choose the main **Reports** tile. For submitted applications choose **AWS**. Inspect the current scope before relying on any value.
 
 [Phase 1 observations](PRODUCTION_DISCOVERY.md) include the verified desktop and mobile menus. Mobile → Reports → Production Report (Daily/Weekly) offers Export to excel for activity and sales. AWS Agent Reports defaulted to the entire hierarchy. Always recheck scope. Agent Reports and Impact Reports are separate surfaces. AP&P and Agent Retention contain directly readable text as well as PDF controls. Wait for the refreshed body, date and level and check all pages. File parsing remains untested.
 
@@ -51,3 +51,7 @@ Equal counts can hide different applications. Compare two sets of three policies
 ## December 24 · AWS questionnaire requests
 
 George reports that requests for questionnaires almost always come through AWS sales notes. Require a specific matching request and an agent-confirmed application and form. Keep sales notes distinct from a Spotter suggestion. [Private review brief](PRODUCTION_ACCESS_STUDY.md) covers the existing dialog, underwriter email and eApp boundaries.
+
+## December 24 · Agent workflow confirmation
+
+[Agent workflows](PRODUCTION_WORKFLOWS.md) covers George's manual process, the personal MOD review and the blank ARC delivery form. Compare Requirements with Pending Requirements, pending comments, history, current status, owner, Complete By and NTO. A blank Business Letter Code does not make an item informational. Distinguish COD only, signed amendment only and the combined route. Never select solely from a training label or a code in old notes. Treat the response and the confirmed outcome as separate facts.

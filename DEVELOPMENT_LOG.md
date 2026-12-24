@@ -537,3 +537,7 @@ Codex separated Dispatch event and sales data, POS preview imports, Spotter refe
 ## December 24, 2026 Central · T-030 · [Three-day access study and Claude brief](PRODUCTION_ACCESS_STUDY.md) · release HOLD
 
 Updated the same observation schedule at George’s request to seven checkpoints across three days ending December 27. Verified ten isolated synthetic deal tests again from the extracted package. Added the AWS questionnaire origin, safe handoff and staged milestones to shared documentation. Result of the sign-in study is pending. No new provider, production infrastructure, email, eApp action, settings change or launch.
+
+## December 24, 2026 Central · T-030 · Agent workflow review · HOLD
+
+Codex recorded the [manual process, source checks, display rules and independent review of #75](PRODUCTION_WORKFLOWS.md). The demo needs an isolated questionnaire checklist and a strict link to the open request. Synthetic cases also exposed mixed reporting periods, duplicate reversals, stale status and queue discrepancies. Independently ran the original local 28 processing and 10 single-deal tests, plus 13 checks on a separate offline walkthrough. These checks do not establish live access, export compatibility, rendering or authorization. No client data in the repository. No deployment, carrier submissions or live intake.

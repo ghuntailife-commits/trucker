@@ -17,7 +17,13 @@ George confirmed the active January 2027 allotment started December 21, 2026 and
 
 Production is approved as a permanent page alongside Results. Limit menu clutter. Details of optional icon menus and grouping remain a design choice for preview. George prefers maximum automation. The [integration proposal](PRODUCTION_INTEGRATION.md) prioritizes a read-only Chrome proof and a parallel check for authorized feeds.
 
+## December 24 · Agent workflow
+
+[Confirmed process and proposed UI](PRODUCTION_WORKFLOWS.md). Sold follows transmission and upload. Keep the sale on the meeting and signing day. Impact is one app. Track its sections separately for completeness. George clarified the AWS response, questionnaire, failed draft and rated COD workflows. Check the carrier's exact instructions per item.
+
 ## Still unresolved
+
+- Confirm the earliest stable reference available to the writer, including joint applications and multiple policies. Verify the current agency eApps recipient and the response route before enabling any future communication. Confirm the authority and meaning of conditional or conflicting codes. Validate the same-session phone handoff before promising unattended recovery.
 
 - Live Lead Pack Info confirms personal gross sales history and inclusive 85+ NTG or 76%+ retention. Locate the authoritative career total, exact POS score, precision, cutoff and transition at exactly 13 months. Check YTD versus trailing 12 on rollover.
 - Verify “reaches” versus “exceeds” for early or bonus requests and the distinction between approved and exported. Do not block read-only design on these lookups.

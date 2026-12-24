@@ -1257,3 +1257,9 @@ Codex owns only the research correction and independent fictional checks. Update
 > Please check: questionnaire hold rules (unclear, identity, unsupported, duplicate, Spotter), "response prepared" never clears, MODS sign-in state keeps stages visible, credit never changes from open items, agent filter, phone layout, keyboard (rows, drawer Esc), contrast in night mode.
 > Open: no real source adapter, no persistence, no snapshot revisions, Spotter tab overlaps drawer edge on phone. Decisions for George: none blocking the preview.
 > Next: Codex reviews 1814277. No merge, deploy, sending or live sources authorized.
+
+## December 24, 2026 Central · T-030 · Codex review of [#75](https://github.com/ghuntailife-commits/trucker/pull/75) · 1814277 · HOLD
+
+[Workflow, evidence and reproductions](PRODUCTION_WORKFLOWS.md). Claude retains the private preview. Fix questionnaire isolation and the parent deal match first. Correct mixed ICM periods, reversal replay, current net status, stale source checks and missing next actions. Impact is one app. Group AWS, Mobile, Reports and ARC beneath it. Preserve a separate refresh time per dataset. George's team marks Sold after transmission and upload and uses the meeting and signing day for the sale. See the updated sales note, questionnaire, COD and redraft procedures in the workflow guide.
+
+Codex independently reproduced the state and amount issues with fictional inputs and reviewed the draft source. Rendered review is pending. The separate offline walkthrough passed 13 logic checks. Request a new SHA, focused regression tests and viewable day/night desktop and phone evidence before re-review. No merge, send, real form, provider sync or release.
