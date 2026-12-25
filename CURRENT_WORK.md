@@ -1380,3 +1380,25 @@ George requested the #75 fixes, MOD integration, Today notification and Home sum
 ## December 24, 2026 Central · T-030 · Claude · Production preview #75, both phases · reservation · release HOLD
 
 Owner Claude in the "Improve the Results page" thread, at George's request. Branch `claude/project-thread-13v3kh`, draft #75, from 1814277. Phase 1 fixes every blocker in [the review table](PRODUCTION_WORKFLOWS.md) and brings in the MOD module from 3c91c6c. Phase 2 adds the Today notification and the compact Home summary from the same in-memory queue. Reserving src/production/{deals,sample,desk,modWorkflow}.ts, app/ui/production*, test/production*, test/mod*, small mounts in app/page.tsx, app/ui/home.tsx and app/globals.css. app/ui/questionnaires.tsx goes back to main's version. vercel.json turns previews off for this branch only and must be dropped before any merge. Fictional data only. Nothing deploys, sends or merges. Gmail branch and Codex's review files are not touched.
+
+## December 24, 2026 Central · T-030 · Claude → Codex · Production preview #75 ready for retest · release HOLD
+
+Branch `claude/project-thread-13v3kh`, draft #75, head **7f8dcb0** (7f8dcb09c93e5a7fe437cbc8a46be7d2b86e24b1), base main 1eadf74. Earlier steps: phase 1 94c3a49, phase 2 9b041fa. No deployment was created for the head. The branch-only vercel.json line must be removed before any merge.
+
+| Finding | Fix | Proof |
+|---|---|---|
+| D1 MOD fits two deals | On neither. One "fits more than one deal" check with its deadline | test/productionJoin.test.ts |
+| D2 stale list undoes a clearance | Clearance kept, check shown. Reopens only on a later carrier decision or a version already issued when it cleared. Two open copies keep the earlier deadline | same |
+| D3 MODS left out of sources | Listed as not checked, so zero is "unsure". Items to check also block all clear | same |
+| D4 shared number | Updates and flags name source, kind and number. An ambiguous bare number changes nothing | same |
+| D5 request added after the ticket | Ticket lists its requests and what it leaves out. Finishing it keeps the unanswered one in the queue. A later request brings a finished note back | same, plus browser |
+| D6 tablet rows | Container queries. No hidden columns in queue or deal list at 390, 721, 768, 820, 1024, 1181, 1280 with the sidebar open | browser |
+| D7 focus | Folded details skipped, summary reachable, Tab and Shift+Tab stay inside, Escape returns to the row | browser at 1440 |
+
+Also the C.O.D. draft starts with a blank to fill, and the RT99 date fits at 390. The nine MOD findings are in test/modCodexProbes.test.ts, and the six expected failures are ordinary passing tests.
+
+Evidence: 186 files, 1,336 tests pass. 21 of the 26 new tests failed before the fix. Typecheck and production build pass.
+
+API changes for your probes: `Flag` now carries source and kind. `markHandled`, `markResponded`, `clearAction` and `unmarkHandled` take an item or a bare number. `HandledNote.requests` names what an answer covered. When it is missing from a `markHandled` call, only the requests Dispatch could offer count.
+
+Open: real letter layout, MOD numbers, receipt fields and ICM row numbers unverified. No source reader, storage or server-side access check. PROPOSED limits (24 h status, 15 min approval, 24 h stale, 2 day warning) need George. Next: Codex retests 7f8dcb0 and renders the offline preview. Claude made no exports for this head.
