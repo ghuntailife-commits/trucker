@@ -2547,6 +2547,8 @@ p.err { color: var(--red); font-size: 13px; }
 .spotdock { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; z-index: 60;
   padding: 12px 6px; border: 1px solid var(--line); border-right: 0; border-radius: 0 8px 8px 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 13px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .spotdock.on { right: min(460px, 100vw); }
+/* Production has its own Spotter button on a phone, so the side tab never sits on a row (T-030) */
+@media (max-width: 720px) { .spotdock.inpage:not(.on) { display: none; } }
 .spotdrawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 59; background: var(--bg, #fff); border-left: 1px solid var(--line);
   box-shadow: -6px 0 20px rgba(0,0,0,.1); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; visibility: hidden; }
 .spotdrawer.open { transform: none; visibility: visible; }

@@ -58,6 +58,7 @@ import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
 import { ProductionPage } from './ui/productionDesk';
+import { useProduction } from './ui/productionState';
 import { AddAgentDialog } from './ui/addAgent';
 import { Signups } from './ui/signups';
 import { QuoText } from './ui/quo';
@@ -588,7 +589,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
   const [rebKey, setRebKey] = useState(0);
   infoRef.current = { viewing: agent, page };
-  const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
+  const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); if (p !== 'production') leaveProduction.current(); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
+  // private Production preview (T-030): one made-up queue shared by its page, the Today notice and the Home summary
+  const leaveProduction = useRef(() => {});
+  const production = useProduction(agent, d.now, pages.includes('production'), setPage);
+  leaveProduction.current = production.leave;
+  const spotAway = page === 'production' && !!production.view.dealId;   // a case is open: keep the side tab off it
   const sb = useSidebar();
   const [fullQueue, setFullQueue] = useState(false);
   const [chartBy, setChartBy] = useState<'hour' | 'dial'>('hour');
@@ -1213,14 +1219,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
-      {page === 'production' && <ProductionPage agent={agent} agentName={me.name} now={d.now} say={d.say} />}
+      {page === 'production' && <ProductionPage prod={production} agentName={me.name} say={d.say} onSpotter={pages.includes('arc') ? () => setSpotOpen(true) : undefined} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
       {page !== 'arc' && pages.includes('arc') && <>
-        <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
-        <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
+        <button style={spotAway ? { display: 'none' } : undefined} className={`spotdock${spotOpen ? ' on' : ''}${page === 'production' ? ' inpage' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
+        <aside style={spotAway ? { display: 'none' } : undefined} className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
           <div className="spotdrawerhead"><b>Spotter</b><button className="btn sm" onClick={() => setHealthFor((spotAbout && d.byId.get(spotAbout)) || (call ? d.byId.get(call.id) ?? 'none' : 'none'))}>Health questions</button><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
           <ArcPage compact admin={false} everyone={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} rebKey={rebKey} />
         </aside>

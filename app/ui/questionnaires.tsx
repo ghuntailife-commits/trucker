@@ -22,13 +22,8 @@ const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 
 const fromDataUrl = (u: string) => Uint8Array.from(atob(u.split(',')[1] ?? ''), c => c.charCodeAt(0));
 const blank = (): Answers => ({ lines: {}, boxes: {}, marks: [] });
 
-export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '', preset, onClose, say, isolated, previewOnly }: {
-  agent: string; agentName: string; contact: Contact; appNumber?: string; preset?: string[]; onClose: () => void; say: (s: string) => void;
-  /** Production entry point (T-030): start clean. No remembered To/Cc or policy number is read or saved, so nothing from
-   *  another client or application carries over. The confirmed application number comes in through `appNumber`. */
-  isolated?: boolean;
-  /** Private preview: everything works except sending. The last step ends with `preview.done` instead of Send. */
-  previewOnly?: { note: string; done: () => void } }) {
+export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '', preset, onClose, say }: {
+  agent: string; agentName: string; contact: Contact; appNumber?: string; preset?: string[]; onClose: () => void; say: (s: string) => void }) {
   const [step, setStep] = useState<'pick' | 'fill' | 'send'>('pick');
   const [pick, setPick] = useState<Set<string>>(() => new Set(preset ?? []));   // the health panel's picks (2026-12-14)
   const [common, setCommon] = useState({ name: `${contact.first} ${contact.last}`.trim(), app: appNumber, date: today() });
@@ -44,12 +39,11 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
   useEffect(() => { void loadAddProfile(agent).then(p => setSig(p?.sig ?? '')); }, [agent, addOpen]);
   useEffect(() => { void loadSignature(agent, agentName).then(setEsig); }, [agent, agentName]);
   useEffect(() => {
-    if (isolated) { setTo(FORMS_TO); setCc(''); return; }
     const v = (() => { try { return JSON.parse(localStorage.getItem(toKey(agent)) ?? 'null') as { to?: string; cc?: string } | null; } catch { return null; } })();
     setTo(v?.to || FORMS_TO); setCc(v?.cc ?? '');
     // the policy number typed for this client last time
     try { const p = localStorage.getItem(policyKey(contact.id)); if (p && !appNumber) setCommon(c => (c.app ? c : { ...c, app: p })); } catch { /* none */ }
-  }, [agent, contact.id, appNumber, isolated]);
+  }, [agent, contact.id, appNumber]);
   const forms = QFORMS.filter(f => pick.has(f.id));
   const form = forms.find(f => f.id === cur) ?? forms[0];
   // the policy number from the box above, or from the form's own application-number line when it was typed there
@@ -86,7 +80,6 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
     catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
   const send = async () => {
-    if (previewOnly) return;   // the preview never sends
     if (!addresses(to)?.length) { setErr('Add a valid email address to send to.'); return; }
     setBusy('Sending…'); setErr(''); setReconnect(false);
     try {
@@ -96,7 +89,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
         body: JSON.stringify({ to, cc, subject, text, files, fromName: agentName, signature: esig }) });
       const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean };
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
-      if (!isolated) try { localStorage.setItem(toKey(agent), JSON.stringify({ to, cc })); if (policy) localStorage.setItem(policyKey(contact.id), policy); } catch { /* no storage */ }
+      try { localStorage.setItem(toKey(agent), JSON.stringify({ to, cc })); if (policy) localStorage.setItem(policyKey(contact.id), policy); } catch { /* no storage */ }
       say(`Questionnaires sent to ${to}.`); onClose();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
@@ -141,10 +134,7 @@ export function QuestionnaireDialog({ agent, agentName, contact, appNumber = '',
         </div>
         <div className="row2 dlfoot"><span><button className="btn" onClick={() => setStep('fill')}>Back</button></span>
           <span className="tbtns"><button className="btn" disabled={!!busy} onClick={preview}>Preview PDF</button>
-            {previewOnly
-              ? <button className="btn primary" disabled={!!busy} onClick={() => { previewOnly.done(); onClose(); }}>Done · nothing is sent</button>
-              : <button className="btn primary" disabled={!!busy || !LIVE} onClick={send} title={LIVE ? '' : 'Sending works on the live app'}>Send</button>}</span></div>
-        {previewOnly && <p className="hint">{previewOnly.note}</p>}
+            <button className="btn primary" disabled={!!busy || !LIVE} onClick={send} title={LIVE ? '' : 'Sending works on the live app'}>Send</button></span></div>
       </>}
       {busy && <p className="hint">{busy}</p>}
       {err && <p className="err">{err} {reconnect && <button className="linkish" onClick={() => void connectGoogleCalendar()}>Connect Google again</button>}</p>}

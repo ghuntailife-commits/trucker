@@ -1,6 +1,5 @@
 // T-030: a stale row must not bring a cleared MOD back (Codex's replay check, PRODUCTION_DELIVERY.md, 2026-12-24).
-// The `it.fails` block reproduces the defect in src/production/deals.ts queue() at #75 head 1814277. It passes only while
-// the defect exists. Integration step for #75: settle each deal in ownDeals() and queue(), then change `it.fails` to `it`.
+// The first block failed in all six orders at #75 head 1814277, before queue() settled each deal. Ordinary tests since.
 import { describe, expect, it } from 'vitest';
 import { clearAction, counts, creditTotal, nextAction, queue, statusLine, type ActionItem, type Deal, type SourceCheck } from '../src/production/deals';
 import { settleDeal, settleRows } from '../src/production/modWorkflow';
@@ -39,8 +38,8 @@ const ids = (d: Deal) => queue([d], ok, today).map(i => i.action.id);
 const credit = { gross: 1200, net: 1200 };
 
 describe('#75 queue() on its own', () => {
-  // Observed at 1814277: all six return ['mod', 'mod2'], with the cleared MOD first.
-  it.fails.each(ORDERS)('leaves only mod2 open: %s', (_name, rows) => {
+  // At 1814277 all six returned ['mod', 'mod2'], with the cleared MOD first.
+  it.each(ORDERS)('leaves only mod2 open: %s', (_name, rows) => {
     expect(ids(withRows(rows))).toEqual(['mod2']);
   });
   it('control: without the stale row only mod2 is open', () => {
