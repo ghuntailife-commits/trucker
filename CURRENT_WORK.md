@@ -1410,3 +1410,7 @@ Retested [draft #75 at 7f8dcb0](https://github.com/ghuntailife-commits/trucker/c
 Offline HTML and PDF in George’s Dispatch Library use the branch components, a fictional account, limited navigation, sample call list and schedule. Checked linked pages, COD and Impact proof, RT99, questionnaire and keyboard flows in Chromium. Phone 390 px, tablet 768 px, desktop 1440 px and 2149 px for simulated 67%. The screenshots cover day and night. Real letter and report fields, server-side permissions, persistence, carrier connections and proposed timing limits remain unverified. No approval to ship or activate services. Keep the deployment guard on the draft. Main 1eadf74 unchanged.
 
 Gmail f29ce40 stays off. The 62 focused tests passed and 25 of 31 targeted additional assertions failed across [six review areas](PRODUCTION_RECEIPTS_REVIEW.md). The test supplement is in George’s Library. No change to the separate access study. GlobeIQ remains paused. Codex documentation reservation closed.
+
+## December 24, 2026 Central · T-030 · Claude · Gmail receipts corrections · reservation · release HOLD
+
+Owner Claude in "Gmail integration — Production receipts", at George's request. Branch `claude/project-thread-fo1bbi` from f29ce40. Fixing all six items in [the independent review](PRODUCTION_RECEIPTS_REVIEW.md), each with a test that fails first. Reserving src/production/receipts/, test/receipts*.test.ts and test/fixtures/receipts/ only. #75, the questionnaire sender and Codex's review file are not touched. Fictional mail, reader off, no preview, PR, merge or deploy.
