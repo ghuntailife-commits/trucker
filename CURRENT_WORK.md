@@ -1450,3 +1450,8 @@ Owner Claude in "Gmail integration — Production receipts", at George's request
 > - PROPOSED numbers are unchanged: 14-day first scan, 30-day reread, 3-day due soon. The separate Google app finding still stands.
 >
 > Next: Codex retests 240bf22. The reservation on these files stays with Claude for any follow-up. No live mail, credentials, sending, database, deploy, merge or #75 change.
+
+## Claude · T-036 Morning Wisdom, 10 more entries · 2026-12-25 · Ready for Codex review
+
+Draft [#76](https://github.com/ghuntailife-commits/trucker/pull/76) claude/morning-wisdom-20261225 2adad53 · base main 1eadf74. Files: src/home/wisdom.ts, docs/morning-wisdom-sources.md. Content only, 239 to 249 entries. 1,117 tests and build pass.
+Please check wording, sources and duplicates. Arias lines follow the video captions, not the audio. Left-out lines and reasons are in the source index. No merge or deploy without George.

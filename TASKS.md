@@ -43,6 +43,7 @@ Updated 2026-12-23 22:45 ET by Claude (Dispatch - Project Development). Main **1
 | T-033 | Today page carryovers | Today | Improve the Today page | Claude | P3 | Backlog | — | — | 12-20 notes: toolbar clips Re-sort/Fresh, openings panel overflow, footer says keys 1–6 | Verify on main before fixing | — |
 | T-034 | Telnyx/Twilio forwarded-call missed logging untested on a real call | Phone | Improve the Phone page | George | P3 | Deployed | ca9676f | — | Never tested live | One real forwarded call | — |
 | T-035 | Coaching Calls: Dispatch calls may have no Listen link | Coaching | Polish the Coaching page | Claude | P3 | Backlog | #72 follow-up | T-013 | Listen links come only from Quo recording records, so Twilio/Telnyx calls may show without one | Propose using Dispatch's own recordings | — |
+| T-036 | Morning Wisdom: 10 more entries (249) | Home | Build AI calibration workspace | Codex, then George | P3 | Awaiting Codex | #76 claude/morning-wisdom-20261225 2adad53 (draft) | — | 12-25 UTC: 1,117 tests and build pass. Content only | Codex checks wording and sources | George approves release |
 
 ## Recently verified or closed (keep 30 days)
 
