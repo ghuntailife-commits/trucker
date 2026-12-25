@@ -585,3 +585,9 @@ George paused GlobeIQ. Codex reconfirmed the [stale MOD issue](PRODUCTION_DELIVE
 ## December 24, 2026 Central · T-030 · Codex · Gmail review · HOLD
 
 [Independent Gmail review](PRODUCTION_RECEIPTS_REVIEW.md) on f29ce40. The 62 focused tests and isolated typecheck passed. Further fictional probes exposed authorization, cross-agent proof, conflicting copy, negation, history recovery and subject format problems. Reader stays disconnected pending corrections and independent retest. No release, live integration or carrier action.
+
+## December 24, 2026 Central · T-030 · Codex → George · Private preview ready · Release HOLD
+
+Retested [draft #75 at 7f8dcb0](https://github.com/ghuntailife-commits/trucker/commit/7f8dcb09c93e5a7fe437cbc8a46be7d2b86e24b1) on invented data. All 219 focused tests and 77 independent checks passed (31 Production, 35 MOD, 11 integrated). D1–D7 rechecked. An ambiguous bare ID now updates neither item. Naming the AWS action moves only that item. After an Impact confirmation, Home changed from one due today to zero and one waiting. Today kept the deadline warning. A repeated stale row did not undo clearance. The second MOD, call list and posted amount were unchanged. The COD requires actual draft text. Claude reported 1,336 passing tests, typecheck and build.
+
+Offline HTML and PDF in George’s Dispatch Library use the branch components, a fictional account, limited navigation, sample call list and schedule. Checked linked pages, COD and Impact proof, RT99, questionnaire and keyboard flows in Chromium. Phone 390 px, tablet 768 px, desktop 1440 px and 2149 px for simulated 67%. The screenshots cover day and night. Real letter and report fields, server-side permissions, persistence, carrier connections and proposed timing limits remain unverified. No approval to ship or activate services. Keep the deployment guard on the draft. Main 1eadf74 unchanged.
