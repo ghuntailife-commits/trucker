@@ -22,7 +22,7 @@ const ARC_CHOICE: Partial<Record<Need, string>> = { amendment: 'Signed Amendment
 const monthName = (p: string) => (/^\d{4}-\d\d$/.test(p) ? new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(p + '-15T00:00:00Z')) : p);
 
 export function ModView({ m, prod, say, onQueue }: { m: ModOnDeal; prod: Production; say: (t: string) => void; onQueue: () => void }) {
-  const c = m.board, st = standing(c), entry = m.entry;
+  const c = m.board, st = standing(c), entry = m.entry, closed = entry.stage === 'cleared';
   const [holds, setHolds] = useState<Hold[]>([]);
   const letter = useRef<HTMLElement>(null), response = useRef<HTMLElement>(null), proof = useRef<HTMLElement>(null);
   const go = (r: typeof letter) => { r.current?.scrollIntoView({ block: 'start' }); r.current?.focus({ preventScroll: true }); };
@@ -34,12 +34,12 @@ export function ModView({ m, prod, say, onQueue }: { m: ModOnDeal; prod: Product
         <div><dt>Insured</dt><dd>{c.link.insured}</dd></div>
         <div><dt>Policy</dt><dd className={s.mono}>{c.link.policyNumber}</dd></div>
         <div><dt>MOD</dt><dd className={s.mono}>{c.modId} <span className={s.muted}>version {st.revision ?? '?'}</span></dd></div>
-        <div><dt>Complete by</dt><dd className={due != null && due < prod.today + 86_400_000 && !st.closed ? s.hot : ''}>{due == null ? 'No date given' : `${shortDay(due)} \u00b7 ${st.closed ? 'closed' : dueText(due, prod.today)}`}</dd></div>
+        <div><dt>Complete by</dt><dd className={due != null && due < prod.today + 86_400_000 && !closed ? s.hot : ''}>{due == null ? 'No date given' : `${shortDay(due)} \u00b7 ${closed ? 'closed' : dueText(due, prod.today)}`}</dd></div>
         <div><dt>Needs</dt><dd>{NEED[st.row.need]}{st.row.amountDueCents != null && ` \u00b7 ${cents(st.row.amountDueCents)}`}</dd></div>
       </dl>
       <nav className={s.jump} aria-label="Parts of this MOD">
         <button onClick={onQueue}>Queue</button><button onClick={() => go(letter)}>Letter</button><button onClick={() => go(response)}>Response</button><button onClick={() => go(proof)}>Proof</button></nav>
-      <div className={s.nextline}><b>Next:</b> {entry.next}{st.row.exposure && !st.closed && <span className={s.sub}>{money(st.row.exposure.cents / 100)} at risk for {monthName(st.row.exposure.period)} if this is missed. Kept apart from posted ICM credit.</span>}</div>
+      <div className={s.nextline}><b>Next:</b> {entry.next}{st.row.exposure && !closed && <span className={s.sub}>{money(st.row.exposure.cents / 100)} at risk for {monthName(st.row.exposure.period)} if this is missed. Kept apart from posted ICM credit.</span>}</div>
       <div className={s.modcols}>
         <section ref={letter} tabIndex={-1} aria-label="Original letter"><Letter c={c} today={prod.today} /></section>
         <section ref={response} tabIndex={-1} aria-label="Your response"><h3>Your response</h3>
@@ -47,7 +47,7 @@ export function ModView({ m, prod, say, onQueue }: { m: ModOnDeal; prod: Product
           <Holds holds={holds} /></section>
       </div>
       <section ref={proof} tabIndex={-1} aria-label="Proof of each step"><Proof c={c} today={prod.today} /></section>
-      <Pretending on={w => void prod.pretend(c.id, w).then(() => { setHolds([]); say('Made-up change applied in this preview.'); })} closed={st.closed} />
+      <Pretending on={w => void prod.pretend(c.id, w).then(() => { setHolds([]); say('Made-up change applied in this preview.'); })} closed={closed} />
     </div>
   );
 }
@@ -67,6 +67,7 @@ function Letter({ c, today }: { c: ModCase; today: number }) {
 function Response({ c, entry, prod, step }: { c: ModCase; entry: ModOnDeal['entry']; prod: Production; step: RunStep }) {
   const st = standing(c), me = prod.agent, open = c.attempts.find(a => a.state === 'started' || a.state === 'unknown'), rt = rt99Now(c, st), can = nextStep(c);
   if (st.closed) return <><p className={s.okline}>The carrier cleared this MOD on {shortDay(st.clearedAt)}. Nothing to do.</p>{entry.review.length > 0 && <Review c={entry.review} />}</>;
+  if (entry.stage === 'cleared') return <><p className={s.okline}>This MOD was already cleared, so there is nothing to answer here.</p><Review c={entry.review} /></>;
   if (open) return <Verify c={c} a={open} prod={prod} step={step} />;
   if (entry.review.length) return <>
     <Review c={entry.review} />
@@ -95,7 +96,7 @@ const toCents = (v: string): number | null => { const n = Number(v.replace(/[$,\
 /** Write, save, approve one exact version, then go do it outside Dispatch. Used for the ARC C.O.D. and for Impact notes. */
 function Write({ c, kind, prod, step }: { c: ModCase; kind: Step; prod: Production; step: RunStep }) {
   const st = standing(c), saved = latestDraft(c, st, kind), key = `${c.id}|${kind}|${st.round}`, arc = arcReceipt(c);
-  const start = kind === 'arc' ? `C.O.D. delivery for MOD ${c.modId}\nPolicy ${c.link.policyNumber}, ${c.link.insured}\nAmount due ${cents(st.row.amountDueCents)}\n\nThe client was called and accepts the terms.`
+  const start = kind === 'arc' ? `C.O.D. delivery for MOD ${c.modId}\nPolicy ${c.link.policyNumber}, ${c.link.insured}\nAmount due ${cents(st.row.amountDueCents)}\n\n[Write who you called, when, and what they said.]`
     : suggestNote(c)?.body ?? `MOD ${c.modId}, policy ${c.link.policyNumber}, ${c.link.insured}\n\n[Write what the client told you.]`;
   const text = (prod.work[key] as string | undefined) ?? saved?.body ?? start;
   const cod = (prod.work[key + '|cod'] as CodRequest | undefined) ?? saved?.cod ?? { amountDueCents: null, clientAccepted: false, call: { numberCalled: '', at: null, reached: '', relationship: '' }, recode: false, recodeProof: null, bankChange: false, bankAuthorization: false };

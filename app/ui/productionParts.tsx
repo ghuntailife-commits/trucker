@@ -47,6 +47,13 @@ export function Holds({ holds }: { holds: Hold[] }) {
 const layers: object[] = [];
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 
+/** Can Tab land here? Anything inside a folded "details" can't be reached, except the line that unfolds it. */
+const reachable = (x: HTMLElement) => {
+  for (let d = x.closest<HTMLElement>('details:not([open])'); d; d = d.parentElement?.closest<HTMLElement>('details:not([open])') ?? null)
+    if (d.querySelector(':scope > summary') !== x) return false;
+  return x.getClientRects().length > 0;
+};
+
 /** Escape closes only the top panel, Tab stays inside it, and focus goes back to whatever opened it. */
 function useLayer(onClose: () => void) {
   const box = useRef<HTMLDivElement>(null), close = useRef(onClose);
@@ -59,7 +66,7 @@ function useLayer(onClose: () => void) {
       if (layers.at(-1) !== me) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
       if (e.key !== 'Tab') return;
-      const all = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(x => x.offsetParent !== null), at = document.activeElement;
+      const all = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(reachable), at = document.activeElement;
       if (!all.length) return;
       const edge = e.shiftKey ? all[0] : all.at(-1)!;
       if (!el.contains(at) || at === edge || at === el) { e.preventDefault(); (e.shiftKey ? all.at(-1)! : all[0]).focus(); }

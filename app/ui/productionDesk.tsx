@@ -3,7 +3,7 @@
 // Nothing here reads AWS, ICM or MODS, and nothing sends, submits or creates Today tasks. The rules live in src/production/.
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  counts, CREDIT_ISSUE_TEXT, creditTotal, dealItems, dueWarning, FLAG_TEXT, formTitle, isOpen, isWaiting, lastChecked, lastVerified, markHandled, markResponded, milestones, openTicket, requestKey,
+  allRequests, counts, CREDIT_ISSUE_TEXT, creditTotal, dealItems, dueWarning, FLAG_TEXT, formTitle, isDone, isOpen, itemKey, leftToAnswer, lastChecked, lastVerified, markHandled, markResponded, milestones, openTicket, requestKey, requestMark, sameItem,
   settleCredits, SOURCE_APPS, SOURCE_LABEL, statusLine, ticketStillGood, unmarkHandled, type ActionItem, type Deal, type QueueItem,
 } from '../../src/production/deals';
 import { caseHistory, inFilter, monthTotal, type CheckItem, type ProductionFilter } from '../../src/production/desk';
@@ -32,7 +32,7 @@ export function ProductionPage({ prod, agentName, say, onSpotter }: { prod: Prod
   const more: { f: ProductionFilter; label: string; count: number }[] = [{ f: 'waiting', label: 'Waiting for the carrier', count: desk.waiting.length }, { f: 'check', label: 'To check', count: desk.checks.length }, { f: 'all', label: 'All deals', count: desk.deals.length }];
   const title = f === 'action' ? 'Next up' : f === 'posted' ? `Posted in ICM ${month?.label ?? ''}` : [...tiles, ...more].find(t => t.f === f)!.label;
   const show = (i: QueueItem) => setView({ dealId: i.deal.id, modId: i.action.kind === 'mod' ? i.action.id : null });
-  const list = (items: QueueItem[], quiet = false) => <ol className={s.rows}>{items.map(i => <QueueRow key={`${i.deal.id}|${i.action.id}`} i={i} prod={prod} quiet={quiet} onOpen={() => show(i)} />)}</ol>;
+  const list = (items: QueueItem[], quiet = false) => <ol className={s.rows}>{items.map(i => <QueueRow key={`${i.deal.id}|${itemKey(i.action)}`} i={i} prod={prod} quiet={quiet} onOpen={() => show(i)} />)}</ol>;
   const dated = desk.dated.filter(inFilter(f)), undated = desk.undated.filter(inFilter(f)), queueLike = ['action', 'notes', 'mods', 'approved'].includes(f), warn = desk.waiting.filter(dueWarning);
   const ledger = f === 'posted' ? desk.deals.filter(d => settleCredits(d.credits).rows.some(c => (c.month ?? c.period) === month?.month)) : desk.deals;
 
@@ -152,8 +152,8 @@ function CaseDrawer({ deal, prod, say, onChecklist, onReply }: { deal: Deal; pro
 
         <h3>Needs you {todo.length > 0 && <span className={s.count}>{todo.length}</span>}</h3>
         {todo.length === 0 && <p className={s.muted}>{waiting.length ? 'Nothing right now. Your part is done on what is open.' : 'Nothing open.'}</p>}
-        {todo.map(i => <Item key={i.action.id} i={i} deal={deal} prod={prod} say={say} onChecklist={onChecklist} onReply={onReply} />)}
-        {waiting.length > 0 && <><h3>Waiting for the carrier <span className={s.count2}>{waiting.length}</span></h3>{waiting.map(i => <Item key={i.action.id} i={i} deal={deal} prod={prod} say={say} onChecklist={onChecklist} onReply={onReply} />)}</>}
+        {todo.map(i => <Item key={itemKey(i.action)} i={i} deal={deal} prod={prod} say={say} onChecklist={onChecklist} onReply={onReply} />)}
+        {waiting.length > 0 && <><h3>Waiting for the carrier <span className={s.count2}>{waiting.length}</span></h3>{waiting.map(i => <Item key={itemKey(i.action)} i={i} deal={deal} prod={prod} say={say} onChecklist={onChecklist} onReply={onReply} />)}</>}
 
         <h3>Milestones</h3>
         <ol className={s.track}>{ms.map(m => <li key={m.id} className={m.at ? s.done : ''}><span className={s.dot} aria-hidden /><span className={s.ml}>{m.label}</span>
@@ -169,7 +169,7 @@ function CaseDrawer({ deal, prod, say, onChecklist, onReply }: { deal: Deal; pro
           : <p className={s.muted}>No ICM row read for this policy.</p>}
 
         {deal.requests.some(r => r.origin === 'spotter') && <><h3>Spotter suggestions</h3>{deal.requests.filter(r => r.origin === 'spotter').map(r => <div key={r.id} className={s.reqhold}><b>A suggestion, not a carrier request</b> {'\u00b7'} {r.forms.join(', ')}. Only send it if underwriting asks.</div>)}</>}
-        {closed.length > 0 && <><h3>Cleared</h3>{closed.map(a => <div key={a.id} className={s.cleared}><Kind a={a} /> {a.summary} {'\u00b7'} cleared {shortDay(a.clearedAt!)} <Src id={a.source} />{a.kind === 'mod' && mods.some(m => m.board.modId === a.id) && <button className="linkish" onClick={() => setView({ modId: a.id })}>Open</button>}</div>)}</>}
+        {closed.length > 0 && <><h3>Cleared</h3>{closed.map(a => <div key={itemKey(a)} className={s.cleared}><Kind a={a} /> {a.summary} {'\u00b7'} cleared {shortDay(a.clearedAt!)} <Src id={a.source} />{a.kind === 'mod' && mods.some(m => m.board.modId === a.id) && <button className="linkish" onClick={() => setView({ modId: a.id })}>Open</button>}</div>)}</>}
 
         <h3>History</h3>
         <ol className={s.hist}>{caseHistory(deal, mods).map((h, n) => <li key={n}><span className={s.hd}>{shortDay(h.at)}</span><Src id={h.source} /><span>{h.text}</span>{h.seenAt - h.at > 86_400_000 && <span className={s.sub}>read {shortDay(h.seenAt)}</span>}</li>)}</ol>
@@ -182,13 +182,13 @@ function CaseDrawer({ deal, prod, say, onChecklist, onReply }: { deal: Deal; pro
 const EAPP = ['Open the application in eApp and find what is missing.', 'Go over it with the client before anything is signed.', 'Get the signature in eApp.', 'Leave the AWS item open until AWS shows it cleared.'];
 
 function Item({ i, deal, prod, say, onChecklist, onReply }: { i: QueueItem; deal: Deal; prod: Production; say: Say; onChecklist: (noteId: string) => void; onReply: (a: ActionItem) => void }) {
-  const a = i.action, { today, desk } = prod, src = desk.sources.find(x => x.source === a.source), done = isWaiting(a);
-  const reqs = deal.requests.filter(r => r.noteId === a.id && r.origin === 'carrier').filter((r, n, xs) => xs.findIndex(x => x.id === r.id) === n), review = (id: string) => desk.reviews.get(requestKey(deal.id, id));
+  const a = i.action, { today, desk } = prod, src = desk.sources.find(x => x.source === a.source), done = isDone(deal, a), left = leftToAnswer(deal, a);
+  const reqs = deal.requests.filter(r => a.source === 'aws' && r.noteId === a.id && r.origin === 'carrier').filter((r, n, xs) => xs.findIndex(x => x.id === r.id) === n), review = (id: string) => desk.reviews.get(requestKey(deal.id, id));
   const offered = reqs.some(r => review(r.id)?.ok), started = prod.checklists[`${deal.id}|${a.id}`], writes = a.kind === 'salesNote' || a.kind === 'uwFollowUp';
-  const finish = (label: string, ask: string) => <ProofLine label={label} ask={ask} button="I finished this" onSave={note => { prod.changeDeal(deal.id, (d, at) => markHandled(d, a.id, { at, by: prod.agent, note })); say(`Recorded. It stays open until ${SOURCE_LABEL[a.source]} confirms.`); }} />;
+  const finish = (label: string, ask: string) => <ProofLine label={label} ask={ask} button="I finished this" onSave={note => { prod.changeDeal(deal.id, (d, at) => markHandled(d, a, { at, by: prod.agent, note, requests: allRequests(deal, a) })); say(`Recorded. It stays open until ${SOURCE_LABEL[a.source]} confirms.`); }} />;
   let act: ReactNode = null;
   if (a.kind === 'mod') act = <button className="btn primary" onClick={() => prod.setView({ modId: a.id })}>{done ? 'Open this MOD' : 'Open letter and response'}</button>;
-  else if (done) act = <button className="linkish" onClick={() => prod.changeDeal(deal.id, d => unmarkHandled(d, a.id))}>Undo, I haven&rsquo;t finished it</button>;
+  else if (done) act = <button className="linkish" onClick={() => prod.changeDeal(deal.id, d => unmarkHandled(d, a))}>Undo, I haven&rsquo;t finished it</button>;
   else if (a.kind === 'questionnaire' && (offered || started)) act = <button className="btn primary" onClick={() => onChecklist(a.id)}>{started ? 'Continue the questionnaire steps' : 'Review questionnaire'}</button>;
   else if (writes) act = <button className="btn primary" onClick={() => onReply(a)}>{a.respondedAt ? 'Open the draft reply' : 'Draft a reply for the AWS note'}</button>;
   return <div className={s.item}>
@@ -198,13 +198,14 @@ function Item({ i, deal, prod, say, onChecklist, onReply }: { i: QueueItem; deal
     {i.flags.map(f => <div key={f.reason} className={s.reqhold}><b>Needs a look.</b> {FLAG_TEXT[f.reason]}</div>)}
     {a.missingSince && <div className={s.reqhold}>Not on the latest list since {shortDay(a.missingSince)}. That does not mean it&rsquo;s cleared.</div>}
     {done && a.handled && <div className={s.okline}>You recorded this {when(a.handled.at, today)}: {a.handled.note}. Waiting for {SOURCE_LABEL[a.source]} to confirm.</div>}
-    {!done && a.respondedAt && <div className={s.okline}>Response prepared {when(a.respondedAt, today)}. Still yours to finish.</div>}
-    {reqs.map(r => { const v = review(r.id)!; return <div key={r.id} className={v.ok ? s.reqok : s.reqhold}><b>{v.ok ? 'Carrier request' : 'Held for you to check'}</b> {'\u00b7'} {r.forms.join(', ')}{!v.ok && <>. {v.detail}</>}</div>; })}
+    {left.length > 0 && <div className={s.reqhold}><b>Part of this note is still open.</b> You recorded an answer {when(a.handled!.at, today)}, and it did not cover {left.map(r => r.forms.join(', ') || 'a request with no form named').join(', ')}.</div>}
+    {!done && !left.length && a.respondedAt && <div className={s.okline}>Response prepared {when(a.respondedAt, today)}. Still yours to finish.</div>}
+    {reqs.map(r => { const v = review(r.id)!; if (a.handled?.requests?.includes(requestMark(r)) && (done || left.length)) return <div key={r.id} className={s.reqok}><b>Answered</b> {'\u00b7'} {r.forms.join(', ')}</div>; return <div key={r.id} className={v.ok ? s.reqok : s.reqhold}><b>{v.ok ? 'Carrier request' : 'Held for you to check'}</b> {'\u00b7'} {r.forms.join(', ')}{!v.ok && <>. {v.detail}</>}</div>; })}
     {a.kind === 'eapp' && !done && <ol className={s.steps}>{EAPP.map(x => <li key={x}>{x}</li>)}</ol>}
     {a.kind !== 'icmCheck' && <div className={s.iact}>{act}</div>}
     {!done && (a.kind === 'conservation' || a.kind === 'eapp' || a.kind === 'delivery') && finish('When you\u2019ve done your part', a.kind === 'conservation' ? 'What you did, for example: new draft date set' : 'What shows it, for example: signed in eApp')}
     {!done && a.kind === 'questionnaire' && !offered && !started && finish('If you handled it another way', 'What you did')}
-    {a.kind !== 'mod' && a.kind !== 'icmCheck' && <details className={s.pretend}><summary>Preview only</summary><button className="btn sm" onClick={() => { prod.pretendCleared(deal.id, a.id); say('Made-up clearance applied in this preview.'); }}>Pretend {SOURCE_LABEL[a.source]} clears it</button></details>}
+    {a.kind !== 'mod' && a.kind !== 'icmCheck' && <details className={s.pretend}><summary>Preview only</summary><button className="btn sm" onClick={() => { prod.pretendCleared(deal.id, a); say('Made-up clearance applied in this preview.'); }}>Pretend {SOURCE_LABEL[a.source]} clears it</button></details>}
   </div>;
 }
 
@@ -220,21 +221,22 @@ const Q_STEPS: { id: 'reviewed' | 'delivered' | 'thread'; title: string; body: s
 function QuestionnaireCheck({ dealId, noteId, prod, agentName, say, onClose }: { dealId: string; noteId: string; prod: Production; agentName: string; say: Say; onClose: () => void }) {
   const key = `${dealId}|${noteId}`, list = prod.checklists[key], deals = prod.desk.deals, [sure, setSure] = useState(false);
   const fresh = openTicket(deals, dealId, noteId, prod.agent), ticket = list?.ticket ?? fresh, deal = deals.find(d => d.id === dealId), good = !!ticket && ticketStillGood(ticket, deals, prod.agent);
-  const heldBack = (deal?.requests ?? []).filter(r => r.noteId === noteId).map(r => ({ r, v: prod.desk.reviews.get(requestKey(dealId, r.id)) })).filter(x => x.v && !x.v.ok);
+  const aws = deal?.actions.find(a => a.id === noteId && a.source === 'aws' && (a.kind === 'questionnaire' || a.kind === 'salesNote'));
+  const heldBack = (deal?.requests ?? []).filter(r => r.noteId === noteId && !(aws?.handled?.requests ?? []).includes(requestMark(r))).map(r => ({ r, v: prod.desk.reviews.get(requestKey(dealId, r.id)) })).filter(x => x.v && !x.v.ok);
   if (!ticket) return <Popup title="Questionnaire request" onClose={onClose}><p>This request can&rsquo;t be opened any more. It was cleared, handled or changed.</p><div className={s.iact}><button className="btn" onClick={onClose}>Close</button></div></Popup>;
   const next = list && Q_STEPS.find(x => !list.steps[x.id]);
   const record = (id: (typeof Q_STEPS)[number]['id'], note: string) => {
-    if (!list || !ticketStillGood(list.ticket, deals, prod.agent)) return;   // checked again right before anything is recorded
+    if (!list || !aws || !ticketStillGood(list.ticket, deals, prod.agent)) return;   // checked again right before anything is recorded
     const steps: Checklist['steps'] = { ...list.steps, [id]: { at: Date.now(), note } };
     prod.setChecklist(key, { ...list, steps });
-    if (id === 'reviewed') prod.changeDeal(dealId, (d, at) => markResponded(d, noteId, at));
-    if (Q_STEPS.every(x => steps[x.id])) { prod.changeDeal(dealId, (d, at) => markHandled(d, noteId, { at, by: prod.agent, note })); prod.setChecklist(key, null); say('All three steps recorded. Waiting for AWS to confirm.'); onClose(); }
+    if (id === 'reviewed') prod.changeDeal(dealId, (d, at) => markResponded(d, aws, at));
+    if (Q_STEPS.every(x => steps[x.id])) { prod.changeDeal(dealId, (d, at) => markHandled(d, aws, { at, by: prod.agent, note, requests: ticket.requests })); prod.setChecklist(key, null); say(ticket.leftOut.length ? 'All three steps recorded. Another request on this note still needs you.' : 'All three steps recorded. Waiting for AWS to confirm.'); onClose(); }
   };
   return <Popup title="Questionnaire request" onClose={onClose}>
     <dl className={s.match}><dt>Client</dt><dd>{ticket.insured}</dd><dt>Application</dt><dd className={s.mono}>{ticket.appNumber}</dd><dt>Policy</dt><dd className={s.mono}>{ticket.policyNumber ?? 'Not read yet'}</dd>
       <dt>Writing agent</dt><dd>{agentName} ({ticket.writerId})</dd><dt>Forms asked for</dt><dd>{ticket.forms.map(formTitle).join(', ')}</dd><dt>From</dt><dd>AWS sales note, carrier request</dd></dl>
     {heldBack.length > 0 && <div className={s.reqhold}><b>Not included</b> {'\u00b7'} {heldBack.map(({ r, v }) => `${r.forms.join(', ')}: ${(v as { detail: string }).detail}`).join(' ')}</div>}
-    {!good && <Holds holds={[{ code: 'changed', detail: 'The client, note, forms or agent changed after you confirmed this. Start again from the note.' }]} />}
+    {!good && <Holds holds={[{ code: 'changed', detail: 'Something on this note changed after you confirmed it: the client, agent, forms, or a request that was added. Start again from the note.' }]} />}
     {!list ? <>
       <label className={s.chk}><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> The client, application and forms match the note</label>
       <p className={s.sub}>After this the client and forms are locked. To change them, start again from the note.</p>
@@ -248,17 +250,17 @@ function QuestionnaireCheck({ dealId, noteId, prod, agentName, say, onClose }: {
 
 /** The normal route for an underwriter question is a reply on the same AWS sales note, not a separate email. */
 function ReplyDraft({ dealId, action, prod, agentName, say, onClose }: { dealId: string; action: ActionItem; prod: Production; agentName: string; say: Say; onClose: () => void }) {
-  const deal = prod.desk.deals.find(d => d.id === dealId)!, key = `${dealId}|${action.id}|reply`, now = deal.actions.find(a => a.id === action.id);
+  const deal = prod.desk.deals.find(d => d.id === dealId)!, key = `${dealId}|${action.id}|reply`, now = deal.actions.find(a => sameItem(a, action));
   const text = (prod.work[key] as string | undefined) ?? (action.kind === 'uwFollowUp' ? `Following up on my last reply for ${deal.insured}, application ${deal.appNumber}. Is anything else needed?\n\n${agentName}`
     : `Reply about ${deal.insured}, application ${deal.appNumber}:\n\n[Write what the client told you.]\n\n${agentName}`), blank = /\[[^\]]+\]/.test(text);
-  useEffect(() => { if (!now || !isOpen(now) || isWaiting(now)) onClose(); }, [now, onClose]);
+  useEffect(() => { if (!now || !isOpen(now) || isDone(deal, now)) onClose(); }, [deal, now, onClose]);
   return <Popup title="Reply for the AWS note" onClose={onClose}>
     <div className={s.dest}><span>Goes to</span><b>AWS {'\u203a'} {deal.appNumber} {'\u203a'} the same sales note {'\u203a'} General Notes</b></div>
     <p className={s.reqok}>{action.summary}</p>
     <textarea className={s.draft} rows={8} value={text} aria-label="Your reply" data-first onChange={e => prod.put(key, e.target.value)} />
     {blank && <p className={s.warnline}>Fill in the part in [brackets] first.</p>}
-    <div className={s.iact}><button className="btn primary" disabled={blank} onClick={() => { prod.changeDeal(dealId, (d, at) => markResponded(d, action.id, at)); void navigator.clipboard?.writeText(text).catch(() => {}); say('Saved and copied. Paste it into the AWS note yourself.'); }}>Save and copy</button></div>
-    {now?.respondedAt && <ProofLine label="I posted it on the AWS note" ask="What shows it, for example: posted 2:10 PM" button="Record it" onSave={note => { prod.changeDeal(dealId, (d, at) => markHandled(d, action.id, { at, by: prod.agent, note })); say('Recorded. Waiting for AWS to confirm.'); onClose(); }} />}
+    <div className={s.iact}><button className="btn primary" disabled={blank} onClick={() => { prod.changeDeal(dealId, (d, at) => markResponded(d, action, at)); void navigator.clipboard?.writeText(text).catch(() => {}); say('Saved and copied. Paste it into the AWS note yourself.'); }}>Save and copy</button></div>
+    {now?.respondedAt && <ProofLine label="I posted it on the AWS note" ask="What shows it, for example: posted 2:10 PM" button="Record it" onSave={note => { prod.changeDeal(dealId, (d, at) => markHandled(d, action, { at, by: prod.agent, note, requests: allRequests(deal, action) })); say('Recorded. Waiting for AWS to confirm.'); onClose(); }} />}
     <p className={s.sub}>Dispatch does not post or email this.</p>
   </Popup>;
 }

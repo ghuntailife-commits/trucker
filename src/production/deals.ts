@@ -41,7 +41,11 @@ export const ACTION_LABEL: Record<ActionKind, string> = {
 const KIND_RANK: Record<ActionKind, number> = { salesNote: 0, questionnaire: 0, conservation: 1, mod: 2, uwFollowUp: 3, eapp: 4, delivery: 5, icmCheck: 6 };
 
 /** The agent says they did it on the carrier's side. That means waiting for the source, never cleared. */
-export interface HandledNote { at: number; by: string; note: string; revision: number | null }
+export interface HandledNote {
+  at: number; by: string; note: string; revision: number | null;
+  /** The questionnaire requests this answer covered (see requestMark). A request that isn't here still needs the agent. */
+  requests?: readonly string[];
+}
 
 /**
  * An open requirement. `clearedAt` needs its own evidence: a response we drafted, a ticked box or the item dropping off a
@@ -78,8 +82,13 @@ export interface Credit {
   id?: string; revision?: number | null; month?: string; postedAt?: number | null;
 }
 
+/** Names one item. The number alone is not enough: an AWS note and a MOD can carry the same one. */
+export type ItemRef = Pick<ActionItem, 'id' | 'source' | 'kind'>;
+export const sameItem = (a: ItemRef, b: ItemRef) => a.id === b.id && a.source === b.source && a.kind === b.kind;
+export const itemKey = (a: ItemRef) => `${a.source}|${a.kind}|${a.id}`;
+
 /** A person has to look: two copies disagree, or something newer showed up after clearance. */
-export interface Flag { id: string; reason: SettleReason }
+export interface Flag extends ItemRef { reason: SettleReason }
 export const FLAG_TEXT: Record<SettleReason, string> = {
   conflictingRows: 'Two readings of this item disagree. The earlier date is shown until you check.',
   newerAfterClearance: 'A newer version showed up after this was cleared. Check if the carrier wants something new.',
@@ -100,17 +109,31 @@ export const isOpen = (a: ActionItem) => !a.clearedAt;
 /** Open, but the agent's part is done for the version now on file. */
 export const isWaiting = (a: ActionItem) => isOpen(a) && !!a.handled && (a.handled.revision ?? 0) >= (a.revision ?? 0);
 
+const tidy = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+/** What one request asked for. If the source changes it, that is a new request. */
+export const requestMark = (r: QuestionnaireRequest) => JSON.stringify([r.id, r.appNumber, r.writerId, tidy(r.insured), r.wording, r.forms.map(tidy).sort()]);
+/** Every carrier request on one AWS note, repeats once. */
+const noteRequests = (d: Deal, noteId: string) => d.requests.filter(r => r.noteId === noteId && r.origin === 'carrier' && r.agentId === d.agentId)
+  .filter((r, i, all) => all.findIndex(x => requestMark(x) === requestMark(r)) === i);
+/** Requests on this item that the recorded answer did not cover. They keep the note in the queue. */
+export const leftToAnswer = (d: Deal, a: ActionItem): QuestionnaireRequest[] =>
+  isWaiting(a) && a.source === 'aws' && a.handled!.requests ? noteRequests(d, a.id).filter(r => !a.handled!.requests!.includes(requestMark(r))) : [];
+/** The agent's part is done, and nothing on the same note was left out of it. */
+export const isDone = (d: Deal, a: ActionItem) => isWaiting(a) && !leftToAnswer(d, a).length;
+
 // ---------- Settling: one answer whatever order the copies arrived in ----------
 
 /** Merge repeated copies of the same item, so a stale copy can't bring a cleared item back. Safe to run twice. */
 export function settle(d: Deal): Deal {
-  const { rows, review } = settleRows(d.actions);
+  const { rows } = settleRows(d.actions);
+  // Settled per source and kind, so a flag names the exact item and never one that only shares its number.
+  const review: Flag[] = rows.flatMap(({ id, source, kind }) => settleRows(d.actions.filter(a => sameItem(a, { id, source, kind }))).review.map(({ reason }) => ({ id, source, kind, reason })));
   const actions = rows.map(r => {
-    const notes = d.actions.filter(a => a.id === r.id && a.kind === r.kind && a.source === r.source && a.handled).map(a => a.handled!);
+    const notes = d.actions.filter(a => sameItem(a, r) && a.handled).map(a => a.handled!);
     const last = notes.sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0) || b.at - a.at)[0];
     return last ? { ...r, handled: last } : r;
   });
-  const flags = [...(d.flags ?? []), ...review].filter((f, i, all) => all.findIndex(x => x.id === f.id && x.reason === f.reason) === i);
+  const flags = [...(d.flags ?? []), ...review].filter((f, i, all) => all.findIndex(x => sameItem(x, f) && x.reason === f.reason) === i);
   return { ...d, actions, ...(flags.length ? { flags } : {}) };
 }
 
@@ -271,11 +294,11 @@ function icmCheck(d: Deal, sources: SourceCheck[]): ActionItem | null {
 /** Every open item on one deal, split by whose turn it is. */
 export function dealItems(deal: Deal, sources: SourceCheck[], startOfToday: number, tz = ET): { todo: QueueItem[]; waiting: QueueItem[] } {
   const d = settle(deal);
-  const item = (action: ActionItem): QueueItem => ({ deal: d, action, urgency: urgency(action.dueAt, startOfToday, tz), flags: (d.flags ?? []).filter(f => f.id === action.id) });
+  const item = (action: ActionItem): QueueItem => ({ deal: d, action, urgency: urgency(action.dueAt, startOfToday, tz), flags: (d.flags ?? []).filter(f => sameItem(f, action)) });
   const open = d.actions.filter(isOpen), check = icmCheck(d, sources);
   return {
-    todo: [...open.filter(a => !isWaiting(a)), ...(check ? [check] : [])].map(item).sort(byUrgency),
-    waiting: open.filter(isWaiting).map(item).sort(byUrgency),
+    todo: [...open.filter(a => !isDone(d, a)), ...(check ? [check] : [])].map(item).sort(byUrgency),
+    waiting: open.filter(a => isDone(d, a)).map(item).sort(byUrgency),
   };
 }
 
@@ -332,7 +355,6 @@ export const formTitle = (id: string) => FORMS.find(f => f.id === id)?.title ?? 
 export type HoldReason = 'otherAgent' | 'wrongDeal' | 'wrongWriter' | 'identity' | 'noteClosed' | 'noteConflict' | 'unclear' | 'unsupported' | 'duplicate';
 export type Review = { ok: true; forms: string[]; deal: Deal; note: ActionItem } | { ok: false; reason: HoldReason; detail: string };
 
-const tidy = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 const held = (reason: HoldReason, detail: string): Review => ({ ok: false, reason, detail });
 
 /**
@@ -350,8 +372,8 @@ export function reviewRequest(req: QuestionnaireRequest, parent: Deal, agentId: 
   const notes = deal.actions.filter(a => a.id === req.noteId && a.source === 'aws' && (a.kind === 'questionnaire' || a.kind === 'salesNote'));
   if (notes.length !== 1) return held('noteClosed', 'The AWS note this came from is not on this application.');
   if (!isOpen(notes[0])) return held('noteClosed', 'AWS already cleared the note this came from.');
-  if (isWaiting(notes[0])) return held('noteClosed', 'You already handled this note. Waiting for AWS to confirm.');
-  if (deal.flags?.some(f => f.id === req.noteId)) return held('noteConflict', FLAG_TEXT.conflictingRows);
+  if (isWaiting(notes[0]) && !leftToAnswer(deal, notes[0]).some(r => requestMark(r) === requestMark(req))) return held('noteClosed', 'You already handled this note. Waiting for AWS to confirm.');
+  if (deal.flags?.some(f => sameItem(f, notes[0]))) return held('noteConflict', FLAG_TEXT.conflictingRows);
   if (req.wording !== 'explicit') return held('unclear', 'The note does not clearly ask for a questionnaire.');
   const unknown = req.forms.filter(w => !formFor(w));
   if (!req.forms.length || unknown.length) return held('unsupported', unknown.length ? `No exact form in Dispatch for: ${unknown.join(', ')}.` : 'The note does not name a form.');
@@ -386,6 +408,8 @@ export function reviewAll(deals: Deal[], agentId: string) {
 /** What the agent confirmed, frozen. The checklist shows only this, and it is checked again before anything is recorded. */
 export interface QuestionnaireTicket {
   readonly dealId: string; readonly noteId: string; readonly noteRevision: number | null; readonly requestIds: readonly string[]; readonly forms: readonly string[];
+  /** Exactly what was confirmed, and the other requests on the note that this does not answer. */
+  readonly requests: readonly string[]; readonly leftOut: readonly string[];
   readonly agentId: string; readonly writerId: string; readonly appNumber: string; readonly policyNumber: string | null; readonly insured: string;
 }
 export function openTicket(deals: Deal[], dealId: string, noteId: string, agentId: string): QuestionnaireTicket | null {
@@ -393,29 +417,49 @@ export function openTicket(deals: Deal[], dealId: string, noteId: string, agentI
   if (!deal) return null;
   const good = deal.requests.filter(r => r.noteId === noteId).flatMap(r => { const v = reviews.get(requestKey(dealId, r.id)); return v?.ok ? [{ r, v }] : []; });
   if (!good.length) return null;
-  return Object.freeze({ dealId, noteId, noteRevision: good[0].v.note.revision ?? null, requestIds: Object.freeze([...new Set(good.map(x => x.r.id))]),
+  const requests = [...new Set(good.map(x => requestMark(x.r)))].sort(), before = good[0].v.note.handled, answered = isWaiting(good[0].v.note) ? before?.requests ?? [] : [];
+  const leftOut = noteRequests(deal, noteId).map(requestMark).filter(m => !requests.includes(m) && !answered.includes(m)).sort();
+  return Object.freeze({ dealId, noteId, noteRevision: good[0].v.note.revision ?? null, requestIds: Object.freeze([...new Set(good.map(x => x.r.id))]), requests: Object.freeze(requests), leftOut: Object.freeze(leftOut),
     forms: Object.freeze([...new Set(good.flatMap(x => x.v.forms))]), agentId, writerId: deal.writerId!, appNumber: deal.appNumber, policyNumber: deal.policyNumber ?? null, insured: deal.insured });
 }
-/** Still exactly what was confirmed? Anything different (client, writer, note, forms, assignment) means start again. */
+/** Still exactly what was confirmed? Anything different (client, writer, note, forms, assignment, another request on the note) means start again. */
 export const ticketStillGood = (t: QuestionnaireTicket, deals: Deal[], agentId: string) => JSON.stringify(openTicket(deals, t.dealId, t.noteId, agentId)) === JSON.stringify(t);
 
 // ---------- Changes ----------
 
-const onItem = (d: Deal, actionId: string, f: (a: ActionItem) => ActionItem): Deal => ({ ...d, actions: d.actions.map(a => (a.id === actionId ? f(a) : a)) });
+/** One item, named in full. A bare number is only taken when nothing else on the deal shares it. */
+type Which = string | ItemRef;
+const find = (d: Deal, which: Which): ItemRef | null => {
+  if (typeof which !== 'string') return which;
+  const fits = d.actions.filter(a => a.id === which);
+  return fits.length && fits.every(a => sameItem(a, fits[0])) ? fits[0] : null;
+};
+const onItem = (d: Deal, which: Which, f: (a: ActionItem) => ActionItem): Deal => {
+  const ref = find(d, which);
+  return ref ? { ...d, actions: d.actions.map(a => (sameItem(a, ref) ? f(a) : a)) } : d;
+};
 
 /** Close one item only when its own clearance is recorded. Returns a new deal. */
-export const clearAction = (d: Deal, actionId: string, at: number): Deal => onItem(d, actionId, a => ({ ...a, clearedAt: at }));
+export const clearAction = (d: Deal, which: Which, at: number): Deal => onItem(d, which, a => ({ ...a, clearedAt: at }));
 
 /** Record that a response was prepared (preview). It is still the agent's to finish. */
-export const markResponded = (d: Deal, actionId: string, at: number): Deal => onItem(d, actionId, a => ({ ...a, respondedAt: at }));
+export const markResponded = (d: Deal, which: Which, at: number): Deal => onItem(d, which, a => ({ ...a, respondedAt: at }));
 
-/** The agent did it outside Dispatch. The item leaves the action count and waits for the source to confirm. */
-export const markHandled = (d: Deal, actionId: string, h: Omit<HandledNote, 'revision'>): Deal => {
-  const revision = settle(d).actions.find(a => a.id === actionId)?.revision ?? null;
-  return onItem(d, actionId, a => ({ ...a, handled: { ...h, revision } }));
+/**
+ * The agent did it outside Dispatch. The item leaves the action count and waits for the source to confirm, unless the note
+ * holds another request this did not answer. `requests` names what was answered. Without it, only the ones Dispatch could offer count.
+ */
+export const markHandled = (d: Deal, which: Which, h: Omit<HandledNote, 'revision'>): Deal => {
+  const ref = find(d, which), s = settle(d), now = ref && s.actions.find(a => sameItem(a, ref));
+  if (!now) return d;
+  const revision = now.revision ?? null, earlier = isWaiting(now) ? now.handled!.requests ?? [] : [], reviews = reviewAll([s], d.agentId);
+  const requests = now.source !== 'aws' ? undefined : [...new Set([...earlier, ...(h.requests ?? noteRequests(s, now.id).filter(r => reviews.get(requestKey(d.id, r.id))?.ok).map(requestMark))])];
+  return onItem(d, now, a => ({ ...a, handled: { ...h, revision, ...(requests ? { requests } : {}) } }));
 };
 /** Take that back (tapped by mistake). */
-export const unmarkHandled = (d: Deal, actionId: string): Deal => onItem(d, actionId, a => ({ ...a, handled: null }));
+export const unmarkHandled = (d: Deal, which: Which): Deal => onItem(d, which, a => ({ ...a, handled: null }));
+/** Every carrier request on a note, for an answer the agent gave about the whole note. */
+export const allRequests = (d: Deal, a: ItemRef): string[] => (a.source === 'aws' ? noteRequests(d, a.id).map(requestMark) : []);
 
 // ---------- History ----------
 

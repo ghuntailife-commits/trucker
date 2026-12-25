@@ -3,7 +3,7 @@
 // the same queue and nothing resets when the agent moves between them. A reload starts the made-up data over.
 // Nothing here reads a real source, stores, sends or submits.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearAction, type Deal, type QuestionnaireTicket } from '../../src/production/deals';
+import { clearAction, type Deal, type ItemRef, type QuestionnaireTicket } from '../../src/production/deals';
 import { buildDesk, productionSummary, type Desk, type ProductionFilter, type ProductionSummary, type ProductionTarget } from '../../src/production/desk';
 import { emptyBoard, receive, recordMissing, standing, type CarrierOutcome, type Hold, type ModBoard, type Result, type StatusEvidence } from '../../src/production/modWorkflow';
 import { attachSampleLetters, sampleBoard, sampleDeals, sampleSources, sampleStatus } from '../../src/production/sample';
@@ -24,7 +24,7 @@ export interface Production {
   changeDeal: (id: string, f: (d: Deal, at: number) => Deal) => void;
   /** Run one MOD step. Returns the reasons when it is refused. */
   mod: (f: (b: ModBoard, at: number) => Result | Promise<Result>) => Promise<Hold[]>;
-  pretend: (caseId: string, what: Pretend) => Promise<void>; pretendCleared: (dealId: string, actionId: string) => void;
+  pretend: (caseId: string, what: Pretend) => Promise<void>; pretendCleared: (dealId: string, item: ItemRef) => void;
   /** Text still being typed, kept while moving around. */
   work: Record<string, unknown>; put: (key: string, value: unknown) => void;
   checklists: Record<string, Checklist>; setChecklist: (key: string, c: Checklist | null) => void;
@@ -88,7 +88,7 @@ export function useProduction(agent: string, clock: number, on: boolean, goTo: (
   const status = useMemo(() => (on ? sampleStatus(born, TZ) : []), [on, born]);
   return {
     on, agent, now, today, desk, summary, status, view, setView, from, open, back, leave, changeDeal, mod, pretend, work, checklists,
-    pretendCleared: (dealId, actionId) => changeDeal(dealId, (d, at) => clearAction(d, actionId, at)),
+    pretendCleared: (dealId, item) => changeDeal(dealId, (d, at) => clearAction(d, item, at)),
     put: (key, value) => setWork(w => ({ ...w, [key]: value })),
     setChecklist: (key, c) => setLists(x => { const { [key]: _old, ...rest } = x; return c ? { ...rest, [key]: c } : rest; }),
   };

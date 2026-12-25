@@ -168,7 +168,7 @@ describe('Handled is waiting, never cleared', () => {
   });
   it('settling twice changes nothing and keeps the flag', () => {
     const d = settle({ ...acceptance(), actions: [acceptance().actions[0], { ...acceptance().actions[0], dueAt: at(1) }] });
-    expect(d.flags).toEqual([{ id: 'mod', reason: 'conflictingRows' }]);
+    expect(d.flags).toEqual([{ id: 'mod', source: 'mods', kind: 'mod', reason: 'conflictingRows' }]);
     expect(settle(d)).toEqual(d);
     expect(queue([d], ok, today)[0].flags).toHaveLength(1);
   });
