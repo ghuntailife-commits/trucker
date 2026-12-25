@@ -24,10 +24,15 @@ export type GmailGet = (path: string, query: Query) => Promise<{ status: number;
 export const META_HEADERS = ['From', 'Sender', 'To', 'Cc', 'Subject', 'Message-ID', 'Authentication-Results', 'Auto-Submitted'];
 
 type Obj = Record<string, unknown>;
-const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? x as Obj : {});
-const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-const str = (x: unknown) => (typeof x === 'string' && x ? x : null);
-const need = (x: unknown): string => { const s = str(x); if (!s) throw new ReaderError('malformed'); return s; };
+const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
+const bad = (): never => { throw new ReaderError('malformed'); };
+/** Strict on purpose: an answer that isn't exactly the documented shape must never look like "nothing new". */
+const obj = (x: unknown): Obj => (isObj(x) ? x : bad());
+const text = (x: unknown): string => (typeof x === 'string' && x ? x : bad());
+const list = (x: unknown): unknown[] => (x === undefined ? [] : Array.isArray(x) ? x : bad());
+/** Gmail's mailbox position: a whole number as text. */
+const position = (x: unknown): string => { const s = text(x); return /^\d{1,20}$/.test(s) ? s : bad(); };
+const next = (x: unknown, current: string | null): string | null => { if (x === undefined) return null; const s = text(x); return s === current ? bad() : s; };
 
 export function gmailReader(get: GmailGet): GmailReader {
   async function call(path: string, query: Query, on404: ReaderCode | null): Promise<Obj | null> {
@@ -43,26 +48,36 @@ export function gmailReader(get: GmailGet): GmailReader {
   return {
     async profile() {
       const j = await call('profile', {}, 'failed');
-      return { address: need(j!.emailAddress).toLowerCase(), historyId: need(j!.historyId) };
+      return { address: text(j!.emailAddress).toLowerCase(), historyId: position(j!.historyId) };
     },
     async list({ labelId, after, pageSize, pageToken }) {
       const j = await call('messages', { labelIds: [labelId], q: `after:${Math.floor(after / 1000)}`, maxResults: String(pageSize), includeSpamTrash: 'false', ...paged(pageToken) }, 'failed');
-      return { ids: arr(j!.messages).map(m => need(obj(m).id)), nextPageToken: str(j!.nextPageToken) };
+      // Gmail leaves `messages` out when there are none, but still gives its estimate.
+      if (j!.messages === undefined && typeof j!.resultSizeEstimate !== 'number') bad();
+      return { ids: list(j!.messages).map(m => text(obj(m).id)), nextPageToken: next(j!.nextPageToken, pageToken) };
     },
     async history({ labelId, start, pageSize, pageToken }) {
       const j = await call('history', { labelId, startHistoryId: start, historyTypes: ['messageAdded', 'labelAdded'], maxResults: String(pageSize), ...paged(pageToken) }, 'historyExpired');
-      const ids = arr(j!.history).flatMap(h => [...arr(obj(h).messagesAdded), ...arr(obj(h).labelsAdded)]).map(x => need(obj(obj(x).message).id));
-      return { ids: [...new Set(ids)], nextPageToken: str(j!.nextPageToken), historyId: need(j!.historyId) };
+      const historyId = position(j!.historyId);
+      if (BigInt(historyId) < BigInt(position(start))) bad();
+      const ids = list(j!.history).map(obj).flatMap(h => {
+        position(h.id);
+        const changes = [...list(h.messagesAdded), ...list(h.labelsAdded)].map(x => text(obj(obj(x).message).id));
+        // A change we didn't ask about still names its messages. Looking at one too many is harmless, missing one is not.
+        return changes.length || h.messagesDeleted || h.labelsRemoved ? changes : list(h.messages).map(m => text(obj(m).id));
+      });
+      return { ids: [...new Set(ids)], nextPageToken: next(j!.nextPageToken, pageToken), historyId };
     },
     async message(id, format) {
       const j = await call(`messages/${encodeURIComponent(id)}`, format === 'full' ? { format } : { format, metadataHeaders: META_HEADERS }, null);
       if (!j) return null;
-      const at = Number(j.internalDate);
-      if (j.id !== id || !Number.isFinite(at) || at <= 0) throw new ReaderError('malformed');
-      return { id, at, labelIds: arr(j.labelIds).filter((x): x is string => typeof x === 'string'), payload: obj(j.payload) as GmailPart };
+      const at = Number(text(j.internalDate)), payload = obj(j.payload);
+      if (j.id !== id || !Number.isFinite(at) || at <= 0) bad();
+      if (!list(payload.headers).length || !list(payload.headers).every(h => isObj(h) && typeof h.name === 'string' && typeof h.value === 'string')) bad();
+      return { id, at, labelIds: list(j.labelIds).map(text), payload: payload as GmailPart };
     },
   };
 }
 
 export const headersOf = (p: GmailPart, name: string): string[] =>
-  arr(p.headers).map(obj).filter(h => typeof h.name === 'string' && typeof h.value === 'string' && h.name.toLowerCase() === name.toLowerCase()).map(h => h.value as string);
+  (Array.isArray(p.headers) ? p.headers as unknown[] : []).filter((h): h is GmailHeader => isObj(h) && typeof h.name === 'string' && typeof h.value === 'string' && h.name.toLowerCase() === name.toLowerCase()).map(h => h.value);

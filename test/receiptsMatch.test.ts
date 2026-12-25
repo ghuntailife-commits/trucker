@@ -7,12 +7,13 @@ import { matchReply, verifyCase, type CaseProof } from '../src/production/receip
 import { facetsOf, readMessage } from '../src/production/receipts/read';
 import { reviewList } from '../src/production/receipts/review';
 import { FIELDS, refOf, type ReceiptRecord } from '../src/production/receipts/types';
-import { ARC, b64, copy, DAY, FORM, formHtml, formText, mail, NOW, part, PI, quoteText, reply, SECRET, SOURCES, TITLE, WHO, type FormValues, type Mail } from './fixtures/receipts/mail';
+import { ARC, b64, copy, DAY, FORM, formHtml, formText, mail, NOW, part, PI, quoteText, reply, SECRET, SOURCES, TITLE, viewer, WHO, type FormValues, type Mail } from './fixtures/receipts/mail';
 
 const fp = fingerprinter(SECRET, WHO.agentId);
+const KEYS = viewer().grantKeys;
 const read = (m: Mail, mailboxId = WHO.mailboxId): ReceiptRecord => {
   const from = m.payload.headers!.find(h => h.name === 'From')!.value;
-  return readMessage({ id: m.id, at: m.at, labelIds: m.labelIds, payload: m.payload }, SOURCES[from.includes(PI) ? 1 : 0], { ...WHO, mailboxId }, ['0A417'], fp)!;
+  return readMessage({ id: m.id, at: m.at, labelIds: m.labelIds, payload: m.payload }, SOURCES[from.includes(PI) ? 1 : 0], { ...WHO, mailboxId, grantKey: KEYS[mailboxId === 'box-1' ? 0 : 1] }, ['0A417'], fp)!;
 };
 const holds = (m: Mail) => read(m).holds;
 const with_ = (o: Partial<FormValues>): FormValues => ({ ...FORM, ...o });
@@ -25,7 +26,7 @@ describe('telling the messages apart', () => {
     expect(read(reply('b', SAYS))).toMatchObject({ kind: 'policyIssueReply', holds: [], facets: { cod: 'received', amendment: 'outstanding' } });
     expect(read(reply('c', 'COD received.', FORM, { headers: [{ name: 'Auto-Submitted', value: 'auto-replied' }] }))).toMatchObject({ kind: 'acknowledgment', facets: null });
     expect(read(reply('d', 'This is an automated message. We received your email.'))).toMatchObject({ kind: 'acknowledgment', facets: null });
-    expect(read(mail('e', { subject: 'Reopen Request - 00123456', text: 'Reopen Request\n\nPolicy Number: 00123456' }))).toMatchObject({ kind: 'reopenRequest', fields: null, holds: [] });
+    expect(read(mail('e', { subject: 'Reopen Request - 00123456', text: 'Reopen Request\n\nPolicy Number: 00123456\nAgent Number: 0A417\nInsured: Testa Sample' }))).toMatchObject({ kind: 'reopenRequest', holds: [] });
     expect(read(reply('f', '---------- Forwarded message ---------'))).toMatchObject({ kind: 'forwarded', holds: ['forwarded'], fields: null });
     expect(read(copy('g', FORM, { subject: `Fwd: ${TITLE} - 00123456` }))).toMatchObject({ kind: 'forwarded', fields: null });
     expect(read(mail('h', { from: PI, text: 'COD received for policy 00123456.' }))).toMatchObject({ kind: 'unknown', holds: ['noForm'] });
@@ -165,7 +166,7 @@ describe('matching a reply to a submission', () => {
     expect(matchReply(r, [one, two, r])).toMatchObject({ state: 'candidate', copy: refOf(one) });
     const changed = read(copy('c2', with_({ time: '' }), { messageId: '<same@arc.example>' }), 'box-2');
     expect(matchReply(r, [one, changed, r]).state).toBe('conflict');
-    expect(matchReply(r, [one, { ...two, mailboxId: 'box-1' }, r]).state).toBe('ambiguous');
+    expect(matchReply(r, [one, { ...two, mailboxId: 'box-1', grantKey: KEYS[0] }, r]).state).toBe('ambiguous');
     expect(matchReply(r, [{ ...one, agentId: 'agent-b' }, r]).state).toBe('noMatch');
   });
 });
@@ -193,7 +194,7 @@ describe('proving the case', () => {
     expect(link([ins, wri, { ...mod, insuredId: 'ins-2' } as CaseProof])).toContain('modDiffers');
     expect(link([ins, wri, { ...mod, writerId: 'w-2' } as CaseProof])).toContain('modDiffers');
     expect(link([ins, wri, mod, { ...mod, modId: 'MOD-2' } as CaseProof])).toContain('conflictingProof');
-    expect(link([ins, wri, mod, { ...mod, copy: 'another' }])).toContain('conflictingProof');
+    expect(link([ins, wri, mod, { ...mod, copy: refOf({ ...copyRec, messageId: 'another' }) }])).toContain('conflictingProof');
     expect(link([ins, wri, mod, { ...mod, at: NOW + 1, evidenceRef: 'impact:again' }])).toEqual(['ok']);
     for (const o of [{ source: 'email' }, { evidenceRef: ' ' }, { by: '' }, { revision: 0 }, { attemptId: '' }]) expect(link([ins, wri, { ...mod, ...o } as CaseProof]), JSON.stringify(o)).toContain('incompleteProof');
     expect(link(PROOFS.map(p => ({ ...p, copy: 'another' })))).toContain('modMissing');
@@ -201,7 +202,7 @@ describe('proving the case', () => {
 });
 
 describe('the private review list', () => {
-  const list = (records: ReceiptRecord[], proofs: CaseProof[] = PROOFS, today = '2026-12-24') => reviewList('agent-a', records, proofs, today, fp);
+  const list = (records: ReceiptRecord[], proofs: CaseProof[] = PROOFS, today = '2026-12-24') => reviewList(viewer(), records, proofs, today, fp);
   const r1 = read(reply('r1', SAYS)), r2 = read(reply('r2', 'The signed amendment was received.', FORM, { at: NOW - DAY }));
   it('shows a COD as received while the amendment is still open', () => {
     const [s] = list([copyRec, r1], PROOFS, '2026-12-01').submissions;
@@ -229,14 +230,14 @@ describe('the private review list', () => {
   });
   it('separates automatic replies, reopen requests, questionnaires and held mail, for this agent only', () => {
     const ack = read(reply('ack', 'This is an automated message. COD received.')), bare = read(mail('ack2', { from: PI, text: 'This is an automated message.' }));
-    const reopen = read(mail('open', { subject: 'Reopen Request - 00123456', text: 'Reopen Request' })), twin = read(reply('odd', SAYS, with_({ cod: '$5.00' })));
+    const reopen = read(mail('open', { subject: 'Reopen Request - 00123456', text: 'Reopen Request\n\nPolicy Number: 00123456\nAgent Number: 0A417\nInsured: Testa Sample' })), twin = read(reply('odd', SAYS, with_({ cod: '$5.00' })));
     const sent: ReceiptRecord = { ...copyRec, messageId: 'q', kind: 'questionnaireAccepted', attemptId: 'q-1', fields: null, mailFp: null };
     const l = list([copyRec, ack, bare, reopen, twin, sent, { ...r1, agentId: 'agent-b' }]);
     expect(l.submissions).toHaveLength(1);
     expect(l.submissions[0]).toMatchObject({ cod: 'notMentioned', replies: [{ kind: 'acknowledgment' }] });
-    expect([l.notices.length, l.reopenRequests.length, l.questionnaires.length]).toEqual([1, 1, 1]);
-    expect(l.held).toMatchObject([{ kind: 'policyIssueReply', match: { state: 'noMatch', differs: ['codAmount'] } }]);
-    expect(reviewList('agent-b', [copyRec], PROOFS, '2026-12-24', fp).submissions).toEqual([]);
+    expect([l.notices.length, l.reopenRequests.length, l.questionnaires.length]).toEqual([1, 0, 1]);
+    expect(l.held).toMatchObject([{ kind: 'reopenRequest', holds: ['caseUnproven'] }, { kind: 'policyIssueReply', match: { state: 'noMatch', differs: ['codAmount'] } }]);
+    expect(reviewList(viewer('agent-b'), [copyRec], PROOFS, '2026-12-24', fp).submissions).toEqual([]);
   });
   it('two submissions on one policy stay separate', () => {
     const second = with_({ date: '12/21/2026' }), l = list([copyRec, read(copy('c2', second)), r1, read(reply('r5', 'COD not received.', second))]);

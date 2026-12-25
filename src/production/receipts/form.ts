@@ -17,13 +17,19 @@ export const FORMS: FormTemplate[] = [
       codAmount: ['C.O.D. Amount', 'COD Amount', 'Amount Due'], recode: ['Recode'], advance: ['Advance'], billingChange: ['Billing Change', 'Change Billing'],
     },
   },
-  { id: 'reopen', titles: ['Reopen Request', 'Policy Reopen Request'], subject: /^(?:Policy )?Reopen Request\s*[-:\u2013]\s*(\S+)$/i, labels: {} },
+  {
+    id: 'reopen', titles: ['Reopen Request', 'Policy Reopen Request'], subject: /^(?:Policy )?Reopen Request\s*[-:\u2013]\s*(\S+)$/i,
+    labels: { policyNumber: ['Policy Number', 'Policy #', 'Pol#'], agentNumber: ['Agent Number', 'Agent #'], insured: ['Insured', 'Insured Name', 'Name of Insured'] },
+  },
 ];
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim();
 const TITLES = new Map(FORMS.flatMap(f => f.titles.map(t => [norm(t), f] as const)));
 
-export interface FoundForm { id: FormId; quoted: boolean; fields: FormFields | null }
+export const noFields = () => Object.fromEntries(FIELDS.map(f => [f, { ok: false, problem: 'missing' }])) as FormFields;
+export interface FoundForm { id: FormId; quoted: boolean; fields: FormFields }
+/** The fields a form has to have. The other seven don't exist on a reopen request. */
+export const neededOn = (id: FormId): readonly Field[] => (id === 'delivery' ? FIELDS : ['policyNumber', 'agentNumber', 'insured']);
 
 /** Every form in these lines. A form runs from its title to the next title, or to where quoting starts or stops. */
 export function findForms(lines: Line[]): FoundForm[] {
@@ -33,7 +39,7 @@ export function findForms(lines: Line[]): FoundForm[] {
     if (!form) continue;
     let end = i + 1;
     while (end < lines.length && (!lines[end].text || lines[end].quoted === lines[i].quoted) && !TITLES.has(norm(lines[end].text))) end++;
-    out.push({ id: form.id, quoted: lines[i].quoted, fields: form.id === 'delivery' ? readFields(lines.slice(i + 1, end), form) : null });
+    out.push({ id: form.id, quoted: lines[i].quoted, fields: readFields(lines.slice(i + 1, end), form) });
     i = end - 1;
   }
   return out;
@@ -72,9 +78,11 @@ function cleanDate(s: string): string | null {
   if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()) return null;
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
+/** Seconds are kept when the form prints them, so 2:05, 2:05:00 and 2:05:59 are three different values. */
 function cleanTime(s: string): string | null {
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\.?m\.?$/i.exec(s), h24 = /^(\d{2}):(\d{2})$/.exec(s);
-  if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] < 60) return `${String((+m[1] % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${m[2]}`;
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i.exec(s), h24 = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (+((m ?? h24)?.[3] ?? 0) > 59) return null;
+  if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] < 60) return `${String((+m[1] % 12) + (m[4].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${m[2]}${m[3] ? `:${m[3]}` : ''}`;
   return h24 && +h24[1] < 24 && +h24[2] < 60 ? s : null;
 }
 const REQUEST: Record<string, string> = { 'cod only': 'codOnly', 'signed amendment only': 'amendmentOnly', 'cod and signed amendment': 'codAndAmendment' };
@@ -100,4 +108,9 @@ export function readSubject(raw: string): { text: string; forwarded: boolean } {
   for (let m; (m = /^(?:\[external\]|(re|fw|fwd|automatic reply|auto(?:matic)?-?reply)\s*:)\s*/i.exec(text));) { if (/^fwd?$/i.test(m[1] ?? '')) forwarded = true; text = text.slice(m[0].length); }
   return { text, forwarded };
 }
-export const subjectPolicy = (text: string, id: FormId) => { const m = FORMS.find(f => f.id === id)!.subject.exec(text); return m ? cleanId(m[1]) : null; };
+/** Delivery subjects can start with exactly "AIL::". Any other spelling is an unknown format and is held. It says nothing about who sent it. */
+const AIL = 'AIL::';
+export function subjectPolicy(text: string, id: FormId): string | null {
+  const m = FORMS.find(f => f.id === id)!.subject.exec(id === 'delivery' && text.startsWith(AIL) ? text.slice(AIL.length) : text);
+  return m ? cleanId(m[1]) : null;
+}

@@ -1,10 +1,10 @@
 // Fictional mail and a pretend Gmail for the receipts tests (T-030). Every name, number and address here is invented.
 import type { MailboxGrant } from '../../../src/production/receipts/access';
-import { READ_SCOPE } from '../../../src/production/receipts/access';
+import { READ_SCOPE, stillAllowed, viewerFor, type Pin } from '../../../src/production/receipts/access';
 import type { GmailGet, GmailHeader, GmailPart, Query } from '../../../src/production/receipts/gmail';
 import type { TrustedSource } from '../../../src/production/receipts/sender';
 import type { Cursor, ReceiptStore } from '../../../src/production/receipts/sync';
-import type { ReceiptRecord, Scope } from '../../../src/production/receipts/types';
+import type { GrantScope, ReceiptRecord, Scope } from '../../../src/production/receipts/types';
 
 export const DAY = 86_400_000;
 export const NOW = Date.UTC(2026, 11, 24, 18);
@@ -17,8 +17,12 @@ export const SOURCES: TrustedSource[] = [
   { id: 'arc-forms', address: ARC, dkimDomains: ['arc.example'], roles: ['deliveryCopy', 'reopenRequest'] },
   { id: 'policy-issue', address: PI, dkimDomains: ['carrier.example'], roles: ['policyIssueReply', 'acknowledgment'] },
 ];
-export const grant = (o: Partial<MailboxGrant> = {}): MailboxGrant => ({ ...WHO, purpose: 'production-receipts', address: 'agent.a@mail.example', labelId: LABEL,
+export const grant = (o: Partial<MailboxGrant> = {}): MailboxGrant => ({ ...WHO, version: 1, purpose: 'production-receipts', address: 'agent.a@mail.example', labelId: LABEL,
   scopes: [READ_SCOPE], writerNumbers: ['0A417'], grantedAt: NOW - 90 * DAY, expiresAt: null, revokedAt: null, ...o });
+
+/** What agent-a may see: one live consent for box-1 and one for box-2. */
+export const BOXES = [grant(), grant({ mailboxId: 'box-2' })];
+export const viewer = (agentId = 'agent-a', grants: MailboxGrant[] = BOXES) => viewerFor(agentId, grants, SECRET, NOW);
 
 export const LABELS = { policy: 'Policy Number', agent: 'Agent Number', insured: 'Insured', type: 'Request Type', date: 'Call Date', time: 'Call Time', cod: 'C.O.D. Amount', recode: 'Recode', advance: 'Advance', billing: 'Billing Change' };
 export type FormValues = Record<keyof typeof LABELS, string>;
@@ -59,13 +63,15 @@ export class FakeGmail {
   position = 1000; oldest = 0; address = 'agent.a@mail.example';
   /** Runs before each call. Return a status to answer with it, or throw. */
   before: (path: string, query: Query) => number | void = () => {};
+  /** Replaces a good answer, for malformed-answer tests. */
+  answer: (path: string, query: Query, json: unknown) => unknown = (_p, _q, json) => json;
   constructor(...mail: Mail[]) { this.mail = mail; }
   arrive(m: Mail, how: 'messagesAdded' | 'labelsAdded' = 'messagesAdded') { this.mail.push(m); this.history.push({ at: ++this.position, id: m.id, how }); }
   get: GmailGet = async (path, query) => {
     this.log.push({ path, query });
     const status = this.before(path, query);
     if (status) return { status, json: { error: { message: 'SECRET-IN-ERROR agent.a@mail.example' } } };
-    const ok = (json: unknown) => ({ status: 200, json });
+    const ok = (json: unknown) => ({ status: 200, json: this.answer(path, query, json) });
     if (path === 'profile') return ok({ emailAddress: this.address, historyId: String(this.position), messagesTotal: this.mail.length });
     const size = Number(query.maxResults), from = Number(String(query.pageToken ?? 'p0').slice(1));
     if (path === 'messages') {
@@ -86,23 +92,38 @@ export class FakeGmail {
   bodiesRead = () => this.log.filter(l => l.query.format === 'full').map(l => l.path.slice('messages/'.length));
 }
 
-/** A pretend private store. Real storage is not built. */
+/** A pretend private store. Real storage is not built. Checks the consent in the same step as each write, as a real one must. */
 export class FakeStore implements ReceiptStore {
   rows = new Map<string, ReceiptRecord>(); cursors = new Map<string, { cursor: Cursor; version: number }>();
   failAdd = 0; failCursor = 0;
-  private key = (s: Scope, id = '') => JSON.stringify([s.agentId, s.mailboxId, id]);
-  async loadCursor(s: Scope) { return structuredClone(this.cursors.get(this.key(s)) ?? null); }
-  async saveCursor(s: Scope, cursor: Cursor, version: number) {
+  /** The consents as they are at the moment of writing. Null = not checked. */
+  grants: (() => MailboxGrant[]) | null = null;
+  /** Runs just before a write, after every check outside the store. */
+  beforeWrite: () => void = () => {};
+  private key = (s: Scope, id = '') => JSON.stringify([s.agentId, s.mailboxId, (s as GrantScope).grantKey ?? '', id]);
+  private box = (s: Scope) => JSON.stringify([s.agentId, s.mailboxId]);
+  private refused(pin?: Pin) { this.beforeWrite(); return !!this.grants && !!pin && !stillAllowed(pin, this.grants(), NOW); }
+  async loadCursor(s: Scope) { return structuredClone(this.cursors.get(this.box(s)) ?? null); }
+  async saveCursor(s: Scope, cursor: Cursor, version: number, pin?: Pin) {
     if (this.failCursor && !--this.failCursor) throw new Error('row (00123456, Testa Sample) failed');
-    if ((this.cursors.get(this.key(s))?.version ?? 0) !== version) return false;
-    this.cursors.set(this.key(s), structuredClone({ cursor, version: version + 1 })); return true;
+    if (this.refused(pin)) return 'denied' as const;
+    if ((this.cursors.get(this.box(s))?.version ?? 0) !== version) return false;
+    this.cursors.set(this.box(s), structuredClone({ cursor, version: version + 1 })); return true;
   }
   async has(s: Scope, id: string) { return this.rows.has(this.key(s, id)); }
-  async add(s: Scope, r: ReceiptRecord) {
+  async add(s: Scope, r: ReceiptRecord, pin?: Pin) {
     if (this.failAdd && !--this.failAdd) throw new Error('row (00123456, Testa Sample) failed');
+    if (this.refused(pin)) return 'denied' as const;
     if (this.rows.has(this.key(s, r.messageId))) return 'exists' as const;
     this.rows.set(this.key(s, r.messageId), structuredClone(r)); return 'added' as const;
   }
+  async replace(s: Scope, r: ReceiptRecord, pin?: Pin) {
+    if (this.refused(pin)) return 'denied' as const;
+    const old = this.rows.get(this.key(s, r.messageId));
+    if (!old || !old.holds.some(h => h === 'senderUnverified' || h === 'wrongSource')) return 'kept' as const;
+    this.rows.set(this.key(s, r.messageId), structuredClone(r)); return 'replaced' as const;
+  }
   all = () => [...this.rows.values()];
   get = (id: string) => this.all().find(r => r.messageId === id);
+  cursor = () => this.cursors.values().next().value!.cursor;
 }

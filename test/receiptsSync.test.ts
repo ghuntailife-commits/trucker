@@ -188,10 +188,10 @@ describe('paging, repeats and restarts', () => {
   it('scans again, within limits, when Gmail has dropped its history, and reports time it could not cover', async () => {
     let now = NOW; const s = setup(new FakeGmail(copy('m1')), { now: () => now }); await s.run();
     s.g.arrive(copy('m2', { ...FORM, policy: '00222222' }, { at: NOW + DAY })); s.g.position = 5000; s.g.oldest = 4000; now = NOW + 10 * DAY;
-    expect(await s.run()).toMatchObject({ status: 'done', resynced: true, gap: false, added: 1 });
+    expect(await s.run()).toMatchObject({ status: 'done', resynced: true, gap: true, openGaps: 1, added: 1 });
     s.g.position = 9000; s.g.oldest = 8000; now = NOW + 60 * DAY;
-    expect(await s.run()).toMatchObject({ status: 'done', resynced: true, gap: true });
-    expect(s.store.cursors.values().next().value!.cursor).toMatchObject({ historyId: '9000', gaps: [{ from: NOW + 10 * DAY, to: NOW + 30 * DAY }] });
+    expect(await s.run()).toMatchObject({ status: 'done', resynced: true, gap: true, openGaps: 2 });
+    expect(s.store.cursors.values().next().value!.cursor).toMatchObject({ historyId: '9000', gaps: [{ from: NOW, to: NOW + 10 * DAY }, { from: NOW + 10 * DAY, to: NOW + 60 * DAY }] });
   });
   it('lets only one of two runs move the position', async () => {
     const g = new FakeGmail(...many(4)), store = new FakeStore();
