@@ -1,4 +1,4 @@
-// MOD letters and delivery (T-030). Fictional data only, and nothing imports this yet. Rules: PRODUCTION_DELIVERY.md and
+// MOD letters and delivery (T-030). Fictional data only, used by the private Production preview. Rules: PRODUCTION_DELIVERY.md and
 // PRODUCTION_WORKFLOWS.md on docs/dispatch-shared-context. Plain data in, plain data out: this file never reads a source,
 // stores, sends, signs or pays. A person does every real step on the carrier's own screen.
 //   - Only an explicit carrier outcome closes or reopens a MOD. Being listed again, or dropping off, never does.
@@ -6,9 +6,9 @@
 //   - ICM credit is not modelled here at all, so nothing in this file can change it.
 // Limits marked PROPOSED have not been decided by George.
 
-// ---------- Settling plain queue rows (the part #75 needs) ----------
+// ---------- Settling plain queue rows ----------
 
-/** The fields of a #75 ActionItem that matter for settling. `revision` is optional because #75 rows don't carry one yet. */
+/** The fields of an ActionItem that matter for settling. `revision` is optional because not every source gives one. */
 export interface SettleRow {
   id: string; kind: string; source: string; openedAt: number; dueAt: number | null; seenAt: number; summary: string;
   clearedAt?: number | null; respondedAt?: number | null; missingSince?: number | null; revision?: number | null;
@@ -41,12 +41,15 @@ export function settleRows<T extends SettleRow>(rows: T[]): { rows: T[]; review:
     if (new Set(now.map(r => JSON.stringify([r.dueAt, r.summary]))).size > 1) review.push({ id: now[0].id, reason: 'conflictingRows' });
     // Copies that disagree: keep the earliest deadline until someone checks.
     const best = now.sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity) || b.seenAt - a.seenAt || order(a, b))[0];
-    const latest = [...group].sort((a, b) => b.seenAt - a.seenAt || order(a, b))[0];
-    const responded = Math.max(0, ...group.map(r => r.respondedAt ?? 0));
-    return { ...best, seenAt, missingSince: latest.missingSince ?? null, respondedAt: responded || null };
+    // An answer counts for the version it was written for. A newer version starts unanswered.
+    const responded = Math.max(0, ...now.map(r => r.respondedAt ?? 0));
+    const listed = Math.max(...group.filter(r => r.missingSince == null || r.seenAt > r.missingSince).map(r => r.seenAt), -Infinity);
+    return { ...best, seenAt, missingSince: stillMissing(group.map(r => r.missingSince ?? null), listed), respondedAt: responded || null };
   });
   return { rows: out, review };
 }
+/** Missing only if nothing has listed it since. Being on the list again, or on it at the same moment, wins. */
+const stillMissing = (missing: (number | null)[], listedAt: number) => { const last = Math.max(...missing.map(m => m ?? -Infinity)); return Number.isFinite(last) && last > listedAt ? last : null; };
 /** Last tie-break, so the result never depends on input order. `order(a, a)` is 0. */
 const order = (a: unknown, b: unknown) => { const x = JSON.stringify(a), y = JSON.stringify(b); return x < y ? -1 : x > y ? 1 : 0; };
 
@@ -110,6 +113,8 @@ export async function sealLetter(l: { fictional: true; bytes: Uint8Array; receiv
   const fields = Object.freeze({ ...l.fields, duplicateFields: Object.freeze([...l.fields.duplicateFields]) as unknown as string[] });
   return Object.freeze({ fictional: true, digest: await letterDigest({ contentBase64, fields }), contentBase64, receivedAt: l.receivedAt, by: l.by, fields });
 }
+/** At least one byte that isn't a space or a zero. */
+const hasContent = (l: Pick<LetterOriginal, 'contentBase64'>) => /[^\s\0]/.test(atob(l.contentBase64));
 export const letterIntact = async (l: LetterOriginal) => (await letterDigest(l)) === l.digest;
 
 // ---------- Work on one MOD ----------
@@ -124,7 +129,8 @@ export interface CodRequest {
   bankChange: boolean; bankAuthorization: boolean;
 }
 export interface Draft { step: Step; round: string; version: number; destination: string; body: string; cod: CodRequest | null; by: string; at: number }
-export interface Approval { id: string; step: Step; fingerprint: string; by: string; at: number; expiresAt: number; usedBy: string | null }
+/** Good for one attempt on one case, one round and one draft version. */
+export interface Approval { id: string; caseId: string; round: string; version: number; step: Step; fingerprint: string; by: string; at: number; expiresAt: number; usedBy: string | null }
 export interface Receipt { channel: 'arc' | 'impact'; confirmationId: string; policyNumber: string; insured: string; modId: string | null; choice: string | null; amountDueCents: number | null; at: number }
 /** 'started' and 'unknown' both mean it may have gone through. Neither can be retried until someone finds out. */
 export interface Attempt {
@@ -143,9 +149,12 @@ export interface Rt99Handoff {
 /** A person finished a step on the carrier's side (amendment, RT99, combined). Not clearance. */
 export interface Handled { round: string; document: 'amendment' | 'codAndAmendment' | 'rt99'; by: string; at: number; evidenceRef: string }
 
+/** The amount changed after ARC took the first one, and the carrier said the first delivery still stands. For that amount only. */
+export interface AmountCheck { round: string; confirmationId: string; amountDueCents: number | null; by: string; at: number; evidenceRef: string }
+
 export interface ModCase {
   id: string; link: PolicyLink; modId: string; rows: ModRow[]; outcomes: CarrierOutcome[]; missingSince: number[];
-  letters: LetterOriginal[]; drafts: Draft[]; approvals: Approval[]; attempts: Attempt[]; rt99: Rt99Handoff[]; handled: Handled[];
+  letters: LetterOriginal[]; drafts: Draft[]; approvals: Approval[]; attempts: Attempt[]; rt99: Rt99Handoff[]; handled: Handled[]; amountChecks: AmountCheck[];
 }
 export interface HeldEvidence { evidence: ModRow | CarrierOutcome; holds: Hold[] }
 export interface ModBoard { agentId: string; links: PolicyLink[]; cases: ModCase[]; held: HeldEvidence[] }
@@ -196,7 +205,7 @@ export function receive(b: ModBoard, e: ModRow | CarrierOutcome): ModBoard {
     return withCase({ ...b, held: rest }, c.outcomes.some(o => JSON.stringify(o) === key) ? c : { ...c, outcomes: [...c.outcomes, e] });
   }
   if (c) return withCase({ ...b, held: rest }, c.rows.some(r => JSON.stringify(r) === key) ? c : { ...c, rows: [...c.rows, e] });
-  const made: ModCase = { id, link, modId: e.modId!, rows: [e], outcomes: [], missingSince: [], letters: [], drafts: [], approvals: [], attempts: [], rt99: [], handled: [] };
+  const made: ModCase = { id, link, modId: e.modId!, rows: [e], outcomes: [], missingSince: [], letters: [], drafts: [], approvals: [], attempts: [], rt99: [], handled: [], amountChecks: [] };
   const next = { ...b, held: rest, cases: [...b.cases, made] };
   return rest.filter(h => h.evidence.type === 'outcome').reduce((acc, h) => receive(acc, h.evidence), next);
 }
@@ -284,19 +293,26 @@ export async function attachLetter(b: ModBoard, caseId: string, letter: LetterOr
   const c = findCase(b, caseId);
   if (!c) return refuse(NO_CASE);
   if (!(await letterIntact(letter))) return refuse(hold('originalChanged', 'The original no longer matches its digest.'));
+  if (!hasContent(letter)) return refuse(hold('emptyLetter', 'The letter file is empty.'));
   const holds = letterHolds(c, letter.fields);
   if (holds.length) return refuse(...holds);
   if (c.letters.some(l => l.digest === letter.digest)) return { ok: true, board: b };
   if (c.letters.some(l => l.fields.revision === letter.fields.revision)) return refuse(hold('secondOriginal', 'A different original is already saved for this revision.'));
   return accept(b, { ...c, letters: [...c.letters, letter] });
 }
-const currentLetter = (c: ModCase, s: Standing) => c.letters.find(l => l.fields.revision === s.revision && !letterHolds(c, l.fields).length) ?? null;
+export const currentLetter = (c: ModCase, s: Standing) => c.letters.find(l => hasContent(l) && l.fields.revision === s.revision && !letterHolds(c, l.fields).length) ?? null;
 
 // ---------- Can this step go ahead? ----------
 
 export const arcReceipt = (c: ModCase) => c.attempts.find(a => a.step === 'arc' && a.state === 'receipted')?.receipt ?? null;
 const unresolved = (c: ModCase) => c.attempts.find(a => a.state === 'started' || a.state === 'unknown') ?? null;
-const rt99Now = (c: ModCase, s: Standing) => c.rt99.find(h => h.round === s.round) ?? null;
+/** ARC took one amount and the MOD now shows another, with nobody having settled it yet. */
+function amountChanged(c: ModCase, s: Standing): boolean {
+  const r = arcReceipt(c), due = s.row.amountDueCents;
+  if (!r || s.closed || due === r.amountDueCents || (due == null && s.row.need !== 'cod')) return false;
+  return !c.amountChecks.some(x => x.round === s.round && x.confirmationId === r.confirmationId && x.amountDueCents === due);
+}
+export const rt99Now = (c: ModCase, s: Standing) => c.rt99.find(h => h.round === s.round) ?? null;
 const noteDone = (c: ModCase, s: Standing) => c.attempts.some(a => a.step === 'impactNote' && a.round === s.round && a.state === 'receipted');
 const handledNow = (c: ModCase, s: Standing) => c.handled.some(h => h.round === s.round);
 
@@ -320,6 +336,7 @@ function blockers(b: ModBoard, c: ModCase, s: Standing): Hold[] {
     out.push(hold('insuredConflict', 'Another reading ties this MOD to the other insured on the policy.'));
   if (unresolved(c)) out.push(hold('verifyReceipt', 'An earlier attempt may have gone through. Find out before trying again.'));
   if (c.attempts.filter(a => a.step === 'arc' && a.state === 'receipted').length > 1) out.push(hold('possibleDoubleDelivery', 'Two ARC receipts exist for one MOD.'));
+  if (amountChanged(c, s)) out.push(hold('amountChangedAfterCod', 'The amount due changed after ARC confirmed the delivery.'));
   if (!currentLetter(c, s)) out.push(hold('noLetter', 'No matching letter for the current revision.'));
   return out;
 }
@@ -346,7 +363,8 @@ export function codHolds(c: ModCase, cod: CodRequest | null, status: StatusEvide
   const due = standing(c).row.amountDueCents;
   if (due == null || cod.amountDueCents !== due) out.push(hold('changedAmount', 'The amount due is missing or differs from the MOD.'));
   if (!cod.clientAccepted) out.push(hold('clientNotAccepted', 'The client has not accepted the terms.'));
-  if (!cod.call.numberCalled.trim() || cod.call.at == null || !cod.call.reached.trim() || !cod.call.relationship.trim()) out.push(hold('callDetails', 'The call details are incomplete.'));
+  if (!cod.call.numberCalled.trim() || !Number.isFinite(cod.call.at) || !cod.call.reached.trim() || !cod.call.relationship.trim()) out.push(hold('callDetails', 'The call details are incomplete.'));
+  else if (cod.call.at! > now) out.push(hold('callInFuture', 'The client call is dated later than now.'));
   if (cod.recode && !cod.recodeProof) out.push(hold('recodeProof', 'A recode needs authorized personnel or the signed request attached.'));
   if (cod.bankChange && !cod.bankAuthorization) out.push(hold('bankAuthorization', 'Changing to bank draft needs the signed bank authorization.'));
   return out;
@@ -354,7 +372,7 @@ export function codHolds(c: ModCase, cod: CodRequest | null, status: StatusEvide
 
 // ---------- Draft, approve, attempt ----------
 
-const latestDraft = (c: ModCase, s: Standing, step: Step) => c.drafts.filter(d => d.step === step && d.round === s.round).sort((a, b) => b.version - a.version)[0] ?? null;
+export const latestDraft = (c: ModCase, s: Standing, step: Step) => c.drafts.filter(d => d.step === step && d.round === s.round).sort((a, b) => b.version - a.version)[0] ?? null;
 
 /** Everything an approval covers. Any change here means it has to be approved again. */
 const fingerprint = (c: ModCase, s: Standing, d: Draft, by: string) =>
@@ -370,7 +388,9 @@ export function saveDraft(b: ModBoard, caseId: string, d: { step: Step; destinat
   if (d.destination !== destinationOf(c, d.step)) holds.push(hold('wrongDestination', `This response goes to ${destinationOf(c, d.step)}.`));
   if ((last?.version ?? 0) !== d.baseVersion) holds.push(hold('draftChanged', 'Someone saved a newer draft. Reload it first.'));
   if (holds.length) return refuse(...holds);
-  const draft: Draft = { step: d.step, round: s.round, version: d.baseVersion + 1, destination: d.destination, body: d.body, cod: d.cod ?? null, by: d.by, at: d.at };
+  // Numbers never start over on a new revision, so "version 1" can only ever mean one draft on this MOD.
+  const version = Math.max(0, ...c.drafts.filter(x => x.step === d.step).map(x => x.version)) + 1;
+  const draft: Draft = { step: d.step, round: s.round, version, destination: d.destination, body: d.body, cod: d.cod ?? null, by: d.by, at: d.at };
   return accept(b, { ...c, drafts: [...c.drafts, draft] });
 }
 function stepHold(c: ModCase, s: Standing, step: Step): Hold {
@@ -390,9 +410,16 @@ async function stepHolds(b: ModBoard, c: ModCase, step: Step, by: string, status
   if (letter && !(await letterIntact(letter))) holds.push(hold('originalChanged', 'The original no longer matches its digest.'));
   if (!draft || !draft.body.trim()) holds.push(hold('noDraft', 'Nothing has been written yet.'));
   else if (step === 'arc') holds.push(...codHolds(c, draft.cod, status, now));
-  else { const arc = arcReceipt(c); if (arc && !draft.body.includes(arc.confirmationId)) holds.push(hold('missingConfirmation', 'The note does not mention the ARC confirmation.')); }
+  else { const arc = arcReceipt(c); if (arc && !names(draft.body, arc.confirmationId)) holds.push(hold('missingConfirmation', 'The note does not mention the ARC confirmation.')); }
   return holds;
 }
+
+/** One confirmation number, however it was typed or pasted: no spaces, invisible characters, punctuation or case. */
+const sameId = (s: string) => plain(s).replace(/[^\p{L}\p{N}]/gu, '');
+const plain = (s: string) => s.normalize('NFKC').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase().trim();
+/** Does the text name this exact number, not a longer one that contains it? */
+const names = (text: string, id: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?<![\\p{L}\\p{N}][-_./])${plain(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}]|[-_][\\p{L}\\p{N}]|[./]\\p{N})`, 'u').test(plain(text));
 
 /** The assigned agent approves one exact version for one attempt. `version` is the one they were looking at. */
 export async function approve(b: ModBoard, caseId: string, a: { step: Step; version: number; by: string; at: number; status?: StatusEvidence[] }): Promise<Result> {
@@ -401,14 +428,14 @@ export async function approve(b: ModBoard, caseId: string, a: { step: Step; vers
   const s = standing(c), draft = latestDraft(c, s, a.step), holds = await stepHolds(b, c, a.step, a.by, a.status ?? [], a.at);
   if (draft && draft.version !== a.version) holds.push(hold('draftChanged', 'The draft changed after it was opened for approval.'));
   if (holds.length) return refuse(...holds);
-  const approval: Approval = { id: `approval-${c.approvals.length + 1}`, step: a.step, fingerprint: fingerprint(c, s, draft!, a.by), by: a.by, at: a.at, expiresAt: a.at + APPROVAL_LIFE, usedBy: null };
+  const approval: Approval = { id: `approval-${c.approvals.length + 1}`, caseId: c.id, round: s.round, version: draft!.version, step: a.step, fingerprint: fingerprint(c, s, draft!, a.by), by: a.by, at: a.at, expiresAt: a.at + APPROVAL_LIFE, usedBy: null };
   // One live approval per step: a new one replaces any that were never used.
   const earlier = c.approvals.map(x => (x.step === a.step && !x.usedBy ? { ...x, usedBy: 'replaced' } : x));
   return accept(b, { ...c, approvals: [...earlier, approval] });
 }
 function liveApproval(c: ModCase, s: Standing, step: Step, now: number): Approval | null {
   const d = latestDraft(c, s, step);
-  return (d && c.approvals.find(a => a.step === step && !a.usedBy && now >= a.at && now < a.expiresAt && a.fingerprint === fingerprint(c, s, d, a.by))) || null;
+  return (d && c.approvals.find(a => a.caseId === c.id && a.round === s.round && a.version === d.version && a.step === step && !a.usedBy && now >= a.at && now < a.expiresAt && a.fingerprint === fingerprint(c, s, d, a.by))) || null;
 }
 
 /**
@@ -443,19 +470,19 @@ export function recordReceipt(b: ModBoard, caseId: string, attemptId: string, r:
   const c = findCase(b, caseId), a = c?.attempts.find(x => x.id === attemptId);
   if (!c || !a) return refuse(NO_ATTEMPT);
   const holds: Hold[] = [];
-  if (!r.confirmationId.trim()) holds.push(hold('missingIdentifier', 'The receipt has no confirmation number.'));
+  if (!sameId(r.confirmationId)) holds.push(hold('missingIdentifier', 'The receipt has no confirmation number.'));
   if (r.channel !== (a.step === 'arc' ? 'arc' : 'impact') || r.policyNumber !== c.link.policyNumber || !sameName(r.insured, c.link.insured)
     || (r.modId ? r.modId !== c.modId : a.step === 'impactNote') || r.at < a.startedAt
     || (a.step === 'arc' && (r.choice !== 'C.O.D. Only' || r.amountDueCents !== a.amountDueCents)))
     holds.push(hold('receiptMismatch', 'The receipt is not for this exact submission.'));
   const others = b.cases.flatMap(x => x.attempts.map(t => ({ x, t }))).filter(({ x, t }) => !(x.id === c.id && t.id === a.id) && t.step === a.step);
-  if (others.some(({ t }) => t.receipt?.confirmationId === r.confirmationId)) holds.push(hold('receiptUsed', 'That confirmation already belongs to another submission.'));
+  if (others.some(({ t }) => t.receipt && sameId(t.receipt.confirmationId) === sameId(r.confirmationId))) holds.push(hold('receiptUsed', 'That confirmation already belongs to another submission.'));
   // ARC may not print the MOD. If another open attempt fits equally well, a person has to say which one it is.
   if (others.some(({ x, t }) => (t.state === 'started' || t.state === 'unknown') && (x.id === c.id || !r.modId) && x.link.policyNumber === r.policyNumber && sameName(x.link.insured, r.insured) && t.amountDueCents === r.amountDueCents))
     holds.push(hold('ambiguousReceipt', 'The receipt fits more than one open submission.'));
-  if (a.receipt && a.receipt.confirmationId !== r.confirmationId) holds.push(hold('secondReceipt', 'This submission already has a different confirmation.'));
+  if (a.receipt && sameId(a.receipt.confirmationId) !== sameId(r.confirmationId)) holds.push(hold('secondReceipt', 'This submission already has a different confirmation.'));
   if (holds.length) return refuse(...holds);
-  return a.receipt ? { ok: true, board: b } : setAttempt(b, c, { ...a, state: 'receipted', receipt: r });
+  return a.receipt ? { ok: true, board: b } : setAttempt(b, c, { ...a, state: 'receipted', receipt: { ...r, confirmationId: plain(r.confirmationId) } });
 }
 
 export type Finding = { kind: 'delivered'; receipt: Receipt } | { kind: 'notDelivered'; by: string; at: number; evidenceRef: string } | { kind: 'unclear' };
@@ -467,13 +494,30 @@ export function reconcile(b: ModBoard, caseId: string, attemptId: string, f: Fin
   if (f.kind === 'unclear') return recordTimeout(b, caseId, attemptId);
   if (a.state === 'receipted') return refuse(hold('alreadyConfirmed', 'This submission already has a receipt.'));
   if (!f.by.trim() || !f.evidenceRef.trim()) return refuse(hold('missingEvidence', 'Say who checked and what showed it was not delivered.'));
+  if (!(f.at >= a.startedAt)) return refuse(hold('evidenceTooEarly', 'That check was made before this attempt, so it proves nothing about it.'));
   return setAttempt(b, c, { ...a, state: 'notDelivered', finding: { by: f.by, at: f.at, evidenceRef: f.evidenceRef } });
+}
+
+/**
+ * The amount due changed after ARC confirmed. Only for when the carrier says the first delivery still stands: who asked, when
+ * and what shows it. If more money is due, leave it in review. A second delivery needs a person.
+ */
+export function resolveAmountChange(b: ModBoard, caseId: string, r: { by: string; at: number; evidenceRef: string }): Result {
+  const c = findCase(b, caseId);
+  if (!c) return refuse(NO_CASE);
+  const s = standing(c), arc = arcReceipt(c);
+  if (!arc || !amountChanged(c, s)) return refuse(hold('nothingChanged', 'There is no changed amount to settle.'));
+  if (s.review.length) return refuse(...s.review);
+  if (r.by !== c.link.agentId) return refuse(hold('notAssigned', 'Only the assigned agent can do this.'));
+  if (!r.evidenceRef.trim()) return refuse(hold('missingEvidence', 'Say what shows the first delivery still stands.'));
+  if (!(r.at >= Math.max(arc.at, s.row.seenAt))) return refuse(hold('evidenceTooEarly', 'That check was made before the amount changed.'));
+  return accept(b, { ...c, amountChecks: [...c.amountChecks, { ...r, round: s.round, confirmationId: arc.confirmationId, amountDueCents: s.row.amountDueCents }] });
 }
 
 /** After an ARC receipt: suggested wording for the separate Impact note. Not saved, not approved, not sent. */
 export function suggestNote(c: ModCase): { step: 'impactNote'; destination: string; body: string } | null {
   const r = arcReceipt(c);
-  if (!r || nextStep(c) !== 'impactNote') return null;
+  if (!r || nextStep(c) !== 'impactNote' || amountChanged(c, standing(c))) return null;
   return { step: 'impactNote', destination: destinationOf(c, 'impactNote'), body: `C.O.D. delivery submitted through ARC. Confirmation ${r.confirmationId}. Amount due ${dollars(r.amountDueCents)}. Please confirm this requirement.` };
 }
 const dollars = (cents: number | null) => (cents == null ? 'not given' : `$${(cents / 100).toFixed(2)}`);
@@ -533,11 +577,9 @@ export interface ModEntry {
 export function modEntry(b: ModBoard, c: ModCase, now: number): ModEntry {
   const s = standing(c), step = nextStep(c), rt = rt99Now(c, s), review = [...s.review];
   if (s.closed && unresolved(c)) review.push(hold('clearedWithOpenAttempt', 'Cleared, but one submission was never confirmed.'));
-  if (!s.closed) review.push(...blockers(b, c, s).filter(h => ['assignmentChanged', 'insuredConflict', 'possibleDoubleDelivery'].includes(h.code)));
-  const receipt = arcReceipt(c);
-  if (!s.closed && receipt && s.row.need === 'cod' && receipt.amountDueCents !== s.row.amountDueCents) review.push(hold('amountChangedAfterCod', 'The amount due changed after ARC confirmed the delivery.'));
+  if (!s.closed) review.push(...blockers(b, c, s).filter(h => ['assignmentChanged', 'insuredConflict', 'possibleDoubleDelivery', 'amountChangedAfterCod'].includes(h.code)));
   const at = (stage: Stage, next: string): ModEntry => ({ caseId: c.id, modId: c.modId, policyNumber: c.link.policyNumber, insured: c.link.insured, stage, next,
-    completeBy: s.row.completeBy, exposure: s.row.exposure, review, missingSince: c.missingSince.at(-1) ?? null });
+    completeBy: s.row.completeBy, exposure: s.row.exposure, review, missingSince: stillMissing(c.missingSince, Math.max(...c.rows.map(r => r.seenAt))) });
   if (s.closed) return at('cleared', review.length ? 'Check the newer information' : 'Nothing to do');
   if (unresolved(c)) return at('verifyReceipt', 'Find out if the last submission went through. Do not send it again.');
   if (review.length) return at('review', review[0].detail);
