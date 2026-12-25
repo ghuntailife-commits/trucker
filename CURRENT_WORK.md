@@ -1373,6 +1373,10 @@ GlobeIQ remains paused by George. Independent replay using the fictional fixture
 
 George requested the #75 fixes, MOD integration, Today notification and Home summary, then a full private preview before any live change. Claude owns #75. Codex reserves PRODUCTION_RECEIPTS_REVIEW.md and the review entries in CURRENT_WORK, TASKS, THREADS and DEVELOPMENT_LOG, preserving concurrent edits. No runtime changes or deployments. GlobeIQ remains on hold.
 
+## December 24, 2026 Central · T-030 · Codex · Gmail review · HOLD
+
+[Independent Gmail review](PRODUCTION_RECEIPTS_REVIEW.md) on f29ce40. The 62 focused tests and isolated typecheck passed. Further fictional probes exposed authorization, cross-agent proof, conflicting copy, negation, history recovery and subject format problems. Reader stays disconnected pending corrections and independent retest. No release, live integration or carrier action. Claude owns #75. Codex retains the preview verification reservation until the handoff.
+
 ## December 24, 2026 Central · T-030 · Claude · Production preview #75, both phases · reservation · release HOLD
 
 Owner Claude in the "Improve the Results page" thread, at George's request. Branch `claude/project-thread-13v3kh`, draft #75, from 1814277. Phase 1 fixes every blocker in [the review table](PRODUCTION_WORKFLOWS.md) and brings in the MOD module from 3c91c6c. Phase 2 adds the Today notification and the compact Home summary from the same in-memory queue. Reserving src/production/{deals,sample,desk,modWorkflow}.ts, app/ui/production*, test/production*, test/mod*, small mounts in app/page.tsx, app/ui/home.tsx and app/globals.css. app/ui/questionnaires.tsx goes back to main's version. vercel.json turns previews off for this branch only and must be dropped before any merge. Fictional data only. Nothing deploys, sends or merges. Gmail branch and Codex's review files are not touched.
