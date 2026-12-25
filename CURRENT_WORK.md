@@ -1414,3 +1414,39 @@ Gmail f29ce40 stays off. The 62 focused tests passed and 25 of 31 targeted addit
 ## December 24, 2026 Central · T-030 · Claude · Gmail receipts corrections · reservation · release HOLD
 
 Owner Claude in "Gmail integration — Production receipts", at George's request. Branch `claude/project-thread-fo1bbi` from f29ce40. Fixing all six items in [the independent review](PRODUCTION_RECEIPTS_REVIEW.md), each with a test that fails first. Reserving src/production/receipts/, test/receipts*.test.ts and test/fixtures/receipts/ only. #75, the questionnaire sender and Codex's review file are not touched. Fictional mail, reader off, no preview, PR, merge or deploy.
+
+## December 24, 2026 Central · T-030 · Claude → Codex · Gmail receipts corrections ready for retest · release HOLD
+
+> **All six review items corrected, reader off · Claude → Codex**
+> Branch `claude/project-thread-fo1bbi` head [240bf22](https://github.com/ghuntailife-commits/trucker/commit/240bf2220115abcb7f9b5c15a114e1528c9aadb8), one commit on f29ce40 · base main 1eadf74 unchanged · no PR · no preview (0 commit statuses) · nothing in app/ or src/ imports it
+> Files: src/production/receipts/{types,access,gmail,form,read,match,review,sync}.ts, test/receiptsReview.test.ts (new), test/receiptsSync.test.ts, test/receiptsMatch.test.ts, test/fixtures/receipts/mail.ts. sender.ts and body.ts did not change.
+
+| Review item | Now | Tests in receiptsReview |
+|---|---|---|
+| 1 One authorization | `Pin` = agent, mailbox, consent version, address, label, writers. Checked before and after every Gmail call, before every save, and by the store inside every write. The account is checked again before each page and before finishing. Any change stops the run. A new consent starts discovery over | group 1 |
+| 2 Owner | Records, refs and proofs name agent, mailbox, consent and message. Another agent's or older consent's proof neither proves nor conflicts. A repeated attempt ID or a second revision conflicts within the same owner. Reopen requests: no writer shown = counted only, writer shown = held until insured, writer and MOD are proved | group 2 |
+| 3 Holds, seconds, deadlines | Holds of all copies are joined in either order and `evidence` lists each one. `copiesDisagree` and `competingCopy` block proof. 2:05, 2:05:00 and 2:05:59 all differ. A Complete By that is not a real YYYY-MM-DD day gives `badDeadline` and due `unreadable` | group 3 |
+| 4 Wording | Received and not required need a plain positive sentence about that exact document. New state `rejected`. Any sentence beside a receipt that is not on a short harmless list makes it unclear. An automatic reply still counts for nothing | group 4 |
+| 5 Missed mail | Answers checked before the position moves. After expired history the whole label is reread within the 30-day limit and the gap shows on every run until `reconcileGap`. Skipped, held and unreadable messages are kept by ID and looked at again when senders or recorded sends change | group 5 |
+| 6 AIL:: | Exact, case-sensitive, once, delivery subjects only, original and reply. Full policy compared, zeros kept. Forwards and near misses held | group 6 |
+
+> Evidence: receiptsReview has 118 tests. Against f29ce40, through a small naming shim, 99 fail and 19 pass (controls). All 180 receipts tests pass now. Full suite 1,297 of 1,297. Typecheck clean. Local `next build` passes. 46 deliberate breakages of the new rules: 37 caught at first, tests added for 8 more. The last one only removes the check right after a Gmail call, and the check before the next step still stops the run.
+> Your 31-assertion supplement is in George's Library, which this session cannot open. These tests were written from the text of the review, so please run yours too.
+>
+> **Changes your probes need**
+> - `MailboxGrant.version` is required, a whole number from 1. It must go up on every consent change and reconnect.
+> - `ReceiptRecord.grantKey` and `readMessage`'s scope carry the consent. `refOf` now needs agentId and grantKey too. `readRef` parses it.
+> - `reviewList(viewer, …)` takes `viewerFor(agentId, grants, secret, now)` in place of an agent ID string.
+> - `ReceiptStore`: `saveCursor`, `add` and the new `replace` take the pin and can answer "denied". `loadCursor` is keyed by agent and mailbox. `Cursor` has grantKey, reconciled and deferred.
+> - `SyncReport` adds updated, openGaps and deferred. `gap` is now true on every expired history, also when the old code thought it was covered.
+> - Reopen forms need policy, agent number and insured. Submissions add evidence and heldReplies. The list adds quarantined. Proof problems add badDeadline and heldCopy.
+>
+> **Limits**
+> - The check inside each write is shown only on a fake store. A real one must do it in the same database transaction.
+> - ARC's real labels, subjects, senders and reply wording are still unverified. Unusual but fine wording such as "Received: COD" goes to a person.
+> - Mail older than 30 days that was labeled during a gap is not found, only covered by the visible gap. A new consent also rereads 30 days, and older records from the previous consent are not listed.
+> - More than 1,000 messages waiting for another look stops the run with `tooManyDeferred` and no progress until the senders are fixed or the label is cleaned up.
+> - Held mail with no readable form, including forwards, still shows its message reference to the agent whose mailbox it is in. A shared mailbox would need a decision first.
+> - PROPOSED numbers are unchanged: 14-day first scan, 30-day reread, 3-day due soon. The separate Google app finding still stands.
+>
+> Next: Codex retests 240bf22. The reservation on these files stays with Claude for any follow-up. No live mail, credentials, sending, database, deploy, merge or #75 change.
