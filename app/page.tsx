@@ -133,6 +133,7 @@ import { useReminderLog } from '../src/app-store/useReminderLog';
 import { forsContact, rulesFor } from '../src/reminders/plan';
 import { LIVE, signOut, db as supaDb, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
+import { ChangeNotices } from './ui/changeNotices';
 import { useOneTab } from '../src/live/oneTab';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { confirmsAppt } from '../src/rules/confirmText';
@@ -179,6 +180,8 @@ function Main({ person }: { person?: Person }) {
   const [theme, setTheme] = useTheme();
   const [now] = useState(() => Date.now());
   const [addingAgent, setAddingAgent] = useState(false);
+  // counts up to load an agent's Dispatch again, so a change starts from their latest copy
+  const [opened, setOpened] = useState(0);
   const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
   if (!t.ready) return <div className="empty dispatch-loading" role="status">Loading Dispatch…</div>;
   if (t.viewer === 'boss') return (
@@ -226,7 +229,7 @@ function Main({ person }: { person?: Person }) {
     </div></div>
   );
   // a rules change in Settings reloads the dialer with the new rules
-  return <Today key={agent + JSON.stringify(t.team.rules)} t={t} agent={agent} theme={theme} setTheme={setTheme} />;
+  return <Today key={agent + opened + JSON.stringify(t.team.rules)} t={t} agent={agent} theme={theme} setTheme={setTheme} onReopen={() => setOpened(n => n + 1)} />;
 }
 
 /** A sale or no-sale whose contact is gone (Production Desk): enough of a contact for the form header. */
@@ -249,7 +252,7 @@ const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const hourOf = (t: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(t));
 const hourLabel = (h: number) => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
 
-function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void }) {
+function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentId; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; onReopen: () => void }) {
   const me = t.team.agents.find(a => a.id === agent)!;
   const d0 = useDialer(agent, useMemo(() => ({ ...t.cfg, tz: TZ }), [t.cfg]));   // the agent's own time zone (profile menu)
   // the monthly goal lives in Settings, so George can set everyone's
@@ -1175,6 +1178,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <span>You&rsquo;re viewing <b>{me.name}&rsquo;s</b> Dispatch as {me.name} sees it. Anything you change here changes {me.name}&rsquo;s lists.</span>
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
+      {canViewAs && <ChangeNotices nameOf={id => t.team.agents.find(a => a.id === id)?.name ?? id} onOpen={id => { PENDING.results = id; if (id === agent) onReopen(); else t.setViewer(id as ViewerId); }} />}
 
       <Suspense fallback={<div className="empty dispatch-loading" role="status">Loading {PAGE_LABEL[page]}…</div>}>
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}

@@ -10,7 +10,7 @@ export type SaveStatus = { state: 'saved' | 'saving' | 'failed'; at: number; err
 let status: SaveStatus = { state: 'saved', at: Date.now() };
 const listeners = new Set<(s: SaveStatus) => void>();
 export function onSaveStatus(f: (s: SaveStatus) => void) { listeners.add(f); f(status); return () => { listeners.delete(f); }; }
-function setStatus(s: SaveStatus) { status = s; listeners.forEach(f => f(s)); }
+export function setStatus(s: SaveStatus) { status = s; listeners.forEach(f => f(s)); }
 
 export async function liveLoad<T>(key: string): Promise<T | null> {
   const rows: { part: string; value: unknown }[] = [];
@@ -85,12 +85,34 @@ export function setMe(id: string, admin: boolean, manager = false) { me = { id, 
 /** The signed-in person's agent id (live), or null in the demo. */
 export const signedInAs = () => me?.id ?? null;
 
-export function liveSave(key: string, value: unknown) {
-  if (!me) return;
+/** Whether whoever is signed in may save this key. A manager saves any agent's lists, never George's or the team's shared settings. */
+export function maySave(key: string): boolean {
+  if (!me) return false;
   const owner = ownerOf(key);
-  // a manager saves any agent's lists, never George's or the team's shared settings
-  if (!me.admin && owner !== me.id && !(me.manager && owner !== 'george' && owner !== 'shared')) return;
-  pending.set(key, value);
+  return me.admin || owner === me.id || (!!me.manager && owner !== 'george' && owner !== 'shared');
+}
+// one write at a time per key, and a failed one is tried again with the newest copy, so an older copy never lands after a newer one
+const newest = new Map<string, unknown>();
+const writing = new Map<string, Promise<unknown>>();
+function inTurn(key: string, value: unknown): Promise<unknown> {
+  const p = (writing.get(key) ?? Promise.resolve()).catch(() => {}).then(() => writeNow(key, value));
+  writing.set(key, p);
+  return p;
+}
+
+/** Saves at once and waits for the database to have it. Throws when it doesn't; the copy is then kept and tried again. */
+export async function liveSaveNow(key: string, value: unknown): Promise<void> {
+  if (!maySave(key)) throw new Error('Not allowed to save this.');
+  const t = timers.get(key); if (t) clearTimeout(t);
+  timers.delete(key); pending.delete(key); newest.set(key, value);
+  setStatus({ state: 'saving', at: Date.now() });
+  try { await inTurn(key, value); if (!timers.size) setStatus({ state: 'saved', at: Date.now() }); }
+  catch (e) { if (!pending.has(key)) liveSave(key, newest.get(key)); setStatus({ state: 'failed', at: Date.now(), error: (e as Error).message }); throw e; }
+}
+
+export function liveSave(key: string, value: unknown) {
+  if (!maySave(key)) return;
+  pending.set(key, value); newest.set(key, value);
   if (timers.has(key)) return;
   setStatus({ state: 'saving', at: Date.now() });
   timers.set(key, setTimeout(async function run() {
@@ -98,19 +120,22 @@ export function liveSave(key: string, value: unknown) {
     const v = pending.get(key);
     pending.delete(key);
     try {
-      await writeNow(key, v);
+      await inTurn(key, v);
       if (!timers.size) setStatus({ state: 'saved', at: Date.now() });
     } catch (e) {
       // keep the latest copy and try again shortly
-      if (!pending.has(key)) pending.set(key, v);
+      if (!pending.has(key)) pending.set(key, newest.get(key));
       setStatus({ state: 'failed', at: Date.now(), error: (e as Error).message });
       if (!timers.has(key)) timers.set(key, setTimeout(run, 5000));
     }
   }, 1200));
 }
 
+// changes on their way to another agent (changeQueue.ts) count as unsaved too
+let sending = 0;
+export const holdOpen = (by: 1 | -1) => { sending += by; };
 /** True while something is still waiting to be saved (the page warns before closing). */
-export const unsaved = () => timers.size > 0 || pending.size > 0;
+export const unsaved = () => timers.size > 0 || pending.size > 0 || sending > 0;
 // A tel:/sms:/mailto: link hands off to the phone app (Quo) without leaving Dispatch, but Chrome still asks "Leave site?"
 // when a save is pending (Bradley, 2026-12-01: every Quo call right after a result). Those links don't count as leaving.
 let externalAt = 0;

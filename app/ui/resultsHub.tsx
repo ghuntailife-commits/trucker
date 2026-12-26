@@ -28,6 +28,10 @@ export function resultsMode(p: { agent: AgentId; self: AgentId; saved: Mode; cho
   return p.choice?.agent === p.agent ? p.choice.mode : p.agent === p.self ? p.saved : 'me';
 }
 
+/** The dialer with every action turned off. The team book has other people's records in it, in its own order, so no action may
+ *  reach the real one, whatever button is on the page (George, 2026-12-26). */
+export const readOnly = (d: D): D => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'function' ? noop : v])) as unknown as D;
+
 /** Everyone's records as one book: contact ids become "agent:id" so two agents' contacts never mix. */
 export function mergeSeeds(d: D, picked: AgentSetting[], all: Partial<Record<AgentId, Seed>>): D {
   const contacts: Contact[] = [], log: D['log'] = [], sales: D['sales'] = [], noSales: D['noSales'] = [];
@@ -40,8 +44,8 @@ export function mergeSeeds(d: D, picked: AgentSetting[], all: Partial<Record<Age
     for (const x of s.noSales) noSales.push({ ...x, contactId: k(x.contactId) });
   }
   log.sort((x, y) => x.at - y.at); sales.sort((x, y) => x.at - y.at); noSales.sort((x, y) => x.at - y.at);
-  return { ...d, contacts, log, sales, noSales, byId: new Map(contacts.map(c => [c.id, c])),
-    goal: picked.reduce((n, a) => n + (a.goal || 0), 0), setGoal: noop, addOutsideSale: noop, setNoProd: noop } as unknown as D;
+  return { ...readOnly(d), contacts, log, sales, noSales, byId: new Map(contacts.map(c => [c.id, c])),
+    goal: picked.reduce((n, a) => n + (a.goal || 0), 0) };
 }
 
 export function ResultsHub({ homeReport, t, d, agent, self, onDial, onResult, onText, onMail, onViewAs, onOpenSales }: { homeReport?: { range?: { from: number; to: number; label: string } } | null; t: Team; d: D; agent: AgentId;
@@ -78,6 +82,7 @@ export function ResultsHub({ homeReport, t, d, agent, self, onDial, onResult, on
   const all = useMemo(() => ({ ...data, [agent]: mine }), [data, agent, mine]);
   const ready = picked.every(a => all[a.id]);
   const merged = useMemo(() => (team && ready ? mergeSeeds(d, picked, all) : d), [team, ready, d, picked, all]);
+  const locked = useMemo(() => readOnly(d), [d]);
   const only = useMemo(() => new Set(picked.map(a => a.id)), [picked]);
   const nameOf = useMemo(() => { const m = new Map(t.team.agents.map(a => [a.id, a.name])); return (id: string) => m.get(id.split(':')[0]) ?? id.split(':')[0]; }, [t.team.agents]);
 
@@ -90,7 +95,7 @@ export function ResultsHub({ homeReport, t, d, agent, self, onDial, onResult, on
   </> : null;
 
   if (!team) return <ResultsPage evidenceAgent={!t.person || t.person.agent_id===agent || t.person.role==='admin' ? agent : undefined} homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
-  if (!ready) return <ResultsPage d={d} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
+  if (!ready) return <ResultsPage d={locked} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
     team={{ overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
   return <OpenAgent.Provider value={{ can: canOpen, open: openAgent }}><AgentOf.Provider value={nameOf}>
     <ResultsPage d={merged} onDial={noop} onResult={noop as unknown as OnResult} head={head} title={picked.length === visible.length ? 'Team results' : `Results · ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`}

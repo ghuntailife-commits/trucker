@@ -20,13 +20,15 @@ import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { notesNewestFirst } from '../../src/rules/notes';
 import type { Contact } from '../../src/rules/types';
 import { ChangeResult, contactFor, type OnResult } from './appointments';
+import { recordKey } from '../../src/rules/records';
 import { SOURCE_LABEL, pAt, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
 import { OutsideSaleForm } from './forms';
 import { Panel, Kpi, Legend, Columns, Rows, Donut, Split, Delta, fmt$, fmtK, pctTxt } from './charts';
 
 type D = ReturnType<typeof useDialer>;
-/** What a click on a chart opens: the sales and no-sales behind that bar, slice or row (indexes into d.sales / d.noSales). */
-type DrillT = { title: string; sub?: string; sales: number[]; noSales: number[] };
+/** What a click on a chart opens: the sales and no-sales behind that bar, slice or row. The records, not their places in the
+ *  list, which move when a sale is added with an earlier date. */
+type DrillT = { title: string; sub?: string; sales: SaleRecord[]; noSales: NoSaleRecord[] };
 /** Open the records matching these tests. */
 type Pick = (title: string, s?: ((x: SaleRecord) => boolean) | null, n?: ((x: NoSaleRecord) => boolean) | null, sub?: string) => void;
 const dayOf = (t: number) => startOfDay(t, TZ);
@@ -68,8 +70,8 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
   const [rk, setRk] = useState<RangeKind | 'home'>(homeReport?.range && historicalMonth == null ? 'home' : 'month');
   const [drill, setDrill] = useState<DrillT | null>(null);
   const drillFor = (scope: D): Pick => (title, sp, np, sub) => setDrill({ title, sub,
-    sales: sp ? d.sales.flatMap((x, i) => (sp(x) && (scope === d || scope.sales.includes(x)) ? [i] : [])).reverse() : [],
-    noSales: np ? d.noSales.flatMap((x, i) => (np(x) && (scope === d || scope.noSales.includes(x)) ? [i] : [])).reverse() : [] });
+    sales: sp ? d.sales.filter(x => sp(x) && (scope === d || scope.sales.includes(x))).reverse() : [],
+    noSales: np ? d.noSales.filter(x => np(x) && (scope === d || scope.noSales.includes(x))).reverse() : [] });
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(key, t); } catch { /* */ } };
   const first = d.log[0]?.at ?? d.now;
   const [selectedMonth, selectMonth] = useState<number | null>(historicalMonth);
@@ -157,22 +159,28 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
         {tab==='shows' && !team && evidenceAgent && <ShowPatterns key={evidenceAgent} agent={evidenceAgent} contacts={d.contacts} log={d.log} range={range} tz={TZ} />}
         {tab === 'history' && (team ? team.daily : <History d={d} pick={pickR} />)}
       </div>
-      </Inspect.Provider></TeamView.Provider>
-      {drill && <Drill d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} onMail={onMail} />}
+      </Inspect.Provider>
+      {drill && <Drill team={!!team} d={d} t={drill} who={who} onClose={() => setDrill(null)} onDial={id => { setDrill(null); onDial(id); }} onResult={onResult} onText={onText ? id => { setDrill(null); onText(id); } : undefined} onMail={onMail} />}
+      </TeamView.Provider>
     </div>
   );
 }
 
-/** The side sheet a chart click opens: every sale and no-sale behind it. Click one for the dialer or to change it. */
-function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
+/** The side sheet a chart click opens. It says itself whether it is showing a team, so where it sits in the page never decides
+ *  whether other people's sales can be changed from it (George, 2026-12-26). */
+export function Drill({ team, ...p }: { team: boolean } & Parameters<typeof DrillSheet>[0]) {
+  return <TeamView.Provider value={team}><DrillSheet {...p} /></TeamView.Provider>;
+}
+/** Every sale and no-sale behind it. Click one for the dialer or to change it. */
+function DrillSheet({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
   const teamRO = useContext(TeamView);
-  const [open, setOpen] = useState<string | null>(t.sales.length + t.noSales.length === 1 ? (t.sales.length ? 's' + t.sales[0] : 'n' + t.noSales[0]) : null);
+  const [open, setOpen] = useState<string | null>(t.sales.length + t.noSales.length === 1 ? (t.sales.length ? 's' + recordKey('sales', t.sales[0]) : 'n' + recordKey('noSales', t.noSales[0])) : null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const items = [
-    ...t.sales.map(i => ({ key: 's' + i, kind: 'sold' as const, i, rec: d.sales[i] as SaleRecord | NoSaleRecord | undefined })),
-    ...t.noSales.map(i => ({ key: 'n' + i, kind: 'presented' as const, i, rec: d.noSales[i] as SaleRecord | NoSaleRecord | undefined })),
+    ...t.sales.map(x => { const key = recordKey('sales', x), i = d.sales.findIndex(y => recordKey('sales', y) === key); return { key: 's' + key, kind: 'sold' as const, i, rec: d.sales[i] as SaleRecord | NoSaleRecord | undefined }; }),
+    ...t.noSales.map(x => { const key = recordKey('noSales', x), i = d.noSales.findIndex(y => recordKey('noSales', y) === key); return { key: 'n' + key, kind: 'presented' as const, i, rec: d.noSales[i] as SaleRecord | NoSaleRecord | undefined }; }),
   ].filter(x => x.rec).sort((a, b) => b.rec!.at - a.rec!.at);
-  const alp = t.sales.reduce((a, i) => a + (d.sales[i]?.alp ?? 0), 0);
+  const alp = items.reduce((a, x) => a + (x.kind === 'sold' ? (x.rec as SaleRecord).alp : 0), 0);
   const bgClose = useBackdropClose(onClose);
   return (
     <div className="drill-bg" {...bgClose}>
@@ -183,7 +191,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
         <div className="dlist">
           {items.map(({ key, kind, i, rec }) => {
             const w = rec!.who ?? who(rec!.contactId);
-            const c = contactFor(d, { contactId: rec!.contactId, key, kind });
+            const c = contactFor(d, { contactId: rec!.contactId, key: (kind === 'sold' ? 's' : 'n') + i, kind });
             const real = d.byId.has(rec!.contactId);
             const sale = kind === 'sold' ? rec as SaleRecord : null, ns = kind === 'presented' ? rec as NoSaleRecord : null;
             const phone = c?.phone || c?.backup || w.phone;

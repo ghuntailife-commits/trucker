@@ -2,114 +2,80 @@
 // so that I can add leads and such to their dispatch while they're there"). The agent's own screen applies them, so
 // neither side saves over the other. Pure, tested in test/inbox.test.ts.
 import type { Contact, LogEvent } from '../rules/types';
+import { recordKey, sameRecord, type RecordList } from '../rules/records';
+import { diffRecords, mergeNotes } from './changes';
 
+/** Adds people and records only. A result that was changed or taken out travels as a ResultChange (changes.ts), in its own
+ *  place, because a screen on older code reads this and ignores what it doesn't know (George, 2026-12-26). */
 export interface Inbox<S = unknown, N = unknown> {
   contacts: Contact[];        // added
   removed: string[];
   changed?: Contact[];        // edited by the admin: replace the agent's copy (older screens; new ones send patches)
   /** Only the fields the admin changed (George, 2026-12-09): a whole-contact copy from an admin screen opened hours
    *  earlier undid the agent's newer results and appointments on that contact. */
-  patches?: { id: string; set: Partial<Contact>; unset?: string[] }[];
+  patches?: Patch[];
   events?: LogEvent[];        // history lines the admin's changes wrote
   sales?: S[]; noSales?: N[];
-  /** Records that changed or were taken out (George, 2026-12-26: editing Austin's sales with View as looked saved and
-   *  never reached him). In the order they were made, applied after everything above. */
-  edits?: RecordEdit[];
 }
-type RecordList = 'log' | 'sales' | 'noSales';
-/** One record: `set` and `unset` change only those fields, `add` puts it (back) in, `remove` takes it out. */
-export type RecordEdit = { list: RecordList; key: string } & ({ set: Record<string, unknown>; unset?: string[] } | { add: object } | { remove: true });
 
+/** `notesWas` = the notes the sender started from, so lines the agent wrote since then are kept. */
+type Patch = { id: string; set: Partial<Contact>; unset?: string[]; notesWas?: string };
 type State<S, N> = { contacts: Contact[]; log: LogEvent[]; sales: S[]; noSales: N[] };
 
-/** What changed between two copies of an agent's data (by contact id; history, sales and no-sales by what was
- *  added, changed or taken out). */
-export function diffState<S, N>(a: State<S, N>, b: State<S, N>): Inbox<S, N> {
+/** What changed between two copies of an agent's data, by contact id. `results` = people whose results changed: those go
+ *  whole as a ResultChange, so nothing about them is sent here, except the contact itself when it is new. */
+export function diffState<S, N>(a: State<S, N>, b: State<S, N>, results: ReadonlySet<string> = new Set()): Inbox<S, N> {
   const before = new Map(a.contacts.map(c => [c.id, c]));
   const now = new Set(b.contacts.map(c => c.id));
-  const contacts: Contact[] = [], patches: NonNullable<Inbox['patches']> = [];
+  const contacts: Contact[] = [], patches: Patch[] = [];
   for (const c of b.contacts) {
     const o = before.get(c.id);
     if (!o) contacts.push(c);
-    else if (o !== c && JSON.stringify(o) !== JSON.stringify(c)) {
+    else if (o !== c && !results.has(c.id) && JSON.stringify(o) !== JSON.stringify(c)) {
       const set: Record<string, unknown> = {}, unset: string[] = [];
       const oo = o as unknown as Record<string, unknown>, cc = c as unknown as Record<string, unknown>;
       for (const k of new Set([...Object.keys(oo), ...Object.keys(cc)])) {
         if (JSON.stringify(oo[k]) === JSON.stringify(cc[k])) continue;
         if (cc[k] === undefined) unset.push(k); else set[k] = cc[k];
       }
-      patches.push({ id: c.id, set: set as Partial<Contact>, ...(unset.length ? { unset } : {}) });
+      patches.push({ id: c.id, set: set as Partial<Contact>, ...(unset.length ? { unset } : {}), ...('notes' in set ? { notesWas: o.notes ?? '' } : {}) });
     }
   }
   const removed = a.contacts.filter(c => !now.has(c.id)).map(c => c.id);
-  const log = diffRecords('log', a.log, b.log), sales = diffRecords('sales', a.sales, b.sales), noSales = diffRecords('noSales', a.noSales, b.noSales);
-  const edits = [...sales.edits, ...noSales.edits, ...log.edits];
-  return { contacts, removed, patches, events: log.added, sales: sales.added, noSales: noSales.added, ...(edits.length ? { edits } : {}) };
+  const events = diffRecords('log', a.log, b.log).flatMap(r => (r.now && !r.was && !results.has((r.now as LogEvent).contactId) ? [r.now as LogEvent] : []));
+  return { contacts, removed, patches, events };
 }
 
-/** What makes a record the same one after an edit: when it happened and whose it is. A spouse's policy is its own sale. */
-function recordKey(list: RecordList, x: unknown): string {
-  const r = x as { at?: number; contactId?: string; kind?: string; spouse?: boolean };
-  return [r?.at, r?.contactId, list === 'log' ? r?.kind : list === 'sales' && r?.spouse ? 'spouse' : ''].join('|');
-}
-const fields = (x: unknown) => x as Record<string, unknown>;
-/** Which fields of a record changed, or null when none did. */
-function changes(o: unknown, n: unknown): { set: Record<string, unknown>; unset?: string[] } | null {
-  const set: Record<string, unknown> = {}, unset: string[] = [];
-  for (const k of new Set([...Object.keys(fields(o)), ...Object.keys(fields(n))])) {
-    if (JSON.stringify(fields(o)[k]) === JSON.stringify(fields(n)[k])) continue;
-    if (fields(n)[k] === undefined) unset.push(k); else set[k] = fields(n)[k];
-  }
-  return Object.keys(set).length || unset.length ? { set, ...(unset.length ? { unset } : {}) } : null;
-}
-function diffRecords<T>(list: RecordList, a: T[], b: T[]): { added: T[]; edits: RecordEdit[] } {
-  // untouched records are the same objects in both copies, so a long history costs nothing to compare
-  const inA = new Set(a), inB = new Set(b), out = new Map<string, T[]>(), added: T[] = [], edits: RecordEdit[] = [];
-  for (const x of a) if (!inB.has(x)) { const k = recordKey(list, x); out.set(k, [...(out.get(k) ?? []), x]); }
-  for (const y of b) if (!inA.has(y)) {
-    const key = recordKey(list, y), old = out.get(key)?.shift();
-    if (old === undefined) { added.push(y); continue; }
-    const c = changes(old, y);
-    if (c) edits.push({ list, key, ...c });
-  }
-  for (const [key, left] of out) for (let i = 0; i < left.length; i++) edits.push({ list, key, remove: true });
-  return { added, edits };
-}
-
-export const isEmpty = (i: Inbox | null | undefined) => !i || !(i.contacts?.length || i.removed?.length || i.changed?.length || i.patches?.length || i.events?.length || i.sales?.length || i.noSales?.length || i.edits?.length);
+export const isEmpty = (i: Inbox | null | undefined) => !i || !(i.contacts?.length || i.removed?.length || i.changed?.length || i.patches?.length || i.events?.length || i.sales?.length || i.noSales?.length);
 
 /** Adds new changes to what is already waiting; a later edit of the same contact wins. */
 export function mergeInbox<S, N>(box: Inbox<S, N> | null | undefined, add: Inbox<S, N>): Inbox<S, N> {
   const b = box ?? { contacts: [], removed: [] };
   const gone = new Set([...(b.removed ?? []), ...add.removed]);
-  // A record put back after a waiting edit or removal has to go after it.
-  const touched = new Set((b.edits ?? []).map(e => `${e.list}|${e.key}`)), late: RecordEdit[] = [];
-  const early = <T,>(list: RecordList, xs: T[] = []): T[] => xs.filter(x => { const key = recordKey(list, x); if (!touched.has(`${list}|${key}`)) return true; late.push({ list, key, add: x as object }); return false; });
-  const events = early('log', add.events), sales = early('sales', add.sales), noSales = early('noSales', add.noSales), edits = [...(b.edits ?? []), ...late, ...(add.edits ?? [])];
   const byId = <T extends { id: string }>(xs: T[]) => [...new Map(xs.map(x => [x.id, x])).values()];
   return {
     contacts: byId([...(b.contacts ?? []), ...add.contacts].filter(c => !gone.has(c.id))),
     removed: [...gone],
     changed: byId([...(b.changed ?? []), ...(add.changed ?? [])].filter(c => !gone.has(c.id))),
     patches: mergePatches([...(b.patches ?? []), ...(add.patches ?? [])]).filter(x => !gone.has(x.id)),
-    events: [...(b.events ?? []), ...events],
-    sales: [...(b.sales ?? []), ...sales],
-    noSales: [...(b.noSales ?? []), ...noSales],
-    ...(edits.length ? { edits } : {}),
+    events: [...(b.events ?? []), ...(add.events ?? [])],
+    sales: [...(b.sales ?? []), ...(add.sales ?? [])],
+    noSales: [...(b.noSales ?? []), ...(add.noSales ?? [])],
   };
 }
 
 /** Several patches for one contact become one; later fields win. */
-function mergePatches(xs: NonNullable<Inbox['patches']>): NonNullable<Inbox['patches']> {
-  const m = new Map<string, { id: string; set: Partial<Contact>; unset?: string[] }>();
+function mergePatches(xs: Patch[]): Patch[] {
+  const m = new Map<string, Patch>();
   for (const x of xs) {
     const p = m.get(x.id);
-    if (!p) { m.set(x.id, { id: x.id, set: { ...x.set }, ...(x.unset?.length ? { unset: [...x.unset] } : {}) }); continue; }
+    if (!p) { m.set(x.id, { ...x, set: { ...x.set }, ...(x.unset?.length ? { unset: [...x.unset] } : {}) }); continue; }
     const unset = new Set((p.unset ?? []).filter(k => !(k in x.set)));
     for (const k of x.unset ?? []) unset.add(k);
     const set = { ...p.set, ...x.set } as Record<string, unknown>;
     for (const k of x.unset ?? []) delete set[k];
-    m.set(x.id, { id: x.id, set: set as Partial<Contact>, ...(unset.size ? { unset: [...unset] } : {}) });
+    const notesWas = 'notes' in p.set ? p.notesWas : x.notesWas;
+    m.set(x.id, { id: x.id, set: set as Partial<Contact>, ...(unset.size ? { unset: [...unset] } : {}), ...(notesWas != null ? { notesWas } : {}) });
   }
   return [...m.values()];
 }
@@ -124,37 +90,30 @@ export function applyInbox<T extends State<S, N> & { savedOrder: string[] }, S, 
   const patched = (c: Contact): Contact => {
     const x = patch.get(c.id); if (!x) return c;
     const out = { ...c, ...x.set } as Record<string, unknown>;
+    if (x.notesWas != null && x.set.notes != null) out.notes = mergeNotes(x.notesWas, x.set.notes, c.notes ?? '');
     for (const k of x.unset ?? []) delete out[k];
     return prep(out as unknown as Contact);
   };
   const stamp = Date.now();   // date assigned, when the sender didn't set it
   const add = (inbox.contacts ?? []).filter(c => !have.has(c.id) && !gone.has(c.id)).map(prep).map(c => (c.addedAt ? c : { ...c, addedAt: stamp }));
-  const seen = new Set(s.log.map(e => `${e.at}|${e.contactId}|${e.kind}`));
-  const events = (inbox.events ?? []).filter(e => !seen.has(`${e.at}|${e.contactId}|${e.kind}`));
-  const newOnes = <T,>(list: RecordList, have: T[], xs: T[] = []) => { const seen = new Set(have.map(x => recordKey(list, x))); return xs.filter(x => !seen.has(recordKey(list, x))); };
-  const sales = newOnes('sales', s.sales, inbox.sales), noSales = newOnes('noSales', s.noSales, inbox.noSales);
-  const edited = <T,>(list: RecordList, xs: T[]) => applyEdits(list, xs, inbox.edits);
+  const byAt = <T,>(xs: T[]) => xs.sort((x, y) => ((x as { at?: number }).at ?? 0) - ((y as { at?: number }).at ?? 0));
+  // one record once: not when the agent has it, and not when the same one is waiting twice
+  const plus = <T,>(list: RecordList, mine: T[], xs: T[] = []): T[] => {
+    const known = new Set(mine.map(x => recordKey(list, x)));
+    const fresh = xs.filter((x, i) => !known.has(recordKey(list, x)) && xs.findIndex(y => sameRecord(x, y)) === i);
+    return fresh.length ? byAt([...mine, ...fresh]) : mine;
+  };
   return { ...s,
     contacts: [...s.contacts.filter(c => !gone.has(c.id)).map(c => patched(changed.get(c.id) ?? c)), ...add],
     savedOrder: [...s.savedOrder.filter(id => !gone.has(id)), ...add.map(c => c.id)],
-    log: edited('log', events.length ? byTime([...s.log, ...events]) : s.log),
-    sales: edited('sales', sales.length ? byTime([...s.sales, ...sales]) : s.sales),
-    noSales: edited('noSales', noSales.length ? byTime([...s.noSales, ...noSales]) : s.noSales) };
+    log: plus('log', s.log, inbox.events),
+    sales: plus('sales', s.sales, inbox.sales),
+    noSales: plus('noSales', s.noSales, inbox.noSales) };
 }
-const byTime = <T,>(xs: T[]): T[] => xs.sort((a, b) => ((a as { at?: number }).at ?? 0) - ((b as { at?: number }).at ?? 0));
 
-/** Changes only the fields the admin changed, on the agent's newest copy. A record the agent already took out stays out. */
-function applyEdits<T>(list: RecordList, xs: T[], edits: RecordEdit[] = []): T[] {
-  let out = xs;
-  for (const e of edits) {
-    if (e.list !== list) continue;
-    const i = out.findIndex(x => recordKey(list, x) === e.key);
-    if ('add' in e) { if (i < 0) out = byTime([...out, e.add as T]); continue; }
-    if (i < 0) continue;
-    if ('remove' in e) { out = out.filter((_, n) => n !== i); continue; }
-    const next = { ...fields(out[i]), ...e.set };
-    for (const k of e.unset ?? []) delete next[k];
-    out = out.map((x, n) => (n === i ? next as T : x));
-  }
-  return out;
+/** What is still waiting after `done` was applied: anything that arrived since is kept. */
+export function minusInbox<S, N>(now: Inbox<S, N>, done: Inbox<S, N>): Inbox<S, N> {
+  const left = <T,>(xs: T[] = [], ys: T[] = []) => { const rest = [...ys]; return xs.filter(x => { const i = rest.findIndex(y => sameRecord(x, y)); if (i < 0) return true; rest.splice(i, 1); return false; }); };
+  return { contacts: left(now.contacts, done.contacts), removed: left(now.removed, done.removed), changed: left(now.changed, done.changed),
+    patches: left(now.patches, done.patches), events: left(now.events, done.events), sales: left(now.sales, done.sales), noSales: left(now.noSales, done.noSales) };
 }
