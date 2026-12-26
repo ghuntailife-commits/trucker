@@ -6,13 +6,37 @@ import type { Contact, LogEvent } from './types';
 import { TAGS, tagKind } from './tags';
 import { addNote } from './engine';
 import { md, mdTime } from './time';
-import { saleNote, noSaleNote, spouseNote, spouseRecord, withNoProd, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
+import { recordKey, sameRecord, type RecordList } from './records';
+import { saleNote, noSaleNote, spouseNote, spouseOf, spouseRecord, withNoProd, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
 
 export type AmendFrom = 'sold' | 'presented' | 'noshow';
 export type AmendTo = 'sold' | 'presented' | 'noshow' | 'scheduled';
 export interface AmendState { contacts: Contact[]; log: LogEvent[]; sales: SaleRecord[]; noSales: NoSaleRecord[] }
-/** Which result is being changed: a sale or no-sale by its index, or a no-show by its Activity Log index. */
-export interface AmendTarget { from: AmendFrom; index: number }
+/** Which result is being changed: a sale or no-sale by its index, or a no-show by its Activity Log index. `held` is the
+ *  record itself, kept from the moment it was opened, because the index can point at someone else by the time it's saved. */
+export interface AmendTarget { from: AmendFrom; index: number; held?: Held }
+export interface Held { rec: SaleRecord | NoSaleRecord | LogEvent; /** the spouse's policy with a sale; null = none */ spouse?: SaleRecord | null }
+const LIST: Record<AmendFrom, RecordList> = { sold: 'sales', presented: 'noSales', noshow: 'log' };
+const WHAT: Record<AmendFrom, string> = { sold: 'sale', presented: 'no-sale', noshow: 'no-show' };
+type Lists = Pick<AmendState, 'log' | 'sales' | 'noSales'>;
+
+/** Holds on to the record a change starts from. */
+export function holdTarget(st: Lists, t: AmendTarget): AmendTarget {
+  const rec = st[LIST[t.from]][t.index];
+  return rec ? { ...t, held: { rec, ...(t.from === 'sold' ? { spouse: spouseOf(st.sales, rec as SaleRecord) ?? null } : {}) } } : t;
+}
+/** Where a held record is now. Refused when it was changed, is gone, or two records match (George, 2026-12-26). */
+export function findHeld(st: Lists, from: AmendFrom, held: Held): { index: number } | { error: string } {
+  const list = LIST[from], key = recordKey(list, held.rec);
+  const at = (st[list] as object[]).flatMap((x, i) => (recordKey(list, x) === key && (from !== 'noshow' || tagKind((x as LogEvent).tag) === 'noshow') ? [i] : []));
+  if (!at.length) return { error: `That ${WHAT[from]} is no longer there. Nothing was changed.` };
+  if (at.length > 1) return { error: `There are two copies of that ${WHAT[from]}, so nothing was changed.` };
+  const now = st[list][at[0]];
+  if (!sameRecord(now, held.rec)) return { error: `That ${WHAT[from]} changed after you opened it, so nothing was saved. Open it again to see the latest.` };
+  if (from === 'sold' && held.spouse !== undefined && !sameRecord(spouseOf(st.sales, now as SaleRecord) ?? null, held.spouse))
+    return { error: 'The spouse’s policy on that sale changed after you opened it, so nothing was saved. Open it again to see the latest.' };
+  return { index: at[0] };
+}
 export interface AmendForm {
   sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledInto'>;
   noSale?: Omit<NoSaleRecord, 'at' | 'contactId' | 'calledInto'>;
@@ -38,17 +62,20 @@ function matchingTag(log: LogEvent[], contactId: string, kinds: string[], at: nu
 
 export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, form: AmendForm, now: number, tz: string):
   { error: string } | { state: AmendState; message: string } {
-  const { from, index } = target;
+  const { from } = target, found = target.held ? findHeld(st, from, target.held) : { index: target.index };
+  if ('error' in found) return found;
+  const { index } = found;
   let log = [...st.log], sales = [...st.sales], noSales = [...st.noSales];
   let at: number, contactId: string, calledInto = false, reach = false;
   let who: SaleRecord['who'];
   let spouseRec = false;   // editing the spouse's own policy
   let noProd: SaleRecord['noProd'];   // an edited No prod sale stays No prod
+  let source: SaleRecord['source'];   // and one entered by hand keeps where it came from
 
   // 1. take the old result out
   if (from === 'sold') {
     const s = sales[index]; if (!s) return { error: 'That sale is no longer there.' };
-    ({ at, contactId, calledInto } = s); who = s.who; noProd = s.noProd;
+    ({ at, contactId, calledInto } = s); who = s.who; noProd = s.noProd; source = s.source;
     sales.splice(index, 1);
     // a sale that is no longer a sale takes the spouse's policy with it
     if (to !== 'sold' && !s.spouse) sales = sales.filter(x => !(x.spouse && x.contactId === s.contactId && x.at === s.at));
@@ -67,6 +94,7 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
 
   const c = st.contacts.find(x => x.id === contactId);
   if (!who && c) who = { first: c.first, last: c.last, phone: c.phone || c.backup, company: c.company, list: c.list };
+  if (form.spouse && sales.some(x => x.spouse && x.contactId === contactId && x.at === at)) return { error: 'That sale already has the spouse’s policy. Nothing was changed.' };
   if (to === 'sold' && !form.sale) return { error: 'Fill in the sale first.' };
   if (to === 'presented' && !form.noSale) return { error: 'Fill in what stopped the sale first.' };
   if (to === 'scheduled' && form.when == null) return { error: 'Pick the new appointment time.' };
@@ -77,7 +105,7 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
     kind: 'Tag', count: 1, tag, dials: old?.dials ?? c?.dials ?? 0, reach });
   let line = '';
   if (to === 'sold') {
-    const fresh: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(spouseRec ? { spouse: true } : {}) };
+    const fresh: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(source ? { source } : {}), ...(spouseRec ? { spouse: true } : {}) };
     const main = noProd ? withNoProd(fresh, true, noProd.at) : fresh;
     sales.push(main);
     if (form.spouse && !spouseRec) sales.push(spouseRecord(main, form.spouse));

@@ -34,7 +34,7 @@ import { alertLabel } from '../../src/calendar/colors';
 import { Dialog } from './shared';
 import { addNote } from '../../src/rules/engine';
 import type { ResultKind, ResultInitial } from './forms';
-import type { AmendTarget } from '../../src/rules/amend';
+import { holdTarget, type AmendTarget } from '../../src/rules/amend';
 import { openExternal } from '../../src/live/kvStore';
 import { ApptReminders } from './myReminders';
 import type { RemRule } from '../../src/reminders/plan';
@@ -720,11 +720,13 @@ export function ChangeResult({ at, target, c, d, onResult, onDone }: { at: numbe
   ];
   const go = (k: typeof opts[number]['k']) => {
     onDone?.();
-    if (k === 'noshow') return d.amend(target, 'noshow');
+    // the record itself goes along, so a list that moves while the form is open can't change someone else's result
+    const held = holdTarget(d, target);
+    if (k === 'noshow') return d.amend(held, 'noshow');
     const title = k === 'reschedule' ? `Book again: ${name}` : k === target.from ? `Edit ${when} ${k === 'sold' ? 'sale' : 'no-sale'}: ${name}`
       : `Change ${when} to ${k === 'sold' ? 'sold' : 'presented, not sold'}: ${name}`;
     const hasSpouse = !!sale && d.sales.some(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
-    onResult(k, c.id, { amend: target, initial: { title, sale: k === 'sold' && sale ? (sale.noProd ? { ...sale, alp: sale.noProd.alp } : sale) : undefined, noSale: k === 'presented' ? noSale : undefined, hasSpouse } });
+    onResult(k, c.id, { amend: held, initial: { title, sale: k === 'sold' && sale ? (sale.noProd ? { ...sale, alp: sale.noProd.alp } : sale) : undefined, noSale: k === 'presented' ? noSale : undefined, hasSpouse } });
   };
   return (
     <div className="change">

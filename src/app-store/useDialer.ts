@@ -19,12 +19,14 @@ import { moveBooking, type BookingChange } from '../calendar/reschedule';
 import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
-import { amendResult, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
+import { amendResult, findHeld, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
 import { REAL_SEED } from './realSeed';
-import { loadState, saveState } from './store';
+import { loadState, saveState, saveStateNow } from './store';
 import { searchContacts } from '../search/conditions';
-import { signedInAs } from '../live/kvStore';
-import { applyInbox, diffState, isEmpty, mergeInbox, type Inbox as InboxT } from './inbox';
+import { holdOpen, signedInAs } from '../live/kvStore';
+import { applyInbox, diffState, isEmpty } from './inbox';
+import { applyChanges, resultChanges, type Settled } from './changes';
+import { nothing, onceStamp, readWaiting, sendLater, settle, type Waiting } from '../live/changeQueue';
 import { withZone } from '../contacts/zones';
 import { carryMoved } from '../library/carry';
 import { hold as holdContact, resume as resumeContact, isHeld } from '../rules/hold';
@@ -80,6 +82,8 @@ interface Saved {
   prefs?: TodayPrefs;
   /** The agent's saved dialing lists, kept with their account so every device has them (George, 2026-12-17). */
   lists?: Recipe[];
+  /** Changes from View as this data already took in or refused, and the inbox it last took in (George, 2026-12-26). */
+  settled?: Settled[]; inboxAt?: string;
 }
 /** An agent's own Today settings (George, 2026-11-26): how many, the fresh/retry mix, lists left out. */
 /** The agent's own Today settings (My Today). zonesOff: time zones left off; focus: companies first; freshOnly / retriesOnly. */
@@ -99,7 +103,6 @@ const feeds = (s: Saved) => {
     && (c.tag ? true : !(zoff.has(c.zone || '?')) && (p.maxDials == null || c.dials <= p.maxDials) && (p.minDials == null || c.dials >= p.minDials)));
 };
 
-type Inbox = InboxT<Sale, NoSale>;
 /** The reason chip for a dialing-list row, so its call brief still fits (callback, follow-up, no-show, fresh). */
 const listWhy = (c: Contact, now: number, cfg: Config) => {
   const k = tagKind(c.tag);
@@ -107,7 +110,18 @@ const listWhy = (c: Contact, now: number, cfg: Config) => {
   if (k === 'none' && !c.dials) return 'Fresh';
   return whyLabel(c, now, cfg) || 'Retry';
 };
-const fromInbox = (s: Saved, box: Inbox): Saved => applyInbox(s, box, c => carryMoved(withZone(c)));
+/** What is waiting for this agent, laid on their newest data. The same inbox is never taken in twice. */
+export const takeIn = (s: Saved, w: Waiting): Saved => {
+  const stamp = onceStamp(w.stamp), again = !!stamp && s.inboxAt === stamp;
+  let out = again || isEmpty(w.inbox) ? s : { ...applyInbox(s, w.inbox!, c => carryMoved(withZone(c))), ...(stamp ? { inboxAt: stamp } : {}) };
+  out = applyChanges(out, w.changes);
+  // Undo goes back by position, so an older Undo could take out the wrong record once other changes are in.
+  return out.sales !== s.sales || out.noSales !== s.noSales || out.log !== s.log ? { ...out, undo: [] } : out;
+};
+
+export const took = (s: Saved, w: Waiting) => { const ids = new Set((s.settled ?? []).map(x => x.id)); return w.changes.every(c => ids.has(c.id)) && (isEmpty(w.inbox) || !onceStamp(w.stamp) || s.inboxAt === w.stamp); };
+/** "agent|contact" with a changed result sent from this window: the rest about that person follows it, in order. */
+const onItsWay = new Set<string>();
 
 function fresh(now: number, agent: AgentId, tz: string): Saved {
   const r = agentSeed(agent, now, tz);
@@ -156,6 +170,8 @@ export interface Stats { calls: number; avgTalk: number; left: number; total: nu
 /** One agent's dialer. `agent` picks whose contacts load (in the demo, George's real copy or made-up ones for the others);
  *  `CFG` is the rules in force, from Settings. */
 export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFIG) {
+  /** taken in on this screen, not yet saved and off the queue */
+  const toSettle = useRef<Waiting | null>(null), settling = useRef(false);
   const KEY = storageKey(agent);
   const [s, setS] = useState<Saved | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -165,16 +181,17 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   // load once (and re-sort on the first open of each day, like the sheet)
   useEffect(() => {
     let live = true;
-    Promise.all([loadState<Saved>(KEY), loadState<Inbox>(`dispatch-inbox-${agent}`)]).then(([got, inbox]) => {
+    // what is waiting couldn't be read: open without it, and look again in a minute
+    Promise.all([loadState<Saved>(KEY), readWaiting(agent).catch(() => null)]).then(([got, wait]) => {
       if (!live) return;
       const t = Date.now();
       let loaded = got && got.v === 1 ? got : fresh(t, agent, CFG.tz);
       loaded = normalize(loaded);
       // contacts the admin sent from the library while this screen was closed (useLibrary)
-      if (!isEmpty(inbox)) {
-        loaded = fromInbox(loaded, inbox!);
+      if (wait && !nothing(wait)) {
+        loaded = takeIn(loaded, wait);
         const me = signedInAs();
-        if (!me || me === agent) saveState(`dispatch-inbox-${agent}`, { contacts: [], removed: [] });
+        if (!me || me === agent) toSettle.current = wait; else for (const c of wait.changes) onItsWay.add(`${agent}|${c.contactId}`);
       }
       if (!sameDay(loaded.snap, t, CFG.tz)) loaded = resort(loaded, t, CFG);
       setS(loaded);
@@ -187,10 +204,12 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const pullInbox = useCallback(async () => {
     const me = signedInAs();
     if (me && me !== agent) return 0;
-    const box = await loadState<Inbox>(`dispatch-inbox-${agent}`).catch(() => null);
-    if (!box || isEmpty(box)) return 0;
-    setS(p => (p ? fromInbox(p, box) : p));
-    saveState(`dispatch-inbox-${agent}`, { contacts: [], removed: [] });
+    if (toSettle.current) return 0;   // the last ones are still being saved
+    const w = await readWaiting(agent).catch(() => null);
+    if (!w || nothing(w) || toSettle.current) return 0;
+    toSettle.current = w;
+    setS(p => (p ? { ...takeIn(p, w) } : p));   // always a new copy, so it is saved and taken off the queue even when nothing changed
+    const box = w.inbox ?? { contacts: [], removed: [] };
     // booked from the agent's booking link (George, 2026-12-01)
     const booked = [...(box.contacts ?? []), ...(box.changed ?? [])].filter(c => /Booked online for/.test(String(c.notes ?? "").split(' | ').at(-1) ?? ''));
     if (booked.length) say(booked.length === 1 ? `${booked[0].first} ${booked[0].last} booked an appointment from your booking link. It's on your calendar.`
@@ -215,15 +234,30 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     if (me && me !== agent) {
       if (!base.current) { base.current = s; return; }
       if (fwd.current) return;
-      fwd.current = setTimeout(async () => {
-        fwd.current = null;
+      holdOpen(1);
+      fwd.current = setTimeout(() => {
+        fwd.current = null; holdOpen(-1);
         const from = base.current!, to = latestS.current!;
-        const ops = diffState<Sale, NoSale>(from, to);
         base.current = to;
-        if (isEmpty(ops)) return;
-        const box = await loadState<Inbox>(`dispatch-inbox-${agent}`).catch(() => null);
-        saveState(`dispatch-inbox-${agent}`, mergeInbox(box, ops));
+        const mine = `${agent}|`, also = new Set([...onItsWay].filter(k => k.startsWith(mine)).map(k => k.slice(mine.length)));
+        const results = resultChanges(from, to, also), inbox = diffState(from, to, new Set(results.map(x => x.contactId)));
+        if (isEmpty(inbox) && !results.length) return;
+        for (const x of results) onItsWay.add(mine + x.contactId);
+        sendLater(agent, inbox, results, failed => {
+          if (failed) say('Not sent yet. Dispatch keeps trying, so leave this page open.', 'warn');
+          else if (results.length) say('Saved and waiting for their screen. It’s added the next time their Dispatch checks in.');
+        });
       }, 1500);
+      return;
+    }
+    const w = toSettle.current;
+    if (w && !settling.current && took(s, w)) {
+      settling.current = true;
+      // saved first, then taken off the queue. If either fails the changes stay queued and are not applied twice.
+      saveStateNow(KEY, s).then(() => settle(agent, w, s.settled)).then(() => {
+        const no = (s.settled ?? []).filter(x => x.why && w.changes.some(c => c.id === x.id));
+        if (no.length) say(`${no.length === 1 ? 'A change' : `${no.length} changes`} made to your results from another screen didn’t match yours, so yours stayed as is.`, 'warn');
+      }).catch(() => { /* stays queued */ }).finally(() => { settling.current = false; toSettle.current = null; });
       return;
     }
     if (s.contacts.length || s.log.length || s.sales.length) saveState(KEY, s);
@@ -536,16 +570,16 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [say]);
 
   /** No prod a sale, or count it again (George, 2026-12-16). The sale is found by its time and contact. One Undo step. */
-  const setNoProd = useCallback((sale: { at: number; contactId: string; spouse?: boolean }, on: boolean) => {
+  const setNoProd = useCallback((sale: Sale, on: boolean) => {
     setS(prev => {
       if (!prev) return prev;
-      const i = prev.sales.findIndex(x => x.at === sale.at && x.contactId === sale.contactId && !!x.spouse === !!sale.spouse);
-      if (i < 0) return prev;
-      const sales = prev.sales.slice(); sales[i] = withNoProd(sales[i], on, Date.now());
+      const at = findHeld(prev, 'sold', { rec: sale });
+      if ('error' in at) { say(at.error, 'warn'); return prev; }
+      const sales = prev.sales.slice(); sales[at.index] = withNoProd(sales[at.index], on, Date.now());
+      say(on ? 'Marked No prod: the sale stays, its ALP no longer counts.' : 'Counted again: its ALP is back in your totals.');
       return { ...prev, sales, undo: [...prev.undo.slice(-19), { label: on ? 'no prod' : 'count again', logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length,
         lists: { log: prev.log, sales: prev.sales, noSales: prev.noSales } }] };
     });
-    say(on ? 'Marked No prod: the sale stays, its ALP no longer counts.' : 'Counted again: its ALP is back in your totals.');
     setNow(Date.now());
   }, [say]);
 
