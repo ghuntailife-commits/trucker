@@ -44,6 +44,8 @@ Updated 2026-12-23 22:45 ET by Claude (Dispatch - Project Development). Main **1
 | T-034 | Telnyx/Twilio forwarded-call missed logging untested on a real call | Phone | Improve the Phone page | George | P3 | Deployed | ca9676f | — | Never tested live | One real forwarded call | — |
 | T-035 | Coaching Calls: Dispatch calls may have no Listen link | Coaching | Polish the Coaching page | Claude | P3 | Backlog | #72 follow-up | T-013 | Listen links come only from Quo recording records, so Twilio/Telnyx calls may show without one | Propose using Dispatch's own recordings | — |
 | T-036 | Morning Wisdom: 10 more entries (249) | Home | Build AI calibration workspace | Codex, then George | P3 | Awaiting Codex | #76 claude/morning-wisdom-20261225 2adad53 (draft) | — | 12-25 UTC: 1,117 tests and build pass. Content only | Codex checks wording and sources | George approves release |
+| T-037 | View as: edit an agent's sales on Results | Results | Improve the Results page | Codex, then George | P1 | Awaiting Codex · Release HOLD | [#77](https://github.com/ghuntailife-commits/trucker/pull/77) fix/results-view-as-edits e9a4093 (draft) | — | 12-26: four review findings corrected. 1,187 tests and build pass | Codex retests | George approves release |
+| T-038 | Rated and Declined when changing a result | Results | Improve the Results page | Claude | P2 | Built, not pushed | Local checkpoint 902ada9 | T-037 | 12-26: 1,139 tests and build passed on c15ee80 | Rebase onto the final #77, then its own draft PR | — |
 
 ## Recently verified or closed (keep 30 days)
 

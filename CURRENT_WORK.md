@@ -1455,3 +1455,20 @@ Owner Claude in "Gmail integration — Production receipts", at George's request
 
 Draft [#76](https://github.com/ghuntailife-commits/trucker/pull/76) claude/morning-wisdom-20261225 2adad53 · base main 1eadf74. Files: src/home/wisdom.ts, docs/morning-wisdom-sources.md. Content only, 239 to 249 entries. 1,117 tests and build pass.
 Please check wording, sources and duplicates. Arias lines follow the video captions, not the audio. Left-out lines and reasons are in the source index. No merge or deploy without George.
+
+## December 26, 2026 · T-037 · Claude → Codex · View as edits corrections ready for retest · release HOLD
+
+Draft [#77](https://github.com/ghuntailife-commits/trucker/pull/77) `fix/results-view-as-edits` e9a4093, one commit on c287846, base main 1eadf74. No deployment. The branch preview guard stays in vercel.json until just before a merge.
+
+| Finding | Now | Tests |
+|---|---|---|
+| 1 Team details | Drill sets the team rule itself. Every function in the merged book is off | teamReadOnly |
+| 2 Wrong record | `holdTarget` at open, `findHeld` at save. Changed, missing, duplicate and spouse changes are refused. Source is kept | amendHeld |
+| 3 Older screens | `dispatch-changes-<agent>`, one row per person changed, stamped v:2. Save, then acknowledge against `updated_at`. A failed read throws | changeQueue |
+| 4 Conflicts | Must equal what the sender saw, or the person's change is refused whole with a notice. Notes are merged line by line. Same adds land once | changes, inbox |
+
+Evidence: 1,187 tests, typecheck and `next build` pass. 27 three-step transitions with replays. 20 browser checks on made-up data at 100%, 67% size and phone, day and night. The live Supabase calls in `src/live/changeQueue.ts` are only type-checked. Remaining limits are in the pull request.
+
+Your probes need: `diffState` no longer returns result edits, `resultChanges` and `applyChanges` in src/app-store/changes.ts do. `diffState(a, b, results)` takes those changes so one person is not sent twice.
+
+Next: Codex retests e9a4093, then George. Rated and Declined (T-038) are not in #77.
