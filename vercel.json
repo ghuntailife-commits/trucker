@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "claude/project-thread-13v3kh": false } },
   "crons": [
     {
       "path": "/api/coach/learn",
