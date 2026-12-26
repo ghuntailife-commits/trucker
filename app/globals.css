@@ -47,6 +47,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, tr:focus-visibl
 .btn { border: 1px solid var(--line); background: transparent; border-radius: 7px; padding: 7px 13px; font-weight: 500; white-space: nowrap; }
 .btn:hover:not(:disabled) { border-color: var(--faint); background: var(--panel2); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Filled buttons keep their color on hover: the plain .btn:hover above is more specific and turned them near-white, hiding white labels. */
+.btn.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); filter: brightness(1.15); }
 .linkish { background: none; border: 0; padding: 0; color: var(--link); font-size: 12.5px; }
 .linkish:hover:not(:disabled) { text-decoration: underline; }
 
@@ -396,6 +398,7 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .rform .preview b { color: var(--text); font-weight: 500; }
 .rform .preview .err { color: var(--red); }
 .btn.go { background: var(--green); color: #fff; border-color: var(--green); }
+.btn.go:hover:not(:disabled) { background: var(--green); border-color: var(--green); filter: brightness(1.1); }
 .fieldset input + label, .fieldset .sugg + label { margin-top: 12px; }
 .fieldset > input { width: 100%; }
 
