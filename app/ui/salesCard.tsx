@@ -116,7 +116,7 @@ function Post({ f, s, me, photos, whose, ago, social, fresh }: {
     <div className="shead">
       <Face name={f.name} photo={photos[f.agent]} />
       <div className="swho2"><b>{mine ? 'You' : f.name}</b><span>made a sale · {ago(f.at)}</span></div>
-      <span className="salp2">{usd(f.alp)}<small>ALP</small></span>
+      {!!f.alp && <span className="salp2">{usd(f.alp)}<small>ALP</small></span>}
     </div>
     {whose && <div className="swhose">{whose}</div>}
     {(s.likes.length > 0 || s.comments.length > 0) && <div className="scount">

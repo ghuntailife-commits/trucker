@@ -53,6 +53,8 @@ export const GUIDE = `
 - Set a result of Sold to record a sale (face amount, premium, ALP, standard or trial). Dispatch asks before saving a second sale for a contact already sold.
 - Results shows your funnel, sales, presentations, dialing and history. Leaders switch between Me and Team at the top and tick people on or off to see any group.
 - "No prod" on a sale marks it as not produced; it stays as a close but its ALP becomes 0. "Count it again" undoes it.
+- Editing a trial to Standard with a different premium or coverage records it as rated in underwriting, with what changed. Untick the box when it is only a typo fix.
+- "Declined" (in the sale form or on the sale) keeps the sale in your list marked Declined and takes its ALP and monthly premium out of every total. "Not declined after all" puts them back.
 - Policy summary and no-cost benefits emails are sent from the contact's Email & forms menu.
 
 ## Needs Number

@@ -4,7 +4,7 @@
 // agent's own copy still reads the way the sender saw it. Kept apart from the inbox (src/live/changeQueue.ts), so a screen
 // still running older code never picks up half of one. Pure, tested in test/changes.test.ts.
 import type { Contact, LogEvent } from '../rules/types';
-import type { NoSaleRecord, SaleRecord } from '../rules/results';
+import { asWritten, type NoSaleRecord, type SaleRecord } from '../rules/results';
 import { recordKey, sameRecord, type RecordList } from '../rules/records';
 
 export interface RecordChange { list: RecordList; /** as the sender saw it; missing = added */ was?: object; /** missing = taken out */ now?: object }
@@ -139,7 +139,7 @@ const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;
 /** A change in words, so it can be made again: "Sale of $1,200 Trial changed to $1,800 Standard". */
 export function changeText(ch: ResultChange): string {
   const pick = <T,>(k: 'was' | 'now', list: RecordList) => ch.records.filter(r => r.list === list && r[k]).map(r => r[k] as T);
-  const sale = (s: SaleRecord) => `${usd(s.noProd?.alp ?? s.alp)} ${s.alpType}${s.spouse ? ' (spouse)' : ''}${s.noProd ? ', No prod' : ''}`;
+  const sale = (s: SaleRecord) => `${usd(asWritten(s).alp)} ${s.alpType}${s.spouse ? ' (spouse)' : ''}${s.declined ? ', declined' : s.noProd ? ', No prod' : ''}`;
   const was = pick<SaleRecord>('was', 'sales').map(sale).join(' and '), now = pick<SaleRecord>('now', 'sales').map(sale).join(' and ');
   const hadNo = pick('was', 'noSales').length > 0, no = pick('now', 'noSales').length > 0;
   if (was && now) return `Sale of ${was} changed to ${now}`;

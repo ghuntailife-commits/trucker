@@ -65,12 +65,12 @@ export function newReactions(parts: Record<string, Social>, me: string, mySales:
     for (const item of s?.likes ?? []) {
       const sale = mine.get(item); if (!sale) continue;
       const k = `like:${agent}:${item}`; keys.push(k);
-      if (seen && !seen.has(k)) notes.push({ id: k, at: now, agent, name: s.name || agent, kind: 'social', text: `${first} liked your ${usd(sale.alp)} sale` });
+      if (seen && !seen.has(k)) notes.push({ id: k, at: now, agent, name: s.name || agent, kind: 'social', text: `${first} liked your ${sale.alp ? `${usd(sale.alp)} ` : ''}sale` });
     }
     for (const c of s?.comments ?? []) {
       const sale = mine.get(c.item); if (!sale) continue;
       const k = `c:${c.id}`; keys.push(k);
-      if (seen && !seen.has(k)) notes.push({ id: k, at: c.at, agent, name: s.name || agent, kind: 'social', text: `${first} commented on your ${usd(sale.alp)} sale`, sub: c.text ? (c.text.length > 90 ? `${c.text.slice(0, 90)}…` : c.text) : c.gif ? 'Sent a GIF' : '' });
+      if (seen && !seen.has(k)) notes.push({ id: k, at: c.at, agent, name: s.name || agent, kind: 'social', text: `${first} commented on your ${sale.alp ? `${usd(sale.alp)} ` : ''}sale`, sub: c.text ? (c.text.length > 90 ? `${c.text.slice(0, 90)}…` : c.text) : c.gif ? 'Sent a GIF' : '' });
     }
   }
   return { keys, notes: notes.slice(0, 4) };

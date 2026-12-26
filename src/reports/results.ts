@@ -189,7 +189,7 @@ export function salesSummary(sales: SaleRecord[], log: LogEvent[], now: number, 
   return {
     month, alp, goal, toGo: Math.max(goal - alp, 0), perDayNeeded: left > 0 ? Math.max(goal - alp, 0) / left : 0,
     pace: dayNo > 0 ? alp / dayNo * daysIn : 0, aheadOfPace: alp - goal * dayNo / daysIn, daysIn, dayNo,
-    count: ms.filter(s => !s.spouse).length, avg: ms.some(s => !s.spouse) ? alp / ms.filter(s => !s.spouse).length : 0, biggest: Math.max(0, ...ms.map(s => s.alp)),
+    count: ms.filter(s => !s.spouse).length, avg: ms.some(s => !s.spouse && !s.declined) ? alp / ms.filter(s => !s.spouse && !s.declined).length : 0, biggest: Math.max(0, ...ms.map(s => s.alp)),
     trial: { count: trial.length, alp: sum(trial.map(s => s.alp)) }, standard: { count: std.length, alp: sum(std.map(s => s.alp)) },
     monthly: sum(ms.map(s => s.monthly)), closeRate: pct(f.sold, f.presented), presented: f.presented,
     today: { count: todays.filter(s => !s.spouse).length, alp: sum(todays.map(s => s.alp)) }, allTime: sales.filter(s => !s.spouse).length,

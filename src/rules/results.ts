@@ -31,7 +31,14 @@ export interface SaleRecord {
   /** No prod (George, 2026-12-16): the policy is in force but the company doesn't count it toward production. The sale
    *  stays a sale (a close); its ALP is set to 0 so no ALP total counts it, and the real ALP is kept here to restore. */
   noProd?: { at: number; alp: number };
+  /** Declined in underwriting (George, 2026-12-26). The sale stays in the logs marked declined, and its ALP and monthly
+   *  premium are 0 so no total counts them. The real numbers are kept here to put back. */
+  declined?: { at: number; alp: number; monthly: number };
+  /** Rated in underwriting: a Trial that came back Standard with a different premium or coverage (George, 2026-12-26).
+   *  `from` is what was applied for. */
+  rated?: { at: number; from: PolicyNumbers };
 }
+export type PolicyNumbers = Pick<SaleRecord, 'alp' | 'monthly' | 'wholeLife' | 'adb'>;
 
 /** Marks a sale No prod (ALP 0, the real ALP kept) or counts it again. */
 export function withNoProd(s: SaleRecord, on: boolean, now: number): SaleRecord {
@@ -39,6 +46,26 @@ export function withNoProd(s: SaleRecord, on: boolean, now: number): SaleRecord 
   if (!s.noProd) return s;
   const { noProd, ...rest } = s;
   return { ...rest, alp: noProd.alp };
+}
+
+/** Marks a sale declined, or takes that back. A No prod sale that is declined goes back to its real ALP if it's undone. */
+export function withDeclined(s: SaleRecord, on: boolean, now: number): SaleRecord {
+  if (on) { if (s.declined) return s; const r = withNoProd(s, false, now); return { ...r, alp: 0, monthly: 0, declined: { at: now, alp: r.alp, monthly: r.monthly } }; }
+  if (!s.declined) return s;
+  const { declined, ...rest } = s;
+  return { ...rest, alp: declined.alp, monthly: declined.monthly };
+}
+/** The sale as written: its real ALP and premium, whether or not they count. */
+export const asWritten = (s: SaleRecord): SaleRecord => withNoProd(withDeclined(s, false, 0), false, 0);
+
+/** Did underwriting rate it? A Trial that becomes Standard with another premium or coverage. */
+export const wasRated = (before: Pick<SaleRecord, 'alpType'> & PolicyNumbers, after: Pick<SaleRecord, 'alpType'> & PolicyNumbers): boolean =>
+  before.alpType === 'Trial' && after.alpType === 'Standard' && (['alp', 'monthly', 'wholeLife', 'adb'] as const).some(k => before[k] !== after[k]);
+/** "$100.00 to $130.00 a month, $25,000 to $20,000 whole life": only what changed. */
+export function ratedText(from: PolicyNumbers, to: PolicyNumbers): string {
+  const usd = (n: number, cents = false) => '$' + n.toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+  const line = (a: number, b: number, what: string, cents = false) => (a === b ? null : `${a ? usd(a, cents) : 'none'} to ${b ? usd(b, cents) : 'none'} ${what}`);
+  return [line(from.monthly, to.monthly, 'a month', true), line(from.wholeLife, to.wholeLife, 'whole life'), line(from.adb, to.adb, 'ADB'), from.monthly === to.monthly ? line(from.alp, to.alp, 'ALP') : null].filter(Boolean).join(', ');
 }
 
 /** The spouse part of a Sold form: their name and their own policy. */

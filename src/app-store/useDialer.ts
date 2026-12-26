@@ -16,10 +16,10 @@ import { mergeFacts, type Topic } from '../brief/profile';
 import { sameDay, zoned } from '../rules/time';
 import { addNote, dropNoteLine } from '../rules/engine';
 import { moveBooking, type BookingChange } from '../calendar/reschedule';
-import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd } from '../rules/results';
+import { saleNote, noSaleNote, saleDate, type SaleRecord, type NoSaleRecord, spouseNote, spouseRecord, type SpouseSale, withNoProd, withDeclined } from '../rules/results';
 import { agentSeed, storageKey } from './agentSeeds';
 import type { AgentId } from '../team/agents';
-import { amendResult, findHeld, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
+import { amendResult, declinedNote, findHeld, type AmendTarget, type AmendTo, type AmendForm } from '../rules/amend';
 import { REAL_SEED } from './realSeed';
 import { loadState, saveState, saveStateNow } from './store';
 import { searchContacts } from '../search/conditions';
@@ -583,6 +583,22 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     setNow(Date.now());
   }, [say]);
 
+  /** Declined in underwriting, or not after all (George, 2026-12-26). Like No prod, with a dated note on the contact. */
+  const setDeclined = useCallback((sale: Sale, on: boolean) => {
+    setS(prev => {
+      if (!prev) return prev;
+      const at = findHeld(prev, 'sold', { rec: sale });
+      if ('error' in at) { say(at.error, 'warn'); return prev; }
+      const t = Date.now(), next = withDeclined(prev.sales[at.index], on, t), sales = prev.sales.slice(), c = prev.contacts.find(x => x.id === sale.contactId);
+      sales[at.index] = next;
+      const contacts = c ? prev.contacts.map(x => (x.id === c.id ? { ...x, notes: addNote(x.notes, declinedNote(next, t, CFG.tz)) } : x)) : prev.contacts;
+      say(on ? 'Marked declined: it stays in your sales, and its ALP no longer counts.' : 'Not declined: its ALP counts again.');
+      return { ...prev, contacts, sales, undo: [...prev.undo.slice(-19), { label: on ? 'declined' : 'not declined', before: c ? [c] : [], logLen: prev.log.length, salesLen: prev.sales.length, noSalesLen: prev.noSales.length,
+        lists: { log: prev.log, sales: prev.sales, noSales: prev.noSales } }] };
+    });
+    setNow(Date.now());
+  }, [say, CFG.tz]);
+
   /** A sale from a company lead, referral or other source: no contact behind it, one Undo step. */
   const addOutsideSale = useCallback((rec: Sale) => {
     setS(prev => prev ? { ...prev, sales: [...prev.sales, rec].sort((a, b) => a.at - b.at),
@@ -661,6 +677,6 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
 
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
-  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
+  return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, setDeclined, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
     undoLabel: s?.undo.at(-1)?.label, rebook, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
