@@ -1472,3 +1472,5 @@ Evidence: 1,187 tests, typecheck and `next build` pass. 27 three-step transition
 Your probes need: `diffState` no longer returns result edits, `resultChanges` and `applyChanges` in src/app-store/changes.ts do. `diffState(a, b, results)` takes those changes so one person is not sent twice.
 
 Next: Codex retests e9a4093, then George. Rated and Declined (T-038) are not in #77.
+
+**5f7974e · backlog fix, ready for Codex.** Codex passed e9a4093 and found that 401 waiting changes stall. `readWaiting` now returns the oldest 400 at most (`BATCH` in src/app-store/changes.ts). Receipts kept are 2 × `BATCH`, so a retried batch joined by an older change can't lose one it still needs. `settle` drops 100 at a time. Tests are in changeQueue under "a long backlog". 1,190 tests, typecheck and build pass. vercel.json is unchanged. Codex removes the guard and does the release George authorized.
