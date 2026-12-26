@@ -791,7 +791,7 @@ export function planToVerify(plan: string) {
 const dismembermentCodes = new Set(['AD&D', 'A70000', 'A70M', 'A70M-1YR', 'A70MA', 'WA70M', 'A1000', 'AIM', 'HBB', 'HBBI', 'HBBF', 'KHBB']);
 function accidentType(code: string) {
   if (dismembermentCodes.has(code)) return 'adAndD';
-  if (code.startsWith('ADB') || code === 'B2000') return 'adb';
+  if (code.startsWith('ADB')) return 'adb';
   if (code === 'ADD' || code === 'AD') return 'otherAccident';
   return null;
 }
@@ -803,11 +803,14 @@ export function classifiedKind(plan:string,rules?:Rules):'wl'|'term'|'acc'|null 
   const kind=rules?.get(plan.trim().toUpperCase())?.kind;
   return !kind||kind==='exclude'?null:kind==='wl'||kind==='term'?kind:'acc';
 }
+// Select Life stays in Review codes until the agency owner confirms it (2026-12-23). AIL lists WLSFN; Impact also
+// prints numbered forms of it (WLS3FN), which the whole life rule below would otherwise count. B2000 waits the same way.
+const selectLife = /^R?WLS\d?[MFU][NS]$/;
 export function coverageKind(plan: string): 'wl' | 'term' | 'acc' | null {
   const p = plan.toUpperCase().trim();
   if (accidentType(p)) return 'acc';
   if (/TERM ILL|^(WP|GIO|PWR|ABR|AIR|CHR|SPR)$/.test(p)) return null;
-  if (heldCodes.has(p)) return null;
+  if (heldCodes.has(p) || selectLife.test(p)) return null;
   if (approvedCodes.has(p)) return proposedCoverage(p);
   if (p === 'STRC10FN') return 'term'; // 10-year renewable and convertible term (George, 2026-12-22)
   if (/TERM|^T\d|^(CTR|STR|RTR|TR|CR)$/.test(p)) return 'term';
