@@ -586,6 +586,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   useEffect(() => { PENDING.results = null; }, []);
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
+  const [arcReb, setArcReb] = useState(0);   // Coaching > Library opens Spotter's Rebuttals (2026-12-24)
+  useEffect(() => { if (page !== 'arc') setArcReb(0); }, [page]);
   // Spotter on the call screen (George, 2026-12-12): a side drawer on Today and Phone, about the contact on screen
   const [spotOpen, setSpotOpen] = useState(false);
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
@@ -1191,8 +1193,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {page === 'contacts' && <ContactsPage addRequested={quick==='add'} onRequested={()=>setQuick(null)} d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
-      {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
-      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} />}
+      {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} rebKey={arcReb} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} onRebuttals={() => { setArcReb(k => k + 1); setPage('arc'); }} />}
       {page === 'pos' && <PosPage canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call || !!checking,

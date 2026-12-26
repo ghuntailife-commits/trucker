@@ -883,3 +883,25 @@
   .coachPage:has(.managerDesk) .coachtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
   .coachPage:has(.managerDesk) .coachtabs button{padding:9px 3px}
 }
+
+/* Polish 2026-12-24 (George, D3) */
+.coachDesk .chgrid2 { align-items: start; }
+.scoreweeks .swplot { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; height: 150px; margin-top: 12px; }
+.scoreweeks .swaxis { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--faint); text-align: right; line-height: 1; }
+.scoreweeks .swbars { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; height: 100%;
+  background: linear-gradient(to bottom, var(--line) 1px, transparent 1px) 0 0 / 100% 50%; border-bottom: 1px solid var(--line); }
+.scoreweeks .swwk { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.scoreweeks .swwk i { display: block; width: min(70%, 34px); background: var(--accent); border-radius: 4px 4px 0 0; }
+.scoreweeks .swn { font-size: 11px; font-weight: 600; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.scoreweeks .swnone { color: var(--faint); font-size: 12px; margin-bottom: 2px; }
+.scoreweeks .swlabels { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; margin-top: 4px; }
+.scoreweeks .swlabels > div { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.scoreweeks .swlabels small { font-size: 10px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scoreweeks .swsum { margin: 10px 0 0; font-size: 13px; }
+.cchattop { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.cchatacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.benchsrc .srcplain { color: var(--muted); }
+.libhead { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 14px; padding: 0 28px; }
+.librebs { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13px; flex-wrap: wrap; }
+@media (max-width: 600px) { .libhead { padding: 0 12px; } .libhead .libtabs { width: 100%; } .libhead .libtabs button { flex: 1; } }
+.benchmore { display: flex; justify-content: center; padding: 14px 0 4px; }

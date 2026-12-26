@@ -216,7 +216,7 @@ export function TeamPage({ t, now, live, onViewAs, onDial, embedded }: {
         {!boss && selA && <AgentDetail key={selA.id} a={selA} s={all[selA.id]!} now={now} isLive={live?.id === selA.id}
           onViewAs={onViewAs} onDial={onDial} />}
         {!boss && myTeam.length > 0 && <Panel span={2} title={`Monday coaching note · ${myTeamName}`} meta={`${myTeam.length} ${myTeam.length === 1 ? 'person' : 'people'} · Mondays ${t.team.coachingHour} AM ET`}
-          foot={<>The whole team&rsquo;s week together: {myTeam.map(a => a.name).join(', ')}. Each person&rsquo;s own note is in Coaching &gt; Monday notes.</>}>
+          foot={<>The whole team&rsquo;s week together: {myTeam.map(a => a.name).join(', ')}. Each person&rsquo;s own note is in Coaching &gt; Numbers &gt; Monday notes.</>}>
           <CoachCard n={teamNote!} />
         </Panel>}
         {boss && <p className="hint span4 bossnote">You are seeing results and totals only. Contact names, numbers and notes stay with each agent.</p>}

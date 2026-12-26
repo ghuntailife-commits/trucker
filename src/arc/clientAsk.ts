@@ -4,6 +4,8 @@
 // notes, the same reader the Coaching tab's "Ask your calls" used (src/coach/ask.ts, /api/coach/ask). Underwriting and
 // sales questions still go to the guides (src/arc/kb.ts), with the client's calls as background only.
 // This file decides which of the two a question is. Pure, tested in test/clientAsk.test.ts.
+import type { Contact } from '../rules/types';
+import { contactsInQuestion, distinctPeople } from '../coach/ask';
 
 /** "What did she say…": always about the transcripts, whatever else the question names. */
 const SAID = /\b(say|said|says|tell|told|mention(?:ed)?|talk(?:ed)? about|brought up)\b/i;
@@ -41,3 +43,11 @@ export const followsUp = (q: string) => PRONOUN.test(q);
 
 /** Could this be about a client nobody picked (the admin's whole team)? A fact question that isn't a rule question. */
 export const looksLikeClientFact = (q: string) => !COACH.test(q) && (SAID.test(q) || (FACT.test(q) && !GUIDE.test(q)));
+
+/** Coach chat (2026-12-24): a question that names one of the agent's clients and asks what is on file about them goes
+ * to Spotter; "How do I handle Maria's spouse objection?" and "How did my week go?" stay with the coach. */
+export function isClientQuestion(q: string, contacts: Contact[], agentId: string): boolean {
+  if (!contacts.length) return false;
+  const named = distinctPeople(contactsInQuestion(q, contacts.map(c => ({ contact: c, agentId }))));
+  return named.length > 0 && routeQuestion(q, true) === 'facts';
+}
