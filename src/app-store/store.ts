@@ -2,7 +2,7 @@
 // (about 5 MB), so it goes in IndexedDB, with localStorage as the fallback. Every call fails quietly: a private
 // window or blocked storage just means the demo starts fresh next time.
 import { LIVE } from '../live/supabase';
-import { liveLoad, liveSave } from '../live/kvStore';
+import { liveLoad, liveSave, liveSaveNow } from '../live/kvStore';
 
 const DB = 'trucker-demo', STORE = 'state';
 
@@ -28,6 +28,21 @@ export async function loadState<T>(key: string): Promise<T | null> {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
 }
 
+async function put(key: string, v: unknown): Promise<void> {
+  const db = await open();
+  await new Promise<void>((res, rej) => {
+    const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(v, key);
+    tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+  });
+}
+/** Saves at once and waits until it is stored. Throws when it isn't. */
+export async function saveStateNow(key: string, value: unknown): Promise<void> {
+  if (LIVE) return liveSaveNow(key, value);
+  const t = timers.get(key); if (t) clearTimeout(t);
+  timers.delete(key); pending.delete(key);
+  await put(key, value);
+}
+
 const pending = new Map<string, unknown>(), timers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Saves each key at most twice a second; the latest state wins. */
 export function saveState(key: string, value: unknown) {
@@ -39,11 +54,7 @@ export function saveState(key: string, value: unknown) {
     const v = pending.get(key);
     pending.delete(key);
     try {
-      const db = await open();
-      await new Promise<void>((res, rej) => {
-        const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(v, key);
-        tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
-      });
+      await put(key, v);
       return;
     } catch { /* fall back */ }
     try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* full or blocked */ }
