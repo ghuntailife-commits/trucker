@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nothing, readWaiting, send, sendLater, settle, type QueueStore, type Refused } from '../src/live/changeQueue';
 import { unsaved } from '../src/live/kvStore';
 import { ownerOf } from '../src/live/parts';
-import { takeIn } from '../src/app-store/useDialer';
+import { takeIn, took } from '../src/app-store/useDialer';
 import { resultChanges, type ResultChange } from '../src/app-store/changes';
 import type { Inbox } from '../src/app-store/inbox';
 import type { SaleRecord } from '../src/rules/results';
@@ -119,6 +119,68 @@ describe('taking it in', () => {
     await expect(settle('austin', w, saved.settled, f.q)).rejects.toThrow();
     const mine = { ...saved, contacts: [{ ...saved.contacts[0], phone: 'mine' }] };
     expect(takeIn(mine, await readWaiting('austin', f.q)).contacts[0].phone).toBe('mine');
+  });
+  describe('a long backlog', () => {
+    const N = 401, book = (alp: number, n = N) => state(Array.from({ length: n }, (_, i) => ({ ...sale(alp), at: 1000 + i, contactId: `p${i}` })));
+    const backlog = () => change(book(1200), book(1500)).map((ch, i) => ({ ...ch, at: i }));   // p0 is the oldest
+    const ids = (w: { changes: ResultChange[] }) => w.changes.map(x => x.contactId);
+
+    it('drains 401 changes over two reads, with a failed drop and a retry', async () => {
+      const f = fake();
+      await send('austin', empty, backlog().reverse(), f.q);
+      const w1 = await readWaiting('austin', f.q);
+      expect(ids(w1)).toEqual(Array.from({ length: 400 }, (_, i) => `p${i}`));
+      const s1 = takeIn(book(1200), w1);
+      expect(took(s1, w1)).toBe(true);                               // or it is never taken off
+      f.fail.add('drop');
+      await expect(settle('austin', w1, s1.settled, f.q)).rejects.toThrow('drop failed');
+      expect(f.rows.size).toBe(N);
+      f.fail.clear();
+      // the agent works on; the same batch comes back and changes nothing
+      const mine = { ...s1, sales: s1.sales.map(x => (x.contactId === 'p400' ? x : { ...x, note: 'mine' })) };
+      const retry = await readWaiting('austin', f.q), s2 = takeIn(mine, retry);
+      expect(ids(retry)).toEqual(ids(w1));
+      expect(s2.sales).toEqual(mine.sales);
+      expect(took(s2, retry)).toBe(true);
+      await settle('austin', retry, s2.settled, f.q);
+      expect([...f.rows.values()].map(x => x.contactId)).toEqual(['p400']);
+      const w2 = await readWaiting('austin', f.q), s3 = takeIn(s2, w2);
+      expect(took(s3, w2)).toBe(true);
+      await settle('austin', w2, s3.settled, f.q);
+      expect(f.rows.size).toBe(0);
+      expect(s3.sales.every(x => x.alp === 1500)).toBe(true);
+    });
+    it('keeps every receipt still needed when an older change joins a retried batch', async () => {
+      const f = fake(), all = backlog();
+      const old = change(state([{ ...sale(1200), at: 5, contactId: 'late' }]), state([{ ...sale(1500), at: 5, contactId: 'late' }])).map(x => ({ ...x, at: -1 }));
+      const start = book(1200); start.sales = [{ ...sale(1200), at: 5, contactId: 'late' }, ...start.sales];
+      await send('austin', empty, all, f.q);
+      const w1 = await readWaiting('austin', f.q), s1 = takeIn(start, w1);
+      f.fail.add('drop');
+      await expect(settle('austin', w1, s1.settled, f.q)).rejects.toThrow();
+      f.fail.clear();
+      await send('austin', empty, old, f.q);                         // sent late, stamped earlier: it pushes p399 out of the batch
+      const w2 = await readWaiting('austin', f.q), s2 = takeIn(s1, w2);
+      expect(ids(w2).slice(0, 2)).toEqual(['late', 'p0']);
+      expect(ids(w2)).toHaveLength(400);
+      expect(took(s2, w2)).toBe(true);
+      expect(s2.settled!.map(x => x.id)).toContain(all[399].id);     // applied, still queued, and not in this batch
+      await settle('austin', w2, s2.settled, f.q);
+      const w3 = await readWaiting('austin', f.q), s3 = takeIn(s2, w3);
+      expect(ids(w3)).toEqual(['p399', 'p400']);
+      await settle('austin', w3, s3.settled, f.q);
+      expect(f.rows.size).toBe(0);
+      expect(s3.settled!.filter(x => x.why)).toEqual([]);            // nothing was applied twice and refused
+      expect(s3.sales.every(x => x.alp === 1500)).toBe(true);
+    });
+    it('takes them off in small groups, so the request never gets too long', async () => {
+      const f = fake(), sizes: number[] = [], drop = f.q.drop;
+      f.q.drop = async (a, x) => { sizes.push(x.length); await drop(a, x); };
+      await send('austin', empty, backlog(), f.q);
+      const w = await readWaiting('austin', f.q);
+      await settle('austin', w, takeIn(book(1200), w).settled, f.q);
+      expect(sizes).toEqual([100, 100, 100, 100]);
+    });
   });
   it('a refused change is kept for whoever made it, and never offered to the agent again', async () => {
     const f = fake(), mine = state([sale(999)]);

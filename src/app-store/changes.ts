@@ -17,6 +17,10 @@ export interface ResultChange {
 export type Refusal = 'changed' | 'missing' | 'twice' | 'spouse' | 'contact';
 /** What became of a change on the agent's screen. Saved with the agent's own data, so it is never applied twice. */
 export interface Settled { id: string; why?: Refusal }
+/** The most changes taken in at once. Every one needs its receipt in `settled` before any is taken off the queue. */
+export const BATCH = 400;
+/** Receipts kept: this batch, and one before it that may still be waiting because taking it off failed. */
+const RECEIPTS = 2 * BATCH;
 
 export const REFUSED: Record<Refusal, string> = {
   changed: 'It was changed on the agent’s own screen first.',
@@ -121,13 +125,14 @@ export function applyChange<T extends State>(s: T, ch: ResultChange): { state: T
 /** Every waiting change, oldest first. Ones the agent's data already settled are left alone. */
 export function applyChanges<T extends State & { settled?: Settled[] }>(s: T, waiting: ResultChange[]): T {
   let state = s;
-  const settled = [...(s.settled ?? [])], known = new Set(settled.map(x => x.id));
+  const settled = new Map((s.settled ?? []).map(x => [x.id, x])), before = settled.size;
   for (const ch of waiting) {
-    if (known.has(ch.id)) continue;
+    const had = settled.get(ch.id);
+    if (had) { settled.delete(ch.id); settled.set(ch.id, had); continue; }   // still waiting: its receipt counts as new
     const r = applyChange(state, ch);
-    state = r.state; known.add(ch.id); settled.push(r.why ? { id: ch.id, why: r.why } : { id: ch.id });
+    state = r.state; settled.set(ch.id, r.why ? { id: ch.id, why: r.why } : { id: ch.id });
   }
-  return known.size === (s.settled?.length ?? 0) ? s : { ...state, settled: settled.slice(-400) };
+  return settled.size === before ? s : { ...state, settled: [...settled.values()].slice(-RECEIPTS) };
 }
 
 const usd = (n = 0) => `$${Math.round(n).toLocaleString('en-US')}`;

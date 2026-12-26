@@ -7,7 +7,7 @@
 import { LIVE, db } from './supabase';
 import { loadState, saveStateNow } from '../app-store/store';
 import { isEmpty, mergeInbox, minusInbox, type Inbox } from '../app-store/inbox';
-import type { Refusal, ResultChange, Settled } from '../app-store/changes';
+import { BATCH, type Refusal, type ResultChange, type Settled } from '../app-store/changes';
 import { holdOpen, setStatus, unsaved } from './kvStore';
 
 export interface Refused { agent: string; change: ResultChange; why: Refusal }
@@ -84,10 +84,11 @@ const demo: QueueStore = {
 };
 export const queue: QueueStore = LIVE ? live : demo;
 
-/** Everything waiting for this agent. Throws when either read fails. */
+/** What is waiting for this agent, the oldest changes first and at most one batch of them; the next read brings the rest.
+ *  Throws when either read fails. */
 export async function readWaiting(agent: string, q: QueueStore = queue): Promise<Waiting> {
   const [box, rows] = await Promise.all([q.inbox(agent), q.rows(agent)]);
-  return { inbox: box.value, stamp: box.stamp, changes: oldestFirst(rows.filter(r => !r.refused)) };
+  return { inbox: box.value, stamp: box.stamp, changes: oldestFirst(rows.filter(r => !r.refused)).slice(0, BATCH) };
 }
 export const nothing = (w: Waiting) => isEmpty(w.inbox) && !w.changes.length;
 
@@ -105,7 +106,7 @@ export async function settle(agent: string, w: Waiting, settled: Settled[] = [],
   const refused = seen.filter(c => why.get(c.id));
   if (refused.length) await q.put(agent, refused.map(c => ({ ...c, refused: why.get(c.id) })));
   const taken = seen.filter(c => !why.get(c.id)).map(c => c.id);
-  if (taken.length) await q.drop(agent, taken);
+  for (let i = 0; i < taken.length; i += 100) await q.drop(agent, taken.slice(i, i + 100));   // the ids go in the web address, which has a length limit
 }
 
 /** Puts changes on an agent's queue. Resolves only when they are stored. */

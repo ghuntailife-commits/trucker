@@ -119,7 +119,7 @@ export const takeIn = (s: Saved, w: Waiting): Saved => {
   return out.sales !== s.sales || out.noSales !== s.noSales || out.log !== s.log ? { ...out, undo: [] } : out;
 };
 
-const took = (s: Saved, w: Waiting) => { const ids = new Set((s.settled ?? []).map(x => x.id)); return w.changes.every(c => ids.has(c.id)) && (isEmpty(w.inbox) || !onceStamp(w.stamp) || s.inboxAt === w.stamp); };
+export const took = (s: Saved, w: Waiting) => { const ids = new Set((s.settled ?? []).map(x => x.id)); return w.changes.every(c => ids.has(c.id)) && (isEmpty(w.inbox) || !onceStamp(w.stamp) || s.inboxAt === w.stamp); };
 /** "agent|contact" with a changed result sent from this window: the rest about that person follows it, in order. */
 const onItsWay = new Set<string>();
 
