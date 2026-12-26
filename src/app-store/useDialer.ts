@@ -107,7 +107,11 @@ const listWhy = (c: Contact, now: number, cfg: Config) => {
   if (k === 'none' && !c.dials) return 'Fresh';
   return whyLabel(c, now, cfg) || 'Retry';
 };
-const fromInbox = (s: Saved, box: Inbox): Saved => applyInbox(s, box, c => carryMoved(withZone(c)));
+const fromInbox = (s: Saved, box: Inbox): Saved => {
+  const out = applyInbox(s, box, c => carryMoved(withZone(c)));
+  // Undo goes back by position, so an older Undo could take out the wrong sale once the admin's changes are in.
+  return out.sales !== s.sales || out.noSales !== s.noSales || box.edits?.length ? { ...out, undo: [] } : out;
+};
 
 function fresh(now: number, agent: AgentId, tz: string): Saved {
   const r = agentSeed(agent, now, tz);

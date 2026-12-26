@@ -36,6 +36,14 @@ type Tab = 'shows' | 'team' | 'overview' | 'sales' | 'pres' | 'dialing' | 'histo
 export const TeamView = createContext(false);
 /** In a team view, the name of the agent a record belongs to (contact ids there are 'agent:id'). */
 export const AgentOf = createContext((id: string) => id.split(':')[0]);
+/** In a team view, open the Sales tab of whoever a record belongs to, when this viewer may. */
+export const OpenAgent = createContext<{ can: (agent: string) => boolean; open: (agent: string) => void } | null>(null);
+/** Team records are read-only. This says whose it is and goes to where it can be changed. */
+function Owner({ id, sold }: { id: string; sold?: boolean }) {
+  const name = useContext(AgentOf)(id), go = useContext(OpenAgent), agent = id.split(':')[0];
+  return <><p className="hint">{sold ? `Sold by ${name}` : `${name}\u2019s contact`}. The team view is read-only.</p>
+    {go?.can(agent) && <div className="dacts"><button className="btn" onClick={() => go.open(agent)}>Open {name}&rsquo;s sales to change it</button></div>}</>;
+}
 type RangeKind = 'today' | 'week' | 'month' | '30d' | 'all';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['sales', 'Sales'], ['pres', 'Presentations'], ['shows','Show patterns'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
 const TEAM_TABS: [Tab, string][] = [['team', 'Team overview'], ['overview', 'Funnel & trends'], ['sales', 'Sales'], ['pres', 'Presentations'], ['dialing', 'When & where to dial'], ['history', 'Daily history']];
@@ -157,7 +165,7 @@ export function ResultsPage({ evidenceAgent, homeReport, d, onDial, onResult, on
 
 /** The side sheet a chart click opens: every sale and no-sale behind it. Click one for the dialer or to change it. */
 function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D; t: DrillT; who: (id: string) => R.Who; onClose: () => void; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
-  const teamRO = useContext(TeamView), agentOf = useContext(AgentOf);
+  const teamRO = useContext(TeamView);
   const [open, setOpen] = useState<string | null>(t.sales.length + t.noSales.length === 1 ? (t.sales.length ? 's' + t.sales[0] : 'n' + t.noSales[0]) : null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const items = [
@@ -191,7 +199,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
                   <div className="dbody">
                     {sale && <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={teamRO ? undefined : onMail} />}
                     {ns && <p className="hint">{ns.reason || 'No reason written.'}{ns.followUp ? ` · follow up ${ns.followUp.slice(5).replace('-', '/')}` : ''}{ns.followUpNote ? ` (${ns.followUpNote})` : ''}</p>}
-                    {teamRO ? <p className="hint">{agentOf(rec!.contactId)}&rsquo;s contact. Open their screen with View as to call or change it.</p> : <>
+                    {teamRO ? <Owner id={rec!.contactId} sold={!!sale} /> : <>
                     <div className="dacts">
                       {real && <button className="btn primary" onClick={() => onDial(rec!.contactId)}>Open in dialer</button>}
                       {phone && <Reach id={rec!.contactId} phone={phone} first={w.first} onText={real ? onText : undefined} />}
@@ -213,7 +221,7 @@ function Drill({ d, t, who, onClose, onDial, onResult, onText, onMail }: { d: D;
 /** One floating box that shows any [data-tip] under the pointer (or the last tapped one on a phone). */
 /** The picked sale, open beside the ledger: the same facts and buttons as the side sheet. */
 function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D; sale: SaleRecord; i: number; who: (id: string) => R.Who; onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: OnMail }) {
-  const ro = useContext(TeamView), agentOf = useContext(AgentOf);
+  const ro = useContext(TeamView);
   const w = sale.who ?? who(sale.contactId);
   const c = contactFor(d, { contactId: sale.contactId, key: 's' + i, kind: 'sold' });
   const real = d.byId.has(sale.contactId);
@@ -223,7 +231,7 @@ function SalePanel({ d, sale, i, who, onDial, onResult, onText, onMail }: { d: D
     <h3 className="spn">{w.first} {w.last}</h3>
     <p className="hint">{[w.company, w.list].filter(Boolean).join(' · ')}</p>
     <SaleDetail d={d} sale={sale} c={c ?? null} real={real} onMail={ro ? undefined : onMail} />
-    {ro ? <p className="hint">Sold by {agentOf(sale.contactId)}. Open their screen with View as to change it.</p> : <>
+    {ro ? <Owner id={sale.contactId} sold /> : <>
     <div className="dacts">
       {phone && <Reach id={sale.contactId} phone={phone} first={w.first} onText={real ? onText : undefined} />}
       {real && <button className="linkish" onClick={() => onDial(sale.contactId)}>Open in dialer</button>}

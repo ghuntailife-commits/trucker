@@ -152,7 +152,8 @@ const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'r
 
 /** Day or night, remembered in this browser. */
 // survives the screen reloading when Search every agent switches to another agent's Dispatch
-const PENDING: { pick: { agent: string; id: string } | null } = { pick: null };
+/** `results`: this person's screen opens on Results, not Home. Set just before switching to them. */
+const PENDING: { pick: { agent: string; id: string } | null; results: string | null } = { pick: null, results: null };
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark' | null>(null);
@@ -578,7 +579,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const viewKey = `dispatch-today-view:${agent}`;
   const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
   const [homeReport, setHomeReport] = useState<{ range?: { from: number; to: number; label: string } } | null>(null);
-  const [page, setPage0] = useState<Page>('home');
+  const [page, setPage0] = useState<Page>(() => (PENDING.results === agent ? 'results' : 'home'));
+  useEffect(() => { PENDING.results = null; }, []);
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
   // Spotter on the call screen (George, 2026-12-12): a side drawer on Today and Phone, about the contact on screen
@@ -1211,7 +1213,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
-      {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
+      {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} self={selfId} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onOpenSales={canViewAs ? id => { PENDING.results = id; t.setViewer(id as ViewerId); } : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}

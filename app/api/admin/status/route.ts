@@ -45,7 +45,7 @@ export async function GET(req: Request) {
     const inbox = new Map<string, number>();
     for (const r of (inboxes.data ?? []) as Any[]) {
       const v = r.value ?? {};
-      const n = ['contacts', 'removed', 'changed', 'events', 'sales', 'noSales'].reduce((s, k) => s + (Array.isArray(v[k]) ? v[k].length : 0), 0);
+      const n = ['contacts', 'removed', 'changed', 'events', 'sales', 'noSales', 'edits'].reduce((s, k) => s + (Array.isArray(v[k]) ? v[k].length : 0), 0);
       if (n) inbox.set(String(r.key).replace(/^dispatch-inbox-/, ''), n);
     }
     const cal = new Map(((calStat.data ?? []) as Any[]).map(r => [r.part, r.value]));
