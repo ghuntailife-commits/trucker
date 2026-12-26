@@ -49,8 +49,9 @@ function tools(agent: string, base: string): Tool[] {
           if (was) return ok(`Already sent with this idempotencyKey (message ${was.id}). Not sent again.`, { id: was.id, from: was.from, to: was.to, duplicate: true });
         }
         if (optedOut(await thread(to, 50))) return fail('This person texted STOP. Not sent.');
-        const r = await sendText({ agentId: agent, base, to, content, fromWanted: a.from ? String(a.from) : undefined, via: 'claude' });
+        const r = await sendText({ agentId: agent, base, to, content, fromWanted: a.from ? String(a.from) : undefined, via: 'claude', ...(idem ? { key: `mcp:${idem}` } : {}) });
         if ('error' in r) return fail(r.error);
+        if (r.duplicate) return ok(`This same text already went to +1${to} a moment ago${r.id ? ` (message ${r.id})` : ''}. Not sent again.`, { id: r.id, to: `+1${to}`, duplicate: true });
         if (part) await db.from('kv').upsert({ key: 'dispatch-mcp-sent', part, owner: agent, value: { id: r.id, from: r.from, to: `+1${to}`, at: Date.now() }, updated_at: new Date().toISOString() });
         return ok(`Sent to +1${to} from ${r.from}. Message ${r.id}.`, { id: r.id, from: r.from, to: `+1${to}` });
       } },

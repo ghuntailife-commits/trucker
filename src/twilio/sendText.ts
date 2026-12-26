@@ -7,8 +7,11 @@ import { smsProblem, textFrom } from './sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
 import { readSetup, telnyxApi } from '../telnyx/server';
 import { telnyxSmsProblem } from '../telnyx/sms';
+import { checkText, claimText, TEXT_REFUSED, textStatus } from '../optout/textGate';
 
-export type SendResult = { ok: true; from: string; id: string } | { error: string; status: number };
+/** `duplicate`: this exact text already went (or is going) out, so nothing was sent now. `held`: Do Not Call couldn't be
+ *  checked, nothing was sent, and nothing will send by itself later. */
+export type SendResult = { ok: true; from: string; id: string; duplicate?: true } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop' };
 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
 let ready: { at: number; base: string; pool: string } | null = null;
@@ -50,8 +53,34 @@ export async function textNumbers(): Promise<string[]> {
   return teamTwilioNumbers(team).map(n => twilioE164(n) || n);
 }
 
-/** Sends a text as this agent. `media` = a picture from the screen (data URL), `fromWanted` = a team number to send from. */
-export async function sendText(o: { agentId: string; base: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string }): Promise<SendResult> {
+/** Sends a text as this agent. `media` = a picture from the screen (data URL), `fromWanted` = a team number to send from.
+ *  Checked against Do Not Call and STOP right before it goes, and claimed once (src/optout/textGate.ts). `key` = one
+ *  intended text (a reminder, a connector's idempotencyKey); without one, the same words to the same number within 10
+ *  minutes count as the same text. */
+export async function sendText(o: { agentId: string; base: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string; key?: string }): Promise<SendResult> {
+  let claim: Awaited<ReturnType<typeof claimText>> | null = null;
+  try {
+    const res = await sendTextInner(o, async (to, words) => {
+      const db = adminDb();
+      const check = await checkText(db, to);
+      if (check !== 'ok') return { error: TEXT_REFUSED[check], status: textStatus(check), ...(check === 'unknown' ? { held: true as const } : { refused: check }) };
+      claim = await claimText(db, o.agentId, { key: o.key, to, words });
+      if (!claim.ok) return claim.dup ? { dup: claim.id ?? '' } : { error: claim.error, status: 503, held: true as const };
+      return null;
+    });
+    const c = claim as Awaited<ReturnType<typeof claimText>> | null;
+    if (c?.ok) await ('error' in res ? c.undo() : c.done(res.id)).catch(e => console.error('text claim', (e as Error).message));
+    return res;
+  } catch (e) {
+    const c = claim as Awaited<ReturnType<typeof claimText>> | null;
+    if (c?.ok) await c.undo().catch(() => {});
+    return { error: (e as Error).message, status: 500 };
+  }
+}
+
+type Gate = (to: string, words: string) => Promise<null | { dup: string } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop' }>;
+
+async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Promise<SendResult> {
   try {
     const db = adminDb();
     const me = { agentId: o.agentId };
@@ -67,6 +96,9 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
     if (pic && 'error' in pic) return { error: pic.error, status: 400 };
     if (!body && !pic) return { error: 'Write the text first.', status: 400 };
     if (body.length > 1600) return { error: 'That text is too long (1,600 characters at most).', status: 400 };
+    // last thing before anything is uploaded or sent: Do Not Call, STOP, and once only
+    const g = await gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
+    if (g) return 'dup' in g ? { ok: true, from: '', id: g.dup, duplicate: true } : g;
     const base = o.base;
     if (team?.textCarrier === 'telnyx') {
       // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link

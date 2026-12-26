@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
 import { backupNow } from '../../../../src/backup/backup';
 import { rebuildOptOuts } from '../../../../src/optout/server';
+import { pruneClaims } from '../../../../src/optout/textGate';
 import { readDays } from '../../../../src/costs/useStore';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
     // the dialer-cost record (George, 2026-12-11): yesterday's calls and texts per agent, counted once and kept
     const day = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     const costs = await readDays(db, [day(Date.now() - 86_400_000)], day(Date.now())).then(r => Object.keys(r.days).length, e => `failed: ${(e as Error).message}`);
+    await pruneClaims(db, at).catch(e => console.error('text claims prune', (e as Error).message));
     return NextResponse.json({ ok: true, ...out, costs, optOuts });
   }
   catch (e) { console.error('backup failed', e); return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
