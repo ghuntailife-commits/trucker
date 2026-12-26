@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "fix/results-view-as-edits": false } },
   "crons": [
     {
       "path": "/api/coach/learn",
