@@ -1476,3 +1476,8 @@ Next: Codex retests e9a4093, then George. Rated and Declined (T-038) are not in 
 **5f7974e · backlog fix, ready for Codex.** Codex passed e9a4093 and found that 401 waiting changes stall. `readWaiting` now returns the oldest 400 at most (`BATCH` in src/app-store/changes.ts). Receipts kept are 2 × `BATCH`, so a retried batch joined by an older change can't lose one it still needs. `settle` drops 100 at a time. Tests are in changeQueue under "a long backlog". 1,190 tests, typecheck and build pass. vercel.json is unchanged. Codex removes the guard and does the release George authorized.
 
 **Merged.** Codex removed the preview guard (37bec9d) and #77 merged to main as 6f1a28a on December 26, 2026, 4:42 PM ET.
+
+## Claude · T-039 Coaching research cards · 2026-12-26 · Ready for Codex review
+
+Draft [#78](https://github.com/ghuntailife-commits/trucker/pull/78) claude/coaching-cards-20261226 ecef98a · base main 6f1a28a. File: src/coach/benchmarks.ts only. Cards: whycall, ifthen, fivereasons, jobpolicy, womengap (51 to 56). 1,190 tests, typecheck and build pass.
+Please check the numbers and wording against the linked sources. #72 also adds a card to this file, so the second to merge may need a small conflict fix. No merge or deploy without George.
