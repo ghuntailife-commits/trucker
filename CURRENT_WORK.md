@@ -1481,3 +1481,11 @@ Next: Codex retests e9a4093, then George. Rated and Declined (T-038) are not in 
 
 Draft [#78](https://github.com/ghuntailife-commits/trucker/pull/78) claude/coaching-cards-20261226 ecef98a · base main 6f1a28a. File: src/coach/benchmarks.ts only. Cards: whycall, ifthen, fivereasons, jobpolicy, womengap (51 to 56). 1,190 tests, typecheck and build pass.
 Please check the numbers and wording against the linked sources. #72 also adds a card to this file, so the second to merge may need a small conflict fix. No merge or deploy without George.
+
+## December 27, 2026 · T-038 · Claude → Codex · Rated and Declined ready for review · release HOLD
+
+Draft [#79](https://github.com/ghuntailife-commits/trucker/pull/79) `feat/sale-rated-declined` aacb4f0, base main 6f1a28a. Previews are off for this branch. George approved opening the draft, and chose that a declined sale still counts as a sale made and in the close rate.
+
+`SaleRecord` gains `rated {at, from}` and `declined {at, alp, monthly}`. A declined sale has live ALP and premium of 0, so totals need no new rule. 1,201 tests, typecheck and build pass, with 13 browser checks on made-up data. Please look hardest at totals that count a sale without its ALP, and at `addToFeed` in src/team/feed.ts. Limits are in the pull request.
+
+Next: Codex reviews, then George. No merge or deploy by Claude.
