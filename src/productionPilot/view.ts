@@ -3,7 +3,7 @@
 import { dayOf, dayText, daysBetween, monthText, usd, weekday } from './basics';
 import { hasData, KINDS, orphans, peopleOf, TAGS, type Doc, type Item, type Kind, type Policy, type Tag } from './doc';
 import { explained, icmMonths, liveCredits, monthView, personCredit, type Explained, type MonthView } from './icm';
-import { closesFrom, type Close, type Insured, type SaleFact } from './sales';
+import { closesFrom, offWhy, type Close, type Insured, type SaleFact } from './sales';
 
 export type Urgency = 'overdue' | 'today' | 'soon' | 'later' | 'none';
 const RANK: Record<Urgency, number> = { overdue: 0, today: 1, soon: 2, later: 3, none: 4 };
@@ -86,7 +86,7 @@ export function statusOf(p: Pilot, id: string): { text: string; base: string; to
   const open = Object.values(p.doc.items).filter(i => i.insuredId === id && i.state !== 'done');
   const words = [...new Set(open.map(i => (i.kind === 'mod' ? 'MOD' : i.kind === 'conservation' ? 'Conservation' : i.kind === 'manual' ? 'follow-up' : 'AWS note')))];
   const first = (['canceled', 'withdrawn', 'nsf', 'netted', 'showing'] as Tag[]).find(has), base = first ? TAGS.find(x => x.id === first)!.label : rows.length ? 'ICM row matched' : t?.stages.uploaded ? 'Uploaded' : t?.stages.sga ? 'SGA approved' : t?.stages.cleared ? 'AWS notes cleared' : t?.stages.submitted ? 'In AWS' : 'Sold in Dispatch';
-  const text = [base, p.people.get(id)?.noProdAt ? 'No prod' : '', words.length ? `${words.join(' and ')} open` : ''].filter(Boolean).join(' \u00b7 ');
+  const text = [base, offWhy(p.people.get(id)), words.length ? `${words.join(' and ')} open` : ''].filter(Boolean).join(' \u00b7 ');
   return { text, base, tone: first === 'canceled' || first === 'withdrawn' || first === 'nsf' ? 'bad' : words.length ? 'warn' : first ? 'good' : base === 'Sold in Dispatch' ? 'quiet' : 'info' };
 }
 

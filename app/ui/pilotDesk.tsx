@@ -7,7 +7,7 @@ import type { Command } from '../../src/productionPilot/commands';
 import { KINDS, type Report } from '../../src/productionPilot/doc';
 import { icmPanel, statusOf, dueText, policiesOf, type Check, type Pilot, type Row, type Urgency } from '../../src/productionPilot/view';
 import { describeRestore, readBackup, type Backup } from '../../src/productionPilot/shape';
-import { assignedMonth, salesIn, submitted, type Close, type Insured } from '../../src/productionPilot/sales';
+import { assignedMonth, offWhy, salesIn, submitted, type Close, type Insured } from '../../src/productionPilot/sales';
 import { personCredit, type Figure } from '../../src/productionPilot/icm';
 import { prodMonth, prodStart } from '../../src/rules/prodMonth';
 import { CasePanel } from './pilotCase';
@@ -82,13 +82,13 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
 // ---------- The two totals ----------
 
 function Submitted({ p, month, months, onMonth }: { p: Pilot; month: string; months: string[]; onMonth: (m: string) => void }) {
-  const t = submitted(p.closes, month, TZ);
+  const t = submitted(p.closes, month, TZ), off = [t.noProd && `${t.noProd} No prod`, t.declined && `${t.declined} Declined`].filter(Boolean).join(' and ');
   return <section className={`panel ${c.total}`} aria-label="Submitted in Dispatch">
     <header><h2>Submitted in Dispatch</h2><select aria-label="Dispatch production month" value={month} onChange={e => onMonth(e.target.value)}>{months.map(m => <option key={m} value={m}>{monthText(m)}</option>)}</select></header>
     <p className={c.scope}>Production month, {monthDays(month)}. By the month each sale is assigned to.</p>
     <dl className={c.figures}>
       <div><dt>Original ALP</dt><dd>{usd(t.original)}</dd><dd className={c.small}>as sold, never reduced</dd></div>
-      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{t.noProd ? `${usd(t.countable - t.original)} from ${t.noProd} No prod` : 'no No prod this month'}</dd></div>
+      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{off ? `${usd(t.countable - t.original)} from ${off}` : 'no No prod this month'}</dd></div>
     </dl>
     <p className={c.foot}>{plural(t.closes, 'close')} {'\u00b7'} {plural(t.insureds, 'person', 'people')} insured {'\u00b7'} Standard {usd(t.standard)} {'\u00b7'} Trial {usd(t.trial)}</p>
     {t.copies.rows > 0 && <p className={`${c.foot} ${c.amber}`}>{usd(t.copies.original)} is not in these totals, because Dispatch has {t.copies.rows === 1 ? 'a sale' : 'sales'} saved twice. Home still counts {t.copies.rows === 1 ? 'it' : 'them'} until you fix Results.</p>}
@@ -165,7 +165,7 @@ function Sales({ p, month, desk }: { p: Pilot; month: string; desk: PilotDesk })
         const m = assignedMonth(i, TZ);
         return <tr key={`${i.spot}|${n}`} onClick={open} className={`${i.id ? c.click : ''} ${i.counted ? '' : c.extra}`}><td className={c.sold}>{n === 0 && dayText(x.day)}{m !== assignedMonth({ at: i.at, month: null, countsAt: null }, TZ) ? <small>counts in {monthText(m)}</small> : wide && m !== month && <small>{monthText(m)}</small>}</td>
           <td>{i.id ? <button className={c.name}>{i.name}</button> : <b>{i.name}</b>}<small>{i.spouse ? 'Spouse, same close' : x.people > 1 ? 'More than one person, one close' : i.type}{(i.spouse || x.people > 1) && ` \u00b7 ${i.type}`}</small></td>
-          <td className={c.hide}>{n === 0 && x.from}</td><td className={c.n}>{i.counted ? usd(i.original) : <s>{usd(i.original)}</s>}</td><td className={c.n}>{!i.counted ? <><b>$0</b><small>not counted here</small></> : i.noProdAt ? <><b>{usd(i.countable)}</b><small>No prod</small></> : usd(i.countable)}</td>
+          <td className={c.hide}>{n === 0 && x.from}</td><td className={c.n}>{i.counted ? usd(i.original) : <s>{usd(i.original)}</s>}</td><td className={c.n}>{!i.counted ? <><b>$0</b><small>not counted here</small></> : offWhy(i) ? <><b>{usd(i.countable)}</b><small>{offWhy(i)}</small></> : usd(i.countable)}</td>
           <td className={`${c.n} ${c.hide}`}>{rows.length ? rows.map(r => <div key={r.month}>{usd(r.net)}<small>{monthText(r.month)}</small></div>) : <span className={c.quiet}>No row</span>}</td>
           <td>{i.id ? <Status p={p} id={i.id} /> : <span className={`${c.status} ${c.t_warn}`}>{HELD[i.hold!] ?? 'Confirm first'}</span>}{i.again && <small className={c.amber}>Looks entered twice</small>}</td></tr>; })}</tbody>)}
       {!wide && <tfoot><tr><td></td><td><b>Total</b></td><td className={c.hide}></td><td className={c.n}><b>{usd(t.original)}</b></td><td className={c.n}><b>{usd(t.countable)}</b></td><td className={c.hide}></td><td></td></tr></tfoot>}</table></div>

@@ -6,6 +6,8 @@ import { salesSummary } from '../src/reports/results';
 import { addToFeed, newItems, seenOf, type Snap } from '../src/team/feed';
 import { applyChanges, changeText, resultChanges, type Settled } from '../src/app-store/changes';
 import { calendarItems } from '../src/calendar/events';
+import { closesFrom, offWhy, saleFacts, submitted } from '../src/productionPilot/sales';
+import { emptyDoc } from '../src/productionPilot/doc';
 import { TAGS } from '../src/rules/tags';
 
 const c = contact({ tag: TAGS.sold });
@@ -106,5 +108,16 @@ describe('the team’s Live sales card', () => {
     expect(addToFeed([], fix)).toEqual([]);                       // an old sale with no post stays quiet
     expect(newItems(seenOf(d), d, me, 3000)).toEqual([]);
     expect(addToFeed(feed, newItems(seenOf(d), snap(trial), me, 3000))[0].alp).toBe(1200);
+  });
+});
+
+describe('the Production page', () => {
+  it('keeps what a declined sale was sold for, counts none of it, and says why', () => {
+    const later = { ...trial, at: et(15, 12), contactId: 'c2', alp: 600, monthly: 50 };
+    const { facts, unreadable } = saleFacts([withDeclined(trial, true, et(18, 9)), withNoProd(later, true, et(18, 9)), { ...trial, at: et(16, 12), contactId: 'c3', alp: 900 }]);
+    expect(unreadable).toBe(0);
+    expect(facts.map(f => [f.original, f.countable, offWhy(f)])).toEqual([[120_000, 0, 'Declined'], [60_000, 0, 'No prod'], [90_000, 90_000, '']]);
+    const closes = closesFrom(facts, emptyDoc(), TZ);
+    expect(submitted(closes, closes[0].month, TZ)).toMatchObject({ closes: 3, original: 270_000, countable: 90_000, noProd: 1, declined: 1 });
   });
 });
