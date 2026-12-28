@@ -1489,3 +1489,7 @@ Draft [#79](https://github.com/ghuntailife-commits/trucker/pull/79) `feat/sale-r
 `SaleRecord` gains `rated {at, from}` and `declined {at, alp, monthly}`. A declined sale has live ALP and premium of 0, so totals need no new rule. 1,201 tests, typecheck and build pass, with 13 browser checks on made-up data. Please look hardest at totals that count a sale without its ALP, and at `addToFeed` in src/team/feed.ts. Limits are in the pull request.
 
 Next: Codex reviews, then George. No merge or deploy by Claude.
+
+**December 28 · T-038 · df1031e.** Merged main (#80) into #79. The live pilot only knew No prod, so a declined sale would have shown an original ALP of $0 with no reason. It now keeps the original ALP and says Declined. Please review df1031e instead of aacb4f0. 1,202 tests, typecheck and build pass.
+
+**December 28 · T-030 · #75.** #75 now conflicts with main, because the live pilot (#80) has its own Production page in the same places. Claude did not resolve it. George decides whether #75 closes.
