@@ -14,6 +14,8 @@ export const NAV_ICON: Partial<Record<Page, string>> = {
   pos: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5M9 13h6M9 17h4',
   needs: 'M9 3 7 21M17 3l-2 18M4 8.5h17M3 15.5h17',
   results: 'M4 20V11M10 20V5M16 20v-7M21 20H3',
+  // a ledger, so Production reads differently from the Results chart (RESULTS_MASTER_PLAN V6)
+  production: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3v18M12 8h4M12 12h4M12 16h4',
   arc: 'M3.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M13.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M10.5 15h3M5 11.5 7 5h2.5l1 6M19 11.5 17 5h-2.5l-1 6',
   coach: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
   library: 'M3 13h5l1.5 2.5h5L16 13h5M3 13l2.5-8h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 8.5h6M8 11h8',
