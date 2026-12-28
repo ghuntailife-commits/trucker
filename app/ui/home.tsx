@@ -31,6 +31,8 @@ export interface HomeProps {
   recent: Recent[];
   /** Live sales with likes and comments (George, 2026-11-30). */
   salesCard?: React.ReactNode;
+  /** Private Production summary (T-030). Only the owner's own view passes it. */
+  production?: React.ReactNode;
   ago: (ms: number) => string;
   /** Running standard and trial ALP at the end of each day this month so far. */
   monthDays: MonthDay[];
@@ -225,9 +227,9 @@ export function HomePage(h: HomeProps) {
       </>}
     </section>;
     const goalsDlg = <GoalDialog key="goals" open={goalOpen} goals={x.goals} onClose={() => setGoalOpen(null)} onSave={g => { x.setGoals(g); setGoalOpen(null); }} />;
-    if (narrow) return <div className="home home2 home3 one">{head}{over}{strip}{sched}{wisdom}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}{goalsDlg}</div>;
+    if (narrow) return <div className="home home2 home3 one">{head}{over}{strip}{h.production}{sched}{wisdom}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}{goalsDlg}</div>;
     return <div className="home home2 home3">
-      {head}{over}{strip}
+      {head}{over}{strip}{h.production}
       <div className="xcols">
         <div className="hcol main">
           {wisdom}
@@ -246,7 +248,7 @@ export function HomePage(h: HomeProps) {
   // one column in reading order (real DOM order, so the keyboard never jumps), with Today and appointments up top.
   if (narrow) return <div className="home home2 one">
     {h.glance && <StartDay g={h.glance} s={s} h={h} />}
-    {hero}{today}{appts}{week}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}
+    {hero}{today}{h.production}{appts}{week}{waiting}{coach}{dial}{sales}{wins}{recent}{health}{sheet}{alpBoard}
   </div>;
   return (
     <div className="home home2">
@@ -259,7 +261,7 @@ export function HomePage(h: HomeProps) {
         {alpBoard}
       </div>
       <div className="hcol rail">
-        {today}{appts}{week}{dial}{sales}{wins}
+        {today}{h.production}{appts}{week}{dial}{sales}{wins}
       </div>
     </div>
   );
