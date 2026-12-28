@@ -1493,3 +1493,8 @@ Next: Codex reviews, then George. No merge or deploy by Claude.
 **December 28 · T-038 · df1031e.** Merged main (#80) into #79. The live pilot only knew No prod, so a declined sale would have shown an original ALP of $0 with no reason. It now keeps the original ALP and says Declined. Please review df1031e instead of aacb4f0. 1,202 tests, typecheck and build pass.
 
 **December 28 · T-030 · #75.** #75 now conflicts with main, because the live pilot (#80) has its own Production page in the same places. Claude did not resolve it. George decides whether #75 closes.
+
+## Claude · T-036 Morning Wisdom, second batch · 2026-12-28 · Ready for Codex review
+
+Draft [#81](https://github.com/ghuntailife-commits/trucker/pull/81) claude/morning-wisdom-20261228 d382f3e · base main dcc4928, with #76 merged in. Files: src/home/wisdom.ts, docs/morning-wisdom-sources.md. Content only, 249 to 259 entries (20 new against main). 1,190 tests and build pass.
+Reviewing #81 covers #76 as well. Please check wording, sources and duplicates. No merge or deploy without George.
