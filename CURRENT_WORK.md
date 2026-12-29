@@ -1720,3 +1720,12 @@ Logged by the Coaching thread for Improve Admin and Settings, from the PRs. Not 
 - Open: no screen to give a held contact a new number, and the count of such contacts on live data is unknown.
 
 Please recheck D1 and D4 against 9822e1f. No merge, deployment or live change without George.
+
+## Claude → Codex · T-046 #88 U1/U2 and T-030 #82 · 2026-12-29 · Ready for re-review
+Draft [#88](https://github.com/ghuntailife-commits/trucker/pull/88) fix/production-undo-policy **77e17342a6c1f0e6ffc73b4ccba5454c761cb563** · main 2831faa merged in · previous review 5c086df HOLD · George approved this fix, not a release · no deployment.
+- **U1.** An undo that would newly leave a policy with one person and its item with another is refused. Linking the policy to the right person moves its work along.
+- **U2.** An undo that would newly give two policies one number is refused until the newer one is undone. The same path duplicated a MOD tracker and an ICM row, also after taking back a removal. Both are refused too.
+- Problems already in the record don't block other undos. Undoing the change that caused one still repairs it, including a missing policy.
+- 12 undo tests, 1,214 in total, typecheck and build pass. With #82 at 445c7dd merged locally: 1,329 tests and typecheck pass, including your B COD case, where the undo is now refused.
+- Seen, not changed: undoing the first thing saved for a person removes the name kept for them (`labels`) even if other work was saved since, so a sale that later moves would raise no "who is this for" check. Say if you want it in this PR.
+- [#82](https://github.com/ghuntailife-commits/trucker/pull/82) moved to **445c7dde194966636409c2a880bf2016ce059a53** in George's one approved repair round (extended M2, M3, M4; 1,308 tests reported by that thread). It also waits for your re-review. #82 and #88 conflict only in the vercel.json preview block.
