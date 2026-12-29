@@ -31,14 +31,16 @@ export function smsProblem(code: number | string | undefined, message = ''): str
   }
 }
 
-/** An incoming text as a stored event, shaped like Quo's so the notes read "Text from them: …". */
-export function inboundRow(p: Record<string, string>, agent: string | null): Record<string, unknown> | null {
+/** An incoming text as a stored event, shaped like Quo's so the notes read "Text from them: …". Twilio doesn't say when it
+ *  got it; `sentAt` = its own time for that (date_created, never date_sent), when we asked. */
+export function inboundRow(p: Record<string, string>, agent: string | null, sentAt?: string): Record<string, unknown> | null {
   const sid = p.MessageSid || p.SmsMessageSid; if (!sid) return null;
   const media = Number(p.NumMedia ?? 0) || 0;
   const text = [String(p.Body ?? '').trim(), media ? `[${media === 1 ? 'a picture' : `${media} pictures`}]` : ''].filter(Boolean).join(' ');
   const from = twilioE164(p.From ?? '') || p.From || '';
-  return { id: `message.received:${sid}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date().toISOString(), applied: false,
-    payload: { source: 'twilio', type: 'message.received', data: { object: { id: sid, text, from, to: twilioE164(p.To ?? '') || p.To || '',
+  const sent = Date.parse(sentAt ?? '');
+  return { id: `message.received:${sid}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date(sent || Date.now()).toISOString(), applied: false,
+    payload: { source: 'twilio', ...(sent ? { timed: 'origin' } : {}), type: 'message.received', data: { object: { id: sid, text, from, to: twilioE164(p.To ?? '') || p.To || '',
       media: Array.from({ length: Math.min(media, 10) }, (_, i) => p[`MediaUrl${i}`]).filter(Boolean) } } } };
 }
 

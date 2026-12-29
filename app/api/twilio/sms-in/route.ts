@@ -3,6 +3,8 @@
 import { adminDb, teamSettings } from '../../../../src/live/server';
 import { lastAgentFor, readTwilio, within, xml } from '../../../../src/twilio/server';
 import { failedRow, inboundRow } from '../../../../src/twilio/sms';
+import { carrierTime } from '../../../../src/optout/carrierTime';
+import { keepConsent, keepText, saidIn } from '../../../../src/optout/consent';
 import { twilioE164 } from '../../../../src/twilio/twilio';
 
 const EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
@@ -16,10 +18,21 @@ export async function POST(req: Request) {
     if (row) { const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }); if (error) console.error('twilio sms status:', error.message); }
     return xml(EMPTY);
   }
-  const team = await within(5000, teamSettings(db), null);
-  const from = twilioE164(tw.p.From ?? '') || tw.p.From || '';
-  const agent = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
-  const row = inboundRow(tw.p, agent);
-  if (row) { const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }); if (error) console.error('twilio sms in:', error.message); }
+  try {
+    let row = inboundRow(tw.p, null);
+    if (row) {
+      // a START only counts with the time Twilio got it, which its text log knows. A STOP is saved without waiting for that
+      if (saidIn(row)?.word === 'start') row = inboundRow(tw.p, null, await carrierTime('twilio', tw.p.MessageSid || tw.p.SmsMessageSid));
+      await keepConsent(db, row);
+      const team = await within(5000, teamSettings(db), null);
+      const from = twilioE164(tw.p.From ?? '') || tw.p.From || '';
+      const agent = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
+      await keepText(db, { ...row, agent_id: agent });
+    }
+  } catch (e) {
+    // not saved, so not received: Twilio delivers it again (SMS_IN_RETRY in src/twilio/sendText.ts)
+    console.error('twilio sms in:', (e as Error).message);
+    return new Response('not saved, please retry', { status: 503 });
+  }
   return xml(EMPTY);   // no automatic reply (Twilio answers STOP / HELP itself)
 }
