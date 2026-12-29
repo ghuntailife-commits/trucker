@@ -1,6 +1,6 @@
 // A bank draft client pays Impact's Special Billing (agency owner, 2026-12-29). Made-up policies.
 import { describe, expect, it } from 'vitest';
-import { houseFacts, insuredBriefs, monthlyOf, policyLine, type PosPolicy } from '../src/pos/policy';
+import { houseFacts, insuredBriefs, monthlyOf, parsePolicies, planPosImport, policyLine, type PosPolicy } from '../src/pos/policy';
 import { policyFacts } from '../src/pos/brief';
 import type { Contact } from '../src/rules/types';
 
@@ -53,5 +53,26 @@ describe('premium on a policy', () => {
     expect(policyLine(paid)).toContain('$54.38/mo'); expect(facts(paid)).toContain('monthly 54.38');
     const noDraft = pol('1', { ...draft, ...amounts, SpecialBilling: '0.00' });
     expect(policyLine(noDraft)).toContain('$54.38/mo'); expect(facts(noDraft)).toContain('monthly 54.38');
+  });
+  // Each made-up page goes through a real import, then everywhere the premium shows. `line` is the import preview's amount.
+  it.each([
+    ['bank draft', 'Bank Draft', '50.35', '54.38', 'Normal premium-paying policy', 50.35, '$50.35/mo', 'premium 50.35/mo by bank draft'],
+    ['bank draft, Special Billing blank', 'Bank Draft', '', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['bank draft, Special Billing zero', 'Bank Draft', '0.00', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['direct bill', 'Direct Bill by Mail', '50.35', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['direct bill, Monthly Billing blank', 'Direct Bill by Mail', '50.35', '', 'Normal premium-paying policy', 10, null, 'monthly , annual 120.00'],
+    ['direct bill, Monthly Billing zero', 'Direct Bill by Mail', '50.35', '0.00', 'Normal premium-paying policy', 10, '$0.00/mo', 'monthly 0.00, annual 120.00'],
+    ['paid up on bank draft', 'Bank Draft', '50.35', '54.38', 'Reduced paid-up', 0, '$54.38/mo', 'monthly 54.38,'],
+    ['paid up on direct bill', 'Direct Bill by Mail', '50.35', '54.38', 'Reduced paid-up', 0, '$54.38/mo', 'monthly 54.38,'],
+  ] as const)('%s, on every screen', (_name, form, special, monthly, status, total, line, brief) => {
+    const text = `Insured\nDOE ANN\n12 OAK ST JASPER FL 32052\nMobile: 9045550122\nSpecialBilling ${special}\nMonthlyBilling ${monthly}\nAnnualBilling 120.00\nFormCode ${form}\nBillingMode Monthly\nPolicyNumber 8880001\nStatusCode ${status}\nStage Active\nPlan Coverage AnnPrem Cease Age\nXWLPF 10000.00 120.00 08/76 18\nComments: none\nRequirements:`;
+    const parsed = parsePolicies(text, 1), preview = planPosImport(parsed, [], { now: 1, nextId: () => 'h1' });
+    const p = parsed[0], c = { first: 'Ann', state: 'FL', notes: '', city: '', pos: { policies: [p] } } as unknown as Contact;
+    expect(parsed).toHaveLength(1); expect(JSON.stringify(preview)).toContain('8880001');
+    expect(houseFacts(c, 1).monthly).toBeCloseTo(total, 2);            // inbox
+    expect(insuredBriefs(c, 1)[0].monthly).toBeCloseTo(total, 2);      // header and household
+    if (line) expect(policyLine(p)).toContain(line); else expect(policyLine(p)).not.toContain('/mo'); // import preview and list
+    expect(policyFacts(c, 1)).toContain(brief);                        // AI brief
+    expect([p.fields.SpecialBilling ?? '', p.fields.MonthlyBilling ?? '']).toEqual([special, monthly]); // Impact's own grid
   });
 });
