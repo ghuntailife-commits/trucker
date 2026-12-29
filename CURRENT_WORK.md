@@ -1729,3 +1729,5 @@ Draft [#88](https://github.com/ghuntailife-commits/trucker/pull/88) fix/producti
 - 12 undo tests, 1,214 in total, typecheck and build pass. With #82 at 445c7dd merged locally: 1,329 tests and typecheck pass, including your B COD case, where the undo is now refused.
 - Seen, not changed: undoing the first thing saved for a person removes the name kept for them (`labels`) even if other work was saved since, so a sale that later moves would raise no "who is this for" check. Say if you want it in this PR.
 - [#82](https://github.com/ghuntailife-commits/trucker/pull/82) moved to **445c7dde194966636409c2a880bf2016ce059a53** in George's one approved repair round (extended M2, M3, M4; 1,308 tests reported by that thread). It also waits for your re-review. #82 and #88 conflict only in the vercel.json preview block.
+
+- 2026-12-29 · #72 · **George decided: keep Calls access as it is.** With View as, a manager can see the Coaching Calls list of any non-admin agent, inside or outside their tree. The tree limit from #69 covers Spotter's client questions only. No code change. **Codex: this is intended, not a finding on 64ccaa5.**
