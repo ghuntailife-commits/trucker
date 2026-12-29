@@ -43,7 +43,7 @@ export function buildPilot(p: { doc: Doc; facts: SaleFact[]; unreadable: number;
     const w = i.state === 'waiting', step = i.kind === 'mod' && !w ? modNow(doc, i, i.insuredId ? nameOf(i.insuredId) : '', today) : null, check = i.reply?.check ?? null, u = urgency(i.due, today);
     return { key: i.id, kind: i.kind, item: i, insuredId: i.insuredId, name: nameOf(i.insuredId, i.who), policy: i.policyId ? doc.policies[i.policyId] ?? null : null,   // only what George saved. A policy added later is never assumed
       title: `${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}`, text: i.text,
-      next: w ? (KINDS[i.kind].carrier ? 'Waiting for the carrier\u2019s answer' : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
+      next: w ? (KINDS[i.kind].by ? `Waiting on ${KINDS[i.kind].by}` : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
       warn: !w ? (step?.next === 'find' ? step.text : null) : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
   };
   const items = Object.values(doc.items), todo = items.filter(i => i.state === 'open').map(row);

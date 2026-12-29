@@ -24,13 +24,16 @@ export type Tag = (typeof TAGS)[number]['id'];
 export interface Seen { day: string; note: string; at: number }
 export interface Track { stages: Partial<Record<Stage, Seen>>; tags: Partial<Record<Tag, Seen>> }
 
+/** Who answers each one. George's words (2026-12-29): underwriting or home office, never anything that sounds like another company. Null = nobody but him. */
+export type Desk = 'underwriting' | 'home office';
 export const KINDS = {
-  note: { label: 'AWS sales note', carrier: true }, form: { label: 'Questionnaire request', carrier: true }, mod: { label: 'MOD', carrier: true }, conservation: { label: 'Conservation', carrier: true },
-  delivery: { label: 'Delivery requirement', carrier: true }, underwriter: { label: 'Underwriter follow-up', carrier: true }, eapp: { label: 'eApp follow-up', carrier: true }, manual: { label: 'My follow-up', carrier: false },
-} as const;
+  note: { label: 'AWS sales note', by: 'underwriting' }, form: { label: 'Questionnaire request', by: 'underwriting' }, mod: { label: 'MOD', by: 'home office' }, conservation: { label: 'Conservation', by: 'home office' },
+  delivery: { label: 'Delivery requirement', by: 'home office' }, underwriter: { label: 'Underwriter follow-up', by: 'underwriting' }, eapp: { label: 'eApp follow-up', by: 'underwriting' }, manual: { label: 'My follow-up', by: null },
+} as const satisfies Record<string, { label: string; by: Desk | null }>;
 export type Kind = keyof typeof KINDS;
+export const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
- * One thing to handle. `waiting` means George did his part. Only a recorded answer from the carrier makes it `done`.
+ * One thing to handle. `waiting` means George did his part. Only a recorded answer from underwriting or home office makes it `done`.
  * Seeing it on a list, or not seeing it, is written down and changes nothing.
  */
 export interface Item {

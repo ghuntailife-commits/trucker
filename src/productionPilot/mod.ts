@@ -1,7 +1,7 @@
 // The steps of one MOD (T-030, Part 1: letter check, notes and CODs). George does every real step himself in ARC and Impact.
 // This only keeps track: it never reads, sends, signs or pays. What is still missing is worked out from the saved item each
 // time, so a policy that moves, a new deadline or a corrected amount is noticed by itself.
-//   - Only the carrier's answer closes a MOD. A receipt or a note only moves it to Waiting.
+//   - Only home office's answer closes a MOD. A receipt or a note only moves it to Waiting.
 //   - A COD and its Impact note are two steps, each with its own record.
 //   - A step that may have gone through can't be recorded again until George says what ARC or Impact shows.
 //   - Holds stop the next step, never the truth: a step already done can be recorded as it is, and the history says so.
@@ -24,7 +24,7 @@ export type Form = 'none' | 'have' | 'missing';
 export interface Proof { day: string; proof: string; at: number }
 /** One time George did a step. `unsure` means it may have gone through. Nothing here is ever deleted by a later step. */
 export interface Sent { id: string; step: Step; round: number; day: string; state: 'sure' | 'unsure' | 'no'; ref: string; text: string; amount: number | null; /** What was still missing when it was recorded. */ skipped: string[]; at: number;
-  found: Proof | null; /** The carrier said this COD also covers a changed amount. */ stands: (Proof & { amount: number | null }) | null; /** The carrier asked for a new COD in its place. */ replaced: Proof | null }
+  found: Proof | null; /** Home office said this COD also covers a changed amount. */ stands: (Proof & { amount: number | null }) | null; /** Home office asked for a new COD in its place. */ replaced: Proof | null }
 export interface ModWork { round: number; need: Need | null; amount: number | null; letter: Letter | null; cod: Cod | null; draft: string; sent: Sent[] }
 export const newWork = (x: Partial<ModWork> = {}): ModWork => ({ round: 1, need: null, amount: null, letter: null, cod: null, draft: '', sent: [], ...x });
 
@@ -67,7 +67,7 @@ export function codHolds(i: Item, day: string): string[] {
 
 /** A step that may have gone through, from any round. Nothing else can be recorded until it is settled. */
 export const unsettled = (i: Item) => i.mod?.sent.find(s => s.state === 'unsure') ?? null;
-/** The COD that counts now. It stays good after a correction, until the carrier asks for another. */
+/** The COD that counts now. It stays good after a correction, until home office asks for another. */
 export const codNow = (i: Item) => i.mod?.sent.filter(s => s.step === 'arc' && s.state === 'sure' && !s.replaced).at(-1) ?? null;
 /** ARC took one amount and the letter now shows another. */
 export function amountMoved(i: Item) { const s = codNow(i), l = i.mod?.letter; return !!s && !!l && i.mod!.need === 'cod' && l.amount !== s.amount && !(s.stands && s.stands.amount === l.amount); }
@@ -95,7 +95,7 @@ export function modNow(d: Doc, i: Item, name: string, today: string): Now {
   if (i.state === 'done') return at('done', 'Closed');
   const open = unsettled(i);
   if (open) return at('find', open.step === 'arc' ? 'Find out if the COD went through before sending another' : 'Find out if the note saved before adding another');
-  if (i.state === 'waiting') return at('wait', 'Waiting for the carrier\u2019s answer');
+  if (i.state === 'waiting') return at('wait', 'Waiting on home office');
   if (!m?.need || m.need === 'unsure') return at('ask', 'Open the MOD and say what it asks for');
   if (!stepped(i)) return at('hand', 'Finish it by hand in Impact');
   if (!m.letter) return at('letter', 'Check the letter');

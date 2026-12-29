@@ -28,7 +28,7 @@ export const Command = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('item'), kind, insuredId: id.nullable(), policyId: id.nullable(), who: text(80), ref: text(60), text: need(400), opened: day.nullable(), due: day.nullable(), /** MOD only, and only what George picked. */ mod: z.strictObject({ need: asks, amount: owed }).optional() }),
   z.strictObject({ do: z.literal('itemEdit'), id, text: need(400), ref: text(60), due: day.nullable(), insuredId: id.nullable() }),
   z.strictObject({ do: z.literal('itemReply'), id, day, what: need(400), check: day.nullable() }),
-  z.strictObject({ do: z.literal('itemDone'), id, day, proof: need(400), carrier: z.boolean() }),
+  z.strictObject({ do: z.literal('itemDone'), id, day, proof: need(400), /** George ticked that underwriting or home office confirmed it. The name stays, so a page left open during a release still works. */ carrier: z.boolean() }),
   z.strictObject({ do: z.literal('itemOpen'), id, day, why: need(400), due: day.nullable() }),
   z.strictObject({ do: z.literal('itemListed'), id, on: z.boolean(), day }),
   z.strictObject({ do: z.literal('modAsk'), id, need: asks, amount: owed, policyId: id.nullable() }),
@@ -178,7 +178,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
     case 'itemDone': {
       const i = item(d, x.id); past(x.day, c);
       if (i.state === 'done') no('This one is already closed.');
-      if (KINDS[i.kind].carrier && !x.carrier) no('Only close it when the carrier confirmed it. A reply you sent, or the item dropping off a list, is not an answer.');
+      if (KINDS[i.kind].by && !x.carrier) no(`Only close it when ${KINDS[i.kind].by} confirmed it. A reply you sent, or the item dropping off a list, is not an answer.`);
       i.answer = { day: x.day, proof: x.proof, at: c.now }; i.state = 'done';
       return `Closed ${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.proof}`;
     }
@@ -234,7 +234,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (arc && m.need !== 'cod') no('This MOD does not ask for a COD.');
       const had = codNow(i);
       if (!arc && m.need === 'cod' && !had) no('Record the COD first. The note names its confirmation number.');
-      if (arc && had) no(`ARC already confirmed this COD, number ${had.ref}. Only record another if the carrier asked for a new one.`);
+      if (arc && had) no(`ARC already confirmed this COD, number ${had.ref}. Only record another if home office asked for a new one.`);
       if (arc && x.sure && !x.ref) no('Type the ARC confirmation number. If there isn\u2019t one, say you are not sure.');
       if (arc && x.ref) otherCod(d, i, x.ref);
       const skipped = missingFor(d, i, nameOn(d, i, c.people), x.step, x.day);
@@ -242,7 +242,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       m.sent.push({ id: c.newId, step: x.step, round: m.round, day: x.day, state: x.sure ? 'sure' : 'unsure', ref: x.ref, text: arc ? '' : m.draft, amount: arc ? m.letter?.amount ?? m.amount : null, skipped, at: c.now, found: null, stands: null, replaced: null });
       if (!arc && x.sure) toWaiting(i, x.day, x.check, c);
       const late = skipped.length ? `. Recorded with ${skipped.length} ${skipped.length === 1 ? 'thing' : 'things'} still missing` : '';
-      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${arc ? (x.sure ? `COD submitted in ARC, confirmation ${x.ref}` : 'COD may have gone through, find out first') : x.sure ? 'note added in Impact, waiting for the carrier' : 'note may have saved, find out first'}${late}`;
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${arc ? (x.sure ? `COD submitted in ARC, confirmation ${x.ref}` : 'COD may have gone through, find out first') : x.sure ? 'note added in Impact, waiting on home office' : 'note may have saved, find out first'}${late}`;
     }
     case 'modFound': {
       const i = modItem(d, x.id, true), s = i.mod?.sent.find(o => o.id === x.sent) ?? no('That step is not saved here.'), arc = s.step === 'arc'; past(x.day, c);
@@ -260,7 +260,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (x.day < s.day) no('That is before the COD.');
       if (x.stands && !amountMoved(i)) no('The amount has not changed, so the COD still counts.');
       if (x.stands) s.stands = { day: x.day, proof: x.proof, amount: m.letter!.amount, at: c.now }; else { s.replaced = { day: x.day, proof: x.proof, at: c.now }; m.cod = null; m.draft = ''; }
-      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.stands ? `COD ${s.ref} still counts for ${usd(m.letter!.amount)}` : `the carrier asked for a new COD in place of ${s.ref}`}: ${x.proof}`;
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.stands ? `COD ${s.ref} still counts for ${usd(m.letter!.amount)}` : `home office asked for a new COD in place of ${s.ref}`}: ${x.proof}`;
     }
     case 'match': {   // this sale owns that saved record
       const all = [...c.people.values(), ...c.held.values()], h = all.find(i => i.spot === x.spot) ?? no('That sale is not in Dispatch any more. Reload and try again.'), id = x.insuredId, was = own(d.labels, id)?.name;
@@ -293,7 +293,7 @@ function modItem(d: Doc, x: string, settling = false): Item {
   const i = item(d, x);
   if (i.kind !== 'mod') no('Only a MOD has steps.');
   if (i.state === 'done') no('This one is already closed.');
-  if (i.state === 'waiting' && !settling) no('This one is waiting for the carrier. If it needs more from you, open it again first.');
+  if (i.state === 'waiting' && !settling) no('This one is waiting on home office. If it needs more from you, open it again first.');
   return i;
 }
 const work = (i: Item): ModWork => i.mod?.need ? i.mod : no('First say what the MOD asks for.');
@@ -303,7 +303,7 @@ function otherCod(d: Doc, i: Item, ref: string) {
   const o = Object.values(d.items).find(x => x.id !== i.id && (x.policyId !== i.policyId || !i.policyId) && x.mod?.sent.some(s => s.step === 'arc' && s.state === 'sure' && s.ref.toLowerCase() === ref.toLowerCase()));
   if (o) no(`Confirmation ${ref} is already saved on ${what(o)} for another policy. Check the number.`);
 }
-/** The carrier asked for more. The letter, checklist and draft start over. What was sent stays, because it still happened. */
+/** Home office asked for more. The letter, checklist and draft start over. What was sent stays, because it still happened. */
 function nextRound(i: Item, on: string, c: Ctx) {
   const m = i.mod!, l = m.letter;
   if (l) i.past.push({ what: `Letter ${m.round}: ${NEEDS[l.need].label}${l.amount != null ? `, ${usd(l.amount)} due` : ''}${l.due ? `, complete by ${dayText(l.due)}` : ''}`, day: on, at: c.now });

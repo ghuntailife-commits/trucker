@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { dayPlus, dayText, dayTextY, mark, monthText, parseCents, usd } from '../../src/productionPilot/basics';
 import type { Command, Preview } from '../../src/productionPilot/commands';
-import { KINDS, type Doc, type Item, type Kind } from '../../src/productionPilot/doc';
+import { KINDS, upper, type Doc, type Item, type Kind } from '../../src/productionPilot/doc';
 import { NEEDS, type Need } from '../../src/productionPilot/mod';
 import { currentReports, type Figure } from '../../src/productionPilot/icm';
 import type { Pilot } from '../../src/productionPilot/view';
@@ -206,12 +206,12 @@ export function ReplyItem({ desk, onClose, say, item }: P & { item: Item }) {
     <Field label="Check back on">{id => <input id={id} type="date" value={check} onChange={e => setF({ ...f, check: e.target.value })} />}</Field></Quick>;
 }
 export function CloseItem({ desk, onClose, say, item }: P & { item: Item }) {
-  const p = desk.pilot!, carrier = KINDS[item.kind].carrier, [sure, setSure] = useState(false), [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { day: p.today, proof: '' }), { day, proof } = f;
-  return <Quick desk={desk} draft={draft} title={carrier ? 'The carrier answered' : 'Close this follow-up'} button="Close it" onClose={onClose} say={say} note={carrier ? 'Only close it on a clear answer for this one item. Dropping off a list, a reply you sent, or ICM posting is not an answer. Other items on the policy stay open.' : undefined}
-    make={() => !proof.trim() ? 'Say what shows it is closed.' : carrier && !sure ? 'Tick the box once the carrier confirmed it.' : { do: 'itemDone', id: item.id, day, proof, carrier: sure }}>
-    <Field label={carrier ? 'What did they say, and where?' : 'What happened?'} wide>{id => <textarea id={id} data-first rows={2} maxLength={400} value={proof} onChange={e => setF({ ...f, proof: e.target.value })} placeholder={carrier ? 'For example: note says good to go' : ''} />}</Field>
+  const p = desk.pilot!, by = KINDS[item.kind].by, [sure, setSure] = useState(false), [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { day: p.today, proof: '' }), { day, proof } = f;
+  return <Quick desk={desk} draft={draft} title={by ? `${upper(by)} answered` : 'Close this follow-up'} button="Close it" onClose={onClose} say={say} note={by ? 'Only close it on a clear answer for this one item. Dropping off a list, a reply you sent, or ICM posting is not an answer. Other items on the policy stay open.' : undefined}
+    make={() => !proof.trim() ? 'Say what shows it is closed.' : by && !sure ? `Tick the box once ${by} confirmed it.` : { do: 'itemDone', id: item.id, day, proof, carrier: sure }}>
+    <Field label={by ? 'What did they say, and where?' : 'What happened?'} wide>{id => <textarea id={id} data-first rows={2} maxLength={400} value={proof} onChange={e => setF({ ...f, proof: e.target.value })} placeholder={by ? 'For example: note says good to go' : ''} />}</Field>
     <Field label="Date">{id => <input id={id} type="date" max={p.today} value={day} onChange={e => setF({ ...f, day: e.target.value })} />}</Field>
-    {carrier && <label className={`${c.tick} ${c.wide}`}><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> The carrier confirmed this one is resolved</label>}</Quick>;
+    {by && <label className={`${c.tick} ${c.wide}`}><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> {upper(by)} confirmed this one is resolved</label>}</Quick>;
 }
 export function ReopenItem({ desk, onClose, say, item }: P & { item: Item }) {
   const p = desk.pilot!, [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { why: '', due: item.due ?? '' }), { why, due } = f;

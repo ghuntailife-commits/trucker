@@ -1,5 +1,5 @@
 'use client';
-// The steps of one MOD on its card (T-030, Part 1): the letter, the COD in ARC, the Impact note and the carrier's answer.
+// The steps of one MOD on its card (T-030, Part 1): the letter, the COD in ARC, the Impact note and home office's answer.
 // George does each one himself and records it here. Nothing on this screen sends anything.
 import { useState } from 'react';
 import { dayPlus, dayText, usd } from '../../src/productionPilot/basics';
@@ -25,14 +25,14 @@ export function ModSteps({ desk, item: i, say }: { desk: PilotDesk; item: Item; 
     ...(cod ? [{ id: 'cod', on: !!arc || lost?.step === 'arc' || now.next === 'arc', label: 'Ready to submit', says: m!.cod?.accepted ? `${m!.cod.who || 'Client'} accepted ${usd(m!.cod.amount)}${m!.cod.callDay ? ` on ${dayText(m!.cod.callDay)}` : ''}` : arc && !m!.cod ? 'Done before this letter' : 'Pending in AWS, client accepted', edit: m!.cod && live && !lost && !arc ? 'cod' as const : null },
       { id: 'arc', on: !!arc && now.next !== 'amount', label: 'COD submitted in ARC', says: arc ? `${dayText(arc.day)}, confirmation ${arc.ref}${arc.stands ? `. Also covers ${usd(arc.stands.amount)}` : ''}` : 'Needs its confirmation number', edit: arc && live && !lost && matched && now.next !== 'amount' ? 'again' as const : null }] : []),
     { id: 'note', on: noteDone(i), label: 'Note added in Impact', says: note ? `${dayText(note.day)}` : m!.draft ? 'Draft saved' : cod ? 'Names the ARC confirmation' : 'Your answer to the MOD', edit: m!.draft && live && !lost && now.next === 'note' ? 'draft' as const : null },
-    { id: 'carrier', on: false, label: 'Carrier\u2019s answer', says: 'Only this closes the MOD', edit: null },
+    { id: 'answer', on: false, label: 'Home office answer', says: 'Only this closes the MOD', edit: null },
   ];
-  const cur = { letter: 'letter', fix: 'letter', cod: 'cod', arc: 'arc', amount: 'arc', draft: 'note', note: 'note', wait: 'carrier', find: lost?.step ?? '', ask: '', hand: '', done: '' }[now.next];
+  const cur = { letter: 'letter', fix: 'letter', cod: 'cod', arc: 'arc', amount: 'arc', draft: 'note', note: 'note', wait: 'answer', find: lost?.step ?? '', ask: '', hand: '', done: '' }[now.next];
   const late: Step | null = !live || lost || !stepped(i) ? null : cod && !arc ? (now.next === 'arc' ? null : 'arc') : now.next === 'note' || now.next === 'amount' ? null : 'note';
   return <div className={c.mod}>
     {m?.need && <p className={c.modask}><b>{NEEDS[m.need].says}</b>{owed != null && <> {'\u00b7'} {usd(owed)} due</>}{m.round > 1 && <> {'\u00b7'} letter {m.round}</>}{live && !lost && <button className="linkish" onClick={() => setOpen({ what: 'ask' })}>Change</button>}</p>}
     {list.length > 0 && <ol className={c.steps} aria-label={`Steps for MOD ${i.ref}`}>{list.map(s => <li key={s.id} className={`${s.on ? c.on : ''} ${s.id === cur ? c.cur : ''}`} aria-current={s.id === cur ? 'step' : undefined}><span className={c.dot} aria-hidden /><span><b>{s.label}</b><small>{s.says}</small></span><span className={c.quiet}>{s.on ? 'Done' : s.id === cur ? 'Now' : ''}</span>
-      {s.edit ? <button className="linkish" aria-label={s.edit === 'again' ? 'The carrier asked for a new COD' : `Change: ${s.label}`} onClick={() => setOpen({ what: s.edit! })}>{s.edit === 'again' ? 'Redo' : 'Change'}</button> : <span />}</li>)}</ol>}
+      {s.edit ? <button className="linkish" aria-label={s.edit === 'again' ? 'Home office asked for a new COD' : `Change: ${s.label}`} onClick={() => setOpen({ what: s.edit! })}>{s.edit === 'again' ? 'Redo' : 'Change'}</button> : <span />}</li>)}</ol>}
 
     {now.next === 'ask' && <button className="btn primary sm" onClick={() => setOpen({ what: 'ask' })}>What does it ask for?</button>}
     {now.next === 'hand' && <p className={c.hint}>Finish this one by hand in Impact, then mark your part done.</p>}
@@ -44,12 +44,12 @@ export function ModSteps({ desk, item: i, say }: { desk: PilotDesk; item: Item; 
       {now.next === 'fix' && <><button className="btn primary sm" onClick={() => setOpen({ what: 'letter' })}>Fix the letter details</button><button className="btn sm" onClick={() => setOpen({ what: 'ask' })}>Fix the MOD details</button></>}
       {now.next === 'cod' && <button className="btn primary sm" onClick={() => setOpen({ what: 'cod' })}>COD checklist</button>}
       {now.next === 'arc' && <button className="btn primary sm" onClick={() => setOpen({ what: 'sent', step: 'arc', late: false })}>I submitted it in ARC</button>}
-      {now.next === 'amount' && <button className="btn primary sm" onClick={() => setOpen({ what: 'again' })}>What did the carrier say?</button>}
+      {now.next === 'amount' && <button className="btn primary sm" onClick={() => setOpen({ what: 'again' })}>What did home office say?</button>}
       {now.next === 'draft' && <button className="btn primary sm" onClick={() => setOpen({ what: 'draft' })}>{m!.draft ? 'Edit the note' : 'Write the note'}</button>}
       {now.next === 'note' && <><button className="btn primary sm" onClick={() => setOpen({ what: 'sent', step: 'note', late: false })}>I added it in Impact</button><button className="btn sm" onClick={() => void copy()}>Copy the note</button></>}
       {late && <button className="linkish" onClick={() => setOpen({ what: 'sent', step: late, late: true })}>I already {late === 'arc' ? 'submitted the COD' : 'added the note'}</button>}</div>}
     {(now.next === 'arc' || now.next === 'note') && <p className={c.hint}>Go to {WHERE[now.next]}.</p>}
-    {!!m?.sent.length && <details className={c.more}><summary>What was sent ({m.sent.length})</summary><ul>{m.sent.map(s => <li key={s.id}>{dayText(s.day)}: {s.step === 'arc' ? `COD in ARC${s.amount != null ? `, ${usd(s.amount)}` : ''}${s.ref ? `, confirmation ${s.ref}` : ''}` : 'Note in Impact'}. {s.state === 'unsure' ? 'Not sure it went through' : s.state === 'no' ? 'Did not go through' : 'Went through'}{s.found && `: ${s.found.proof}`}.{s.stands && ` Still counts for ${usd(s.stands.amount)}: ${s.stands.proof}.`}{s.replaced && ` The carrier asked for a new one: ${s.replaced.proof}.`}{s.text && <q className={c.sentnote}>{s.text}</q>}{s.skipped.length > 0 && <small>Recorded with this still missing: {s.skipped.join(' ')}</small>}</li>)}</ul></details>}
+    {!!m?.sent.length && <details className={c.more}><summary>What was sent ({m.sent.length})</summary><ul>{m.sent.map(s => <li key={s.id}>{dayText(s.day)}: {s.step === 'arc' ? `COD in ARC${s.amount != null ? `, ${usd(s.amount)}` : ''}${s.ref ? `, confirmation ${s.ref}` : ''}` : 'Note in Impact'}. {s.state === 'unsure' ? 'Not sure it went through' : s.state === 'no' ? 'Did not go through' : 'Went through'}{s.found && `: ${s.found.proof}`}.{s.stands && ` Still counts for ${usd(s.stands.amount)}: ${s.stands.proof}.`}{s.replaced && ` Home office asked for a new one: ${s.replaced.proof}.`}{s.text && <q className={c.sentnote}>{s.text}</q>}{s.skipped.length > 0 && <small>Recorded with this still missing: {s.skipped.join(' ')}</small>}</li>)}</ul></details>}
 
     {open?.what === 'ask' && <AskForm {...form} />}{open?.what === 'letter' && <LetterForm {...form} name={name} />}{open?.what === 'cod' && <CodForm {...form} />}{open?.what === 'draft' && <DraftForm {...form} />}
     {open?.what === 'sent' && <SentForm {...form} step={open.step} late={open.late} name={name} />}{open?.what === 'found' && lost && <FoundForm {...form} />}{open?.what === 'again' && <AgainForm {...form} />}
@@ -111,7 +111,7 @@ function DraftForm({ desk, item, onClose, say }: M) {
 function SentForm({ desk, item, onClose, say, step, late, name }: M & { step: Step; late: boolean; name: string }) {
   const p = desk.pilot!, arc = step === 'arc', [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { day: p.today, ref: '', sure: '', check: dayPlus(p.today, 2) }), [anyway, setAnyway] = useState(false), missing = missingFor(p.doc, item, name, step, f.day || p.today);
   const ask = late || missing.length > 0;
-  return <Quick desk={desk} draft={draft} title={arc ? 'I submitted the COD in ARC' : 'I added the note in Impact'} button={arc ? 'Save the COD' : 'Save the note'} onClose={onClose} say={say} note={arc ? 'The confirmation only shows that ARC took it. The MOD stays open for the Impact note and the carrier\u2019s answer.' : 'The MOD moves to Waiting. Only the carrier\u2019s answer closes it.'}
+  return <Quick desk={desk} draft={draft} title={arc ? 'I submitted the COD in ARC' : 'I added the note in Impact'} button={arc ? 'Save the COD' : 'Save the note'} onClose={onClose} say={say} note={arc ? 'The confirmation only shows that ARC took it. The MOD stays open for the Impact note and home office\u2019s answer.' : 'The MOD moves to Waiting. Only home office\u2019s answer closes it.'}
     make={() => !f.sure ? (arc ? 'Say if ARC gave you a confirmation number.' : 'Say if you see the note in Impact.') : !f.day ? 'Pick the day you did it.' : arc && f.sure === 'yes' && !f.ref.trim() ? 'Type the ARC confirmation number.' : missing.length && !anyway ? 'Tick the box if you already did it.' : { do: 'modSent', id: item.id, step, day: f.day, ref: arc && f.sure === 'yes' ? f.ref : '', sure: f.sure === 'yes', check: f.check || null, anyway: missing.length > 0 && anyway }}>
     <Field label={arc ? 'Did ARC give you a confirmation number?' : 'Do you see it under Notes/Call History?'} wide>{id => <select id={id} data-first value={f.sure} onChange={e => setF({ ...f, sure: e.target.value })}><option value="">Pick one</option><option value="yes">Yes</option><option value="no">No, or I&rsquo;m not sure it went through</option></select>}</Field>
     {arc && f.sure === 'yes' && <Field label="ARC confirmation number" wide>{id => <input id={id} autoComplete="off" maxLength={60} value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} />}</Field>}
@@ -132,12 +132,12 @@ function FoundForm({ desk, item, onClose, say }: M) {
     {!arc && f.went === 'yes' && <Field label="Check back on">{id => <input id={id} type="date" value={f.check} onChange={e => setF({ ...f, check: e.target.value })} />}</Field>}</Quick>;
 }
 
-/** The COD already went in, and now the amount changed or the carrier wants another. Only the carrier can say which. */
+/** The COD already went in, and now the amount changed or home office wants another. Only home office can say which. */
 function AgainForm({ desk, item, onClose, say }: M) {
   const p = desk.pilot!, s = codNow(item)!, due = item.mod!.letter?.amount ?? null, moved = due !== s.amount, [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { stands: moved ? '' : 'no', proof: '', day: p.today });
-  return <Quick desk={desk} draft={draft} title={moved ? 'The amount changed after your COD' : 'The carrier wants a new COD'} button="Save" onClose={onClose} say={say} note={moved ? `ARC took ${s.amount == null ? 'the COD' : usd(s.amount)}, confirmation ${s.ref}. The letter now shows ${due == null ? 'no amount' : usd(due)}. Ask the carrier before doing anything else.` : `Only if the carrier asked for one. COD ${s.ref} stays in the history and no longer counts.`}
-    make={() => !f.stands ? 'Pick what the carrier said.' : !f.proof.trim() ? 'Say who told you, and how.' : { do: 'modCodAgain', id: item.id, day: f.day, stands: f.stands === 'yes', proof: f.proof }}>
-    {moved && <Field label="What did the carrier say?" wide>{id => <select id={id} data-first value={f.stands} onChange={e => setF({ ...f, stands: e.target.value })}><option value="">Pick one</option><option value="yes">The first COD still counts</option><option value="no">They want a new COD</option></select>}</Field>}
+  return <Quick desk={desk} draft={draft} title={moved ? 'The amount changed after your COD' : 'Home office wants a new COD'} button="Save" onClose={onClose} say={say} note={moved ? `ARC took ${s.amount == null ? 'the COD' : usd(s.amount)}, confirmation ${s.ref}. The letter now shows ${due == null ? 'no amount' : usd(due)}. Ask home office before doing anything else.` : `Only if home office asked for one. COD ${s.ref} stays in the history and no longer counts.`}
+    make={() => !f.stands ? 'Pick what home office said.' : !f.proof.trim() ? 'Say who told you, and how.' : { do: 'modCodAgain', id: item.id, day: f.day, stands: f.stands === 'yes', proof: f.proof }}>
+    {moved && <Field label="What did home office say?" wide>{id => <select id={id} data-first value={f.stands} onChange={e => setF({ ...f, stands: e.target.value })}><option value="">Pick one</option><option value="yes">The first COD still counts</option><option value="no">They want a new COD</option></select>}</Field>}
     <Field label="Who told you, and how?" wide>{id => <textarea id={id} rows={2} maxLength={400} value={f.proof} onChange={e => setF({ ...f, proof: e.target.value })} />}</Field>
     <Field label="When">{id => <input id={id} type="date" min={s.day} max={p.today} value={f.day} onChange={e => setF({ ...f, day: e.target.value })} />}</Field></Quick>;
 }
