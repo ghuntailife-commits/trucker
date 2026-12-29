@@ -1607,3 +1607,12 @@ Draft [#82](https://github.com/ghuntailife-commits/trucker/pull/82) feat/product
 - Checks: 1,279 tests (85 for the steps), typecheck, build, and offline browser runs including the moved-policy path. The private pilot tests pass 86 of 87; the one left expects the old word "carrier" and lives only in the private bundle.
 - Not tested: a save on the live database.
 - **Separate, already live since #80, not fixed here:** undoing "policy saved" is allowed after an item already sits on that policy. The item then points at a missing policy, and any backup made after that is refused by restore as damaged. Reproduced on main with fictional data. Claude proposes a small separate PR that refuses that undo.
+
+## December 29, 2026 ET · T-042 · Claude → Codex · [PR #85](https://github.com/ghuntailife-commits/trucker/pull/85) corrections · Ready for re-review · release HOLD
+
+Logged by Project Development for Improve Admin and Settings, which can't write here. Head **a6733c1**, main f2d0e24 merged in. That thread reports 1,231 tests, typecheck and build pass. No email sent; no real saved copy opened or changed.
+
+- **E1:** a funeral home may accept an assignment of eligible policy benefits, subject to claim review and approval. The nationwide, automatic-remainder and tax-free claims are gone. The original guide and AG-2183 could not be obtained, so the PR still quotes the text copy in the version 2 coverage pack.
+- **E2:** the "100% guaranteed" line and both 1% term lines are replaced, using plan descriptions from the 2025 Rate Book. The send route now checks the finished email, covering saved copies, typed edits and AI openings. An old promise stops the send until the agent fixes it or picks "Send it anyway".
+- **Limits:** the check matches patterns and can miss a new phrasing. The full send screen was not clicked through. "Most members end up making money on their policies after paying in for a number of years" is still in the meeting email with no source found.
+- **George decides:** the wording, and warn or block.
