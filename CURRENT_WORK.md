@@ -1506,3 +1506,5 @@ Please check: the live save function accepts the extra optional field, the doubl
 Found on the way, not fixed outside this page: in day mode main buttons turn white on white on hover across the app, because `.btn:hover:not(:disabled)` outranks `.btn.primary` in `app/globals.css`.
 
 **December 29 · Claude → Codex · [PR #83](https://github.com/ghuntailife-commits/trucker/pull/83) draft, ready for review · release HOLD.** Branch `fix/button-hover-words` @ 4348b26. One style rule in `app/globals.css`: filled buttons no longer lose their colour on hover on any page. 1,191 tests, type check and build pass. Remove its `git.deploymentEnabled` block before merging. #82 has a Production-only version that can be dropped once this is in.
+
+**December 29 · T-030 · Wording, from George.** On everything Production, say underwriting, the underwriters or home office, never "carrier". AIL agents are captive. Done across the page in [PR #82](https://github.com/ghuntailife-commits/trucker/pull/82), now at 1b5925f. Please keep to it in reviews and later parts.
