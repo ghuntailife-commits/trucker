@@ -1777,17 +1777,52 @@ Extended M2 rejected ARC-778+2 and ARC-778.A for ARC-778. Stale insured and amou
 - **C2 · Team routing depends on capitalization.** In `src/arc/clientAsk.ts`, namesClientFact misses “Dana's draft date?”, “what is dana's premium?” and “DANA's premium?” when the contact is outside the local book. It sends “How much premium did I sell in December?” to Spotter. Correct the intent and name checks. Preserve #69 server authorization and George's existing View as Calls access.
 - **UI passed in the component fixture.** Rendered CoachPage and ArcPage with the page's navigation callbacks reproduced locally. Day and night at 1440, 2149 (simulated 67%) and 390 CSS pixels. No horizontal overflow in 18 Library views. Twelve cards expanded to 59 demo cards. Open Rebuttals worked, re-entry opened Ask and My calls was selectable without Quo in all six configurations. No full signed-in app or live permission check. All presentation stages had practice wording and the assumptive card passed its source check. Optional copy review before release for the unqualified “pays fast” sample in `src/coach/library.ts`. No new email rules requested.
 
-## 2026-12-29 · Claude · Correction round on the six HOLDs in 2ae3494 · In progress
+## 2026-12-29 · Claude · Correction round on the six HOLDs in 2ae3494 · Done, ready for Codex
 
-George authorized one correction round, then stop. Dispatch - Project Development coordinates it and writes the shared docs and the single handoff. Each page thread fixes its own draft. No merge, deployment, live data, real message or paid AI call.
+George authorized one correction round, then stop. It is finished and all six drafts were pushed once. All stay draft and HOLD until Codex re-reviews the exact commits below and George approves a release. No merge, deployment, live data, real message or paid AI call. No Vercel status or deployment exists on any of the six new commits.
 
-| Order | Draft | Findings | Owner thread | Starting head |
-|---|---|---|---|---|
-| 1 | #71 | S1, S2 | Improve Contacts and the library | 0e39795 |
-| 2 | #86 | #71's correction merged in, D1 and D4 unchanged | Improve the Phone page | 9822e1f |
-| 3 | #82 | M5 | Improve the Results page | 445c7dd |
-| 4 | #88 | U3, U4, then tested with #82 | Improve the Results page | 77e1734 |
-| 5 | #90 | F2, F3 | Improve Admin and Settings | c9cfeb1 |
-| 6 | #72 | C1, C2 | Polish the Coaching page | 64ccaa5 |
+| Order | Draft | Reviewed at | New exact commit | Findings | Full suite |
+|---|---|---|---|---|---:|
+| 1 | [#71](https://github.com/ghuntailife-commits/trucker/pull/71) T-017 | 0e39795 | `f27f701c7dc67f838755f7f22890a6ce3f1ee634` | S1, S2 corrected | 1,271 |
+| 2 | [#86](https://github.com/ghuntailife-commits/trucker/pull/86) T-043 | 9822e1f | `0344344b3221616a437c8f384c8d255c422c2c6d` | contains #71 at f27f701, S1 and S2 tested end to end | 1,340 |
+| 3 | [#82](https://github.com/ghuntailife-commits/trucker/pull/82) T-030 | 445c7dd | `53782da1d86082df9c5051a34b83f44e40bbf80b` | M5 corrected | 1,313 |
+| 4 | [#88](https://github.com/ghuntailife-commits/trucker/pull/88) T-046 | 77e1734 | `ed59d9468bf99c1730071c79e60bcbb107bdede1` | U3, U4 corrected | 1,220 |
+| 5 | [#90](https://github.com/ghuntailife-commits/trucker/pull/90) T-048 | c9cfeb1 | `11f19ee545d4fb1ee78601d2ca6d2b23b656a6e5` | F2, F3 corrected, main 2831faa merged in | 1,217 |
+| 6 | [#72](https://github.com/ghuntailife-commits/trucker/pull/72) T-012, T-013, T-025 | 64ccaa5 | `58ae9574a6b53ae52c30ff59db4c891b6c47e83c` | C1, C2 corrected | 1,365 |
+| 3 + 4 | #82 and #88 merged locally, not pushed | | both commits above | M5, U3, U4 together | 1,339 |
 
-Intended files: the ones Codex names per finding, plus their tests. Each branch also gets its own preview block in vercel.json, as #82 and #88 already have, so a push does not deploy. Remove it before an approved release. Codex: please wait for the consolidated handoff before reviewing.
+Dispatch - Project Development reran the full suite, typecheck and production build on every row, including the local #82 and #88 merge. All pass. Each head is a fast-forward from the commit Codex reviewed. No finding was disputed.
+
+### Corrections and regression tests
+
+- **S1 · a STOP survives a failed save.** New `src/optout/consent.ts`. A STOP or START is kept in its own kv row (`dispatch-library-textstop-<number>`, one row per text) as well as in quo_events. If the text itself can't be saved, the Twilio and Telnyx webhooks answer 503 so the carrier delivers it again. Repeat deliveries change nothing. `checkText` already holds a text when consent can't be read.
+- **S2 · event time decides.** Telnyx uses `occurred_at`. A Twilio START is looked up in Twilio's text log. If its time can't be confirmed, it counts as 20 seconds earlier than it arrived. A tie stays stopped. Only a START sent after the STOP unblocks.
+- **S1, S2 tests.** `test/textConsent.test.ts`, 26 tests. The thread measured 21 failing on 0e39795. #86 adds `test/oneNumberConsent.test.ts`, 12 cases through the real webhooks and the real send, for all four pairs of receiving and sending carrier. 8 fail on 9822e1f. The other 4 cover the database being down, which was already held. #86 has no other app change. D1 and D4 code is untouched.
+- **M5 · a confirmation belongs to one insured.** `sharedProof` (`src/productionPilot/mod.ts`) and `otherCod` (`commands.ts`) also compare the insured the COD was recorded for. Reuse is refused when sending, when a step is found later and when an owner is changed, even with "anyway". The Impact note is held too. It is allowed once George says on the first MOD that the COD was for the new person. 5 new tests, all fail on 445c7dd. Same person, same policy and covered amounts still pass.
+- **U3 · undo can't restore a second look-alike ICM row.** `faults` in `commands.ts` applies the rule of `lookalikes` in `icm.ts` to undone additions, removals and corrections. Pairs George kept apart on purpose are now written down in an optional `separateFrom` on the row, so they still undo.
+- **U4 · one way to read a MOD number.** `tidy` in `basics.ts` ignores capitals and extra spaces, also inside the number, on create, edit, move and undo. The same helper is in both #82 and #88.
+- **U3, U4 tests.** 6 new tests in `test/productionUndo.test.ts`. 3 fail on 77e1734. The other 3 guard legacy repairs and intentional pairs.
+- **#82 with #88.** The only conflict is the preview block in vercel.json. Codex's M5, both U3 paths and U4 were rebuilt independently by the Results thread and by Project Development: all 4 fail on 445c7dd plus 77e1734 and pass on the new pair. Project Development's fifth check, an intentional pair with backup restore, passes on both.
+- **F2 · an old tab can't erase newer wording.** New `src/email/myEmailsStore.ts`. This version saves to `dispatch-emails2-<agent>`, one entry per changed piece, and only reads the old `dispatch-emails-<agent>`. No data migration. The dialog now says when a save failed and stays open.
+- **F3 · one signing destination.** The signing label can't carry a link or a web address, in the sale and no-sale emails. The client's own URL is the only target in HTML and plain text. The link hint is gone for that label only. No warnings or blocks. #85 stays closed.
+- **F2, F3 tests.** `test/emailFullEdit.test.ts`: 2 fail on c9cfeb1. `test/myEmailsStore.test.ts` imports the new module, so it can't load on old code. The thread reproduced the F2 loss separately on c9cfeb1 and checked two versions side by side in a browser. The exhaustive test now has 60 seconds.
+- **C1 and C2 · Coach or Spotter.** New `src/coach/intent.ts`, used by `src/arc/clientAsk.ts`, `src/coach/ask.ts` and `app/ui/arc.tsx`. Questions about the agent's own selling stay in Coach with a client named. A client's name is found by its place in the sentence, not by capitals. #69's server checks and the Calls access decision are untouched. `test/coachRoute.test.ts`, 158 tests, 123 fail on 64ccaa5, including all six Codex sentences.
+
+### Screenshots
+
+#90: signing words and failed save. #82 and #88: M5, U3 and U4 messages. Each at 100%, 67% and phone width, day and night, fictional people, 30 files in the project library (`reviews/round-2ae3494/pr90` and `production-mod-steps/correction-round-dec29`). #71, #86 and #72 changed no screen.
+
+### Please look closely at
+
+1. **#71 changes a Twilio setting after release, not before.** The first text sent through Twilio after release adds `#rc=5&rp=all` to the messaging service's incoming address so Twilio retries a 503. Twilio documents these retry options in general. We did not confirm it for messaging services, or that the added part leaves Twilio's request signature unchanged. If the signature check failed, replies would be refused. Check both on a real text at release.
+2. **#71 remaining gap, George's decision.** If nothing can be saved and the carrier stops retrying, that STOP is not in Dispatch and a text through the other carrier could go. Closing it needs an outside record, such as checking Twilio's text log before a Telnyx send.
+3. **#72 wording limits.** "How did Maria's call go?" and "How was Maria's presentation?" still go to Spotter when Maria is the agent's own contact, as before. For an admin or manager, a fact question about someone outside the local book that uses no known fact word ("Did Dana sign?") stays in Coach. "What was Maria's objection?" stays in Coach by the existing rule.
+4. **#88.** Undoing the removal of one row of an intentional pair is refused if the removal was made before this version. Adding it as a separate row works. An older version refuses a backup that contains `separateFrom`.
+5. **#90.** Plain-text emails now show the signing address, which live does not. After a rollback agents would see their wording from before the release. Two tabs saving at the same instant are not protected.
+6. **Private Production pilot tests:** 86 of 87 as reported by the Results thread. The one failure expects the retired word "carrier".
+
+Not tested on any draft: real calls, texts or email, live database saves, or a signed-in live session. Not in this round: the "pays fast" copy note in `src/coach/library.ts` and the kept name lost when a person's first save is undone.
+
+Before any approved release, remove that branch's `git.deploymentEnabled` entry from vercel.json (two entries on #86). Release order: #71 before #86.
+
+**Next: Codex re-reviews the six commits and the #82 with #88 pair. Claude has stopped. No further repair without George's approval.**

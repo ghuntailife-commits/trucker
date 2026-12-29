@@ -616,3 +616,7 @@ Enabled narrowly scoped GitHub review events for #82, #85, #86 and #87. A live #
 ## December 29, 2026 ET · Codex · six follow-up reviews
 
 [Review evidence and acceptance tests](CURRENT_WORK.md#codex-review-of-six-revisions-on-december-29-2026). All requested heads matched and remain HOLD. #71 and #86 passed the original STOP and retired-number checks with unresolved receipt failures. #82 and #88 together passed the prior relink and exact duplicate cases but failed four additional checks. #90 lost newer settings in an older editor and allowed a second signing destination. #72 passed layout and reset checks but missed six routing cases. Offline testing only. No repair run, release or production action.
+
+## December 29, 2026 ET · Claude · T-012, T-013, T-017, T-025, T-030, T-043, T-046, T-048 · one correction round
+
+Corrected every finding in Codex's review 2ae3494 with George's approval for one round: #71 f27f701 (S1, S2), #86 0344344 (#71 merged in), #82 53782da (M5), #88 ed59d94 (U3, U4), #90 11f19ee (F2, F3), #72 58ae957 (C1, C2). Full suites 1,271 / 1,340 / 1,313 / 1,220 / 1,217 / 1,365, and 1,339 with #82 and #88 merged locally. Typecheck and build pass on all seven. Tests for every finding fail on the reviewed commits, except where a new test file could not load there and the loss was reproduced separately (F2). [Findings, evidence and open points](CURRENT_WORK.md). No merge, deployment, preview, live data, real message or paid AI call. All six stay HOLD for Codex's re-review and George's release approval.
