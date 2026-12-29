@@ -612,3 +612,7 @@ Enabled narrowly scoped GitHub review events for #82, #85, #86 and #87. A live #
 ## December 29, 2026 ET · Codex · six requested revisions
 
 [CURRENT_WORK.md](CURRENT_WORK.md) records #71 b1ca85e, #86 65c2865, #82 2067d44, #85 a6733c1, #87 43103c4 and #88 5c086df. All six HOLD. STOP with a picture reached both mocked carriers on each phone draft. #88 fixed the missing-policy deletion path but failed wrong-insured and duplicate-policy undo tests on both main and the draft. Fictional tests only. No merge or deployment.
+
+## December 29, 2026 ET · Codex · six follow-up reviews
+
+[Review evidence and acceptance tests](CURRENT_WORK.md#codex-review-of-six-revisions-on-december-29-2026). All requested heads matched and remain HOLD. #71 and #86 passed the original STOP and retired-number checks with unresolved receipt failures. #82 and #88 together passed the prior relink and exact duplicate cases but failed four additional checks. #90 lost newer settings in an older editor and allowed a second signing destination. #72 passed layout and reset checks but missed six routing cases. Offline testing only. No repair run, release or production action.

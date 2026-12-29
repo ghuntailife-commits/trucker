@@ -63,3 +63,12 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 ## Handoff rule
 
 Before archiving anything, get the source conversation's latest decisions, outstanding questions, uncommitted work, branch and PR, checks, blockers and exact next action. Confirm the destination has accepted them. Keep one active writer per job. Update this page when ownership or status changes and append evidence to [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md). Never place private records or transcripts here.
+
+## December 29, 2026 · Follow-up review handoff
+
+See [the six verdicts](CURRENT_WORK.md#codex-review-of-six-revisions-on-december-29-2026) for the requested revisions and reproduction steps. No automatic repair authorized by this review. Keep the following issues in the existing threads if George requests repairs.
+
+- Improve Contacts and the library owns S1 and S2 on #71. Improve the Phone page verifies them on #86 while preserving the chosen carrier split.
+- Improve the Results page owns M5 on #82, U3 on #88 and the combined U4 check.
+- Improve Admin and Settings owns F2 and F3 on #90. Keep #85 closed.
+- Polish the Coaching page owns C1 and C2 on #72. Calls access stays as George decided.
