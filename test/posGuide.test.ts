@@ -88,7 +88,7 @@ describe('when something changes or is missing', () => {
   it('keeps Select Life on hold even with a saved classification', () => {
     const rule = (code: string) => new Map([[code, { code, kind: 'wl' as const, meaning: '', source: '' }]]);
     expect(guideKind('WLS3FN', rule('WLS3FN'))).toBe('check');
-    expect(guideKind('WLR3FN', rule('WLR3FN'))).toBe('wl');
+    expect(guideKind('WLR3FN', rule('WLR3FN'))).toBe('check');
   });
   it('gives nothing to say to someone who opted out', () => {
     const c = { ...client(pol()), optOut: { at: 1, nums: [] } } as unknown as Contact, p = guidePeople(c, NOW)[0];
