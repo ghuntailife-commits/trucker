@@ -1,12 +1,14 @@
 // Sending one text from Dispatch's numbers, shared by the screen (/api/twilio/sms) and the Claude connector
 // (/api/mcp, George 2026-12-01). Twilio or Telnyx, whichever Settings says; from the number the contact last heard from.
 import { adminDb, teamSettings } from '../live/server';
-import { phoneForms, teamTwilioNumbers, twilioApi, within } from './server';
+import { teamTwilioNumbers, twilioApi, within } from './server';
 import { twilioE164, twilioEnv } from './twilio';
-import { smsProblem, textFrom } from './sms';
+import { smsProblem } from './sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
 import { readSetup, telnyxApi } from '../telnyx/server';
-import { telnyxSmsProblem } from '../telnyx/sms';
+import { telnyxCanText, telnyxSmsProblem } from '../telnyx/sms';
+import { lineFor } from '../phone/line';
+import { telnyxNumbers } from '../phone/callLine';
 import { checkText, claimText, lastLook, refusedStatus, TEXT_REFUSED, textStatus, UNSURE, type Claim, type TextCheck } from '../optout/textGate';
 import type { SaidById } from '../optout/consent';
 
@@ -45,8 +47,7 @@ async function setUp(base: string, pool: string[]) {
   ready = { at: Date.now(), base, pool: key };
 }
 
-/** A team number asked for by the caller, if it is one of ours. */
-const pick = (pool: string[], wanted?: string) => { const w = String(wanted ?? '').replace(/\D/g, '').slice(-10); if (!w) return undefined; const n = pool.find(x => x.replace(/\D/g, '').slice(-10) === w); return n ? twilioE164(n) || n : undefined; };
+const same = (a: string, b: string) => a.replace(/\D/g, '').slice(-10) === b.replace(/\D/g, '').slice(-10);
 
 /** Every number Dispatch texts from right now. */
 export async function textNumbers(): Promise<string[]> {
@@ -56,7 +57,7 @@ export async function textNumbers(): Promise<string[]> {
   return teamTwilioNumbers(team).map(n => twilioE164(n) || n);
 }
 
-/** Sends a text as this agent. `media` = a picture from the screen (data URL), `fromWanted` = a team number to send from.
+/** Sends a text as this agent. `media` = a picture from the screen (data URL), `fromWanted` = the team number the caller expects it to come from; it never moves a contact to another number.
  *  Checked against Do Not Call and STOP right before it goes, and claimed once (src/optout/textGate.ts). `key` = one
  *  intended text (a reminder, a connector's idempotencyKey); without one, the same words to the same number within 10
  *  minutes count as the same text. */
@@ -111,7 +112,19 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
     // asked last, with nothing between it and the carrier: Do Not Call, STOP, once only, and Do Not Call and STOP again
     const mayGo = () => gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
     const base = o.base;
-    if (team?.textCarrier === 'telnyx') {
+    // the one number this contact is texted from on that carrier, for good (George, 2026-12-29): src/phone/line.ts
+    const telnyx = team?.textCarrier === 'telnyx', pool = teamTwilioNumbers(team);
+    const setup = telnyx ? await within(4000, readSetup(db), undefined) : null;   // undefined: couldn't be read
+    if (telnyx && setup !== undefined && !setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 400 };
+    const line = await lineFor(db, to, telnyx
+      ? { carrier: 'telnyx', pool: setup?.numbers ?? null, use: 'text', wanted: o.fromWanted, elsewhere: async () => pool, canText: n => telnyxCanText(twilioE164(n) || n) }
+      : { carrier: 'twilio', pool, use: 'text', wanted: o.fromWanted, elsewhere: telnyxNumbers });
+    if ('held' in line) return { error: line.held, status: 503, held: true };
+    const from = twilioE164(line.from) || line.from;
+    if (o.fromWanted && !same(from, o.fromWanted)) return { error: `Not sent: this contact is texted from ${from}, and a contact keeps one number. Leave the sender out, or use that one.`, status: 409 };
+    if (setup?.msgProfileId) {
+      const may = await telnyxCanText(from);
+      if (may !== true) return { error: may === false ? `Not sent: Telnyx hasn't approved ${from} for texting yet.` : `Not sent: Dispatch couldn't check that ${from} may text. Try again in a minute.`, status: 503, held: true };
       // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link
       let link = '';
       if (pic) {
@@ -121,16 +134,9 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
         if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
         link = pictureUrl(base, env.apiSecret, id);
       }
-      return await viaTelnyx(mayGo, db, base, me.agentId, to, body, link, o.fromWanted, o.via);
+      return await viaTelnyx(mayGo, db, base, me.agentId, from, setup.msgProfileId, to, body, link, o.via);
     }
-    const pool = teamTwilioNumbers(team);
-    if (!pool.length) return { error: 'Add your Dispatch numbers in Settings first.', status: 400 };
     await setUp(base, pool);
-    // the number this contact last heard from (a Dispatch call or text)
-    const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
-      .order('at', { ascending: false }).limit(1), { data: null });
-    const from = pick(pool, o.fromWanted) ?? textFrom(pool, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
-    if (!from) return { error: 'No Dispatch number to text from.', status: 400 };
     const env = twilioEnv(); if (!env) return { error: 'Twilio is not set up on Vercel yet.', status: 500 };
     // the picture is kept where Twilio can fetch it (the same picture is stored once)
     let mediaUrl = '';
@@ -155,20 +161,12 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
 }
 
 
-/** The same text through Telnyx (George, 2026-11-30): from the number the contact last heard from, else the best local one. */
-async function viaTelnyx(mayGo: () => Promise<SendResult | null>, db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: string, fromWanted?: string, via?: string): Promise<SendResult> {
-  if (!body && !picture) return { error: 'Write the text first.', status: 400 };
-  const setup = await readSetup(db);
-  if (!setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 400 };
-  if (!setup.numbers.length) return { error: 'There are no Telnyx numbers to text from.', status: 400 };
-  const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
-    .order('at', { ascending: false }).limit(1), { data: null });
-  const from = pick(setup.numbers, fromWanted) ?? textFrom(setup.numbers, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
-  if (!from) return { error: 'No Telnyx number to text from.', status: 400 };
+/** The same text through Telnyx (George, 2026-11-30): from the contact's own number. */
+async function viaTelnyx(mayGo: () => Promise<SendResult | null>, db: ReturnType<typeof adminDb>, base: string, agent: string, from: string, profile: string, to: string, body: string, picture: string, via?: string): Promise<SendResult> {
   const no = await mayGo(); if (no) return no;
   let id = '';
   try {
-    const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, ...(body ? { text: body } : {}), ...(picture ? { media_urls: [picture], type: 'MMS' } : {}), messaging_profile_id: setup.msgProfileId,
+    const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, ...(body ? { text: body } : {}), ...(picture ? { media_urls: [picture], type: 'MMS' } : {}), messaging_profile_id: profile,
       webhook_url: `${base}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
     id = r.data.id;
   } catch (e) {

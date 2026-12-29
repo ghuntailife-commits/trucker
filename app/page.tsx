@@ -280,8 +280,9 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   // the server is asked again right before each call. No clear yes: nothing is dialed, auto-dial stops, and only the
   // agent's own Try again starts it (George, 2026-12-22)
   const [checking, setChecking] = useState<string | null>(null);
-  const [unchecked, setUnchecked] = useState<{ num: string; again: () => void } | null>(null);
-  const placeRef = useRef(optOuts.mayPlace); placeRef.current = optOuts.mayPlace;
+  const [unchecked, setUnchecked] = useState<{ num: string; why: string; again: () => void } | null>(null);
+  const placeRef = useRef<(n: string) => ReturnType<typeof optOuts.mayPlace>>(optOuts.mayPlace);
+  placeRef.current = n => optOuts.mayPlace(n, LIVE && me.twilio ? ((me.carrier ?? t.team.carrier) === 'telnyx' ? 'telnyx' : 'twilio') : undefined);
   const gate = useMemo(() => callGate(n => placeRef.current(n), setChecking), []);
   const askRef = useRef<(num: string, o: { place: () => void; again: () => void; blocked?: () => void; contact?: string }) => void>(() => {});
   useEffect(() => () => { gate.cancel(); setUnchecked(null); }, [agent, gate]);
@@ -750,7 +751,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       refused: why => {
         if (why === 'blocked') { d0.say('That number is on Do Not Call. Not dialed.', 'warn'); o.blocked?.(); return; }
         autoRef.current = false; setAuto(false); setCountdown(null);
-        d0.clearToast(); setUnchecked({ num: digits10(num), again: o.again });
+        d0.clearToast(); setUnchecked({ num: digits10(num), why: optOuts.whyHeld(), again: o.again });
       } };
     void gate.ask(a);
   };
@@ -1813,7 +1814,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {milestone && d.sales.filter(s => s.contactId === milestone.contact && !s.spouse).length >= milestone.count &&
         <div className="dispatch-win" role="status"><span aria-hidden="true">✦</span>{milestone.title}</div>}
       {unchecked && <div className="toast warn unplaced" role="alert">
-        <span><b>Call not placed.</b> Dispatch couldn’t check {fmtPhone(unchecked.num)} against Do Not Call, so nothing was dialed. If this keeps happening, check your internet connection.</span>
+        <span><b>Call not placed.</b> {unchecked.why || <>Dispatch couldn’t check {fmtPhone(unchecked.num)} against Do Not Call, so nothing was dialed. If this keeps happening, check your internet connection.</>}</span>
         <button className="dispatch-undo" disabled={!!checking || !!call} onClick={unchecked.again}>Try again</button>
         <button className="dispatch-dismiss" aria-label="Dismiss" onClick={() => setUnchecked(null)}>×</button>
       </div>}

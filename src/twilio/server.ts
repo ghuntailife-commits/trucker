@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { validTwilio, twilioEnv } from './twilio';
 import type { TeamSettings } from '../team/agents';
 import { quoNumbers } from '../team/agents';
+import { KNOWN_TYPES, seenIn, type KnownRow, type Seen } from '../phone/oneNumber';
 
 /** The public address Twilio used to reach us (what it signed). */
 export function publicUrl(req: Request): { base: string; full: string } {
@@ -103,9 +104,15 @@ export async function contactName(db: SupabaseClient, agent: string, phone: stri
   return nameFor(((data ?? []) as { value: unknown }[]).map(r => r.value), phone);
 }
 
-/** The number this contact already knows us by (a past Dispatch call or text). */
-export async function lastFromFor(db: SupabaseClient, phone: string): Promise<string | null> {
-  const d = phone.replace(/\D/g, '').slice(-10); if (d.length !== 10) return null;
-  const { data } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(d)).order('at', { ascending: false }).limit(1);
-  return (data?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from ?? null;
+/** Our numbers this contact already knows (past Dispatch calls and texts, both ways), latest first, however long the
+ *  history. Throws when it can't all be read. */
+export async function knownNumbers(db: SupabaseClient, phone: string): Promise<Seen[]> {
+  const d = phone.replace(/\D/g, '').slice(-10); if (d.length !== 10) return [];
+  const rows: KnownRow[] = [];
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await db.from('quo_events').select('id,type,payload').in('type', KNOWN_TYPES).in('phone', phoneForms(d)).order('at', { ascending: false }).order('id').range(from, from + 499);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as KnownRow[]));
+    if ((data ?? []).length < 500) return seenIn(rows);
+  }
 }

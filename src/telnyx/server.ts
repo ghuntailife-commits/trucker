@@ -34,7 +34,8 @@ export async function validTelnyx(body: string, sig: string | null, ts: string |
 /** What "Set up Telnyx" made, kept in kv dispatch-telnyx/setup. */
 export interface TelnyxSetup { profileId: string; browserId: string; appId: string; numbers: string[]; at: string; msgProfileId?: string }
 export async function readSetup(db: SupabaseClient): Promise<TelnyxSetup | null> {
-  const { data } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'setup').maybeSingle();
+  const { data, error } = await db.from('kv').select('value').eq('key', 'dispatch-telnyx').eq('part', 'setup').maybeSingle();
+  if (error) throw new Error(error.message);   // "couldn't read" must not look like "no Telnyx numbers"
   return (data?.value as TelnyxSetup | undefined) ?? null;
 }
 

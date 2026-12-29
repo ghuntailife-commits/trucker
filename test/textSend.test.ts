@@ -53,6 +53,7 @@ beforeEach(() => {
     if (i?.method === 'POST' && /messages(\.json)?$/i.test(u)) { posts++; st.order.push('carrier'); return st.answer(); }
     if (u.includes('/messaging_optouts')) return Response.json({ data: [], meta: { total_pages: 1 } });
     if (u.includes('/Messages.json?From=')) return Response.json({ messages: [] });
+    if (u.includes('/10dlc/')) return Response.json({ phoneNumber: '+18045550200', assignmentStatus: 'ASSIGNED' });
     if (u.includes('/PhoneNumbers')) return Response.json({ phone_numbers: [{ phone_number: '+13295550100' }] });
     return Response.json({ services: [{ sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }] });
   });
