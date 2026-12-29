@@ -72,3 +72,14 @@ See [the six verdicts](CURRENT_WORK.md#codex-review-of-six-revisions-on-december
 - Improve the Results page owns M5 on #82, U3 on #88 and the combined U4 check.
 - Improve Admin and Settings owns F2 and F3 on #90. Keep #85 closed.
 - Polish the Coaching page owns C1 and C2 on #72. Calls access stays as George decided.
+
+## December 29, 2026 · Codex re-review complete
+
+[Results and exact commits](CURRENT_WORK.md#codex-re-review-of-six-corrected-drafts-on-december-29-2026) supersede the review queue above. **George owns the next decision.** No repair is assigned or authorized. The existing threads remain the reference for each finding.
+
+- Contacts and Phone · #71 and #86 HOLD. Delayed Twilio START and the interval before STOP retry remain open. D1 and D4 pass.
+- Results · #82 HOLD standalone. #88 PASS. M5, U3 and U4 pass together locally. The earlier after-the-fact note exception remains.
+- Admin and Settings · #90 HOLD. F2 passed. F3 still shows some bare domains in the signing words. Keep #85 closed.
+- Coaching · #72 HOLD. C1 passed. C2 still misses accented team names. Preserve Calls access.
+
+Every release requires George’s approval.
