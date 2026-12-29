@@ -624,3 +624,7 @@ Corrected every finding in Codex's review 2ae3494 with George's approval for one
 ## December 29, 2026 · Codex · Corrected Dispatch drafts reviewed
 
 [Exact commits, reproductions, Twilio references and decisions](CURRENT_WORK.md#codex-re-review-of-six-corrected-drafts-on-december-29-2026). #71 f27f701 and #86 0344344 HOLD for Twilio START chronology and cross-carrier exposure before successful retry. #82 53782da HOLD alone for two undo paths. M5 passes. #88 ed59d94 PASS. The local pair passed 190/190 focused checks. The explicit retrospective note exception remains available. The private pilot’s one failure with #82 is the retired “carrier” wording. #90 11f19ee HOLD for bare domains in the signing words. #72 58ae957 HOLD for accented names in team questions. Prior reproductions, mocked providers, fictional records and offline component checks only. All six remain drafts. Stopped for George’s decisions on repairs and releases.
+
+### December 29, 2026 · Codex · Additional Twilio retry evidence
+
+[Focused rerun of the six pinned drafts](CURRENT_WORK.md#december-29-2026--codex-rerun-of-the-same-six-revisions). No verdicts changed. On #71 and #86 an identical SID can receive conflicting times across the consent and event records after a partial save. Reproduced both an older START reopening texts and a replayed STOP overriding a newer START. Mocked providers and fictional records only. George retains every repair and release decision.
