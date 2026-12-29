@@ -10,8 +10,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { transcriptText } from '../../../../src/quo/events';
 import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { publicUrl, within, lastAgentFor, lastFromFor, dialsToday, DAILY_CAP, readGreeting } from '../../../../src/twilio/server';
-import { pickFrom } from '../../../../src/quo/localMatch';
+import { publicUrl, within, lastAgentFor, readGreeting } from '../../../../src/twilio/server';
+import { callLine } from '../../../../src/phone/callLine';
+import { LINE_MOVED, lineFor } from '../../../../src/phone/line';
 import { quoNumbers } from '../../../../src/team/agents';
 import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
@@ -95,15 +96,19 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
-    const [may, used, lastFrom] = await Promise.all([checkCall(db, to), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to, setup.numbers), null)]);
+    const [may, line] = await Promise.all([checkCall(db, to), lineFor(db, to, { ...callLine(team, setup), prefer: 'telnyx' })]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed (George, 2026-12-22)
       if (may === 'unknown') after(() => prepareLater(db));
       await callAction(id, 'hangup', {}).catch(() => null);
       await noteEvent({ type: may === 'blocked' ? 'not dialed: Do Not Call' : 'not dialed: Do Not Call could not be checked', k: 'oa' });
       return;
     }
-    const { from } = pickFrom(setup.numbers, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
-    if (!from) { await callAction(id, 'hangup', {}); throw new Error('no Telnyx numbers: press Set up Telnyx again'); }
+    if ('held' in line || line.carrier !== 'telnyx') {   // the contact's one number can't be used here: nothing is dialed
+      await callAction(id, 'hangup', {}).catch(() => null);
+      await noteEvent({ type: `not dialed: ${'held' in line ? line.held : LINE_MOVED}`, k: 'oa' });
+      return;
+    }
+    const from = e164(line.from) || line.from;
     const ref = st?.r && /^[\w-]{6,64}$/.test(st.r) ? st.r : undefined;
     const mine: CallState = { k: 'oa', a: agent, p: to, ...(ref ? { r: ref } : {}) };
     await callAction(id, 'transfer', {

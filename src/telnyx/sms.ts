@@ -45,15 +45,17 @@ export function telnyxFailedRow(p: P, agent: string | null): Record<string, unkn
 }
 
 const textable = new Map<string, { at: number; ok: boolean }>();
-/** Is this Telnyx number on an approved texting campaign (10DLC)? Anything unclear counts as no, so texts keep going
- *  through the carrier that works. Remembered 30 minutes. */
-export async function telnyxCanText(n: string, ask: (path: string) => Promise<unknown> = p => telnyxApi(p), now = Date.now()): Promise<boolean> {
+/** Can this Telnyx number text? True only when Telnyx says it is ASSIGNED to a texting campaign (10DLC), false when it says
+ *  it isn't, null when there is no clear answer. Null is never taken as yes. A yes is remembered 10 minutes, a no 2.
+ *  Shape: PhoneNumberCampaign in Telnyx's own SDK (GET /10dlc/phone_number_campaigns/{phoneNumber}, not wrapped in data). */
+export async function telnyxCanText(n: string, ask: (path: string) => Promise<unknown> = p => telnyxApi(p), now = Date.now()): Promise<boolean | null> {
   const was = textable.get(n);
-  if (was && now - was.at < 30 * 60_000) return was.ok;
+  if (was && now - was.at < (was.ok ? 10 : 2) * 60_000) return was.ok;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const r = await Promise.race([ask(`/10dlc/phone_number_campaigns/${encodeURIComponent(n)}`), new Promise<null>(res => { timer = setTimeout(() => res(null), 3000); })])
-    .catch(() => null).finally(() => clearTimeout(timer)) as { assignmentStatus?: string; data?: { assignmentStatus?: string } } | null;
-  const ok = (r?.assignmentStatus ?? r?.data?.assignmentStatus) === 'ASSIGNED';
+    .catch(e => ((e as { status?: number }).status === 404 ? { phoneNumber: n, assignmentStatus: 'NONE' } : null)).finally(() => clearTimeout(timer)) as { phoneNumber?: string; assignmentStatus?: string } | null;
+  if (!r?.assignmentStatus || twilioE164(r.phoneNumber ?? '') !== twilioE164(n)) return null;
+  const ok = r.assignmentStatus === 'ASSIGNED';
   textable.set(n, { at: now, ok });
   return ok;
 }

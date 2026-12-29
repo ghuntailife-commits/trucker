@@ -281,7 +281,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   // agent's own Try again starts it (George, 2026-12-22)
   const [checking, setChecking] = useState<string | null>(null);
   const [unchecked, setUnchecked] = useState<{ num: string; again: () => void } | null>(null);
-  const placeRef = useRef(optOuts.mayPlace); placeRef.current = optOuts.mayPlace;
+  const placeRef = useRef<(n: string) => ReturnType<typeof optOuts.mayPlace>>(optOuts.mayPlace);
+  placeRef.current = n => optOuts.mayPlace(n, LIVE && me.twilio ? ((me.carrier ?? t.team.carrier) === 'telnyx' ? 'telnyx' : 'twilio') : undefined);
   const gate = useMemo(() => callGate(n => placeRef.current(n), setChecking), []);
   const askRef = useRef<(num: string, o: { place: () => void; again: () => void; blocked?: () => void; contact?: string }) => void>(() => {});
   useEffect(() => () => { gate.cancel(); setUnchecked(null); }, [agent, gate]);
@@ -532,8 +533,9 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   // Calls out go through the agent's carrier. Incoming calls can come in on either carrier's numbers (an agent on Twilio
   // still gets call-backs on the team's Telnyx numbers), so the Telnyx phone stays signed in for answering too
   // (George, 2026-12-01: "trouble answering incoming calls" after switching himself to Twilio).
-  const twCalls = useTwilio(LIVE && !!me.twilio && !viaTelnyx, onCallEnded, cellPref.ready, onMachine, me.id);
-  const txCalls = useTelnyx(LIVE && !!me.twilio && (viaTelnyx || t.team.carrier === 'telnyx'), onCallEnded, onMachine, me.id);
+  // Both phones stay on: a contact's one number can be on either carrier, whatever the agent's own is (George, 2026-12-29)
+  const twCalls = useTwilio(LIVE && !!me.twilio, onCallEnded, cellPref.ready, onMachine, me.id);
+  const txCalls = useTelnyx(LIVE && !!me.twilio, onCallEnded, onMachine, me.id);
   const busyOn = (x: typeof twCalls | typeof txCalls) => !!(x.live || x.incoming);
   const tw = busyOn(txCalls) && !busyOn(twCalls) ? txCalls : busyOn(twCalls) && !busyOn(txCalls) ? twCalls : viaTelnyx ? txCalls : twCalls;
   // an incoming call is hard to miss (George, 2026-12-19: "hard to answer the call coming in"): Telnyx calls get a ring
@@ -727,7 +729,16 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
     askRef.current(n, { place: () => dialNumber(n), again: () => phoneRef.current(num) });
   };
   const phoneRef = useRef(phoneCall); phoneRef.current = phoneCall;
+  /** The phone this contact's one number is on (George, 2026-12-29), or why the call is held. */
+  const phoneFor = (num: string): { held: string } | { ph: typeof tw } => {
+    const line = LIVE && me.twilio ? optOuts.lineOf(num) : undefined;
+    if (line && 'held' in line) return line;
+    return { ph: !line ? tw : line.carrier === 'telnyx' ? txCalls : twCalls };
+  };
   const dialNumber = (n: string) => {
+    const x = phoneFor(n);
+    if ('held' in x) { d0.say(x.held, 'warn'); return; }
+    const tw = x.ph;
     if (tw.ready) void tw.start(n, '');
     else if (LIVE && me.twilio) d0.say(`Dispatch calling isn't connected${tw.error ? `: ${tw.error}` : ''}. Reload the page and allow the microphone, then call again.`, 'warn');
     else openExternal(`tel:${n}`);
@@ -780,6 +791,9 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   };
   const posCallRef = useRef(posCall); posCallRef.current = posCall;
   const placeCall = (c: Contact, num: string, useBackup: boolean) => {
+    const x = phoneFor(num);
+    if ('held' in x) { autoRef.current = false; setAuto(false); setCountdown(null); d0.say(x.held, 'warn'); return; }   // nothing dialed, nothing logged
+    const tw = x.ph;
     setCall({ id: c.id, at: Date.now(), displayedNumber: useBackup && c.backup ? c.backup : c.phone || c.backup,
       alternate: !!c.backup && (useBackup || !c.phone) }); setCountdown(null);
     const phoneApp = () => openExternal(`tel:${num}`);

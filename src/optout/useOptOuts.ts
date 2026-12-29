@@ -9,10 +9,11 @@ import { numbersOn, optedBy, optedOut, optOutNumbers, undone } from './optOut';
 const SETTLE_MS = 10_000;          // long enough to Undo a slip before it goes to the team
 const RETRY_MS = 2 * 60_000;
 const AGAIN_MS = 30 * 60_000;
-const CALL_MS = 7_000;
+const CALL_MS = 12_000;
+export type CallLine = { carrier: 'twilio' | 'telnyx' } | { held: string };
 const NONE: ReadonlySet<string> = new Set();
 
-async function ask<T>(body: { call?: string; check?: string[]; add?: string[]; recheck?: string[] }, ms = 60_000): Promise<T> {
+async function ask<T>(body: { call?: string; via?: 'twilio' | 'telnyx'; check?: string[]; add?: string[]; recheck?: string[] }, ms = 60_000): Promise<T> {
   const { data } = await db().auth.getSession();
   const r = await fetch('/api/optout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error('Could not check Do Not Call.');
@@ -30,6 +31,7 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const sent = useRef<Map<string, string[]> | null>(null);
   const askedTwice = useRef(new Set<string>());
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lines = useRef(new Map<string, CallLine>());
   const on = LIVE && ready;
 
   const sync = useCallback(async () => {
@@ -68,10 +70,11 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   }, [on, count, sync]);
 
   /** Before every call: may this number be called right now? Anything but a clear yes means it is not dialed. */
-  const mayPlace = useCallback(async (num: string): Promise<'ok' | 'blocked' | 'unknown'> => {
+  const mayPlace = useCallback(async (num: string, via?: 'twilio' | 'telnyx'): Promise<'ok' | 'blocked' | 'unknown'> => {
     if (!LIVE) return 'ok';
     try {
-      const { call } = await ask<{ call?: string }>({ call: num }, CALL_MS);
+      const { call, line } = await ask<{ call?: string; line?: CallLine }>({ call: num, ...(via ? { via } : {}) }, CALL_MS);
+      if (via) lines.current.set(digits10(num), line ?? { held: 'Dispatch couldn\u2019t check which number this contact knows. Not dialed. Try again in a minute.' });
       if (call === 'blocked') setElsewhere(s => new Set([...s, digits10(num)]));
       return call === 'ok' || call === 'blocked' ? call : 'unknown';
     } catch { return 'unknown'; }
@@ -80,5 +83,7 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const check = useCallback(async (nums: string[]) => (LIVE && nums.length ? blockedOf({ check: nums }) : []), []);
   /** George's Clear in the library: the server looks at the saved lists again, once the change has been saved. */
   const recheck = useCallback((nums: string[]) => { if (LIVE && nums.length) setTimeout(() => void ask({ recheck: nums }).catch(() => {}), 6_000); }, []);
-  return { elsewhere, check, recheck, mayPlace };
+  /** What the last check said about the contact's one number: which carrier to call through, or why not to call. */
+  const lineOf = useCallback((num: string) => lines.current.get(digits10(num)), []);
+  return { elsewhere, check, recheck, mayPlace, lineOf };
 }
