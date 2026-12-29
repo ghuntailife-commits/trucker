@@ -4,7 +4,8 @@
 // build chart in. Underwriting questions the guides don't answer are saved for George (src/arc/asks.ts).
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
-import { adminDb, whoIsCalling, mayActFor } from '../../../../src/live/server';
+import { adminDb, whoIsCalling, teamSettings } from '../../../../src/live/server';
+import { clientScope, mayAskAbout } from '../../../../src/arc/clientAccess';
 import { findObjections } from '../../../../src/coach/rebuttals';
 import { ARC_SYSTEM, FROM_LABEL, coreChunks, taughtChunks, splitNext, buildText, citedIn, parseBuild, passagesText, retrieve, type ArcChunk } from '../../../../src/arc/kb';
 import { ASKS_KEY, type ArcAsk } from '../../../../src/arc/asks';
@@ -36,7 +37,8 @@ export async function POST(req: Request) {
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
     const { q: rawQ, history: rawH, about, photos: rawP, stream: wantStream } = await req.json() as { q: string; history?: { q: string; a: string }[]; about?: { agent: string; contactId: string; text: string }; photos?: unknown; stream?: boolean };
     const photos = photosFrom(rawP);   // up to 3 pictures posted with the question (George, 2026-12-17)
-    if (about && !(await mayActFor(db, me, about.agent))) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    // D9 (George, 2026-12-23): a client's calls only for whoever may ask about that agent's clients (src/arc/clientAccess.ts)
+    if (about && !mayAskAbout(clientScope(me, me.role === 'manager' ? (await teamSettings(db))?.agents ?? [] : []), about.agent)) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 1500);
     if (q.length < 3) return NextResponse.json({ error: 'Type a question first.' }, { status: 400 });
     // George teaches Spotter by chatting (2026-12-14): "Remember: HIV is an auto decline" is saved as his correction
