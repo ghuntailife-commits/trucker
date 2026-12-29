@@ -27,6 +27,18 @@ describe('premium on a policy', () => {
     for (const SpecialBilling of ['', '0.00']) expect(monthlyOf(pol('1', { ...draft, ...amounts, SpecialBilling }))).toBe(54.38);
     expect(monthlyOf(pol('1', { ...draft, MonthlyBilling: '54.38' }))).toBe(54.38);
   });
+  it.each(['-12.50', '-$12.50', '$-12.50', '($12.50)', '(12.50)', '12.50-', '\u221212.50', '12.50 CR', '$12.50 credit', 'n/a'])('a credit never becomes a charge: %s', credit => {
+    const p = pol('1', { ...draft, ...amounts, SpecialBilling: credit }), c = { first: 'Ann', state: 'FL', notes: '', city: '', pos: { policies: [p, pol('2', { ...billed, MonthlyBilling: '15.85' })] } } as unknown as Contact;
+    expect(monthlyOf(p)).toBe(54.38); expect(policyLine(p)).toContain('$54.38/mo');
+    expect(houseFacts(c, 0).monthly).toBeCloseTo(70.23, 2); expect(insuredBriefs(c, 0)[0].monthly).toBeCloseTo(70.23, 2);
+    const facts = policyFacts(c, 0); expect(facts).toContain('monthly 54.38,'); expect(facts).not.toContain('bank draft,'); expect(facts).not.toContain('12.50');
+    expect(monthlyOf(pol('1', { ...draft, SpecialBilling: credit, AnnualBilling: '120' }))).toBe(10);   // no Monthly Billing: the annual fallback
+    expect(monthlyOf(pol('1', { ...billed, ...amounts, SpecialBilling: credit }))).toBe(54.38);
+    expect(monthlyOf(pol('1', { ...draft, ...amounts, SpecialBilling: credit, StatusCode: 'Reduced paid-up' }))).toBe(0);
+  });
+  it('reads a drafted amount however it is printed', () => {
+    for (const [v, n] of [['$50.35', 50.35], [' $ 50.35 ', 50.35], ['1,250.35', 1250.35], ['50', 50], ['.75', 0.75]] as const) expect(monthlyOf(pol('1', { ...draft, ...amounts, SpecialBilling: v }))).toBe(n);
+  });
   it('keeps a semi-annual draft as a monthly amount', () => {
     expect(monthlyOf(pol('1', { ...draft, ...amounts, BillingMode: 'Semi-Annual', SemBilling: '302.07' }))).toBe(50.35);
   });
@@ -59,6 +71,9 @@ describe('premium on a policy', () => {
     ['bank draft', 'Bank Draft', '50.35', '54.38', 'Normal premium-paying policy', 50.35, '$50.35/mo', 'premium 50.35/mo by bank draft'],
     ['bank draft, Special Billing blank', 'Bank Draft', '', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
     ['bank draft, Special Billing zero', 'Bank Draft', '0.00', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['bank draft, a credit', 'Bank Draft', '-12.50', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['bank draft, a credit with $', 'Bank Draft', '-$12.50', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
+    ['bank draft, a credit in brackets', 'Bank Draft', '($12.50)', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
     ['direct bill', 'Direct Bill by Mail', '50.35', '54.38', 'Normal premium-paying policy', 54.38, '$54.38/mo', 'monthly 54.38,'],
     ['direct bill, Monthly Billing blank', 'Direct Bill by Mail', '50.35', '', 'Normal premium-paying policy', 10, null, 'monthly , annual 120.00'],
     ['direct bill, Monthly Billing zero', 'Direct Bill by Mail', '50.35', '0.00', 'Normal premium-paying policy', 10, '$0.00/mo', 'monthly 0.00, annual 120.00'],
