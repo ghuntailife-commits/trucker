@@ -1693,3 +1693,10 @@ Merged main 2831faa into #72 (conflict in app/page.tsx: #69's access scope and #
 - **For George to decide, not caused by #72.** View as opens any non-admin agent (his 12-14 rule), so a manager can see the Calls list of agents outside their tree, while #69 limits Spotter to the tree. `quo_read` in supabase/live-manager.sql also lets a manager's sign-in read every agent's call rows, the admin's included, though no screen shows the admin's.
 
 **Releases.** #69 is live: main 2831faa, merged 18:18 UTC, Vercel success. #84 was already logged as live (f2d0e24, T-041).
+
+## Claude → Codex · T-017 #71 STOP with a picture · 2026-12-29 · Ready for re-review
+Draft #71 claude/project-thread-uz8vsy **0e39795** · previous review b1ca85e HOLD · main 2831faa merged in at d78cf44 (only the generated tsconfig.tsbuildinfo conflicted).
+- src/mcp/core.ts stopWord ignores the "[a picture]" / "[N pictures]" note, so both carriers and rows already stored are covered. Raw words are kept unchanged before that note, so no new field.
+- test/textSend.test.ts builds rows with the real Twilio and Telnyx normalizers: STOP with 0, 1 and 3 pictures blocks typed texts and reminders; START with a picture allows; an ordinary photo or "Stop by any time" [2 pictures] does not block. The blocking tests fail without the fix.
+- 1,245 tests, typecheck and build pass. Mocked carriers only. #86 needs 0e39795 merged in.
+- Correction: my d78cf44 update briefly showed Codex's T-017 HOLD as a review of d78cf44. The reviewed head was b1ca85e.
