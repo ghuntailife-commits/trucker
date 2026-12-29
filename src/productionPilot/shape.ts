@@ -14,11 +14,13 @@ const map = <T extends z.ZodType>(x: T) => z.record(id, x);
 const marks = (xs: readonly { id: string }[]) => z.strictObject(Object.fromEntries(xs.map(x => [x.id, seen.optional()])));
 
 const need = z.enum(Object.keys(NEEDS) as [Need, ...Need[]]), form = z.enum(['none', 'have', 'missing']), money = z.number().int().min(0).max(MAX_CENTS).nullable(), proof = { day, proof: text, at }, round = z.number().int().min(1).max(1000), note = z.string().max(2000);
+/** What a step was recorded for, as it read that day. It is a note of the past, so its policy may since have been taken back. */
+const owner = z.strictObject({ policyId: id.nullable(), policy: text, insuredId: id.nullable(), insured: text, ref: text });
 const Mod = z.strictObject({
   round, need: need.nullable(), amount: money, draft: note,
   letter: z.strictObject({ policy: text.min(1), insured: text.min(1), ref: text.min(1), need, amount: money, due: day.nullable(), same: id.nullable(), at }).nullable(),
-  cod: z.strictObject({ status: z.enum(['pending', 'issued', 'other', '']), statusDay: day.nullable(), accepted: z.boolean(), amount: money, callDay: day.nullable(), who: text, relation: text, recode: form, bank: form, at }).nullable(),
-  sent: z.array(z.strictObject({ id, step: z.enum(['arc', 'note']), round, day, state: z.enum(['sure', 'unsure', 'no']), ref: text, text: note, amount: money, skipped: z.array(text).max(30), at,
+  cod: z.strictObject({ status: z.enum(['pending', 'issued', 'other', '']), statusDay: day.nullable(), accepted: z.boolean(), amount: money, callDay: day.nullable(), who: text, relation: text, recode: form, bank: form, owner, at }).nullable(),
+  sent: z.array(z.strictObject({ id, step: z.enum(['arc', 'note']), round, day, state: z.enum(['sure', 'unsure', 'no']), ref: text, text: note, amount: money, skipped: z.array(text).max(30), at, owner, moved: z.array(z.strictObject({ ...proof, from: owner })), apart: z.strictObject(proof).nullable(),
     found: z.strictObject(proof).nullable(), stands: z.strictObject({ ...proof, amount: money }).nullable(), replaced: z.strictObject(proof).nullable() })),
 });
 /** At most one step in doubt, a confirmed COD always has its number, and nothing is from a later round. */

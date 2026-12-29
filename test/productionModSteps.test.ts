@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { dayOf } from '../src/productionPilot/basics';
 import { changesBetween, Command, replay, run, takeBack, type Change } from '../src/productionPilot/commands';
 import { emptyDoc, KINDS, peopleOf, type Doc, type Item } from '../src/productionPilot/doc';
-import { codNow, modNow, suggestNote, unsettled } from '../src/productionPilot/mod';
+import { codNow, modNow, namesRef, suggestNote, unsettled } from '../src/productionPilot/mod';
 import { closesFrom, saleFacts } from '../src/productionPilot/sales';
 import { addsUp, readBackup, readDoc } from '../src/productionPilot/shape';
 import { mark } from '../src/productionPilot/basics';
@@ -187,6 +187,68 @@ describe('other MODs and items already saved', () => {
   it('one ARC number can\u2019t be used on two policies', () => {
     const { d, id } = ready(), p = policy(d, 'DEMO-0300', NORA), two = mod(d, p, { insuredId: NORA, ref: '30001' }); d.go(sent(id, 'arc'));
     d.go(ask(two, p)); d.go(letter(two, { policy: 'DEMO-0300', insured: 'Nora Quill', ref: '30001' })); d.go(cod(two)); expect(d.no(sent(two, 'arc', { ref: 'arc-778' }))).toMatch(/another policy/);
+  });
+});
+
+describe('a step stays with the policy, person and MOD number it was recorded for', () => {
+  const B = { policy: 'DEMO-0116' }, owner = (id: string, here: boolean): Command => ({ do: 'modOwner', id, day: DAY, here, proof: 'Looked it up in ARC' });
+  /** The COD went in for DEMO-0115, then the MOD is put on DEMO-0116 with a matching letter for the same amount. */
+  const moved = (r = ready(), arc: Partial<Of<'modSent'>> = {}) => { r.d.go(sent(r.id, 'arc', arc)); const p2 = policy(r.d, 'DEMO-0116'); r.d.go(ask(r.id, p2)); r.d.go(letter(r.id, B)); return { ...r, p2 }; };
+  it('does not count one policy\u2019s COD for another', () => {
+    const { d, id } = moved(); expect(codNow(d.item(id))).toBeNull(); expect(d.next(id).next).toBe('moved');
+    for (const x of [sent(id, 'arc', { ref: 'ARC-900', anyway: true }), sent(id, 'note', { anyway: true }), cod(id), { do: 'modCodAgain', id, day: DAY, stands: false, proof: 'x' } as Command]) expect(d.no(x)).toMatch(/for this MOD or the one before/);
+    expect(d.pilot().todo.find(r => r.key === id)!.warn).toMatch(/your COD was for this MOD/); expect(d.item(id).mod!.sent[0]).toMatchObject({ ref: 'ARC-778', owner: { policy: 'DEMO-0115', insured: 'Warren Ashby', ref: '20418' } });
+  });
+  it('needs its own checklist and COD when the first one was for the other policy, and keeps the first', () => {
+    const { d, id } = moved(); d.go(owner(id, false)); expect(d.next(id)).toMatchObject({ next: 'cod', holds: ['Fill in the COD checklist.'] });
+    d.go(cod(id)); expect(d.no(sent(id, 'arc'))).toMatch(/already saved here for policy DEMO-0115/); d.go(sent(id, 'arc', { ref: 'ARC-900' }));
+    expect(d.item(id).mod!.sent.map(s => [s.ref, s.owner.policy, s.state])).toEqual([['ARC-778', 'DEMO-0115', 'sure'], ['ARC-900', 'DEMO-0116', 'sure']]); expect(codNow(d.item(id))!.ref).toBe('ARC-900');
+    expect(suggestNote(d.item(id))).toContain('ARC-900');
+  });
+  it('counts once George says the details were wrong before, and keeps what it said first', () => {
+    const { d, id } = moved(); d.go(owner(id, true)); expect(d.next(id).next).toBe('draft');
+    expect(codNow(d.item(id))).toMatchObject({ ref: 'ARC-778', owner: { policy: 'DEMO-0116' }, moved: [{ from: { policy: 'DEMO-0115' }, proof: 'Looked it up in ARC' }] }); expect(d.no(owner(id, true))).toMatch(/already for this MOD/);
+  });
+  it('counts again by itself when the MOD goes back, so nothing is sent twice', () => {
+    const { d, p, id } = moved(); d.go(owner(id, false)); d.go(ask(id, p)); d.go(letter(id));
+    expect(codNow(d.item(id))!.ref).toBe('ARC-778'); expect(d.next(id).next).toBe('draft'); expect(d.no(sent(id, 'arc', { ref: 'ARC-900', anyway: true }))).toMatch(/already confirmed/);
+  });
+  it('holds a COD that may have gone through, and does not move it once it is found', () => {
+    const { d, id } = moved(ready(), { sure: false, ref: '' }); expect(d.next(id).next).toBe('find'); expect(d.no(owner(id, true))).toMatch(/may have gone through/);
+    d.go({ do: 'modFound', id, sent: unsettled(d.item(id))!.id, day: DAY, went: true, ref: 'ARC-778', proof: 'ARC email copy', check: null }); expect(codNow(d.item(id))).toBeNull(); expect(d.next(id).next).toBe('moved');
+  });
+  it('asks for the checklist again when the MOD moves before the COD', () => {
+    const { d, id } = ready(), p2 = policy(d, 'DEMO-0116'); d.go(ask(id, p2)); d.go(letter(id, B));
+    expect(d.next(id)).toMatchObject({ next: 'cod', holds: [expect.stringMatching(/checklist was for policy DEMO-0115/)] }); expect(d.no(sent(id, 'arc'))).toMatch(/Not ready yet/);
+  });
+  it('also notices another MOD number, and the policy moving to another person', () => {
+    const a = ready(); a.d.go(sent(a.id, 'arc')); a.d.go({ do: 'itemEdit', id: a.id, text: 'Rated', ref: '20999', due: '2027-01-20', insuredId: WARREN }); a.d.go(letter(a.id, { ref: '20999' })); expect(a.d.next(a.id).next).toBe('moved');
+    const b = ready(); b.d.go(sent(b.id, 'arc')); b.d.go({ do: 'policyLink', id: b.p, insuredId: NORA }); b.d.go(letter(b.id, { insured: 'Nora Quill' })); expect(b.d.next(b.id).next).toBe('moved');
+    b.d.go({ do: 'policyLink', id: b.p, insuredId: null }); expect(b.d.no(owner(b.id, true))).toMatch(/person and policy first/);
+  });
+  it('is not fooled by capitals or spaces in the MOD number', () => { const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { ref: 'M 20418' }); d.go(ask(id, p)); d.go(letter(id, { ref: 'M 20418' })); d.go(cod(id)); d.go(sent(id, 'arc')); d.go({ do: 'itemEdit', id, text: 'Rated', ref: 'm  20418', due: '2027-01-20', insuredId: WARREN }); expect(codNow(d.item(id))).not.toBeNull(); });
+  it('stops waiting on home office when the MOD moves, and waits again if it moves back', () => {
+    const { d, p, id } = through(), p2 = policy(d, 'DEMO-0116'); d.go(ask(id, p2)); expect(d.item(id)).toMatchObject({ state: 'open', reply: null }); expect(d.item(id).past.at(-1)!.what).toMatch(/COD submitted in ARC/); expect(d.next(id).next).toBe('moved');
+    expect(readDoc(JSON.parse(JSON.stringify(d.doc)))).not.toBeNull(); d.go(ask(id, p)); expect(d.item(id).state).toBe('waiting');
+  });
+  it('waits again once both are confirmed for the new policy and its letter matches', () => {
+    const { d, id } = through(), p2 = policy(d, 'DEMO-0116'); d.go(ask(id, p2)); d.go(owner(id, true)); expect(d.next(id).next).toBe('fix'); expect(d.no(sent(id, 'note'))).toBeTruthy(); d.go(letter(id, B)); expect(d.item(id).state).toBe('waiting');
+  });
+  it('works the same for a note-only MOD', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { mod: { need: 'note', amount: null } }), p2 = policy(d, 'DEMO-0116'), n = { need: 'note', amount: null } as const; d.go(letter(id, n)); d.go(draft(id, 'Address confirmed')); d.go(sent(id, 'note'));
+    d.go(ask(id, p2, n)); d.go(letter(id, { ...n, ...B })); expect(d.next(id).next).toBe('moved'); d.go(owner(id, false)); expect(d.next(id).next).toBe('draft'); expect(d.item(id).mod!.draft).toBe('');
+  });
+  it('can\u2019t change what a waiting MOD asks for without opening it again', () => { const { d, p, id } = through(); expect(d.no(ask(id, p, { amount: 30_000 }))).toMatch(/open it again first/); expect(d.no(ask(id, p, { need: 'note' }))).toMatch(/open it again first/); });
+  it('takes back cleanly, and the history still adds up', () => { const { d, id } = moved(), before = structuredClone(d.doc); d.go(owner(id, true)); expect(takeBack(d.doc, d.log.at(-1)!.changes)).toMatchObject({ ok: true, doc: before }); expect(replay(d.log)).toEqual(d.doc); });
+});
+
+describe('the confirmation number in the note', () => {
+  it.each(['ARC-7789', 'ARC-77', 'XARC-778', 'ARC-778-2', '2-ARC-778', 'ARC-778/2', 'ARC-778_B', 'ARC-778.5', 'ARC 778', '', 'ARC'])('%s is not ARC-778', t => { expect(namesRef(`Confirmation ${t}`, 'ARC-778')).toBe(false); });
+  it.each(['Confirmation ARC-778.', 'arc-778', '(ARC-778)', 'COD in, #ARC-778, thanks', 'ARC-778\nPlease confirm', 'Not ARC-7789 but ARC-778', 'ARC\u2011778', 'ARC-778.Please confirm'])('%s names it', t => { expect(namesRef(t, 'ARC-778')).toBe(true); });
+  it('treats the number as plain text, and an empty one as no number', () => { expect(namesRef('A1B', 'A.B')).toBe(false); expect(namesRef('Ref (12+3)', '(12+3)')).toBe(true); expect([namesRef('anything', ''), namesRef('a - b', '-')]).toEqual([false, false]); });
+  it('holds the note, unless George already added it and says so', () => {
+    const { d, id } = ready(); expect(d.no(sent(id, 'arc', { ref: '--' }))).toMatch(/confirmation number/); d.go(sent(id, 'arc')); d.go(draft(id, 'Confirmation ARC-7789'));
+    expect(d.next(id).next).toBe('draft'); expect(d.no(sent(id, 'note'))).toMatch(/ARC-778, exactly/); d.go(sent(id, 'note', { anyway: true })); expect(d.item(id).mod!.sent[1].skipped).toEqual([expect.stringMatching(/ARC-778/)]);
   });
 });
 

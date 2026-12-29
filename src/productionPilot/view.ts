@@ -21,7 +21,7 @@ export function dueText(due: string | null, today: string) {
 }
 
 /** One line of the queue: a tracked item, or the reminder to look for an approved sale in ICM. */
-export interface Row { key: string; kind: Kind | 'icm'; item: Item | null; insuredId: string | null; name: string; policy: Policy | null; title: string; text: string; next: string; due: string | null; urgency: Urgency; /** Waiting with a date close, or a step that may have gone through. */ warn: string | null }
+export interface Row { key: string; kind: Kind | 'icm'; item: Item | null; insuredId: string | null; name: string; policy: Policy | null; title: string; text: string; next: string; due: string | null; urgency: Urgency; /** Waiting with a date close, a step that may have gone through, or one recorded before the MOD changed. */ warn: string | null }
 /** Something only George can settle. It never counts as an action. */
 export interface Check { key: string; title: string; text: string; insuredId: string | null;
   fix: null | { do: 'match'; insuredId: string; choices: { spot: string; label: string }[] } | { do: 'separate'; spot: string } | { do: 'renamed'; spot: string; insuredId: string; was: string; now: string } | { do: 'again'; spot: string } | { do: 'policy'; id: string } | { do: 'credit'; id: string; choices: string[] } | { do: 'item'; id: string } }
@@ -44,7 +44,7 @@ export function buildPilot(p: { doc: Doc; facts: SaleFact[]; unreadable: number;
     return { key: i.id, kind: i.kind, item: i, insuredId: i.insuredId, name: nameOf(i.insuredId, i.who), policy: i.policyId ? doc.policies[i.policyId] ?? null : null,   // only what George saved. A policy added later is never assumed
       title: `${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}`, text: i.text,
       next: w ? (KINDS[i.kind].by ? `Waiting on ${KINDS[i.kind].by}` : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
-      warn: !w ? (step?.next === 'find' ? step.text : null) : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
+      warn: !w ? (step?.next === 'find' || step?.next === 'moved' ? step.text : null) : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
   };
   const items = Object.values(doc.items), todo = items.filter(i => i.state === 'open').map(row);
   for (const [id, i] of people) {   // approved, and nothing about ICM on file: look for it. George's own mark or a matched row answers it
