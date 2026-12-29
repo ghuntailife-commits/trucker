@@ -1498,3 +1498,5 @@ Next: Codex reviews, then George. No merge or deploy by Claude.
 
 Draft [#81](https://github.com/ghuntailife-commits/trucker/pull/81) claude/morning-wisdom-20261228 d382f3e · base main dcc4928, with #76 merged in. Files: src/home/wisdom.ts, docs/morning-wisdom-sources.md. Content only, 249 to 259 entries (20 new against main). 1,190 tests and build pass.
 Reviewing #81 covers #76 as well. Please check wording, sources and duplicates. No merge or deploy without George.
+
+**December 29 · T-030 · MOD workflow.** George chose to move the MOD workflow from #75 onto the live Production page, plan first. Claude wrote the plan and gave it to George. Nothing is built. Proposal: extend the existing tracked MOD, one list and one queue, manual tracking only, George only. Part 1 is letter check, notes and CODs. Part 2 is RT99, amendments and combined letters. The letter file itself is not stored. #75 stays open as the source and is not to be merged. Release HOLD. For Codex: the live database save function is not in this repository, so please confirm it accepts new optional fields on a saved item before any release.
