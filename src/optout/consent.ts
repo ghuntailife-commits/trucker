@@ -41,7 +41,7 @@ export function hear(all: SaidById, id: string, s: Said | null | undefined): voi
 const sec = (at: number) => (Number.isFinite(at) ? Math.floor(at / 1000) : Infinity);
 const last = (all: SaidById, is: (s: Said) => boolean) => Math.max(-Infinity, ...[...all.values()].filter(is).map(s => sec(s.at)));
 /** The latest STOP holds unless a START with a known time came after it. */
-const holds = (all: SaidById) => { const stop = last(all, s => s.word === 'stop'); return stop > -Infinity && last(all, s => s.word === 'start' && !!s.proof) <= stop; };
+export const holds = (all: SaidById) => { const stop = last(all, s => s.word === 'stop'); return stop > -Infinity && last(all, s => s.word === 'start' && !!s.proof) <= stop; };
 
 const ASK = 8;
 /** Are texts stopped? When only an unknown time stands in the way of a START, the carrier is asked for it now. No answer
@@ -78,13 +78,17 @@ export async function keepText(db: SupabaseClient, row: Record<string, unknown>)
 }
 
 const PAGE = 500;
-/** Every STOP and START kept for this number, both copies read as one. Reads as far back as it takes, however many ordinary
+/** Adds the small rows for this number. A STOP lands here first. */
+export async function readKept(db: SupabaseClient, n: string, all: SaidById): Promise<void> {
+  const { data, error } = await db.from('kv').select('part,value').eq('key', consentKey(n));
+  if (error) throw new Error(error.message);
+  ((data ?? []) as { part?: string; value?: Said }[]).forEach((r, i) => hear(all, r.part ?? `kv ${i}`, r.value));
+}
+/** Every STOP and START kept for this number, both copies read as one, added to `all`. Reads as far back as it takes, however many ordinary
  *  replies came since. Received texts are never deleted. Throws when it can't all be read. */
-export async function readSaid(db: SupabaseClient, phone: string): Promise<SaidById> {
-  const n = digits10(phone), all: SaidById = new Map();
-  const kept = await db.from('kv').select('part,value').eq('key', consentKey(n));
-  if (kept.error) throw new Error(kept.error.message);
-  ((kept.data ?? []) as { part?: string; value?: Said }[]).forEach((r, i) => hear(all, r.part ?? `kv ${i}`, r.value));
+export async function readSaid(db: SupabaseClient, phone: string, all: SaidById = new Map()): Promise<SaidById> {
+  const n = digits10(phone);
+  await readKept(db, n, all);
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from('quo_events').select('id,type,at,payload').in('phone', [`+1${n}`, n, `1${n}`])
       .eq('type', 'message.received').order('at', { ascending: false }).order('id').range(from, from + PAGE - 1);

@@ -7,6 +7,8 @@ const made = {
   out: 'twilio', kv: [] as Row[], events: [] as Row[], down: [] as string[], posts: [] as string[], asked: [] as string[],
   /** Twilio's text log, and whether one text can be looked up in it */
   log: [] as InLog[], lookup: true, received: {} as Record<string, string>,
+  /** what happens in the middle of one step of a send, once: 'claim', 'setup', 'twilio list', 'telnyx list' */
+  during: {} as Record<string, () => Promise<unknown>>, readsDown: false,
   optouts: [] as Row[], twilioList: null as null | (() => Response | Promise<Response>), telnyxList: null as null | ((page: number) => Response | Promise<Response>),
   /** the texting service at Twilio, and how it answers a change */
   service: { sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' } as Row, setups: [] as Record<string, string>[], refuseSetup: false,
@@ -14,16 +16,19 @@ const made = {
 // one world, also for a server started afresh with vi.resetModules
 export const w = ((globalThis as { textWorld?: typeof made }).textWorld ??= made);
 export function reset() {
-  Object.assign(w, { out: 'twilio', down: [], posts: [], asked: [], log: [], lookup: true, received: {}, optouts: [], twilioList: null, telnyxList: null, setups: [], refuseSetup: false,
+  Object.assign(w, { out: 'twilio', down: [], posts: [], asked: [], log: [], lookup: true, received: {}, during: {}, readsDown: false, optouts: [], twilioList: null, telnyxList: null, setups: [], refuseSetup: false,
     service: { sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }, events: [],
     kv: [{ key: 'dispatch-library-dnc', part: 'built', value: {} }, { key: 'dispatch-telnyx', part: 'setup', value: { numbers: [TX], msgProfileId: 'mp' } }] });
 }
-export const live = { teamSettings: async () => ({ textCarrier: w.out, twilioNumbers: TW, agents: [{ id: 'ann', twilio: true, twilioText: true, active: true }] }),
+const step = async (name: string) => { const f = w.during[name]; delete w.during[name]; await f?.(); };
+export const live = { whoIsCalling: async () => ({ agentId: 'ann', role: 'agent' }), teamSettings: async () => ({ textCarrier: w.out, twilioNumbers: TW, agents: [{ id: 'ann', twilio: true, twilioText: true, twilioMms: true, active: true, quo: true, quoNumber: '+13295550111' }] }),
   adminDb: () => ({ from: (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', p: Row = {}, one = false, page: [number, number] | null = null;
     const run = async () => {
       if (w.down.includes(t) && op !== 'select') return { data: null, error: { message: 'storage is down' } };
+      if (w.readsDown && op === 'select') return { data: null, error: { message: 'reads are down' } };
+      if (op === 'insert' && p.key === 'dispatch-text-once') await step('claim');
       const rows = t === 'kv' ? w.kv : w.events, same = (r: Row) => (t === 'kv' ? r.key === p.key && r.part === p.part : r.id === p.id);
       let hit = rows.filter(r => f.every(x => x(r)));
       if (t === 'quo_events') hit = [...hit].sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -44,7 +49,11 @@ export async function net(u: string, i?: { method?: string; body?: string }): Pr
   const busy = () => Response.json({ message: 'busy' }, { status: 500 });
   if (i?.method === 'POST' && u.endsWith('/Messages.json')) { w.posts.push('twilio'); return Response.json({ sid: `SMout${w.posts.length}` }); }
   if (i?.method === 'POST' && u.endsWith('/v2/messages')) { w.posts.push('telnyx'); return Response.json({ data: { id: `tx${w.posts.length}` } }); }
+  if (i?.method === 'POST' && u.includes('openphone')) { w.posts.push('quo'); return Response.json({ data: { id: `q${w.posts.length}` } }, { status: 202 }); }
   w.asked.push(u);
+  if (u.includes('/messaging_optouts')) await step('telnyx list');
+  if (u.includes('/Messages.json?')) await step('twilio list');
+  if (u.includes('/Services?')) await step('setup');
   if (u.includes('/messaging_optouts')) return w.telnyxList ? w.telnyxList(Number(/page\[number\]=(\d+)/.exec(u)?.[1])) : Response.json({ data: w.optouts, meta: { total_pages: 1 } });
   if (u.includes('/Messages.json?')) return w.twilioList ? w.twilioList() : Response.json({ messages: w.log, next_page_uri: null });
   const sid = /\/Messages\/(.+)\.json$/.exec(u)?.[1], tid = /\/v2\/messages\/(.+)$/.exec(u)?.[1];
