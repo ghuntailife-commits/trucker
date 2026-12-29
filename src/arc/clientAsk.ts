@@ -7,6 +7,7 @@
 import type { Contact } from '../rules/types';
 import { contactsInQuestion } from '../coach/ask';
 import { aboutMySelling, namesInQuestion } from '../coach/intent';
+import { forPatterns } from '../coach/letters';
 
 /** "What did she say…": always about the transcripts, whatever else the question names. */
 const SAID = /\b(say|said|says|tell|told|mention(?:ed)?|talk(?:ed)? about|brought up)\b/i;
@@ -32,7 +33,7 @@ export type ClientRoute = 'facts' | 'guides';
  */
 export function routeQuestion(q: string, client: boolean): ClientRoute {
   if (!client) return 'guides';
-  const t = q.trim();
+  const t = forPatterns(q).trim();
   if (COACH.test(t)) return 'guides';
   if (SAID.test(t)) return 'facts';
   if (GUIDE.test(t)) return 'guides';
@@ -40,16 +41,21 @@ export function routeQuestion(q: string, client: boolean): ClientRoute {
 }
 
 /** True when the question leans on the client the chat was last about ("what about her husband?"). */
-export const followsUp = (q: string) => PRONOUN.test(q);
+export const followsUp = (q: string) => PRONOUN.test(forPatterns(q));
 
 /** Could this be about a client nobody picked (the admin's whole team)? A fact question that isn't a rule question. */
-export const looksLikeClientFact = (q: string) => !COACH.test(q) && (SAID.test(q) || (FACT.test(q) && !GUIDE.test(q)));
+export const looksLikeClientFact = (q: string) => {
+  const t = forPatterns(q);
+  return !COACH.test(t) && (SAID.test(t) || (FACT.test(t) && !GUIDE.test(t)));
+};
+/** The question asks for something on file about the client, whatever else it asks. */
+const asksFact = (q: string) => FACT.test(forPatterns(q));
 
 /** Coach chat (2026-12-24, corrected 12-29): a question that names one of the agent's clients and asks what is on file
  * about them goes to Spotter. Questions about the agent's own selling stay with the coach, client named or not
  * ("How was my opening with Maria?"), and so do rules and rebuttals. Capital letters don't matter. */
 export function isClientQuestion(q: string, contacts: Contact[], agentId: string): boolean {
-  if (!contacts.length || routeQuestion(q, true) !== 'facts' || aboutMySelling(q, FACT.test(q))) return false;
+  if (!contacts.length || routeQuestion(q, true) !== 'facts' || aboutMySelling(q, asksFact(q))) return false;
   // in lower case, so names that are also words (Will, Mark, May) count only where a name fits
   return contactsInQuestion(q.toLowerCase(), contacts.map(c => ({ contact: c, agentId }))).length > 0;
 }
@@ -57,4 +63,4 @@ export function isClientQuestion(q: string, contacts: Contact[], agentId: string
 /** The same for an admin or manager, whose question may be about another agent's client, so nobody here to match the
  * name against: a fact question with a word where a name goes ("what is dana's premium?"). Spotter looks the client up,
  * within what the server allows. "How much premium did I sell in December?" names nobody. */
-export const namesClientFact = (q: string) => looksLikeClientFact(q) && !aboutMySelling(q, FACT.test(q)) && namesInQuestion(q).length > 0;
+export const namesClientFact = (q: string) => looksLikeClientFact(q) && !aboutMySelling(q, asksFact(q)) && namesInQuestion(q).length > 0;

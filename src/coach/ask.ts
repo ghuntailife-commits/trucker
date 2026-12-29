@@ -4,23 +4,29 @@
 // The pure parts (is it a question, which contact, what Claude is told) live here and are tested in test/coachAsk.test.ts.
 import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
-import { namesInQuestion } from './intent';
+import { isOrdinaryWord, namesInQuestion } from './intent';
+import { forPatterns, isForeign, plainLow, unaccent } from './letters';
 
 /** True when the search box holds a question rather than words to find. */
 export function isQuestion(q: string): boolean {
-  const t = q.trim().toLowerCase();
+  const t = forPatterns(q).trim().toLowerCase();
   if (t.length < 6) return false;
   if (t.endsWith('?')) return true;
   return /^(who|what|whats|what's|when|where|why|how|which|did|does|do|is|was|were|has|had|have|can|could|tell me|show me|list|find out)\b/.test(t);
 }
 
-const lowWord = (w: string) => w.toLowerCase().replace(/[^a-z\-]/g, '');
+/** A name or word to compare: no accents, so "Jose" finds José and "José" finds Jose. Other alphabets keep their letters. */
+const lowWord = (w: string) => plainLow(w).replace(/[^\p{L}\p{M}-]/gu, '');
+const longEnough = (w: string) => w.length >= 2 || /[^\x00-\x7F]/.test(w);
+const SPLIT = /[\s,.;:!?()"“”„«»¿¡]+/;
+/** The word without its possessive ending. */
+const noPoss = (w: string) => unaccent(w).replace(/'s$/i, '');
 /** The question's words, each also without a possessive ending ("Adrean's", "Adreans" → "adrean"). */
 export function questionWords(q: string): Set<string> {
   const out = new Set<string>();
-  for (const raw of q.split(/[\s,.;:!?()"]+/)) {
-    const w = lowWord(raw.replace(/['’]s$/i, ''));
-    if (w.length < 2) continue;
+  for (const raw of q.split(SPLIT)) {
+    const w = lowWord(noPoss(raw));
+    if (!longEnough(w)) continue;
     out.add(w);
     if (w.length > 3 && w.endsWith('s')) out.add(w.slice(0, -1));
   }
@@ -38,9 +44,21 @@ export function contactsInQuestion(q: string, contacts: { contact: Contact; agen
   const ws = questionWords(q);
   const caps = new Set<string>();
   // all capitals says nothing about which words are names
-  if (/[a-z]/.test(q)) for (const raw of q.split(/[\s,.;:!?()"]+/)) if (/^[A-Z]/.test(raw)) { const w = lowWord(raw.replace(/['’]s$/i, '')); caps.add(w); if (w.endsWith('s')) caps.add(w.slice(0, -1)); }
+  const typed = q.split(SPLIT), foreign = new Set(typed.filter(isForeign).map(w => lowWord(noPoss(w))));
+  if (/\p{Ll}/u.test(q)) for (const raw of typed) if (/^\p{Lu}/u.test(raw)) { const w = lowWord(noPoss(raw)); caps.add(w); if (w.endsWith('s')) caps.add(w.slice(0, -1)); }
   const placed = new Set(namesInQuestion(q));   // "what is will's premium?", "did mark say…": a name by where it stands
-  const has = (name: string) => { const n = lowWord(name); return n.length >= 2 && ws.has(n) && (!COMMON.has(n) || caps.has(n) || placed.has(n)); };
+  // a name of two parts, typed with a space or a hyphen whichever way it is saved: Ana-María, Ana María, Mary Ann
+  const said = ` ${typed.map(w => lowWord(noPoss(w)).replace(/-/g, ' ')).filter(Boolean).join(' ')} `;
+  const has = (name: string) => {
+    const parts = name.split(/[\s-]+/).map(lowWord).filter(Boolean);
+    if (parts.length > 1 && said.includes(` ${parts.join(' ')} `)) return true; 
+    const n = lowWord(name);
+    if (!longEnough(n) || !ws.has(n)) return false;
+    if (foreign.has(n) || placed.has(n)) return true;
+    // Thế, Mỹ and Đỗ are names, but "the", "my" and "do" are in every question
+    if (isForeign(name) && isOrdinaryWord(n)) return false;
+    return !COMMON.has(n) || caps.has(n);
+  };
   const out: AskPick[] = [];
   for (const x of contacts) {
     const f = has(x.contact.first), l = has(x.contact.last);

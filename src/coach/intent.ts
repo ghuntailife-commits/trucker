@@ -3,8 +3,10 @@
 // ("what is dana's premium?")? Neither may depend on capital letters: agents type fast, and on phones.
 // Pure, tested in test/coachRoute.test.ts. What counts as a client fact is in src/arc/clientAsk.ts.
 
+import { forPatterns, isForeign, plainLow, splitWords } from './letters';
+
 const words = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
-const plain = (q: string) => q.toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
+const plain = (q: string) => forPatterns(q).toLowerCase().replace(/\s+/g, ' ').trim();
 
 // ---- the agent's own selling
 
@@ -71,7 +73,13 @@ const NOT_NAME = words(`a an the this that these those it its he she him her his
   say says said saying tell tells told mention mentioned mentions talk talked talks talking speak spoke ask asks asked asking give gives gave given get gets got getting take takes taking took taken make makes made making need needs needed want wants wanted use uses used using pick picks picked choose chose chosen have having see seen show shown know knew known find found look looks set sets change changed changes add added send sent keep kept start starts started stop stopped go goes going went come came bring brought put let help like likes think thinks thought feel felt live lives lived agree agreed decide decided
   freedom choice medicare medicaid ozempic metformin insulin nadolol gabapentin lisinopril metoprolol statin statins covid ups fedex walmart amazon teamsters lincoln heritage colonial aflac mutual omaha prudential social security
   please thanks hi hello hey ok okay sure list info information details detail record records file files notes note transcript transcripts summary recap name names thing things stuff anything something nothing everything else really actually currently usually exactly instead together around before after during since until while because between through
-  myself himself herself themselves single married divorced widowed alone back page tab screen texas florida ohio georgia california tennessee`);
+  myself himself herself themselves single married divorced widowed alone back page tab screen texas florida ohio georgia california tennessee
+  fiance fiances fiancee fiancees resume resumes cafe cafes cliche naive nee senor senora senores senoras`);
+
+/** An ordinary English word, so not a name by itself. */
+export const isOrdinaryWord = (w: string) => NOT_NAME.has(w);
+/** Ordinary words English writes with an accent. */
+const BORROWED = words('fiance fiances fiancee fiancees resume resumes cafe cafes cliche naive nee senor senora senores senoras');
 
 /** After "did", "is", "has": the word that follows a name in a question about that person. */
 const DOES = words(`say said saying mention mentioned tell told talk talked bring brought take takes taking took have having had has got get getting pick picked choose chose want wanted need needed use uses used using sign signed buy bought smoke smokes smoking vape vapes pay pays paying paid
@@ -91,42 +99,44 @@ const OF_A_MONTH = words('premium premiums sales sale production alp numbers tot
 
 /** The words in the question that stand where a client's name does, lower case. Never looks at capital letters. */
 export function namesInQuestion(q: string): string[] {
-  const t = plain(q).replace(/\bad&d\b/g, 'adb');
-  const raw = t.split(/[\s"“”()]+/).filter(Boolean);
   // each word with its punctuation taken off, whether it was a possessive, and whether a clause ends there
-  const w = raw.map(x => {
-    const end = /[,.;:!?]$/.test(x), s = x.replace(/^[^a-z0-9$]+|[^a-z0-9']+$/g, '');
+  const w = splitWords(q).map(typed => {
+    const x = plainLow(typed).replace(/^ad&d\b/, 'adb');
+    const end = /[,.;:!?]$/.test(x), s = x.replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{M}\p{N}']+$/gu, '');
     const poss = /'s$/.test(s) || /s'$/.test(s);
-    return { s: s.replace(/'s$/, '').replace(/'$/, ''), full: s, poss, end };
+    const bare = s.replace(/'s$/, '').replace(/'$/, '');
+    return { s: bare, full: s, poss, end, foreign: isForeign(typed) && !BORROWED.has(bare) };
   }).filter(x => x.s);
-  const name = (i: number) => !!w[i] && /^[a-z][a-z'-]+$/.test(w[i].s) && !NOT_NAME.has(w[i].full) && !NOT_NAME.has(w[i].s);
+  const name = (i: number) => !!w[i] && /^\p{L}[\p{L}\p{M}'-]*$/u.test(w[i].s) && (w[i].foreign || (w[i].s.length > 1 && !NOT_NAME.has(w[i].full) && !NOT_NAME.has(w[i].s)));
+  /** How many words the name starting here has: dana · dana lopez · maria jose ortiz. */
+  const run = (i: number) => { let n = 1; while (n < 3 && !w[i + n - 1].end && name(i + n) && !DOES.has(w[i + n].s)) n++; return n; };
   const out = new Set<string>();
   const take = (i: number, n: number) => { for (let k = i; k < i + n; k++) out.add(w[k].s); };
   for (let i = 0; i < w.length; i++) {
-    const x = w[i], prev = w[i - 1], next = w[i + 1], fresh = !prev || prev.end;
-    const sure = name(i) && !SOMETIMES.has(x.s), maybe = SOMETIMES.has(x.s);
+    const x = w[i], prev = w[i - 1], fresh = !prev || prev.end;
+    const sure = name(i) && (x.foreign || !SOMETIMES.has(x.s)), maybe = !sure && SOMETIMES.has(x.s);
     if (!sure && !maybe) continue;
     // dana's premium · will's doctor · dana lopez's draft date (april's premium is the month's)
     if (x.poss) {
       const what = w.slice(i + 1, i + 4).map(y => y.s);
-      if (!MONTHS.has(x.s) || (what.length && !what.some(y => OF_A_MONTH.has(y))) || (what[0] === 'draft' && what[1] === 'date')) take(i, 1);
+      if (sure || !MONTHS.has(x.s) || (what.length && !what.some(y => OF_A_MONTH.has(y))) || (what[0] === 'draft' && what[1] === 'date')) take(i, 1);
       continue;
     }
     if (fresh) {
       // dana draft date · dana lopez premium · dana: draft date?
-      const n = !x.end && name(i + 1) ? 2 : 1;
+      const n = run(i);
       if (sure && (BESIDE.has(w[i + n]?.s ?? '') || w[i + n - 1].end && w[i + n])) take(i, n);
       continue;
     }
-    const two = !x.end && name(i + 1) && !DOES.has(next.s) ? 2 : 1, after = w[i + two], stops = w[i + two - 1].end || !after;
-    // did dana mention · is dana lopez taking · who is dana?
-    if (AUX.has(prev.full) && (DOES.has(after?.s ?? '') && !w[i + two - 1].end || (stops && sure))) { take(i, two); continue; }
+    const n = run(i), after = w[i + n], stops = w[i + n - 1].end || !after;
+    // did dana mention · is dana lopez taking · who is dana? ("do top sellers write?" ends in a verb, so three words count only after is or was)
+    if (AUX.has(prev.full) && (DOES.has(after?.s ?? '') && !w[i + n - 1].end || (stops && sure && (n < 3 || prev.s === 'is' || prev.s === 'was')))) { take(i, n); continue; }
     // the premium for dana · on dana lopez · what I quoted dana
-    if ((PREP.has(prev.s) || (prev.s === 'to' && GIVEN_TO.has(w[i - 2]?.s ?? '')) || ACTS_ON.has(prev.s)) && (sure || (two === 2) || (maybe && !MONTHS.has(x.s) && (x.s === 'will' || stops)))) {
-      if (stops || two === 2 || NOT_NAME.has(after.s) || NOT_NAME.has(after.full)) { take(i, two); continue; }
+    if ((PREP.has(prev.s) || (prev.s === 'to' && GIVEN_TO.has(w[i - 2]?.s ?? '')) || ACTS_ON.has(prev.s)) && (sure || n > 1 || (maybe && !MONTHS.has(x.s) && (x.s === 'will' || stops)))) {
+      if (stops || n > 1 || NOT_NAME.has(after.s) || NOT_NAME.has(after.full)) { take(i, n); continue; }
     }
     // draft date dana
-    if (sure && stops && (BESIDE.has(prev.s) || prev.s === 'date' && w[i - 2]?.s === 'draft')) take(i, two);
+    if (sure && stops && (BESIDE.has(prev.s) || prev.s === 'date' && w[i - 2]?.s === 'draft')) take(i, n);
   }
   return [...out];
 }
