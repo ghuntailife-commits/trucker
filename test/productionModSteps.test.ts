@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { dayOf } from '../src/productionPilot/basics';
 import { changesBetween, Command, replay, run, takeBack, type Change } from '../src/productionPilot/commands';
 import { emptyDoc, KINDS, peopleOf, type Doc, type Item } from '../src/productionPilot/doc';
-import { codNow, modNow, namesRef, suggestNote, unsettled } from '../src/productionPilot/mod';
+import { codNow, draftStale, modNow, namesRef, suggestNote, unsettled } from '../src/productionPilot/mod';
 import { closesFrom, saleFacts } from '../src/productionPilot/sales';
 import { addsUp, readBackup, readDoc } from '../src/productionPilot/shape';
 import { mark } from '../src/productionPilot/basics';
@@ -248,12 +248,91 @@ describe('a step stays with the policy, person and MOD number it was recorded fo
 });
 
 describe('the confirmation number in the note', () => {
-  it.each(['ARC-7789', 'ARC-77', 'XARC-778', 'ARC-778-2', '2-ARC-778', 'ARC-778/2', 'ARC-778_B', 'ARC-778.5', 'ARC 778', '', 'ARC'])('%s is not ARC-778', t => { expect(namesRef(`Confirmation ${t}`, 'ARC-778')).toBe(false); });
-  it.each(['Confirmation ARC-778.', 'arc-778', '(ARC-778)', 'COD in, #ARC-778, thanks', 'ARC-778\nPlease confirm', 'Not ARC-7789 but ARC-778', 'ARC\u2011778', 'ARC-778.Please confirm'])('%s names it', t => { expect(namesRef(t, 'ARC-778')).toBe(true); });
+  it.each(['ARC-7789', 'ARC-77', 'XARC-778', 'ARC-778-2', '2-ARC-778', 'ARC-778/2', 'ARC-778_B', 'ARC-778.5', 'ARC-778+2', '2+ARC-778', 'ARC-778.A', 'A.ARC-778', 'ARC-778(2)', 'ARC-778:B', 'ARC-778#2', 'ARC-778*2', 'ARC-778&2', 'ARC-778~2', 'ARC-778=A', 'ARC-778\u200b2', 'ARC-778\u22122', 'ARC-778.Please', 'ARC 778', '', 'ARC'])('%s is not ARC-778', t => { expect(namesRef(`Confirmation ${t}`, 'ARC-778')).toBe(false); });
+  it.each(['Confirmation ARC-778.', 'arc-778', '(ARC-778)', 'COD in, #ARC-778, thanks', 'ARC-778\nPlease confirm', 'Not ARC-7789 but ARC-778', 'ARC\u2011778', '\u201cARC-778\u201d.', 'Not ARC-778+2 but ARC-778', 'ARC-778, ARC-778.A'])('%s names it', t => { expect(namesRef(t, 'ARC-778')).toBe(true); });
   it('treats the number as plain text, and an empty one as no number', () => { expect(namesRef('A1B', 'A.B')).toBe(false); expect(namesRef('Ref (12+3)', '(12+3)')).toBe(true); expect([namesRef('anything', ''), namesRef('a - b', '-')]).toEqual([false, false]); });
   it('holds the note, unless George already added it and says so', () => {
     const { d, id } = ready(); expect(d.no(sent(id, 'arc', { ref: '--' }))).toMatch(/confirmation number/); d.go(sent(id, 'arc')); d.go(draft(id, 'Confirmation ARC-7789'));
     expect(d.next(id).next).toBe('draft'); expect(d.no(sent(id, 'note'))).toMatch(/ARC-778, exactly/); d.go(sent(id, 'note', { anyway: true })); expect(d.item(id).mod!.sent[1].skipped).toEqual([expect.stringMatching(/ARC-778/)]);
+  });
+});
+
+describe('one confirmation, one COD', () => {
+  /** A second MOD on the same policy, ready for its own COD. */
+  const second = (r: ReturnType<typeof ready>, amount: number, policyId = r.p) => { const { d } = r, id = mod(d, policyId, { ref: '20500' }); d.go(ask(id, policyId, { amount })); d.go(letter(id, { ref: '20500', amount })); d.go(cod(id)); return id; };
+  it('refuses the same number on the same policy for another amount, even if he insists', () => {
+    const r = ready(); r.d.go(sent(r.id, 'arc')); const two = second(r, 9_900);
+    for (const ref of ['ARC-778', ' arc\u2011778 ']) for (const anyway of [false, true]) expect(r.d.no(sent(two, 'arc', { ref, anyway }))).toMatch(/already saved on MOD 20418 for \$212\.40\. This one is for \$99/);
+    r.d.go(sent(two, 'arc', { ref: 'ARC-900' })); expect(r.d.next(two).next).toBe('draft'); expect(r.d.next(r.id).next).toBe('draft');
+  });
+  it('refuses it when an unsure one is found, and when a COD is moved to that policy', () => {
+    const r = ready(); r.d.go(sent(r.id, 'arc')); const two = second(r, 9_900); r.d.go(sent(two, 'arc', { sure: false, ref: '' }));
+    expect(r.d.no({ do: 'modFound', id: two, sent: unsettled(r.d.item(two))!.id, day: DAY, went: true, ref: 'ARC-778', proof: 'x', check: null })).toMatch(/for \$212\.40/);
+  });
+  it('still takes one COD for two MODs at the same amount, or an amount home office said it covers', () => {
+    const r = ready(); r.d.go(sent(r.id, 'arc')); const two = second(r, 21_240); r.d.go(sent(two, 'arc')); expect(codNow(r.d.item(two))!.ref).toBe('ARC-778');
+    const s = ready(); s.d.go(sent(s.id, 'arc')); s.d.go(ask(s.id, s.p, { amount: 9_900 })); s.d.go(letter(s.id, { amount: 9_900 })); s.d.go({ do: 'modCodAgain', id: s.id, day: DAY, stands: true, proof: 'Policy Issue said so' });
+    const three = second(s, 9_900); s.d.go(sent(three, 'arc'));
+    for (const id of [s.id, three]) { s.d.go(draft(id, suggestNote(s.d.item(id)))); expect(s.d.next(id).next).toBe('note'); }
+  });
+  it('holds both notes when a clash got in another way, such as an undo', () => {
+    const r = ready(); r.d.go(sent(r.id, 'arc')); const two = second(r, 9_900); r.d.go(sent(two, 'arc', { ref: 'ARC-900' })); r.d.doc.items[two].mod!.sent[0].ref = 'ARC-778';
+    for (const id of [r.id, two]) { r.d.go(draft(id, suggestNote(r.d.item(id)))); expect(r.d.next(id)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/ARC-778 is also saved on MOD/)] }); expect(r.d.no(sent(id, 'note'))).toMatch(/also saved on MOD/); }
+    expect(r.d.item(r.id).mod!.sent).toHaveLength(1);
+  });
+});
+
+describe('a MOD is tracked once', () => {
+  const edit = (id: string, x: Partial<Of<'itemEdit'>> = {}): Command => ({ do: 'itemEdit', id, text: 'Rated', ref: '20418', due: '2027-01-20', insuredId: WARREN, ...x });
+  it('an edit can\u2019t give it a number already tracked for the policy', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), one = mod(d, p, { ref: 'M 20418' }), two = mod(d, p, { ref: '20500' });
+    for (const ref of ['M 20418', 'm  20418']) expect(d.no(edit(two, { ref }))).toMatch(/already tracked for this policy/);
+    expect(d.no({ do: 'item', kind: 'mod', insuredId: WARREN, policyId: p, who: '', ref: 'm  20418', text: 'x', opened: null, due: null })).toMatch(/already tracked/);
+    expect(d.no(edit(two, { ref: '20501' }))).toBeNull(); expect(d.no(edit(one, { ref: 'M 20418', text: 'New words' }))).toBeNull();
+    const other = mod(d, policy(d, 'DEMO-0116'), { ref: '20500' }); expect(d.no(edit(other, { ref: 'M 20418' }))).toBeNull();   // another policy
+  });
+  it('nor can giving it to a person who already has it', () => {
+    const d = desk(), one = mod(d, null), two = mod(d, null, { insuredId: NORA }); expect(d.no(edit(two))).toMatch(/already tracked/); expect(d.no(edit(two, { ref: '20501' }))).toBeNull(); expect(d.item(one).insuredId).toBe(WARREN);
+  });
+  it('two saved alike before can still have their words and dates corrected', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), two = (mod(d, p), mod(d, p, { ref: '20500' })); d.doc.items[two].ref = '20418'; expect(d.no(edit(two, { due: '2027-01-22' }))).toBeNull();
+  });
+});
+
+describe('a note draft belongs to what it was written for', () => {
+  const NOTE = { need: 'note', amount: null } as const;
+  it('is held after the policy goes to another person, and kept', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { mod: NOTE }); d.go(letter(id, NOTE)); d.go(draft(id, 'Warren confirmed his address')); expect(d.next(id).next).toBe('note');
+    d.go({ do: 'policyLink', id: p, insuredId: NORA }); d.go(letter(id, { ...NOTE, insured: 'Nora Quill' }));
+    expect(d.next(id)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/written for policy DEMO-0115, Warren Ashby/)] }); expect(d.no(sent(id, 'note'))).toMatch(/Write it again/);
+    expect(d.no(draft(id, 'Warren confirmed his address'))).toMatch(/still the note from before/); expect(d.item(id).mod!.draft).toMatch(/Warren/);
+    d.go(draft(id, 'Nora confirmed her address')); expect(d.next(id).next).toBe('note'); expect(d.item(id).past.at(-1)!.what).toMatch(/Earlier note.*Warren Ashby.*Warren confirmed his address/);
+    d.go(sent(id, 'note')); expect(d.item(id).mod!.sent[0].text).toBe('Nora confirmed her address'); expect(readDoc(JSON.parse(JSON.stringify(d.doc)))).not.toBeNull();
+  });
+  it('is held after the amount changes, also when the COD still stands', () => {
+    const { d, p, id } = ready(); d.go(sent(id, 'arc')); d.go(draft(id, suggestNote(d.item(id)))); expect(d.next(id).next).toBe('note');
+    d.go(ask(id, p, { amount: 9_900 })); d.go(letter(id, { amount: 9_900 })); d.go({ do: 'modCodAgain', id, day: DAY, stands: true, proof: 'Policy Issue said it covers it' });
+    expect(d.next(id)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/\$212\.40\. Write it again/)] }); expect(d.no(sent(id, 'note'))).toMatch(/Write it again/);
+    d.go(draft(id, 'Confirmation ARC-778. Amount due $212.40.')); expect(d.no(sent(id, 'note'))).toBeTruthy();
+  });
+  it('can\u2019t be written again with only the old amount in it', () => {
+    const { d, p, id } = ready(); d.go(sent(id, 'arc')); d.go(ask(id, p, { amount: 9_900 })); d.go(letter(id, { amount: 9_900 })); d.go({ do: 'modCodAgain', id, day: DAY, stands: true, proof: 'Policy Issue said it covers it' });
+    d.go(draft(id, 'ARC-778 in for $212.40')); expect(d.next(id).holds).toEqual(['The note says $212.40. The amount due is now $99.']);
+    d.go(draft(id, 'ARC-778 went in for $212.40. It covers the $99 due')); expect(d.next(id).next).toBe('note'); d.go(draft(id, suggestNote(d.item(id)))); expect(d.item(id).mod!.draft).toContain('$99'); expect(d.next(id).next).toBe('note');
+  });
+  it('is held for another policy too, and counts again if everything goes back', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { mod: NOTE }), p2 = policy(d, 'DEMO-0116'); d.go(letter(id, NOTE)); d.go(draft(id, 'Address confirmed'));
+    d.go(ask(id, p2, NOTE)); d.go(letter(id, { ...NOTE, policy: 'DEMO-0116' })); expect(d.next(id).next).toBe('draft'); d.go(ask(id, p, NOTE)); d.go(letter(id, NOTE)); expect(d.next(id).next).toBe('note');
+  });
+  it('can keep its words after only the MOD number was corrected, once he saves it again', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { mod: NOTE }); d.go(letter(id, NOTE)); d.go(draft(id, 'Address confirmed'));
+    d.go({ do: 'itemEdit', id, text: 'Rated', ref: '20999', due: '2027-01-20', insuredId: WARREN }); d.go(letter(id, { ...NOTE, ref: '20999' })); expect(d.next(id).next).toBe('draft');
+    d.go(draft(id, 'Address confirmed')); expect(d.next(id).next).toBe('note'); expect(d.no(draft(id, 'Address confirmed'))).toBe('Nothing changed.');
+  });
+  it('one saved before this was kept has to be written again, and its document still opens', () => {
+    const { d, id } = ready(); d.go(sent(id, 'arc')); d.go(draft(id, suggestNote(d.item(id)))); delete d.doc.items[id].mod!.drafted;
+    expect(readDoc(JSON.parse(JSON.stringify(d.doc)))).not.toBeNull(); expect(draftStale(d.item(id))).toBe(true); expect(d.next(id).next).toBe('draft');
+    d.go(draft(id, 'Confirmation ARC-778')); expect(d.next(id).next).toBe('note');
   });
 });
 

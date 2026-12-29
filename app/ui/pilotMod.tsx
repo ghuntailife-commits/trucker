@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { dayPlus, dayText, usd } from '../../src/productionPilot/basics';
 import type { Item } from '../../src/productionPilot/doc';
-import { astray, codNow, letterHolds, missingFor, modNow, nameOn, NEEDS, noteDone, ownerOf, ownerText, owns, stepped, suggestNote, unsettled, WHERE, type Cod, type Need, type Step } from '../../src/productionPilot/mod';
+import { astray, codNow, draftStale, letterHolds, missingFor, modNow, nameOn, NEEDS, noteDone, ownerOf, ownerText, owns, stepped, suggestNote, unsettled, WHERE, type Cod, type Need, type Step } from '../../src/productionPilot/mod';
 import { policiesOf } from '../../src/productionPilot/view';
 import { useDraft } from './pilotDraft';
 import { amount, Field, itemNow, itemSlice, NeedPick, OWED, Quick, type P, type Say } from './pilotForms';
@@ -24,7 +24,7 @@ export function ModSteps({ desk, item: i, say }: { desk: PilotDesk; item: Item; 
     { id: 'letter', on: matched, label: 'Letter checked', says: m!.letter ? (matched ? `Policy ${m!.letter.policy}, ${m!.letter.insured}${m!.letter.amount != null ? `, ${usd(m!.letter.amount)} due` : ''}` : 'Doesn\u2019t match yet') : 'Compare it with this MOD', edit: m!.letter && live && !lost ? 'letter' as const : null },
     ...(cod ? [{ id: 'cod', on: !!arc || lost?.step === 'arc' || now.next === 'arc', label: 'Ready to submit', says: check?.accepted ? `${check.who || 'Client'} accepted ${usd(check.amount)}${check.callDay ? ` on ${dayText(check.callDay)}` : ''}` : arc && !check ? 'Done before this letter' : 'Pending in AWS, client accepted', edit: check && live && !lost && !arc && !stray.length ? 'cod' as const : null },
       { id: 'arc', on: !!arc && now.next !== 'amount', label: 'COD submitted in ARC', says: arc ? `${dayText(arc.day)}, confirmation ${arc.ref}${arc.stands ? `. Also covers ${usd(arc.stands.amount)}` : ''}` : stray.some(s => s.step === 'arc') ? 'Say which one it was for' : 'Needs its confirmation number', edit: arc && live && !lost && matched && now.next !== 'amount' ? 'again' as const : null }] : []),
-    { id: 'note', on: !!note, label: 'Note added in Impact', says: note ? `${dayText(note.day)}` : stray.some(s => s.step === 'note') ? 'Say which one it was for' : m!.draft ? 'Draft saved' : cod ? 'Names the ARC confirmation' : 'Your answer to the MOD', edit: m!.draft && live && !lost && now.next === 'note' ? 'draft' as const : null },
+    { id: 'note', on: !!note, label: 'Note added in Impact', says: note ? `${dayText(note.day)}` : stray.some(s => s.step === 'note') ? 'Say which one it was for' : m!.draft ? (draftStale(i) ? 'Write it again' : 'Draft saved') : cod ? 'Names the ARC confirmation' : 'Your answer to the MOD', edit: m!.draft && live && !lost && now.next === 'note' ? 'draft' as const : null },
     { id: 'answer', on: false, label: 'Home office answer', says: 'Only this closes the MOD', edit: null },
   ];
   const cur = { letter: 'letter', fix: 'letter', cod: 'cod', arc: 'arc', moved: stray[0]?.step ?? '', amount: 'arc', draft: 'note', note: 'note', wait: 'answer', find: lost?.step ?? '', ask: '', hand: '', done: '' }[now.next];
@@ -46,7 +46,7 @@ export function ModSteps({ desk, item: i, say }: { desk: PilotDesk; item: Item; 
       {now.next === 'cod' && <button className="btn primary sm" onClick={() => setOpen({ what: 'cod' })}>COD checklist</button>}
       {now.next === 'arc' && <button className="btn primary sm" onClick={() => setOpen({ what: 'sent', step: 'arc', late: false })}>I submitted it in ARC</button>}
       {now.next === 'amount' && <button className="btn primary sm" onClick={() => setOpen({ what: 'again' })}>What did home office say?</button>}
-      {now.next === 'draft' && <button className="btn primary sm" onClick={() => setOpen({ what: 'draft' })}>{m!.draft ? 'Edit the note' : 'Write the note'}</button>}
+      {now.next === 'draft' && <button className="btn primary sm" onClick={() => setOpen({ what: 'draft' })}>{!m!.draft ? 'Write the note' : draftStale(i) ? 'Write it again' : 'Edit the note'}</button>}
       {now.next === 'note' && <><button className="btn primary sm" onClick={() => setOpen({ what: 'sent', step: 'note', late: false })}>I added it in Impact</button><button className="btn sm" onClick={() => void copy()}>Copy the note</button></>}
       {late && <button className="linkish" onClick={() => setOpen({ what: 'sent', step: late, late: true })}>I already {late === 'arc' ? 'submitted the COD' : 'added the note'}</button>}</div>}
     {(now.next === 'arc' || now.next === 'note') && <p className={c.hint}>Go to {WHERE[now.next]}.</p>}
@@ -104,7 +104,8 @@ function CodForm({ desk, item, onClose, say }: M) {
 }
 
 function DraftForm({ desk, item, onClose, say }: M) {
-  const [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), now: l => ({ txt: l.doc.items[item.id].mod?.draft ?? '' }), about: itemNow(item.id), labels: { txt: 'The note' }, show: plain }, { txt: item.mod!.draft || suggestNote(item) }), arc = item.mod!.need === 'cod' ? codNow(item) : null;
+  const read = (i: Item) => (draftStale(i) ? '' : i.mod?.draft ?? '');   // a note for other details is never the starting point
+  const [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), now: l => ({ txt: read(l.doc.items[item.id]) }), about: itemNow(item.id), labels: { txt: 'The note' }, show: plain }, { txt: read(item) || suggestNote(item) }), arc = item.mod!.need === 'cod' ? codNow(item) : null;
   return <Quick desk={desk} draft={draft} title="Note for Impact" button="Save the note" onClose={onClose} say={say} note={arc ? `A starting point from your COD. Keep confirmation ${arc.ref} in it.` : 'Answer exactly what the letter asks. Dispatch does not send it. You copy it into Impact.'} make={() => (f.txt.trim() ? { do: 'modDraft', id: item.id, text: f.txt } : 'Write the note.')}>
     <Field label="Your note" wide>{id => <textarea id={id} data-first rows={6} maxLength={1500} value={f.txt} onChange={e => setF({ txt: e.target.value })} />}</Field></Quick>;
 }

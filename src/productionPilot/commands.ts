@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { dayText, isDay, isMonth, MAX_CENTS, monthText, same, usd } from './basics';
 import { KINDS, labelOf, orphans, PARTS, STAGES, TAGS, hasData, type Credit, type Doc, type Item, type Kind, type Policy, type Report, type Stage, type Tag, type Track } from './doc';
 import { checkReport, lookalikes, monthView, type MonthView, type Warning } from './icm';
-import { amountMoved, astray, codNow, isRef, letterHolds, missingFor, nameOn, NEEDS, newWork, noteDone, ownerOf, ownerText, owns, refKey, stepped, unsettled, type ModWork, type Need, type Sent } from './mod';
+import { amountDue, amountMoved, astray, codNow, coversOf, draftStale, isRef, letterHolds, missingFor, nameOn, NEEDS, newWork, noteDone, ownerOf, ownerText, owns, refKey, sharedProof, stepped, tidy, unsettled, type ModWork, type Need, type Sent } from './mod';
 import type { Insured } from './sales';
 
 const text = (max: number) => z.string().trim().max(max), need = (max: number) => text(max).min(1), id = z.string().min(1).max(200);
@@ -150,9 +150,8 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (p && p.insuredId !== x.insuredId) no('That policy belongs to someone else, or is not confirmed yet.');
       if (!x.insuredId && !x.who) no('Say who it is for, so it can be matched later.');
       if (x.opened) past(x.opened, c, 'The opened date');
-      const twin = x.ref && Object.values(d.items).find(i => i.kind === x.kind && i.ref.toLowerCase() === x.ref.toLowerCase() && i.insuredId === x.insuredId && i.policyId === x.policyId);
       if (x.mod && x.kind !== 'mod') no('Only a MOD has steps.');
-      if (twin) no(`${KINDS[x.kind].label} ${x.ref} is already tracked for this policy. Open it instead.`);
+      noTwin(d, x);
       d.items[c.newId] = { id: c.newId, kind: x.kind, insuredId: x.insuredId, policyId: x.policyId, who: x.insuredId ? '' : x.who, ref: x.ref, text: x.text, opened: x.opened, due: x.due, state: 'open', at: c.now, reply: null, answer: null, listed: null, past: [], ...(x.mod ? { mod: newWork(x.mod) } : {}) } satisfies Item;
       return `Added ${KINDS[x.kind].label}${x.ref ? ` ${x.ref}` : ''} for ${x.insuredId ? nameFor(d, c, x.insuredId) : x.who}`;
     }
@@ -164,6 +163,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       }
       const next = { ...i, text: x.text, ref: x.ref, due: x.due, insuredId: x.insuredId, who: x.insuredId ? '' : i.who };
       if (same(next, i)) no('Nothing changed.');
+      if (tidy(next.ref) !== tidy(i.ref) || next.insuredId !== i.insuredId) noTwin(d, next, i.id);   // two already saved alike can still have their words and dates corrected
       d.items[x.id] = next; follow(d, next, c);
       return `Edited ${what(i)} for ${nameFor(d, c, x.insuredId)}`;
     }
@@ -203,8 +203,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (x.policyId && policy(d, x.policyId).insuredId !== i.insuredId) no('That policy belongs to someone else, or is not confirmed yet.');
       if (x.policyId && !i.insuredId) no('Say who this MOD is for first.');
       if (i.state === 'waiting' && m.need && (x.need !== m.need || x.amount !== m.amount)) no('This one is waiting on home office. If what they ask for changed, open it again first.');
-      const twin = x.policyId !== i.policyId && i.ref && Object.values(d.items).find(o => o.id !== i.id && o.kind === 'mod' && o.ref.toLowerCase() === i.ref.toLowerCase() && o.insuredId === i.insuredId && o.policyId === x.policyId);
-      if (twin) no(`MOD ${i.ref} is already tracked for this policy. Open it instead.`);
+      if (x.policyId !== i.policyId) noTwin(d, next, i.id);
       if (same(next, i)) no('Nothing changed.');
       d.items[i.id] = next; follow(d, next, c);
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${NEEDS[x.need].says.toLowerCase().replace('cod', 'COD').replace('rt99', 'RT99')}${x.amount != null ? `, ${usd(x.amount)} due` : ''}`;
@@ -227,8 +226,12 @@ function act(d: Doc, x: Command, c: Ctx): string {
     }
     case 'modDraft': {
       const i = modItem(d, x.id), m = work(i);
-      if (m.draft === x.text) no('Nothing changed.');
-      m.draft = x.text;
+      const stale = draftStale(i), was = m.drafted, due = amountDue(m), me = ownerOf(d, i, nameOn(d, i, c.people));
+      if (m.draft === x.text && !stale) no('Nothing changed.');
+      // a corrected MOD number can keep the same words. Another person, policy or amount can't
+      if (m.draft && m.draft === x.text && !(was && was.owner.policyId === i.policyId && was.owner.insuredId === i.insuredId && was.amount === due)) no(`That is still the note from before the details changed. Write it for ${ownerText(me)}.`);
+      if (m.draft && stale) i.past.push({ what: `Earlier note, never recorded as added${was ? ` (${ownerText(was.owner)})` : ''}: ${m.draft}`.slice(0, 500), day: c.today, at: c.now });
+      m.draft = x.text; m.drafted = x.text ? { owner: me, amount: due } : null;
       return `Saved the note draft for ${what(i)}, ${nameFor(d, c, i.insuredId)}`;
     }
     case 'modSent': {
@@ -240,10 +243,10 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (!arc && m.need === 'cod' && !had) no('Record the COD first. The note names its confirmation number.');
       if (arc && had) no(`ARC already confirmed this COD, number ${had.ref}. Only record another if home office asked for a new one.`);
       if (arc && x.sure && !isRef(x.ref)) no('Type the ARC confirmation number. If there isn\u2019t one, say you are not sure.');
-      if (arc && x.ref) otherCod(d, i, x.ref, i.policyId);
+      if (arc && x.ref) otherCod(d, i, x.ref, i.policyId, [amountDue(m)]);
       const skipped = missingFor(d, i, nameOn(d, i, c.people), x.step, x.day);
       if (skipped.length && !x.anyway) no(`Not ready yet. ${skipped[0]}`);
-      m.sent.push({ id: c.newId, step: x.step, round: m.round, day: x.day, state: x.sure ? 'sure' : 'unsure', ref: x.ref, text: arc ? '' : m.draft, amount: arc ? m.letter?.amount ?? m.amount : null, skipped, at: c.now, owner: ownerOf(d, i, nameOn(d, i, c.people)), moved: [], apart: null, found: null, stands: null, replaced: null });
+      m.sent.push({ id: c.newId, step: x.step, round: m.round, day: x.day, state: x.sure ? 'sure' : 'unsure', ref: x.ref, text: arc ? '' : m.draft, amount: arc ? amountDue(m) : null, skipped, at: c.now, owner: ownerOf(d, i, nameOn(d, i, c.people)), moved: [], apart: null, found: null, stands: null, replaced: null });
       if (!arc && x.sure) toWaiting(i, x.day, x.check, c);
       const late = skipped.length ? `. Recorded with ${skipped.length} ${skipped.length === 1 ? 'thing' : 'things'} still missing` : '';
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${arc ? (x.sure ? `COD submitted in ARC, confirmation ${x.ref}` : 'COD may have gone through, find out first') : x.sure ? 'note added in Impact, waiting on home office' : 'note may have saved, find out first'}${late}`;
@@ -253,7 +256,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (s.state !== 'unsure') no('That one is already settled.');
       if (x.day < s.day) no('That is before you did it.');
       if (x.went && arc && !isRef(x.ref)) no('Type the ARC confirmation number you found.');
-      if (x.went && arc) otherCod(d, i, x.ref, s.owner.policyId);
+      if (x.went && arc) otherCod(d, i, x.ref, s.owner.policyId, coversOf(s));
       s.state = x.went ? 'sure' : 'no'; s.found = { day: x.day, proof: x.proof, at: c.now }; if (x.went && arc) s.ref = x.ref;
       if (x.went && !arc && i.state === 'open' && s.round === i.mod!.round && owns(i, s) && !astray(i).length) toWaiting(i, s.day, x.check, c);
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: the ${arc ? 'COD' : 'note'} ${x.went ? 'did go through' : 'did not go through'}: ${x.proof}`;
@@ -267,10 +270,10 @@ function act(d: Doc, x: Command, c: Ctx): string {
       follow(d, i, c);   // never left waiting on someone else's step, even if an older version of the page moved it
       for (const s of lost) {
         if (!x.here) { s.apart = { day: x.day, proof: x.proof, at: c.now }; continue; }
-        if (s.step === 'arc') otherCod(d, i, s.ref, i.policyId, s);
+        if (s.step === 'arc') otherCod(d, i, s.ref, i.policyId, coversOf(s), s);
         s.moved.push({ from: s.owner, day: x.day, proof: x.proof, at: c.now }); s.owner = to;
       }
-      if (!x.here) { m.cod = null; m.draft = ''; }   // both were about the one before
+      if (!x.here) { m.cod = null; m.draft = ''; m.drafted = null; }   // both were about the one before
       follow(d, i, c);
       const which = lost.map(s => (s.step === 'arc' ? `COD ${s.ref}` : 'the note')).join(' and ');
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${which} ${x.here ? 'was for this MOD' : `stays with ${ownerText(lost[0].owner)}`}: ${x.proof}`;
@@ -281,7 +284,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (unsettled(i)) no('An earlier one may have gone through. Say what you found first.');
       if (x.day < s.day) no('That is before the COD.');
       if (x.stands && !amountMoved(i)) no('The amount has not changed, so the COD still counts.');
-      if (x.stands) s.stands = { day: x.day, proof: x.proof, amount: m.letter!.amount, at: c.now }; else { s.replaced = { day: x.day, proof: x.proof, at: c.now }; m.cod = null; m.draft = ''; }
+      if (x.stands) s.stands = { day: x.day, proof: x.proof, amount: m.letter!.amount, at: c.now }; else { s.replaced = { day: x.day, proof: x.proof, at: c.now }; m.cod = null; m.draft = ''; m.drafted = null; }
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.stands ? `COD ${s.ref} still counts for ${usd(m.letter!.amount)}` : `home office asked for a new COD in place of ${s.ref}`}: ${x.proof}`;
     }
     case 'match': {   // this sale owns that saved record
@@ -330,12 +333,16 @@ function follow(d: Doc, i: Item, c: Ctx) {
   if (!n || lost || unsettled(i) || amountMoved(i) || (i.mod!.need === 'cod' && !codNow(i)) || (i.mod!.letter && letterHolds(d, i, nameOn(d, i, c.people)).length)) return;
   toWaiting(i, n.day, null, c);
 }
-/** One ARC confirmation belongs to one policy, and to one COD. `mine`: the record being looked at. */
-function otherCod(d: Doc, i: Item, ref: string, policyId: string | null, mine?: Sent) {
-  const hit = (x: Item) => x.mod?.sent.find(s => s !== mine && s.step === 'arc' && s.state === 'sure' && refKey(s.ref) === refKey(ref) && (x.id === i.id || !policyId || s.owner.policyId !== policyId));
-  const own = hit(i), o = Object.values(d.items).find(x => x.id !== i.id && hit(x));
+/** The same thing is tracked once per person and policy. `mine`: the item being changed. */
+function noTwin(d: Doc, x: Pick<Item, 'kind' | 'ref' | 'insuredId' | 'policyId'>, mine?: string) {
+  if (x.ref && Object.values(d.items).some(o => o.id !== mine && o.kind === x.kind && tidy(o.ref) === tidy(x.ref) && o.insuredId === x.insuredId && o.policyId === x.policyId)) no(`${KINDS[x.kind].label} ${x.ref} is already tracked for this policy. Open it instead.`);
+}
+/** One ARC confirmation belongs to one policy, and to one COD for one amount. `mine`: the record being looked at. */
+function otherCod(d: Doc, i: Item, ref: string, policyId: string | null, covers: (number | null)[], mine?: Sent) {
+  const own = i.mod?.sent.find(s => s !== mine && s.step === 'arc' && s.state === 'sure' && refKey(s.ref) === refKey(ref)), o = sharedProof(d, i, ref, policyId, covers, mine);
   if (own) no(`Confirmation ${ref} is already saved here for ${ownerText(own.owner)}. A new COD has its own number.`);
-  if (o) no(`Confirmation ${ref} is already saved on ${what(o)} for another policy. Check the number.`);
+  if (o) no(o.why === 'policy' ? `Confirmation ${ref} is already saved on ${what(o.on)} for another policy. Check the number.`
+    : `Confirmation ${ref} is already saved on ${what(o.on)} for ${o.sent.amount == null ? 'no amount' : usd(o.sent.amount)}. This one is for ${covers[0] == null ? 'no amount' : usd(covers[0])}. Check which COD it is.`);
 }
 /** Home office asked for more. The letter, checklist and draft start over. What was sent stays, because it still happened. */
 function nextRound(i: Item, on: string, c: Ctx) {
