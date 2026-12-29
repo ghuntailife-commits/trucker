@@ -1693,7 +1693,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
       {remOpen && <MyRemindersDialog agentId={agent} agentName={me.name} texts={myTexts.texts} teamOn={t.team.autoReminders} turnedOn={!!me.autoRemind && !!me.twilioText}
         lists={[...new Set(d.contacts.map(c => c.list))].sort()} onSave={x => { myTexts.save(x); d0.say('Your reminders are saved.'); }} onClose={() => setRemOpen(false)} />}
-      {emailsOpen && <MyEmailsDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} words={myEmails.words} onSave={w => { myEmails.save(w); d0.say('Your emails are saved.'); }} onClose={() => setEmailsOpen(false)} />}
+      {emailsOpen && <MyEmailsDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} words={myEmails.words} onSave={async (w, base) => { await myEmails.save(w, base); d0.say('Your emails are saved.'); }} onClose={() => setEmailsOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
       {allOpen !== null && <AllSearch agents={t.team.agents.map(a => ({ id: a.id, name: a.name }))} start={allOpen} onClose={() => setAllOpen(null)}
