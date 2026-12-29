@@ -51,3 +51,7 @@ export function isClientQuestion(q: string, contacts: Contact[], agentId: string
   const named = distinctPeople(contactsInQuestion(q, contacts.map(c => ({ contact: c, agentId }))));
   return named.length > 0 && routeQuestion(q, true) === 'facts';
 }
+
+/** The same for an admin or manager, whose question may be about another agent's client: a fact question with a
+ * capitalized name in it ("What's Maria's draft date?"). Spotter looks the client up, within what the server allows. */
+export const namesClientFact = (q: string) => looksLikeClientFact(q) && /\b[A-Z][a-z]+/.test(q.trim().slice(1));

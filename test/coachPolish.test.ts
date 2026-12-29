@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isClientQuestion } from '../src/arc/clientAsk';
+import { isClientQuestion, namesClientFact } from '../src/arc/clientAsk';
 import { STAGE_PRACTICE } from '../src/coach/library';
 import { PRES_STAGES } from '../src/meet/present';
 import { BENCHMARKS } from '../src/coach/benchmarks';
@@ -18,6 +18,12 @@ describe('Coaching polish (2026-12-24)', () => {
     expect(isClientQuestion('How do I handle “I need to talk to my wife”?', book, 'a')).toBe(false);
     expect(isClientQuestion('What do I say to Maria about the price?', book, 'a')).toBe(false);
     expect(isClientQuestion("What's Maria's draft date?", [], 'a')).toBe(false);
+  });
+  it("sends an admin's or manager's question about another agent's client to Spotter", () => {
+    expect(namesClientFact("What's Dana's draft date?")).toBe(true);
+    expect(namesClientFact('How did my week go?')).toBe(false);
+    expect(namesClientFact('How do I handle “I need to talk to my wife”?')).toBe(false);
+    expect(namesClientFact('Where am I losing presentations?')).toBe(false);
   });
   it('has a practice line for every part of the presentation', () => {
     for (const st of PRES_STAGES) expect(STAGE_PRACTICE[st]?.length).toBeGreaterThan(20);

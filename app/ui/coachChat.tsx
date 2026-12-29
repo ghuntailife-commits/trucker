@@ -9,7 +9,7 @@ import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
 import { LIVE } from '../../src/live/supabase';
 import { askTheCoach, practice } from '../../src/live/coachClient';
-import { isClientQuestion, looksLikeClientFact } from '../../src/arc/clientAsk';
+import { isClientQuestion, namesClientFact } from '../../src/arc/clientAsk';
 import { SCENARIOS, randomName, type Scenario } from '../../src/coach/practice';
 
 type Msg = { from: 'me' | 'coach' | 'client' | 'debrief' | 'note'; text: string; quotes?: { quote: string; who?: string }[] };
@@ -25,7 +25,7 @@ function loadChat(agent: string): { msgs: Msg[]; prac: Prac | null } {
   } catch { return { msgs: [], prac: null }; }
 }
 
-export function CoachChat({ me, who, contacts = [], onSpotter }: { me: AgentSetting; who: string; contacts?: Contact[]; onSpotter?: (q: string) => void }) {
+export function CoachChat({ me, who, contacts = [], everyone = false, onSpotter }: { me: AgentSetting; who: string; contacts?: Contact[]; everyone?: boolean; onSpotter?: (q: string) => void }) {
   const agent = who === 'all' ? me.id : who;
   const [msgs, setMsgs] = useState<Msg[]>(() => loadChat(agent).msgs);
   const [q, setQ] = useState('');
@@ -75,8 +75,8 @@ export function CoachChat({ me, who, contacts = [], onSpotter }: { me: AgentSett
       return;
     }
     // a question about one of the agent's clients ("What's Maria's draft date?"): Spotter answers those now
-    // (the admin looking at another agent: Spotter searches the whole team, so a fact question with a name goes there too)
-    if (onSpotter && (agent === me.id ? isClientQuestion(t, contacts, agent) : looksLikeClientFact(t) && /\b[A-Z][a-z]+/.test(t.slice(1)))) {
+    // (an admin or manager may mean another agent's client, which this screen can't look up: a fact question with a name goes too)
+    if (onSpotter && ((agent === me.id && isClientQuestion(t, contacts, agent)) || (everyone && namesClientFact(t)))) {
       add({ from: 'note', text: 'That’s a question about a client, so Spotter is answering it from their presentations and calls.' });
       onSpotter(t); return;
     }

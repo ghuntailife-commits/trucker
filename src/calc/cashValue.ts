@@ -1,11 +1,11 @@
 /**
  * Cash value calculator for AIL whole life (George, 2026-12-16: "replicate the SaleBase cash value calculator").
  * Premiums come from the AIL 2025 Rate Book. Guaranteed cash values follow the standard nonforfeiture
- * (adjusted premium) method on the 2017 CSO nonsmoker ultimate table at 4.5%, which reproduces the rate book's
- * printed values to the dollar (tobacco users get the same values per $1,000; children use the composite table
- * until 18). Paid-up insurance = cash value / net single premium, rounded up per $1,000 like the rate book.
+ * (adjusted premium) method at 4.5% on the 2017 CSO ultimate tables: nonsmoker for non-tobacco, smoker for tobacco.
+ * The rate book prints separate values for each (pages 4 and 38-43) and this reproduces its adult cash values to the
+ * cent per $1,000. Children have one set of values: the composite table until 18, then nonsmoker. Paid-up insurance = cash value / net single premium, rounded up per $1,000 like the rate book.
  */
-import { Q_KID_F, Q_KID_M, Q_NS_F, Q_NS_M, RATES } from './cvData';
+import { Q_KID_F, Q_KID_M, Q_NS_F, Q_NS_M, Q_SM_F, Q_SM_M, RATES } from './cvData';
 
 export type Sex = 'M' | 'F';
 export type Mode = 'mbd' | 'md' | 'q' | 'a';
@@ -17,6 +17,7 @@ const RATE = 0.045, MAX_AGE = 121;
 
 const nums = (s: string) => s.split(' ').map(Number);
 const qTable = { M: [...nums(Q_KID_M), ...nums(Q_NS_M)], F: [...nums(Q_KID_F), ...nums(Q_NS_F)] }; // index = attained age 0..120
+const qSmoker = { M: [...nums(Q_KID_M), ...nums(Q_SM_M)], F: [...nums(Q_KID_F), ...nums(Q_SM_F)] }; // used from issue age 18 only
 
 type Rows = { jun: number[][]; adult: number[][] };
 const rows: Partial<Record<Plan, Rows>> = {};
@@ -51,9 +52,9 @@ export function modalPremium(annual: number, mode: Mode): number {
 export interface CvRow { year: number; age: number; paid: number; cv: number; pu: number }
 export interface CvResult { plan: Plan; rate: number; annual: number; premium: number; perYear: number; rows: CvRow[] }
 
-/** Guaranteed cash value and paid-up insurance per $1,000 at the end of each policy year. */
-export function valuesPer1000(age: number, sex: Sex): { cv: number[]; pu: number[] } {
-  const q = qTable[sex].slice(age, MAX_AGE); q[q.length - 1] = 1;
+/** Guaranteed cash value and paid-up insurance per $1,000 at the end of each policy year. Tobacco counts from issue age 18. */
+export function valuesPer1000(age: number, sex: Sex, tobacco: boolean): { cv: number[]; pu: number[] } {
+  const q = (tobacco && age >= 18 ? qSmoker : qTable)[sex].slice(age, MAX_AGE); q[q.length - 1] = 1;
   const v = 1 / (1 + RATE), n = q.length, A = new Array(n + 1).fill(0), ad = new Array(n + 1).fill(0);
   for (let t = n - 1; t >= 0; t--) { A[t] = v * (q[t] + (1 - q[t]) * A[t + 1]); ad[t] = 1 + v * (1 - q[t]) * ad[t + 1]; }
   const nlp = A[0] / ad[0], padj = (A[0] + 1.25 * Math.min(nlp, 0.04) + 0.01) / ad[0];
@@ -71,7 +72,7 @@ export function cashValues(o: { age: number; sex: Sex; tobacco: boolean; face: n
   const rate = ratePer1000(p.plan, o.age, o.sex, o.tobacco);
   if (rate == null) return { why: 'No rate in the rate book for that age.' };
   const annual = rate * o.face / 1000, premium = o.premium && o.premium > 0 ? o.premium : modalPremium(annual, o.mode), perYear = PER_YEAR[o.mode];
-  const { cv, pu } = valuesPer1000(o.age, o.sex), k = o.face / 1000;
+  const { cv, pu } = valuesPer1000(o.age, o.sex, o.tobacco), k = o.face / 1000;
   const out: CvRow[] = [];
   for (let t = 1; t < cv.length; t++) out.push({ year: t, age: o.age + t, paid: Math.round(premium * perYear * t * 100) / 100, cv: Math.round(cv[t] * k), pu: Math.round(pu[t] * k) });
   return { plan: p.plan, rate, annual, premium, perYear, rows: out };
