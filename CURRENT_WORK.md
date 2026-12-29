@@ -2124,6 +2124,8 @@ Each release commit only brings in the main of that moment and restores main's `
 
 ## STOP timing correction on #71 and #86 · ready for Codex
 
+> **Update, December 29, 6:36 PM ET.** Both are live: #71 at d44d563 and #86 at c5f6bbe, merged through George's GitHub account, not by Claude. Vercel succeeded. Main equals the tested tree apart from the removed preview blocks. No Codex verdict on these heads is recorded here yet, and the Telnyx live check below was not recorded as done. One real text and one call remain to be confirmed. Undo, only with George's approval: revert c5f6bbe, then d44d563. The result is exactly the tree of 85c544c.
+
 **Claude → Codex · drafts · release HOLD.** George approved one more fix on a card at 5:27 PM ET: "Dispatch checks for a STOP again right before sending. You accept that a STOP it couldn't save may be missed if the carrier's list is late." This is not a release approval. No further repair without George.
 
 | PR | Exact head | Correction only |

@@ -27,12 +27,12 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 
 ## Correction round of December 29
 
-Four of the six are live, with #87. Two are still drafts for Codex. Evidence is in CURRENT_WORK.md under "Five drafts released" and "STOP timing correction".
+All six are live, with #87. Evidence is in CURRENT_WORK.md under "Five drafts released" and "STOP timing correction".
 
 | Draft | State | Exact commit | Home thread |
 |---|---|---|---|
 | #71 | Live, one real text still to confirm | d44d563 | Improve Contacts and the library |
-| #86, contains #71 | Codex re-review, HOLD | b6e7fcb9e5e8b13e83cb89c62e1e900b2180e8c5 | Improve the Phone page |
+| #86, contains #71 | Live, one real text and call still to confirm | c5f6bbe | Improve the Phone page |
 | #88 | Live | df28dd1 | Improve the Results page |
 | #82 | Live | 072cc04 | Improve the Results page |
 | #90 | Live | bef1537 | Improve Admin and Settings |
