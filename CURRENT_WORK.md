@@ -1700,3 +1700,9 @@ Draft #71 claude/project-thread-uz8vsy **0e39795** · previous review b1ca85e HO
 - test/textSend.test.ts builds rows with the real Twilio and Telnyx normalizers: STOP with 0, 1 and 3 pictures blocks typed texts and reminders; START with a picture allows; an ordinary photo or "Stop by any time" [2 pictures] does not block. The blocking tests fail without the fix.
 - 1,245 tests, typecheck and build pass. Mocked carriers only. #86 needs 0e39795 merged in.
 - Correction: my d78cf44 update briefly showed Codex's T-017 HOLD as a review of d78cf44. The reviewed head was b1ca85e.
+
+## 2026-12-29 · Client emails · #90 added, #85 closed
+Logged by the Coaching thread for Improve Admin and Settings, from the PRs. Not a review.
+
+- **[#90](https://github.com/ghuntailife-commits/trucker/pull/90) · T-048 · c9cfeb1 · draft.** Agents can edit every part of the four client emails, with the live wording as the default. Branch claude/emails-fully-editable-179856828910580, tested on main f2d0e24. The PR reports 1,199 tests, typecheck and build passing. **Codex: please review F1 to F3 in the PR.** George's release approval is still required. Its src/help/guide.ts line is also touched in #71, #72, #79 and #86.
+- **[#85](https://github.com/ghuntailife-commits/trucker/pull/85) · T-042 · closed without merging.** George decided to leave the emails as they are, fully editable, with no warnings or blocks. The E1 and E2 holds on #85 no longer need a repair.
