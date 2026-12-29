@@ -40,7 +40,18 @@ describe('premium on a policy', () => {
     expect(policyLine(c.pos!.policies[0])).toContain('$50.35/mo');
     const facts = policyFacts(c, 0);
     expect(facts).toContain('premium 50.35/mo by bank draft');
-    expect(facts).toContain('premium 15.85/mo,');
+    expect(facts).toContain('monthly 15.85,');
     expect(facts).not.toContain('54.38');
+  });
+  it('leaves the list line and the AI brief as they were without a drafted amount', () => {
+    const facts = (p: PosPolicy) => policyFacts({ first: 'Ann', state: 'FL', notes: '', city: '', pos: { policies: [p] } } as unknown as Contact, 0);
+    const blank = pol('1', { ...billed, SpecialBilling: '50.35', AnnualBilling: '120' }), zero = pol('1', { ...billed, MonthlyBilling: '0.00', AnnualBilling: '120' });
+    expect(policyLine(blank)).not.toContain('/mo'); expect(facts(blank)).toContain('monthly , annual 120');
+    expect(policyLine(zero)).toContain('$0.00/mo'); expect(facts(zero)).toContain('monthly 0.00, annual 120');
+    expect(monthlyOf(blank)).toBe(10); // totals keep the annual fallback
+    const paid = pol('1', { ...draft, ...amounts, StatusCode: 'Reduced paid-up' });
+    expect(policyLine(paid)).toContain('$54.38/mo'); expect(facts(paid)).toContain('monthly 54.38');
+    const noDraft = pol('1', { ...draft, ...amounts, SpecialBilling: '0.00' });
+    expect(policyLine(noDraft)).toContain('$54.38/mo'); expect(facts(noDraft)).toContain('monthly 54.38');
   });
 });

@@ -3,7 +3,7 @@
 // Spotter, and lay out a plan for the call (adding coverage, ADB match) from the workshop and 50 Mil God's Way POS
 // material. Only policy facts go to Claude: no address, email, phone or full date of birth.
 import type { Contact } from '../rules/types';
-import { recordedOwner, insuredBriefs, ownerDisplay, lifeTotal, policiesFor, policyHistory, policyStatus, monthlyOf, isBankDraft, type PosPolicy } from './policy';
+import { recordedOwner, insuredBriefs, ownerDisplay, lifeTotal, policiesFor, policyHistory, policyStatus, draftedOf, type PosPolicy } from './policy';
 
 const first = (nm: string) => { const n = ownerDisplay(nm); return n.split(' ')[0] || ''; };
 
@@ -26,7 +26,7 @@ export function policyFacts(c: Contact, now = Date.now(),rules?:Rules): string {
       `Policy #${p.policyNumber}${p === main ? ' (MAIN)' : ''}: insured ${first(p.name)} age ${p.age}`,
       `status ${policyStatus(p)} (Stage ${f.Stage ?? ''}, StatusCode ${f.StatusCode ?? ''})`,
       `issued ${f.IssueDate ?? ''}, paid to ${f.Paidto ?? ''}, ${f.FormCode ?? ''} ${f.BillingMode ?? ''}, due day ${f.DueDay ?? ''}`,
-      `premium ${monthlyOf(p).toFixed(2)}/mo${isBankDraft(p) ? ' by bank draft' : ''}, annual ${f.AnnualBilling ?? ''}, loan value ${f.LoanValue ?? ''}, susp ${f.Susp ?? ''}, entry ${f.Entry ?? ''}`,
+      `${draftedOf(p) ? `premium ${draftedOf(p).toFixed(2)}/mo by bank draft` : `monthly ${f.MonthlyBilling ?? ''}`}, annual ${f.AnnualBilling ?? ''}, loan value ${f.LoanValue ?? ''}, susp ${f.Susp ?? ''}, entry ${f.Entry ?? ''}`,
       `owner ${recordedOwner(p)?first(recordedOwner(p)):"unrecorded"}, payer ${p.payer?first(p.payer):"unrecorded"}, beneficiary ${p.beneficiary ? first(p.beneficiary.split(/[\/&]/)[0]) : 'none'}`,
       `affiliation ${f.AffiliationName ?? ''}, written by ${f.AgentName && !/not available/i.test(f.AgentName) ? 'another agent' : 'unknown'}`,
       `plans: ${plans || 'none'}`,
