@@ -34,8 +34,8 @@ export const WORDS: WordDef[] = [
   { key: 'sale.checkin', email: 'sale', label: 'Check-in promise', shape: 'para', fields: F,
     def: 'I will reach out in 6 months to a year to check in and see if you want to increase your investment or adjust anything.', hint: 'Under the policy box (not on trial-only emails).' },
   { key: 'sale.details', email: 'sale', label: 'Policy details', shape: 'list', fields: F,
-    def: 'Pays out to your beneficiary once the claim is reviewed and approved, to help cover funeral and final expenses.\n' +
-      'Any amount remaining after final expenses is paid out to your family tax-free.\n' +
+    def: 'Pays out to your beneficiary to help cover funeral and final expenses, subject to the policy terms and claim review and approval.\n' +
+      'Any benefit that remains after final expenses is handled under the terms of the policy.\n' +
       'Your whole life policy builds cash value over time at a 4.5% interest rate, and you have the ability to borrow against the cash value of your policy if needed.' },
   { key: 'sale.ailplus', email: 'sale', label: 'Free benefits: AIL Plus', shape: 'line', fields: F,
     def: 'You should have received a text with a TCPA consent form to enroll in the AIL+ discount card, if you did not please reach out and let me know. Just download the AIL Plus app, and you will be able to see providers in your area that we work with where you can receive discounts!' },
@@ -79,17 +79,17 @@ export const WORDS: WordDef[] = [
   { key: 'meeting.subjectOptions', email: 'meeting', label: 'Subject (with coverage options)', shape: 'subject', fields: F, def: 'Meeting Key Points & Coverage Amounts' },
   { key: 'meeting.summary', email: 'meeting', label: 'Lead-in to the summary', shape: 'line', fields: F, def: 'Below is a summary of our discussion:', hint: 'Ends the opening paragraph.' },
   { key: 'meeting.foc', email: 'meeting', label: 'Freedom of Choice', shape: 'para', fields: F,
-    def: 'When someone passes away, the family often has to plan a funeral before the life insurance claim is finished. The Freedom of Choice Certificate is a form that helps with that step. It gives your family and the funeral home the contact information they need to verify your coverage, and it lets your beneficiary assign part of the benefit to the funeral home you choose.\n\n' +
-      'It is not extra insurance, it does not guarantee payment and it does not make the claim pay faster. It does not take the place of a death certificate or claim form, and any claim in the first two years of a policy is subject to investigation.' },
+    def: 'When someone passes away, the family often has to plan a funeral before the life insurance claim is finished. The Freedom of Choice Certificate is a form that helps with that step. It gives your beneficiary and the funeral home the contact information they need to verify the coverage, and your beneficiary can use it to assign eligible policy benefits to a funeral home.\n\n' +
+      'It is not extra insurance, it does not guarantee payment and it does not make the claim pay faster. It does not take the place of a death certificate or claim form, and any claim in the first two years of a policy is subject to investigation. All benefits are subject to the terms of the policy.' },
   { key: 'meeting.focList', email: 'meeting', label: 'Freedom of Choice points', shape: 'list', fields: F,
-    def: '**Your choice of funeral home:** The form can be used at funeral homes nationwide. A funeral home may accept it as payment once the claim has been reviewed and approved.\n' +
-      '**Only the amount you agree on:** Your beneficiary agrees on a price with the funeral director and writes that amount on the form. If the funeral costs less than the death benefit, the difference goes to your beneficiary.' },
+    def: '**Working with the funeral home:** A funeral home may accept an assignment of eligible policy benefits, subject to claim review and approval. It may also ask your beneficiary to complete its own form.\n' +
+      '**The amount assigned:** Your beneficiary agrees on a price with the funeral director and writes the amount to assign on the form. Any benefit that is not assigned is handled under the terms of the policy.' },
   { key: 'meeting.term', email: 'meeting', label: 'Term insurance box', shape: 'box', fields: F,
     def: 'Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.\n' +
-      'Statistics show term insurance pays out only about **1% of the time**, because most people outlive the policy term.\n' +
+      'It only pays if you pass away **while the coverage is in place**. If you outlive the term, the coverage ends.\n' +
       '*Like renting a home:* you pay monthly rent, but once the lease ends you don’t build equity or get any money back.' },
   { key: 'meeting.whole', email: 'meeting', label: 'Whole life box', shape: 'box', fields: F,
-    def: '**Guaranteed payout:** whole life is 100% guaranteed to pay out no matter how, when, or where you pass away.\n' +
+    def: '**Coverage for life:** whole life has no end date. The death benefit is payable upon your death regardless of how long you live, as long as the policy is in force, subject to its terms and claim review.\n' +
       '**Locked-in rates:** premiums are based on your age and health when you apply. Once locked in, your rate never goes up a single penny, so locking in your health now, before you move into a new age bracket, makes a real difference.\n' +
       '**Cash value & living benefits:** unlike term, whole life builds cash value (tax-deferred growth around 4.5% interest), similar to a savings or 401(k) component attached to a death benefit. You can access the cash value like a savings account, or borrow against it as a loan. When you stop working, the value of the policy can pay the premiums, so you no longer pay in and stay protected for the rest of your life.\n' +
       '*Like buying a home:* your monthly payments build equity, and eventually the policy is fully paid off. Most members end up making money on their policies after paying in for a number of years.' },
@@ -114,8 +114,8 @@ export const WORDS: WordDef[] = [
   { key: 'intro.permanent', email: 'intro', label: 'The permanent benefit', shape: 'para', fields: F,
     def: 'Beyond the no-cost benefits, you will have the option to lock in permanent coverage for your family. In our meeting I will show you how it works and what fits you best. A few highlights:' },
   { key: 'intro.permanentList', email: 'intro', label: 'Permanent benefit highlights', shape: 'list', fields: F,
-    def: '**Help with funeral costs:** with the Freedom of Choice Certificate, your family can assign part of the benefit to the funeral home they choose, to be paid once the claim is approved.\n' +
-      '**Whole life, not term:** term coverage expires, and only about 1% of term policies ever pay out. Whole life never expires, your rate is locked in for life, and it builds cash value you can use while you’re living.\n' +
+    def: '**Help with funeral costs:** with the Freedom of Choice Certificate, your beneficiary can assign eligible policy benefits to a funeral home that accepts the assignment, subject to claim review and approval.\n' +
+      '**Whole life, not term:** term coverage only pays if you pass away during the term. Whole life has no end date while the policy is in force, your rate is locked in for life, and it builds cash value you can use while you’re living.\n' +
       '**Fully yours:** you control how much you pay in, how much coverage you have, and when you use the cash value.' },
   { key: 'intro.letter', email: 'intro', label: 'Meeting letter line', shape: 'para', fields: F,
     def: 'I have also attached the letter that went out about this meeting.', hint: 'Only when a meeting letter is attached.' },

@@ -27,7 +27,7 @@ describe('my emails', () => {
     // a saved version is kept word for word, so an old promise stays until that agent changes it
     const own = buildFollowUp({ ...meeting, words: cleanMyEmails({ 'meeting.focList': '**My point:** paid in 24 to 72 hours' }) }, sig, 0);
     expect(own.html).toContain('<b>My point:</b> paid in 24 to 72 hours');
-    expect(own.html).not.toContain('Your choice of funeral home');
+    expect(own.html).not.toContain('Working with the funeral home');
     expect(own.html).toContain('it does not guarantee payment');
   });
   it('keeps only real changes', () => {

@@ -13,6 +13,8 @@ import { Dialog } from './shared';
 import { SignatureDialog, loadSignature, num } from './followUpEmail';
 import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard';
 import { useEditableEmail } from './emailEdit';
+import { ClaimReview } from './claimReview';
+import type { ClaimWarning } from '../../src/email/claims';
 
 const TZ = 'America/New_York';
 const blankTier = (name: string): Tier => ({ name, whole: 0, extra: 0, extraKind: 'adb', monthly: 0 });
@@ -93,14 +95,16 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
   const setTier = (i: number, k: keyof TierText, v: string) => setTiers(ts => ts.map((t, j) => (j === i ? { ...t, [k]: v } : t)));
   const tidy = (i: number, k: 'whole' | 'extra' | 'monthly') => setTiers(ts => ts.map((t, j) => { if (j !== i) return t; const n = num(t[k]); return { ...t, [k]: k === 'monthly' ? (n ? String(Math.round(n * 100) / 100) : t[k]) : (n ? fmt(n) : t[k]) }; }));
 
-  const send = async (test: boolean) => {
+  const [review, setReview] = useState<ClaimWarning[]>([]);
+  const send = async (test: boolean, reviewed: ClaimWarning[] = []) => {
     if (!sig || (test ? testProblems : problems).length) return;
-    setErr(''); setReconnect(false); setBusy(test ? 'Sending a test to you…' : 'Sending…');
+    setErr(''); setReview([]); setReconnect(false); setBusy(test ? 'Sending a test to you…' : 'Sending…');
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, html: ed.html(), signature: sig, card: bcard.attach ? bcard.card : undefined, test }) });
-      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, card: bcard.attach ? bcard.card : undefined, test, reviewed: reviewed.map(w => w.quote) }) });
+      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string; review?: ClaimWarning[] };
+      if (r.status === 409 && j.review?.length) { setReview([...reviewed, ...j.review]); return; }
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
       onSent(`Emailed: "${j.subject}" to ${to.trim()}`, to.trim());
@@ -160,6 +164,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
         <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
+    {review.length > 0 && <ClaimReview items={review} busy={!!busy} onFix={() => setReview([])} onSend={() => void send(false, review)} />}
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
     {sent && <p className="okline">{sent}</p>}
     <div className="bar">

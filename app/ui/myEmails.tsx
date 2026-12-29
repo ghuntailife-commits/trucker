@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buildFollowUp, type FollowUp, type Signature } from '../../src/email/followUp';
 import { EMAIL_KINDS, FIELD_HINT, WORD, WORDS, isMine, type EmailId, type MyEmails } from '../../src/email/words';
+import { claimWarnings } from '../../src/email/claims';
 import { formsBody } from '../../src/forms/fill';
 import { QFORMS } from '../../src/forms/questionnaires';
 import { loadSignature } from './followUpEmail';
@@ -75,6 +76,7 @@ export function MyEmailsDialog({ agent, agentName, agentEmail, words, onSave, on
           : <textarea rows={w.shape === 'line' || w.shape === 'para' ? 5 : 9} value={cur} onChange={e => setCur(e.target.value)} aria-label={w.label} />}
         <div className="chips"><span className="hint">Add:</span>{w.fields.map(f => <button key={f} className="chip" title={FIELD_HINT[f]} onClick={() => insert(f)}>{`{${f}}`}</button>)}
           <span className="hint">{shapeHint}{w.shape !== 'subject' && w.shape !== 'plain' ? ' **bold**, *italics*.' : ''}</span></div>
+        {w.email !== 'forms' && claimWarnings(cur).map(c => <p key={c.quote} className="warnline">&ldquo;{c.quote}&rdquo; {c.why}</p>)}
         <div className="bar"><span className="muted" />
           {changed(sel) && <button className="linkish" onClick={() => setEdits(e => { const n = { ...e }; delete n[sel]; return n; })}>Back to the standard</button>}
         </div>

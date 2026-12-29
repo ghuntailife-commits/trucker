@@ -12,6 +12,8 @@ import { Dialog } from './shared';
 import { SignatureDialog, loadSignature } from './followUpEmail';
 import { signoffFor } from './meetingEmail';
 import { useEditableEmail } from './emailEdit';
+import { ClaimReview } from './claimReview';
+import type { ClaimWarning } from '../../src/email/claims';
 
 const TZ = 'America/New_York';
 /** "on Thursday at 6pm" from the booked time, or '' when nothing is booked. */
@@ -69,14 +71,16 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
   const preview = built ? built.html.replace(/cid:siglogo/g, '/email/logo.png').replace(/cid:sigphoto/g, sig?.photo ?? '') : '';
   const ed = useEditableEmail(preview, sig?.photo);
 
-  const send = async (test: boolean) => {
+  const [review, setReview] = useState<ClaimWarning[]>([]);
+  const send = async (test: boolean, reviewed: ClaimWarning[] = []) => {
     if (!sig || (test ? testProblems : problems).length) return;
-    setErr(''); setReconnect(false); setSent(''); setBusy(test ? 'Sending a test to you…' : 'Sending…');
+    setErr(''); setReview([]); setReconnect(false); setSent(''); setBusy(test ? 'Sending a test to you…' : 'Sending…');
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, html: ed.html(), signature: sig, certificate: useLetter && letter ? letter.b64 : undefined, test }) });
-      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, certificate: useLetter && letter ? letter.b64 : undefined, test, reviewed: reviewed.map(w => w.quote) }) });
+      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string; review?: ClaimWarning[] };
+      if (r.status === 409 && j.review?.length) { setReview([...reviewed, ...j.review]); return; }
       if (!r.ok) { setErr((j.error ?? `Could not send (${r.status})`).replace('The certificate has to be a PDF.', 'The meeting letter has to be a PDF.')); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
       onSent(`Emailed: "${j.subject}" to ${[to.trim(), cc.trim()].filter(Boolean).join(', ')}`, to.trim());
@@ -112,6 +116,7 @@ export function IntroEmailDialog({ agent, agentName, agentEmail, contact, onClos
         <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
+    {review.length > 0 && <ClaimReview items={review} busy={!!busy} onFix={() => setReview([])} onSend={() => void send(false, review)} />}
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
     {sent && <p className="okline">{sent}</p>}
     <div className="bar">

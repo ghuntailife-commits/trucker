@@ -17,6 +17,8 @@ import { BusinessCardDialog, EmailCardCheck, useEmailCard } from './businessCard
 import type { Contact } from '../../src/rules/types';
 import { money, tidyCoverage, tidyDay, tidyMonth, tidyMonthly } from '../../src/email/tidy';
 import { useEditableEmail } from './emailEdit';
+import { ClaimReview } from './claimReview';
+import type { ClaimWarning } from '../../src/email/claims';
 
 // ---------- signature ----------
 const sigKey = (agent: string) => `dispatch-sig-${agent}`;
@@ -175,14 +177,16 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
   const blankWarn = (sale ? hasAdd && saleCert === 'blank' : noCert === 'blank') && num(amount) > 0 && num(amount) !== BLANK_CERT_AMOUNT;
   const tooBig = file && file.size > 2.8 * 1024 * 1024;
 
-  const send = async (test: boolean) => {
+  const [review, setReview] = useState<ClaimWarning[]>([]);
+  const send = async (test: boolean, reviewed: ClaimWarning[] = []) => {
     if (!sig || (test ? testProblems : problems).length || tooBig) return;
-    setErr(''); setReconnect(false); setBusy(test ? 'Sending a test to you…' : 'Sending…');
+    setErr(''); setReview([]); setReconnect(false); setBusy(test ? 'Sending a test to you…' : 'Sending…');
     try {
       const { data } = await db().auth.getSession();
       const r = await fetch('/api/email/send', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, html: ed.html(), signature: sig, add: addReady(addP) ? addP : undefined, card: bcard.attach ? bcard.card : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test }) });
-      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string };
+        body: JSON.stringify({ email, html: ed.html(), signature: sig, add: addReady(addP) ? addP : undefined, card: bcard.attach ? bcard.card : undefined, certificate: needsCertFile && file ? await pdfToB64(file) : undefined, test, reviewed: reviewed.map(w => w.quote) }) });
+      const j = await r.json().catch(() => ({})) as { error?: string; reconnect?: boolean; to?: string; subject?: string; review?: ClaimWarning[] };
+      if (r.status === 409 && j.review?.length) { setReview([...reviewed, ...j.review]); return; }
       if (!r.ok) { setErr(j.error ?? `Could not send (${r.status})`); setReconnect(!!j.reconnect); return; }
       if (test) { setSent(`Test sent to ${j.to}. Check your inbox, then send it to ${first}.`); return; }
       onSent(`Emailed: "${j.subject}" to ${to.trim()}${cert === 'attach' || cert === 'blank' ? (sale && !hasAdd ? '' : ' with the AD&D certificate') : cert === 'link' && !(sale && !hasAdd) ? ' with the AD&D signing link' : ''}`, to.trim());
@@ -276,6 +280,7 @@ export function FollowUpEmailDialog({ agent, agentName, agentEmail, start, conta
         <iframe ref={ed.frame} title="Email preview (click to edit)" />
       </div>
     </div>
+    {review.length > 0 && <ClaimReview items={review} busy={!!busy} onFix={() => setReview([])} onSend={() => void send(false, review)} />}
     {err && <div className="warnbox"><p>{err}</p>{reconnect && <button className="btn sm" onClick={() => void connectGoogleCalendar()}>Connect Google</button>}</div>}
     {sent && <p className="okline">{sent}</p>}
     <div className="bar">
