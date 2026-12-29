@@ -16,8 +16,7 @@ export type SaleCert = 'attach' | 'blank' | 'later' | 'link';
 export type NoSaleCert = 'attach' | 'blank' | 'digital' | 'link';
 /** 'link': no certificate attached, the client signs it online at the agent's signing link (George, 2026-12-01). */
 export const okSignLink = (u: string | undefined) => /^https:\/\/[^\s"'<>]+$/.test(String(u ?? '').trim());
-const signLinkHtml = (u: string) => `<br><a href="${esc(u.trim())}" style="color:#00558C;font-weight:bold">Sign your AD&amp;D certificate here</a>`;
-const SIGN_P = 'Please use the link below to sign your AD&amp;D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it.';
+const signLinkHtml = (u: string, words: string) => `<br><a href="${esc(u.trim())}" style="color:#00558C;font-weight:bold">${words}</a>`;
 
 export interface SaleEmail { kind: 'sale'; /** the agent's own wording (My emails) */ words?: MyEmails; first: string; to: string; cc?: string; when: MetWhen; opening: string; coverage: string[];
   monthly: number; draftDay: string; startMonth?: string; trial: boolean;
@@ -71,15 +70,13 @@ const BOX = (bar: string, label: string, inner: string) =>
   `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 18px 0">\n<tr>\n<td width="4" bgcolor="${bar}" style="width:4px;font-size:0;line-height:0"> </td>\n` +
   `<td bgcolor="#F3F7FA" style="padding:14px 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;color:#1a1a1a">\n` +
   `<div style="font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C;margin:0 0 6px 0">${label}</div>\n${inner}\n</td>\n</tr>\n</table>`;
-const addLines = (amount: number) => {
-  const full = esc(dollars(amount)), half = esc(dollars(amount / 2));
-  return `<div style="margin:0 0 4px 0"><b>${full}</b> paid to the beneficiary of your choice if you pass away from an accident</div>\n` +
-    `<div style="margin:0 0 4px 0"><b>${full}</b> paid to you for the loss of both hands, both feet, sight in both eyes, or any combination of the two</div>\n` +
-    `<div style="margin:0"><b>${half}</b> paid to you for the loss of one hand, one foot, or sight in one eye</div>`;
-};
-const MORE = H('More About Us') + '\n' + P('<a href="https://e806.globelifeinsurance.com/about#historyofglobe" style="color:#00558C">Globe Life History</a><br><a href="https://e806.globelifeinsurance.com/globelifereviews#jbf" style="color:#00558C">Globe Life Reviews</a>', 28);
+/** A paragraph, heading, list or box the agent left out (My emails) takes its space with it. */
+const Pif = (t: string, mb = 20) => (t.trim() ? [P(t.trim(), mb)] : []);
+const Hif = (t: string) => (t ? [H(t)] : []);
+const ULif = (items: string[]) => (items.length ? [UL(items)] : []);
+const BOXif = (bar: string, label: string, inner: string) => (label || inner ? [BOX(bar, label, inner)] : []);
 /** Puts a link on its own line under the last paragraph. */
-const withLink = (ps: string[], link: string) => (ps.length ? [...ps.slice(0, -1), `${ps[ps.length - 1]}<br>${link}`] : [link]);
+const withLink = (ps: string[], link: string) => (!link ? ps : ps.length ? [...ps.slice(0, -1), `${ps[ps.length - 1]}<br>${link}`] : [link]);
 type Words = ReturnType<typeof emailWords>;
 /** Lines inside a colored box; a line that starts in italics (an analogy) is set in grey. */
 const boxLines = (lines: string[], gap: number) => lines.map((l, i) =>
@@ -112,23 +109,26 @@ const wrap = (inner: string) => `<div style="font-family:Arial,Helvetica,sans-se
 const thanksAlready = (s: string) => /^\s*(thank|it was (a|great)|great (speaking|talking|meeting)|pleasure)/i.test(s);
 
 export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
-  const hi = P(`${greeting(now)} ${esc(e.first.trim())},`, 16);
   const end = signatureHtml(sig);
-  const W = emailWords(e.words, { first: e.first.trim(), agent: sig.name });
+  const W = emailWords(e.words, { first: e.first.trim(), agent: sig.name, greeting: greeting(now) });
+  const hi = Pif(W.line(`${e.kind}.greet`), 16);
+  const addBox = (k: 'sale' | 'nosale', bar: string, amount: number) =>
+    BOXif(bar, W.line(`${k}.addTitle`), boxLines(W.items(`${k}.addLines`, { amount: dollars(amount), half: dollars(amount / 2) }), 4));
+  const more = (k: 'sale' | 'nosale') => [...Hif(W.line(`${k}.moreTitle`)), ...W.paras(`${k}.more`).map((t, i, a) => P(t, i === a.length - 1 ? 28 : 20))];
   const subj = (key: string) => W.text(key).replace(/\s+/g, ' ').trim() || 'Following up';
   if (e.kind === 'nosale') {
     const certPs = W.paras(e.cert === 'link' ? 'nosale.certLink' : e.cert === 'digital' ? 'nosale.certDigital' : 'nosale.cert');
-    if (e.cert === 'link') certPs[certPs.length - 1] = `${certPs[certPs.length - 1] ?? ''}${signLinkHtml(e.signLink ?? '')}`;
+    if (e.cert === 'link') certPs[Math.max(0, certPs.length - 1)] = `${certPs[certPs.length - 1] ?? ''}${signLinkHtml(e.signLink ?? '', W.line('nosale.signLabel'))}`;
     const ps = (list: string[], mb = 20) => list.map(t => P(t, mb));
-    const html = wrap([hi,
-      P(`${e.opening?.trim() ? esc(e.opening.trim()) : W.line('nosale.thanks', { when: e.when })} ${W.line('nosale.intro', { group: e.group.trim() || 'your union' })}`, 16),
-      BOX('#00558C', 'Your AD&amp;D Benefit &ndash; Activated', addLines(e.amount)),
+    const html = wrap([...hi,
+      ...Pif(`${e.opening?.trim() ? esc(e.opening.trim()) : W.line('nosale.thanks', { when: e.when })} ${W.line('nosale.intro', { group: e.group.trim() || 'your union' })}`, 16),
+      ...addBox('nosale', '#00558C', e.amount),
       ...ps(certPs),
-      H('AIL Plus Discount Card'), ...ps(W.paras('nosale.ailplus')),
-      H('Will Kit'), ...ps(W.paras('nosale.will')),
-      ...(e.childKit ? [H('Child Safe Kit'), ...ps(W.paras('nosale.childKit'))] : []),
+      ...Hif(W.line('nosale.ailplusTitle')), ...ps(W.paras('nosale.ailplus')),
+      ...Hif(W.line('nosale.willTitle')), ...ps(W.paras('nosale.will')),
+      ...(e.childKit ? [...Hif(W.line('nosale.childTitle')), ...ps(W.paras('nosale.childKit'))] : []),
       ...ps(W.paras('nosale.close')),
-      MORE, end].join('\n'));
+      ...more('nosale'), end].join('\n'));
     const attachments: Attachment[] = [
       ...(e.cert === 'attach' ? [{ file: 'upload' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : e.cert === 'blank' ? [{ file: 'add-certificate-blank.pdf' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : []),
       { file: 'ail-plus-small.pdf', filename: 'AIL Plus.pdf', mime: PDF },
@@ -139,7 +139,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   }
 
   if (e.kind === 'meeting') return buildMeeting(e, hi, end, sig, W, subj);
-  if (e.kind === 'intro') return buildIntro(e, end, sig, now, W, subj);
+  if (e.kind === 'intro') return buildIntro(e, hi, end, sig, W, subj);
 
   // sale
   const when = e.when;
@@ -147,48 +147,39 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const day = ordinal(e.draftDay);
   const first = thanksAlready(opening) ? opening : `${W.line('sale.thanks', { when })} ${opening}`;
   const sp = e.spouse && e.spouse.first.trim() ? e.spouse : null;
-  const spName = sp ? esc(sp.first.trim()) : '';
+  const spouse = sp ? sp.first.trim() : '';
   const anyStd = !e.trial || (!!sp && !sp.trial), allTrial = e.trial && (!sp || sp.trial);
-  const UW = 'will go through some additional underwriting before a final decision is made';
-  const intro = sp ? (
-    e.trial && sp.trial ? `${first} Your applications have been submitted and ${UW}. No payment will be drafted while they are being reviewed, and I will reach out as soon as I have an update. Below are the details on the policies we applied for ${when}:`
-    : e.trial ? `${first} ${spName}&rsquo;s policy is in place, and you are both in full control of your coverage. Your application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
-    : sp.trial ? `${first} Your policy is in place, and you are in full control of it. ${spName}&rsquo;s application has been submitted and ${UW}. No payment will be drafted for it while it is being reviewed, and I will reach out as soon as I have an update. Below are the details on both policies from ${when}:`
-    : `${first} You are both in full control of these policies and can adjust them as needed. Feel free to reach out with any concerns or questions as I will be your agent going forward - never hesitate to reach out to me. Below are the details on the policies we set up ${when}:`)
-    : `${first} ${W.line(e.trial ? 'sale.introTrial' : 'sale.intro', { when })}`;
-  const pay = e.trial
-    ? `<b>Payment:</b> Once approved, a total of ${esc(dollars(e.monthly))}/month, drafted on the ${esc(day)} of each month`
-    : `<b>Payment:</b> Total of ${esc(dollars(e.monthly))}/month. Your first premium will draft within the next 1-5 business days, and after that it will be drafted on the ${esc(day)} of each month${e.startMonth?.trim() ? ` starting in ${esc(e.startMonth.trim())}` : ''}.`;
+  const introKey = !sp ? (e.trial ? 'sale.introTrial' : 'sale.intro')
+    : e.trial && sp.trial ? 'sale.introBothTrial' : e.trial ? 'sale.introClientTrial' : sp.trial ? 'sale.introSpouseTrial' : 'sale.introBoth';
+  const intro = `${first} ${W.line(introKey, { when, spouse })}`;
+  const pay = W.line(e.trial ? 'sale.payTrial' : 'sale.pay', { monthly: dollars(e.monthly), day, starting: e.startMonth?.trim() ? `starting in ${e.startMonth.trim()}` : '' });
+  const payLine = (t: string) => (t ? `<div style="margin:10px 0 0 0">${t}</div>` : '');
   const lines = e.coverage.map(c => c.trim()).filter(Boolean).map(c => `<div style="font-size:16px;line-height:25px;font-weight:bold">${esc(c)}</div>`).join('\n');
-  const policy = BOX('#00558C', e.trial ? 'Your Application' : 'Your Policy', `${lines}\n<div style="margin:10px 0 0 0">${pay}</div>`);
+  const policy = BOX('#00558C', W.line(e.trial ? 'sale.policyTitleTrial' : 'sale.policyTitle'), `${lines}\n${payLine(pay)}`);
   const spLines = sp ? sp.coverage.map(c => c.trim()).filter(Boolean).map(c => `<div style="font-size:16px;line-height:25px;font-weight:bold">${esc(c)}</div>`).join('\n') : '';
-  const spPay = !sp ? '' : sp.trial
-    ? `<b>Payment:</b> Once approved, ${esc(dollars(sp.monthly))}/month, drafted on the ${esc(day)} of each month`
-    : `<b>Payment:</b> ${esc(dollars(sp.monthly))}/month${e.trial ? '. The first premium will draft within the next 1-5 business days, and after that' : ','} drafted on the ${esc(day)} of each month.`;
-  const spBox = sp ? [BOX('#00558C', `${spName}&rsquo;s ${sp.trial ? 'Application' : 'Policy'}`, `${spLines}\n<div style="margin:10px 0 0 0">${spPay}</div>`)] : [];
+  const spPay = !sp ? '' : W.line(sp.trial ? 'sale.spPayTrial' : e.trial ? 'sale.spPayFirst' : 'sale.spPay', { spouse, monthly: dollars(sp.monthly), day });
+  const spBox = sp ? [BOX('#00558C', W.line(sp.trial ? 'sale.spTitleTrial' : 'sale.spTitle', { spouse }), `${spLines}\n${payLine(spPay)}`)] : [];
   const add = e.add;
-  const grp = add?.group.trim();
-  const addBlock = add && add.cert !== 'later' ? [
-    BOX('#319B42', 'Your AD&amp;D Benefit &ndash; Activated', addLines(add.amount)),
-    add.cert === 'link' ? P(`This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}${e.trial ? ', and it is active now regardless of your application' : ''}. ${SIGN_P}${signLinkHtml(add.signLink ?? '')}`) : P(e.trial
-      ? `This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}, and it is active now regardless of your application. Your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it.`
-      : `This is provided to you at no cost${grp ? ` for being a member in good standing with ${esc(grp)}` : ''}, and your AD&amp;D certificate is attached to this email. Please print it and put it somewhere safe so that if something happens, you and your family will have proof of it.`),
-  ] : [];
+  const group = add?.group.trim() ?? '';
+  const certWords = add ? W.paras(add.cert === 'link' ? (e.trial ? 'sale.certLinkTrial' : 'sale.certLink') : e.trial ? 'sale.certTrial' : 'sale.cert',
+    { group, member: group ? `for being a member in good standing with ${group}` : '' }) : [];
+  if (add?.cert === 'link') certWords[Math.max(0, certWords.length - 1)] = `${certWords[certWords.length - 1] ?? ''}${signLinkHtml(add.signLink ?? '', W.line('sale.signLabel'))}`;
+  const addBlock = add && add.cert !== 'later' ? [...addBox('sale', '#319B42', add.amount), ...certWords.map(t => P(t))] : [];
   const free = [
-    ...(add?.cert === 'later' ? [`I am working with the home office to get you your ${esc(dollars(add.amount))} AD&amp;D (Accidental Death &amp; Dismemberment) benefit, and I will send your certificate as soon as it is ready.`] : []),
+    ...(add?.cert === 'later' ? [W.line('sale.addLater', { amount: dollars(add.amount) })] : []),
     W.line('sale.ailplus'),
     W.line(e.willKit ? 'sale.willAttached' : 'sale.willOffer'),
     ...(e.childKit ? [W.line('sale.childKit')] : []),
-  ];
-  const html = wrap([hi, P(intro, 16), policy, ...spBox,
+  ].filter(Boolean);
+  const html = wrap([...hi, ...Pif(intro, 16), policy, ...spBox,
     ...(anyStd ? W.paras('sale.checkin').map(t => P(t)) : []),
-    H(allTrial ? 'Policy Details (once approved)' : 'Policy Details'),
-    UL(W.items('sale.details')),
+    ...Hif(W.line(allTrial ? 'sale.detailsTitleTrial' : 'sale.detailsTitle')),
+    ...ULif(W.items('sale.details')),
     ...addBlock,
-    H('Free Benefits'), UL(free),
+    ...Hif(W.line('sale.freeTitle')), ...ULif(free),
     ...(!anyStd ? W.paras('sale.closeTrial').map(t => P(t))
-      : [H('Customer Login for Policy'), ...withLink(W.paras('sale.login'), '<a href="https://myaccount.ailife.com/" style="color:#00558C">https://myaccount.ailife.com/</a>').map(t => P(t))]),
-    MORE, end].join('\n'));
+      : [...Hif(W.line('sale.loginTitle')), ...withLink(W.paras('sale.login'), W.line('sale.loginLink')).map(t => P(t))]),
+    ...more('sale'), end].join('\n'));
   const attachments: Attachment[] = [
     ...(add && add.cert === 'attach' ? [{ file: 'upload' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : add && add.cert === 'blank' ? [{ file: 'add-certificate-blank.pdf' as const, filename: 'AD&D Certificate.pdf', mime: PDF }] : []),
     ...(e.willKit ? [{ file: 'will-kit.pdf' as const, filename: 'Legacy Will Kit.pdf', mime: PDF }] : []),
@@ -200,30 +191,29 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
 
 const TIER_COLORS: Record<string, string> = { gold: '#C9A227', silver: '#9AA4AE', bronze: '#B0703C', platinum: '#5B6B7A' };
 const tierColor = (name: string, i: number) => TIER_COLORS[name.trim().toLowerCase()] ?? ['#00558C', '#319B42', '#6B7C8F'][i % 3];
-/** "$225,000 of Whole Life Coverage, $200,000 ADB ($425,000 if accidental death)" */
-export function tierLine(t: Tier): string {
-  const parts = [`${dollars(t.whole)} of Whole Life Coverage`];
-  if (t.extra > 0) parts.push(t.extraKind === 'adb' ? `${dollars(t.extra)} ADB (${dollars(t.whole + t.extra)} if accidental death)` : `${dollars(t.extra)} temporary (term) coverage`);
-  return parts.join(', ');
+/** "$225,000 of Whole Life Coverage, $200,000 ADB ($425,000 if accidental death)", in the agent's wording, as HTML */
+export function tierLine(t: Tier, W: Words = emailWords(undefined, {})): string {
+  return W.line(!(t.extra > 0) ? 'meeting.optWhole' : t.extraKind === 'adb' ? 'meeting.optAdb' : 'meeting.optTerm',
+    { whole: dollars(t.whole), extra: dollars(t.extra), total: dollars(t.whole + t.extra) });
 }
 const usedTiers = (e: MeetingEmail) => e.tiers.filter(t => t.whole > 0 || t.monthly > 0);
 
-function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature, W: Words, subj: (k: string) => string): Built {
+function buildMeeting(e: MeetingEmail, hi: string[], end: string, sig: Signature, W: Words, subj: (k: string) => string): Built {
   const opening = e.opening.trim().replace(/\s*(below is a summary of our discussion:?)\s*$/i, '');
   const tiers = usedTiers(e);
   const rows = tiers.map((t, i) => `<tr>\n<td width="14" style="width:14px;padding:12px 0 12px 16px;vertical-align:top${i ? ';border-top:1px solid #DCE5EC' : ''}"><div style="width:14px;height:14px;border-radius:7px;background:${tierColor(t.name, i)};font-size:0;line-height:0">&nbsp;</div></td>\n` +
-    `<td style="padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:21px;color:#1a1a1a${i ? ';border-top:1px solid #DCE5EC' : ''}"><b>${esc(t.name.trim() || `Option ${i + 1}`)}</b><br><span style="color:#3a4a58">${esc(tierLine(t))}</span></td>\n` +
-    `<td align="right" style="padding:10px 16px 10px 8px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:21px;font-weight:bold;color:#00558C;white-space:nowrap;vertical-align:middle${i ? ';border-top:1px solid #DCE5EC' : ''}">${t.monthly > 0 ? `${esc(dollars(t.monthly))}<span style="font-size:12px;font-weight:normal;color:#6B7C8F">/month</span>` : ''}</td>\n</tr>`).join('\n');
+    `<td style="padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:21px;color:#1a1a1a${i ? ';border-top:1px solid #DCE5EC' : ''}"><b>${esc(t.name.trim() || `Option ${i + 1}`)}</b><br><span style="color:#3a4a58">${tierLine(t, W)}</span></td>\n` +
+    `<td align="right" style="padding:10px 16px 10px 8px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:21px;font-weight:bold;color:#00558C;white-space:nowrap;vertical-align:middle${i ? ';border-top:1px solid #DCE5EC' : ''}">${t.monthly > 0 ? `${esc(dollars(t.monthly))}<span style="font-size:12px;font-weight:normal;color:#6B7C8F">${W.line('meeting.optMonth')}</span>` : ''}</td>\n</tr>`).join('\n');
   const options = tiers.length ? `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
-    `<tr><td colspan="3" style="padding:14px 16px 4px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your Coverage Options</td></tr>\n${rows}\n</table>` : '';
-  const html = wrap([hi,
-    P(`${esc(opening)}${opening ? ' ' : ''}${W.line('meeting.summary')}`, 20),
-    ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'),
+    `<tr><td colspan="3" style="padding:14px 16px 4px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">${W.line('meeting.optTitle')}</td></tr>\n${rows}\n</table>` : '';
+  const html = wrap([...hi,
+    ...Pif(`${esc(opening)}${opening ? ' ' : ''}${W.line('meeting.summary')}`, 20),
+    ...(e.foc ? [...Hif(W.line('meeting.focTitle')),
       ...W.paras('meeting.foc').map((t, i, a) => P(t, i === a.length - 1 ? 12 : 20)),
-      UL(W.items('meeting.focList'))] : []),
-    ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),
-      BOX('#9AA4AE', 'Term Insurance &ndash; Temporary', boxLines(W.items('meeting.term'), 4)),
-      BOX('#319B42', 'Whole Life Insurance &ndash; Permanent + Living Benefits', boxLines(W.items('meeting.whole'), 6))] : []),
+      ...ULif(W.items('meeting.focList'))] : []),
+    ...(e.termWhole ? [...Hif(W.line('meeting.coreTitle')),
+      ...BOXif('#9AA4AE', W.line('meeting.termTitle'), boxLines(W.items('meeting.term'), 4)),
+      ...BOXif('#319B42', W.line('meeting.wholeTitle'), boxLines(W.items('meeting.whole'), 6))] : []),
     ...W.paras('meeting.owned').map(t => P(t)),
     options,
     ...(e.nextStep.trim() ? [P(esc(e.nextStep.trim()))] : []),
@@ -236,24 +226,23 @@ function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature, 
 const PERK = (title: string, line: string, first = false) => `<tr>\n<td width="34" style="width:34px;padding:12px 0 12px 16px;vertical-align:top${first ? '' : ';border-top:1px solid #DCE5EC'}"><div style="width:22px;height:22px;border-radius:11px;background:#319B42;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;font-weight:bold;text-align:center">&#10003;</div></td>\n` +
   `<td style="padding:11px 16px 11px 10px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#1a1a1a${first ? '' : ';border-top:1px solid #DCE5EC'}"><b>${title}</b><br><span style="color:#3a4a58">${line}</span></td>\n</tr>`;
 
-function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number, W: Words, subj: (k: string) => string): Built {
-  const first = esc(e.first.trim());
+function buildIntro(e: IntroEmail, hi: string[], end: string, sig: Signature, W: Words, subj: (k: string) => string): Built {
   const when = e.when.trim();
   // union contacts get their union by name; truckers get the transportation wording (George, 2026-12-07)
   const through = e.audience === 'union' ? `as a member of ${e.group.trim() || 'your union'}` : `as ${e.group.trim() ? `part of ${e.group.trim()}` : 'a member of the transportation industry'}`;
-  const perks = `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
-    `<tr><td colspan="2" style="padding:14px 16px 2px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your No-Cost Benefits &ndash; $0 to you</td></tr>\n` +
-    PERK('Accidental Death &amp; Dismemberment (AD&amp;D) Coverage', W.line('intro.perkAdd'), true) + '\n' +
-    PERK('AIL Plus Discount Card', W.line('intro.perkPlus')) + '\n' +
-    PERK('Will Kit', W.line('intro.perkWill')) + '\n</table>';
+  const perkRows = (['Add', 'Plus', 'Will'] as const).map(k => [W.line(`intro.perk${k}Title`), W.line(`intro.perk${k}`)]).filter(([t, l]) => t || l);
+  const perks = perkRows.length ? [`<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 20px 0;background:#F3F7FA;border-left:4px solid #319B42">\n` +
+    `<tr><td colspan="2" style="padding:14px 16px 2px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">${W.line('intro.perksTitle')}</td></tr>\n` +
+    `${perkRows.map(([t, l], i) => PERK(t, l, !i)).join('\n')}\n</table>`] : [];
+  const about = `${W.line('intro.meeting', { when })}${e.guests ? ` ${W.line('intro.guests')}` : ''}`.trim();
   const html = wrap([
-    P(`${greeting(now)} ${first},`, 16),
+    ...hi,
     ...W.paras('intro.hello', { through }).map(t => P(t, 16)),
-    BOX('#00558C', 'About Our Meeting', `<div style="margin:0">${W.line('intro.meeting', { when })}${e.guests ? ` ${W.line('intro.guests')}` : ''}</div>`),
-    perks,
-    H('The Permanent Benefit'),
+    ...BOXif('#00558C', W.line('intro.meetingTitle'), about && `<div style="margin:0">${about}</div>`),
+    ...perks,
+    ...Hif(W.line('intro.permanentTitle')),
     ...W.paras('intro.permanent').map(t => P(t, 10)),
-    UL(W.items('intro.permanentList')),
+    ...ULif(W.items('intro.permanentList')),
     ...(e.letter ? W.paras('intro.letter').map(t => P(t)) : []),
     ...W.paras('intro.close', { when }).map(t => P(t)),
     P(esc(e.signoff.trim() || 'Have a wonderful day,'), 14),
@@ -265,7 +254,7 @@ function buildIntro(e: IntroEmail, end: string, sig: Signature, now: number, W: 
 /** Plain-text copy for mail apps that don't show HTML. */
 export function htmlToText(html: string, sig: Signature): string {
   const body = html.split('<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr>')[0]
-    .replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, (_m, href: string, t: string) => (href.startsWith('https://e806') ? `${t}: ${href}` : t))
+    .replace(/<a [^>]*href="([^"]+)"([^>]*)>([^<]*)<\/a>/g, (_m, href: string, rest: string, t: string) => (href.startsWith('https://') && t !== href && !rest.includes('bold') ? `${t}: ${href}` : t))
     .replace(/<li[^>]*>/g, '- ').replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|li|tr|ul)>/g, '\n')
     .replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/&ndash;/g, '–').replace(/&rsquo;/g, '’').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .split('\n').map(l => l.trim()).filter((l, i, a) => l || (a[i - 1] ?? '') !== '').join('\n').trim();
