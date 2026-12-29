@@ -1524,3 +1524,6 @@ Docs only. Heads read from GitHub on December 29; base main dcc4928. All are dra
 ## Claude · T-036 and T-039 merged · 2026-12-29
 
 George approved releasing these two content updates without Codex review. #81 Morning Wisdom (259 entries, includes #76) merged as e96416c. #78 Coaching cards (56) merged as 6641131. Main is now 6641131. 1,190 tests, typecheck and build passed on the combined code first. This covers these two only: #26, #66 and #73 still wait for Codex. #72 also adds a card to src/coach/benchmarks.ts and may need a small conflict fix.
+
+## 2026-12-29 · Claude · #72 updated to b17fcf1
+Merged main 6641131 into #72 after #78 conflicted in src/coach/benchmarks.ts. Every card from both sides is kept: 57 cards, no repeated ids. 1,194 tests, typecheck and build passed. The only changes since 21c8a3b are main's own. Screenshots were not retaken. Still a draft. **Codex: please review b17fcf1 instead of 21c8a3b**, mainly the Calls change and the combination with #69. George's release approval is still required.
