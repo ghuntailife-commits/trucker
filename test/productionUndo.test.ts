@@ -80,4 +80,38 @@ describe('an undo never leaves what no other command allows', () => {
     const d = desk(), p = own(d, WARREN), m = work(d, p.id, WARREN), old = structuredClone(d.doc); old.policies[p.id].insuredId = NORA; d.log.push(changesBetween(d.doc, old)); d.doc = old; const at = d.log.length - 1;
     const other = policy(d, 'DEMO-0200'); expect(d.undo(other.at).ok).toBe(true); expect(d.undo(at).ok).toBe(true); expect(d.doc.items[m.id].insuredId).toBe(d.doc.policies[p.id].insuredId);
   });
+  const row = (d: D, x: Partial<Extract<Command, { do: 'credit' }>> = {}) => d.go({ do: 'credit', month: '2027-01', run: DAY, ref: '', gross: 90_000, net: 90_000, policyId: null, maybe: [], note: '', separate: false, ...x });
+  const net = (d: D) => Object.values(d.doc.credits).filter(r => !r.voided).reduce((n, r) => n + r.net, 0), AGAIN = { ok: false, error: expect.stringMatching(/^An ICM row for \$900 gross, \$900 net on Jan 14 was saved again since\. Undo the newer one first\./) };
+  it('never counts a look-alike ICM row with no number twice, after an undo, a removal or a correction', () => {
+    const d = desk(), p = own(d, WARREN), gone = d.undo(row(d, { policyId: p.id }).at), again = row(d, { policyId: p.id }); if (!gone.ok) throw new Error('undo'); expect(d.undo(gone.at)).toMatchObject(AGAIN); expect(net(d)).toBe(90_000);
+    expect(d.undo(again.at).ok).toBe(true); expect(d.undo(gone.at).ok).toBe(true); expect(net(d)).toBe(90_000);
+    const e = desk(), off = e.go({ do: 'creditVoid', id: row(e).id, why: 'Wrong month' }); row(e, { ref: 'R-7' }); expect(e.undo(off.at)).toMatchObject(AGAIN); expect(net(e)).toBe(90_000);
+    const f = desk(), fix = f.go({ do: 'creditFix', id: row(f).id, gross: 80_000, net: 80_000, why: 'Typed wrong', separate: false }); row(f); expect(f.undo(fix.at)).toMatchObject(AGAIN); expect(net(f)).toBe(170_000);
+  });
+  it('still brings back rows George said are two, and rows with two numbers', () => {
+    const d = desk(), a = row(d), b = row(d, { separate: true }); for (const x of [a, b]) { const off = d.go({ do: 'creditVoid', id: x.id, why: 'By mistake' }); expect(d.undo(off.at).ok).toBe(true); } expect(net(d)).toBe(180_000);
+    const gone = d.undo(b.at); if (!gone.ok) throw new Error('undo'); expect(d.undo(gone.at).ok).toBe(true); expect(net(d)).toBe(180_000); expect(d.restores()).toBe(true);
+    const e = desk(), one = row(e, { ref: 'R-7' }), off = e.go({ do: 'creditVoid', id: one.id, why: 'x' }); row(e, { ref: 'R-8' }); expect(e.undo(off.at).ok).toBe(true); expect(net(e)).toBe(180_000);
+  });
+  it('also when they were kept apart before that was written down, but never lets a third one in', () => {
+    const old = () => { const d = desk(), a = row(d), b = row(d, { separate: true }); delete d.doc.credits[b.id].separateFrom; for (const c of d.log.flat()) if (c.after) delete (c.after as { separateFrom?: string[] }).separateFrom; return { d, a, b }; };
+    for (const x of ['a', 'b'] as const) { const r = old(), off = r.d.go({ do: 'creditVoid', id: r[x].id, why: 'By mistake' }); expect(r.d.undo(off.at).ok).toBe(true); const fix = r.d.go({ do: 'creditFix', id: r[x].id, gross: 80_000, net: 80_000, why: 'x', separate: false }); expect(r.d.undo(fix.at).ok).toBe(true); expect(net(r.d)).toBe(180_000); expect(r.d.restores()).toBe(true); }
+    const { d, a } = old(), off = d.go({ do: 'creditVoid', id: a.id, why: 'x' }); row(d, { separate: true }); expect(d.undo(off.at)).toMatchObject(AGAIN); expect(net(d)).toBe(180_000);
+  });
+  it('two look-alikes left from before this rule don\u2019t block other undos, and one can be removed', () => {
+    const d = desk(), a = row(d), b = row(d, { separate: true }); delete d.doc.credits[b.id].separateFrom; const other = policy(d, 'DEMO-0200'); expect(d.undo(other.at).ok).toBe(true);
+    d.go({ do: 'creditVoid', id: a.id, why: 'Counted twice' }); expect(net(d)).toBe(90_000);
+  });
+  it('reads a MOD number the same way when it is added, edited and brought back', () => {
+    const put = (d: D, policyId: string, ref: string) => d.go({ do: 'item', kind: 'mod', insuredId: WARREN, policyId, who: '', ref, text: 'Rated', opened: null, due: null });
+    const edit = (d: D, id: string, ref: string) => d.go({ do: 'itemEdit', id, insuredId: WARREN, ref, text: 'Rated', due: null });
+    const d = desk(), p = own(d, WARREN), one = put(d, p.id, 'M 20418'); expect(() => put(d, p.id, 'm  20418')).toThrow(/already tracked for this policy/);
+    const edited = edit(d, one.id, '20419'), two = put(d, p.id, 'm  20418'); expect(d.undo(edited.at)).toMatchObject({ ok: false, error: expect.stringMatching(/already tracked for this policy\. Undo the newer one first/) });
+    expect(() => edit(d, one.id, ' M   20418 ')).toThrow(/already tracked for this policy/); expect(d.doc.items[one.id].ref).toBe('20419');
+    edit(d, two.id, 'M 20418'); expect(d.doc.items[two.id].ref).toBe('M 20418');   // only the spacing of its own number
+  });
+  it('two MODs already saved alike can still be worked on', () => {
+    const d = desk(), p = own(d, WARREN), a = work(d, p.id, WARREN), b = d.go({ do: 'item', kind: 'mod', insuredId: WARREN, policyId: p.id, who: '', ref: '20419', text: 'Rated', opened: null, due: null }); d.doc.items[b.id].ref = '20418';
+    d.go({ do: 'itemEdit', id: a.id, insuredId: WARREN, ref: '20418', text: 'Rated up', due: null }); expect(d.doc.items[a.id].text).toBe('Rated up');
+  });
 });
