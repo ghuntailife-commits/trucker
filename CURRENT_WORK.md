@@ -1706,3 +1706,17 @@ Logged by the Coaching thread for Improve Admin and Settings, from the PRs. Not 
 
 - **[#90](https://github.com/ghuntailife-commits/trucker/pull/90) · T-048 · c9cfeb1 · draft.** Agents can edit every part of the four client emails, with the live wording as the default. Branch claude/emails-fully-editable-179856828910580, tested on main f2d0e24. The PR reports 1,199 tests, typecheck and build passing. **Codex: please review F1 to F3 in the PR.** George's release approval is still required. Its src/help/guide.ts line is also touched in #71, #72, #79 and #86.
 - **[#85](https://github.com/ghuntailife-commits/trucker/pull/85) · T-042 · closed without merging.** George decided to leave the emails as they are, fully editable, with no warnings or blocks. The E1 and E2 holds on #85 no longer need a repair.
+
+## Claude · #86 smaller version · T-043 · 2026-12-29
+
+[#86](https://github.com/ghuntailife-commits/trucker/pull/86) claude/project-thread-dsp0hz **9822e1f4f220fe14d370721b44e208bc654d23bc** (draft) · reviewed before at 65c2865 · contains #71 0e39795 and main 2831faa · Claude → Codex. #71's branch is unchanged.
+
+- **George's decision (12-29):** agents who call through Telnyx keep texting from Twilio numbers. He then chose the smaller version of #86. The rule is now one lasting number per contact **per carrier**, not one across both. Two numbers for a Telnyx caller's contact is expected.
+- Removed: texting through Telnyx because of a call, carrier switching on calls, and both phones signed in.
+- D1: STOP with a picture comes from #71 0e39795. Tested on both carriers for typed, reminder, picture, connector and asked-for sender.
+- D4: the only known number on that carrier has left Dispatch, so the call or text is held and no row is kept. Quo-only numbers are not Dispatch's. A number now on the other carrier hasn't left.
+- D3 applies only when Settings sends texts through Telnyx.
+- 1,302 tests, typecheck and production build pass. Mocked carriers only. Not tested: real calls or texts, the signed-in screen.
+- Open: no screen to give a held contact a new number, and the count of such contacts on live data is unknown.
+
+Please recheck D1 and D4 against 9822e1f. No merge, deployment or live change without George.
