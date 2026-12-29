@@ -3,7 +3,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { dayPlus, dayText, dayTextY, mark, monthText, parseCents, usd } from '../../src/productionPilot/basics';
 import type { Command, Preview } from '../../src/productionPilot/commands';
-import { KINDS, type Doc, type Item, type Kind } from '../../src/productionPilot/doc';
+import { KINDS, upper, type Doc, type Item, type Kind } from '../../src/productionPilot/doc';
+import { NEEDS, type Need } from '../../src/productionPilot/mod';
 import { currentReports, type Figure } from '../../src/productionPilot/icm';
 import type { Pilot } from '../../src/productionPilot/view';
 import { Popup } from './productionParts';
@@ -18,8 +19,8 @@ export function Field({ label, hint, bad, wide, children }: { label: string; hin
   return <div className={`${c.field} ${wide ? c.wide : ''}`}><label htmlFor={id}>{label}</label>{children(id)}{bad ? <p className={c.bad} role="alert">{bad}</p> : hint ? <p className={c.hint}>{hint}</p> : null}</div>;
 }
 export const Problem = ({ text }: { text: string | null }) => (text ? <p className={c.problem} role="alert">{text}</p> : null);
-const amount = (v: string): { ok: true; cents: number | null } | { ok: false } => { if (!v.trim()) return { ok: true, cents: null }; const n = parseCents(v); return n == null ? { ok: false } : { ok: true, cents: n }; };
-const BAD = 'Type a dollar amount, like 8,000 or -1,200.50.';
+export const amount = (v: string): { ok: true; cents: number | null } | { ok: false } => { if (!v.trim()) return { ok: true, cents: null }; const n = parseCents(v); return n == null ? { ok: false } : { ok: true, cents: n }; };
+export const BAD = 'Type a dollar amount, like 8,000 or -1,200.50.';
 
 /** Pick a person on a current sale. Held people are left out until they are confirmed. */
 export function PersonPick({ id, pilot, value, onChange, none }: { id: string; pilot: Pilot; value: string; onChange: (v: string) => void; none: string }) {
@@ -148,7 +149,7 @@ export function IcmChange({ desk, title, make, ask, fields, onClose, say }: { de
 // ---------- Tracking ----------
 
 /** A short form that saves straight away. ICM numbers never use this one. `draft` ties it to the version it was opened on. */
-function Quick({ desk, title, note, button, make, onClose, say, children, wrong, draft, extra }: { desk: PilotDesk; title: string; note?: ReactNode; button: string; make: () => Command | string; onClose: () => void; say: Say; children: ReactNode; wrong?: (e: string) => ReactNode; draft?: Draft; extra?: (send: (x: Command) => Promise<void>, busy: boolean) => ReactNode }) {
+export function Quick({ desk, title, note, button, make, onClose, say, children, wrong, draft, extra }: { desk: PilotDesk; title: string; note?: ReactNode; button: string; make: () => Command | string; onClose: () => void; say: Say; children: ReactNode; wrong?: (e: string) => ReactNode; draft?: Draft; extra?: (send: (x: Command) => Promise<void>, busy: boolean) => ReactNode }) {
   const [error, setError] = useState<string | null>(null), [stuck, setStuck] = useState(false);
   const lost = useLost(desk, (says, sent) => {
     const x = make();
@@ -161,23 +162,28 @@ function Quick({ desk, title, note, button, make, onClose, say, children, wrong,
   return <Popup title={title} onClose={onClose}><form className={c.form} onSubmit={e => { e.preventDefault(); if (!held) void go(); }}>{note && <p className={`${c.hint} ${c.wide}`}>{note}</p>}{children}{extra?.(send, held)}<Clash d={draft} />{!draft?.clash && <Problem text={error} />}{error && wrong?.(error)}
     <div className={c.acts}><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={held}>{desk.busy ? 'Saving\u2026' : button}</button></div></form></Popup>;
 }
-const seeDay = (v: string) => dayText(v), itemSlice = (id: string) => (l: { doc: { items: Record<string, Item> } }) => l.doc.items[id];
+export const seeDay = (v: string) => dayText(v), itemSlice = (id: string) => (l: { doc: { items: Record<string, Item> } }) => l.doc.items[id];
 const STATE = { open: 'It needs you', waiting: 'It is waiting for an answer', done: 'It is closed' };
 /** What the saved item says now, for the forms that only add to it. */
-const itemNow = (id: string) => (l: { doc: { items: Record<string, Item> } }) => { const i = l.doc.items[id]; return `${STATE[i.state]}. ${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}: ${i.text}.${i.due ? ` Complete by ${dayText(i.due)}.` : ''}`; };
-interface P { desk: PilotDesk; onClose: () => void; say: Say }
+export const itemNow = (id: string) => (l: { doc: { items: Record<string, Item> } }) => { const i = l.doc.items[id]; return `${STATE[i.state]}. ${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}: ${i.text}.${i.due ? ` Complete by ${dayText(i.due)}.` : ''}`; };
+export interface P { desk: PilotDesk; onClose: () => void; say: Say }
+
+export const OWED = 'Type the amount due as dollars, like 212.40.';
+export const NeedPick = ({ id, value, onChange, none, first }: { id: string; value: string; onChange: (v: string) => void; none: string; first?: boolean }) => <select id={id} data-first={first || undefined} value={value} onChange={e => onChange(e.target.value)}><option value="">{none}</option>{(Object.keys(NEEDS) as Need[]).map(k => <option key={k} value={k}>{NEEDS[k].label}</option>)}</select>;
 
 export function AddItem({ desk, onClose, say, insuredId, kind: k0 }: P & { insuredId?: string; kind?: Kind }) {
-  const p = desk.pilot!, [f, setF] = useState({ kind: k0 ?? 'note', insuredId: insuredId ?? '', policyId: '', who: '', ref: '', text: '', opened: p.today, due: '' });
+  const p = desk.pilot!, [f, setF] = useState({ kind: k0 ?? 'note', insuredId: insuredId ?? '', policyId: '', who: '', ref: '', text: '', opened: p.today, due: '', need: '', owed: '' });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value, ...(k === 'insuredId' ? { policyId: '' } : {}) }), mine = policies(p).filter(x => x.insuredId === f.insuredId && f.insuredId);
   return <Quick desk={desk} title="Track something" button="Add to the queue" onClose={onClose} say={say} note="It joins the Production queue. Home and Today link to that same queue. No task is added to Today."
-    make={() => !f.text.trim() ? 'Say what they asked for.' : ({ do: 'item', kind: f.kind as Kind, insuredId: f.insuredId || null, policyId: f.policyId || null, who: f.who, ref: f.ref, text: f.text, opened: f.opened || null, due: f.due || null })}>
+    make={() => { const owed = amount(f.owed), mod = f.kind === 'mod' && f.need; return !f.text.trim() ? 'Say what they asked for.' : mod && (!owed.ok || (owed.cents ?? 0) < 0) ? OWED : ({ do: 'item', kind: f.kind as Kind, insuredId: f.insuredId || null, policyId: f.policyId || null, who: f.who, ref: f.ref, text: f.text, opened: f.opened || null, due: f.due || null, ...(mod && owed.ok ? { mod: { need: f.need as Need, amount: owed.cents } } : {}) }); }}>
     <Field label="What is it?">{id => <select id={id} data-first value={f.kind} onChange={set('kind')}>{(Object.keys(KINDS) as Kind[]).map(k => <option key={k} value={k}>{KINDS[k].label}</option>)}</select>}</Field>
     <Field label={f.kind === 'mod' ? 'MOD number' : 'Reference (if any)'}>{id => <input id={id} maxLength={60} value={f.ref} onChange={set('ref')} />}</Field>
     <Field label="Who is it for?" wide>{id => <PersonPick id={id} pilot={p} value={f.insuredId} onChange={v => set('insuredId')({ target: { value: v } })} none="Not sure yet, hold it" />}</Field>
     {!f.insuredId && <Field label="Name or policy on it" wide hint="So you can match it later">{id => <input id={id} maxLength={80} value={f.who} onChange={set('who')} />}</Field>}
     {mine.length > 0 && <Field label="Policy" wide>{id => <select id={id} value={f.policyId} onChange={set('policyId')}><option value="">Not tied to one policy</option>{mine.map(x => <option key={x.id} value={x.id}>{x.number}</option>)}</select>}</Field>}
     <Field label="What do they want?" wide>{id => <textarea id={id} rows={2} maxLength={400} value={f.text} onChange={set('text')} />}</Field>
+    {f.kind === 'mod' && <><Field label="What does the MOD ask for?" hint="Leave it for later if you haven’t opened it">{id => <NeedPick id={id} value={f.need} onChange={v => set('need')({ target: { value: v } })} none="Later" />}</Field>
+      <Field label="Amount due on the MOD" hint="Leave empty if it doesn’t show one">{id => <input id={id} inputMode="decimal" autoComplete="off" disabled={!f.need} value={f.owed} onChange={set('owed')} />}</Field></>}
     <Field label="Opened">{id => <input id={id} type="date" max={p.today} value={f.opened} onChange={set('opened')} />}</Field>
     <Field label="Complete by" hint="Leave empty if there is no date">{id => <input id={id} type="date" value={f.due} onChange={set('due')} />}</Field>
   </Quick>;
@@ -200,12 +206,12 @@ export function ReplyItem({ desk, onClose, say, item }: P & { item: Item }) {
     <Field label="Check back on">{id => <input id={id} type="date" value={check} onChange={e => setF({ ...f, check: e.target.value })} />}</Field></Quick>;
 }
 export function CloseItem({ desk, onClose, say, item }: P & { item: Item }) {
-  const p = desk.pilot!, carrier = KINDS[item.kind].carrier, [sure, setSure] = useState(false), [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { day: p.today, proof: '' }), { day, proof } = f;
-  return <Quick desk={desk} draft={draft} title={carrier ? 'The carrier answered' : 'Close this follow-up'} button="Close it" onClose={onClose} say={say} note={carrier ? 'Only close it on a clear answer for this one item. Dropping off a list, a reply you sent, or ICM posting is not an answer. Other items on the policy stay open.' : undefined}
-    make={() => !proof.trim() ? 'Say what shows it is closed.' : carrier && !sure ? 'Tick the box once the carrier confirmed it.' : { do: 'itemDone', id: item.id, day, proof, carrier: sure }}>
-    <Field label={carrier ? 'What did they say, and where?' : 'What happened?'} wide>{id => <textarea id={id} data-first rows={2} maxLength={400} value={proof} onChange={e => setF({ ...f, proof: e.target.value })} placeholder={carrier ? 'For example: note says good to go' : ''} />}</Field>
+  const p = desk.pilot!, by = KINDS[item.kind].by, [sure, setSure] = useState(false), [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { day: p.today, proof: '' }), { day, proof } = f;
+  return <Quick desk={desk} draft={draft} title={by ? `${upper(by)} answered` : 'Close this follow-up'} button="Close it" onClose={onClose} say={say} note={by ? 'Only close it on a clear answer for this one item. Dropping off a list, a reply you sent, or ICM posting is not an answer. Other items on the policy stay open.' : undefined}
+    make={() => !proof.trim() ? 'Say what shows it is closed.' : by && !sure ? `Tick the box once ${by} confirmed it.` : { do: 'itemDone', id: item.id, day, proof, carrier: sure }}>
+    <Field label={by ? 'What did they say, and where?' : 'What happened?'} wide>{id => <textarea id={id} data-first rows={2} maxLength={400} value={proof} onChange={e => setF({ ...f, proof: e.target.value })} placeholder={by ? 'For example: note says good to go' : ''} />}</Field>
     <Field label="Date">{id => <input id={id} type="date" max={p.today} value={day} onChange={e => setF({ ...f, day: e.target.value })} />}</Field>
-    {carrier && <label className={`${c.tick} ${c.wide}`}><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> The carrier confirmed this one is resolved</label>}</Quick>;
+    {by && <label className={`${c.tick} ${c.wide}`}><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> {upper(by)} confirmed this one is resolved</label>}</Quick>;
 }
 export function ReopenItem({ desk, onClose, say, item }: P & { item: Item }) {
   const p = desk.pilot!, [f, setF, draft] = useDraft(desk, { slice: itemSlice(item.id), about: itemNow(item.id) }, { why: '', due: item.due ?? '' }), { why, due } = f;

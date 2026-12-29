@@ -54,6 +54,7 @@ export const GUIDE = `
 - Results shows your funnel, sales, presentations, dialing and history. Leaders switch between Me and Team at the top and tick people on or off to see any group.
 - "No prod" on a sale marks it as not produced; it stays as a close but its ALP becomes 0. "Count it again" undoes it.
 - Policy summary and no-cost benefits emails are sent from the contact's Email & forms menu.
+- My emails (profile menu) changes the wording of every part of the emails Dispatch sends for you: greeting, headings, boxes, payment lines, spouse wording and links. A part can also be left out. Each email can still be edited in its preview before it goes out.
 
 ## Needs Number
 - Contacts with no phone number. "Find today" builds a list to look up. Paste or import numbers; review before saving.
