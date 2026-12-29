@@ -21,7 +21,7 @@ vi.mock('../src/live/server', () => ({
     };
     const q: Record<string, unknown> = {};
     const set = (o: string) => (v?: Row) => { op = o; p = v ?? {}; return q; };
-    return Object.assign(q, { select: () => q, order: () => q, limit: () => q, range: () => q, insert: set('insert'), update: set('update'), delete: set('delete'), upsert: set('upsert'),
+    return Object.assign(q, { select: () => q, order: () => q, limit: () => q, range: () => q, like: () => q, gte: () => q, insert: set('insert'), update: set('update'), delete: set('delete'), upsert: set('upsert'),
       eq: (k: string, v: unknown) => { f.push(r => r[k] === v); return q; }, in: (k: string, v: unknown[]) => { f.push(r => v.includes(r[k])); return q; },
       maybeSingle: () => { one = true; return run(); }, then: (a: (v: unknown) => unknown, b?: (e: unknown) => unknown) => run().then(a, b) });
   } }),
@@ -29,6 +29,11 @@ vi.mock('../src/live/server', () => ({
 vi.mock('../src/twilio/twilio', async o => ({ ...(await o<object>()), twilioEnv: () => ({ accountSid: 'AC1', apiKey: 'k', apiSecret: 's', authToken: 't' }) }));
 vi.mock('../src/quo/keys', () => ({ quoKeyFor: () => 'k' }));
 import { sendText } from '../src/twilio/sendText';
+import { inboundRow } from '../src/twilio/sms';
+import { telnyxInboundRow } from '../src/telnyx/sms';
+import { TAGS } from '../src/rules/tags';
+import { runAgent } from '../src/reminders/run';
+import { adminDb } from '../src/live/server';
 import { POST as quoSend } from '../app/api/quo/send/route';
 
 let posts = 0;
@@ -81,4 +86,38 @@ describe.each(['twilio', 'telnyx', 'quo'])('a text through %s', carrier => {
 it.each(['twilio', 'telnyx'])('%s took it but the record failed: still sent, still once', async c => {
   st.carrier = c; st.answer = yes[c]; st.failNote = true;
   expect(await send()).toMatchObject({ ok: true }); await send(); expect(posts).toBe(1);
+});
+
+// Codex, 2026-12-29: a STOP sent with a photo was kept as "STOP [a picture]" and missed
+describe.each(['twilio', 'telnyx'])('a STOP with pictures, through %s', carrier => {
+  const got = (text: string, pics: number, at: string): Row => {
+    const urls = Array.from({ length: pics }, (_, i) => `https://x/${i}`);
+    const row = carrier === 'twilio'
+      ? inboundRow({ MessageSid: at, From: THEM, To: '+13295550100', Body: text, NumMedia: String(pics), ...Object.fromEntries(urls.map((u, i) => [`MediaUrl${i}`, u])) }, 'ann')
+      : telnyxInboundRow({ id: at, from: { phone_number: THEM }, to: [{ phone_number: '+18045550200' }], text, media: urls.map(url => ({ url })) }, 'ann');
+    return { ...row!, at };
+  };
+  const NOON = Date.UTC(2026, 11, 29, 17), appt = NOON + 60 * 60_000 /* the 1-hour reminder */;
+  const remind = async () => {
+    st.kv.push({ key: 'dispatch-agent-ann', part: 'c:1', value: [{ id: 'c1', first: 'Pat', phone: THEM, state: 'VA', list: 'VA', tag: TAGS.scheduled, callAt: appt }] },
+      { key: 'dispatch-reminders', part: 'ann', value: { sent: {}, seen: { [`c1|${appt}`]: 0 } } });
+    const db = adminDb() as unknown as Parameters<typeof runAgent>[0];
+    return runAgent(db, { id: 'ann', name: 'Ann' }, { base: 'https://x', now: NOON, on: {} });
+  };
+  beforeEach(() => { st.carrier = carrier; st.answer = yes[carrier]; });
+  it('blocks a typed text and a reminder', async () => {
+    for (const [text, pics] of [['STOP', 1], ['stop.', 3], ['STOP', 0]] as const) {
+      st.events.length = 0; st.events.push(got(text, pics, '2026-12-20T10:00:00Z'));
+      expect(await send()).toMatchObject({ refused: 'stop' });
+    }
+    expect(await remind()).toMatchObject({ sent: 0, failed: [expect.stringContaining('STOP')] }); expect(posts).toBe(0);
+  });
+  it('START allows texts again, with or without a picture', async () => {
+    st.events.push(got('START', 1, '2026-12-21T10:00:00Z'), got('STOP', 1, '2026-12-20T10:00:00Z'));
+    expect(await send()).toMatchObject({ ok: true });
+  });
+  it('an ordinary photo, or a sentence with the word in it, is not a STOP; the reminder goes', async () => {
+    st.events.push(got('', 1, '2026-12-21T10:00:00Z'), got('Stop by any time', 2, '2026-12-20T10:00:00Z'));
+    expect(await remind()).toMatchObject({ sent: 1, held: 0 }); expect(posts).toBe(1);
+  });
 });

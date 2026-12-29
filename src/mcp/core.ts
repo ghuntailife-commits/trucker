@@ -55,11 +55,16 @@ export function threadLines(rows: Row[], limit: number): { direction: 'in' | 'ou
 
 const STOP = /^\s*(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt[\s-]?out|revoke)\s*[.!]*\s*$/i;
 const START = /^\s*(start|unstop|yes|subscribe)\s*[.!]*\s*$/i;
-/** Is this whole text a STOP or a START word? */
-export const stopWord = (t: string): 'stop' | 'start' | null => (START.test(t) ? 'start' : STOP.test(t) ? 'stop' : null);
+/** The note Dispatch adds after the words of a text that came with pictures (src/twilio/sms.ts, src/telnyx/sms.ts, textOf). */
+const PICS = /\s*\[(a picture|\d+ pictures)\]\s*$/;
+/** Is this whole text a STOP or a START word? Pictures sent with it don't change what they said. */
+export function stopWord(text: string): 'stop' | 'start' | null {
+  const t = text.replace(PICS, '');
+  return START.test(t) ? 'start' : STOP.test(t) ? 'stop' : null;
+}
 /** Did this person text STOP (and not START since)? Lines newest first. */
 export function optedOut(lines: { direction: 'in' | 'out'; text: string }[]): boolean {
-  for (const l of lines) { if (l.direction !== 'in') continue; if (START.test(l.text)) return false; if (STOP.test(l.text)) return true; }
+  for (const l of lines) { const w = l.direction === 'in' ? stopWord(l.text) : null; if (w) return w === 'stop'; }
   return false;
 }
 export const d10 = (p: unknown) => String(p ?? '').replace(/\D/g, '').slice(-10);
