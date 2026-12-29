@@ -2062,6 +2062,8 @@ Rollback if authorized by George through a reviewed revert of merge `8651a5a` ag
 - The graded sentence is new wording, built from the handoff's graded note.
 - SRWLFN: AIL's sources disagree on whether it is graded. In its first three years the script skips "pays no matter how" and asks the agent to check.
 
+**Conflict with main since the handoff:** main moved to `270a55b` (#88, #82, #90, #72) and now touches the same lines of `app/page.tsx` as #89. The fix keeps main's lines and adds back `agentName={me.name}` on PosPage. It is merged and tested locally as `5fdd755a151871f1c7c51eaed3cbb3bcdfe6bf7e` and not pushed, so the head under review stays `4421244`. Claude pushes it after the review.
+
 **Not covered:** signed-in session, live records, provider checks. `vercel.json` stops preview deployments of this branch. Remove that line before a release.
 
 **For George, not built as rules**
