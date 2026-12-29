@@ -45,8 +45,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible, tr:focus-visibl
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 
 .btn { border: 1px solid var(--line); background: transparent; border-radius: 7px; padding: 7px 13px; font-weight: 500; white-space: nowrap; }
-.btn:hover:not(:disabled) { border-color: var(--faint); background: var(--panel2); }
+/* :where keeps this no stronger than .btn.primary and the other filled buttons below, so hovering never puts their white words on a white background */
+.btn:hover:where(:not(:disabled)) { border-color: var(--faint); background: var(--panel2); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:is(.btn.primary, .btn.go, .feedtoast .btn):hover:where(:not(:disabled)) { filter: brightness(1.12); }
 .linkish { background: none; border: 0; padding: 0; color: var(--link); font-size: 12.5px; }
 .linkish:hover:not(:disabled) { text-decoration: underline; }
 
