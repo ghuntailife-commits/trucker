@@ -68,7 +68,11 @@ const PART_NO = (s: string) => s.replace(/^0+/, '');
 
 export function run(doc: Doc, x: Command, c: Ctx): Outcome {
   const d: Doc = structuredClone(doc);
-  try { return { ok: true, says: act(d, x, c), doc: d }; } catch (e) { if (e instanceof No) return { ok: false, error: e.message }; throw e; }
+  try {
+    const says = act(d, x, c), had = new Set(pairs(Object.values(doc.items), itemKey).map(([a, b]) => pairKey(a, b))), twin = pairs(Object.values(d.items), itemKey).find(([a, b]) => !had.has(pairKey(a, b)));
+    if (twin) no(`${what(twin[1])} is already tracked for this policy. Open it instead.`);   // adding, editing and moving all read the number the same way. Two already saved alike can still be worked on
+    return { ok: true, says, doc: d };
+  } catch (e) { if (e instanceof No) return { ok: false, error: e.message }; throw e; }
 }
 
 function act(d: Doc, x: Command, c: Ctx): string {
@@ -95,7 +99,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
         : `ICM row ${sameRef.ref} is already saved with other amounts. Correct that row instead.`);
       if (alike.length && !x.separate) twice(d, alike[0]);
       const on = x.policyId;   // null when more than one policy could own it: it sits on none until George says which
-      d.credits[c.newId] = { id: c.newId, month: x.month, run: x.run, ref: x.ref, gross: x.gross, net: x.net, policyId: on, maybe: on ? [] : [...new Set(x.maybe)], note: x.note, seq: nextSeq(d.credits), at: c.now, voided: null, was: [] };
+      d.credits[c.newId] = { id: c.newId, month: x.month, run: x.run, ref: x.ref, gross: x.gross, net: x.net, policyId: on, maybe: on ? [] : [...new Set(x.maybe)], note: x.note, seq: nextSeq(d.credits), at: c.now, voided: null, was: [], ...(alike.length ? { separateFrom: alike.map(o => o.id) } : {}) };
       return `Saved an ICM row, ${usd(x.net, true)} net on ${dayText(x.run)}, ${on ? `on policy ${d.policies[on].number}` : 'held until its policy is confirmed'}`;
     }
     case 'creditFix': {
@@ -104,7 +108,8 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (x.gross === 0 && x.net === 0) no('A row of zero explains nothing. Remove the row instead.');
       const { alike } = lookalikes(d, { ...r, gross: x.gross, net: x.net }, r.id);
       if (alike.length && !x.separate) twice(d, alike[0]);
-      r.was.push({ gross: r.gross, net: r.net, at: c.now, why: x.why }); r.gross = x.gross; r.net = x.net;
+      wereTwo(d, r); r.was.push({ gross: r.gross, net: r.net, at: c.now, why: x.why }); r.gross = x.gross; r.net = x.net;
+      if (alike.length) r.separateFrom = [...new Set([...(r.separateFrom ?? []), ...alike.map(o => o.id)])];
       return `Corrected an ICM row to ${usd(x.gross)} gross, ${usd(x.net)} net: ${x.why}`;
     }
     case 'creditMove': {
@@ -114,7 +119,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       r.policyId = x.policyId ? policy(d, x.policyId).id : null; r.maybe = [];
       return `ICM row of ${usd(r.net)} net ${from ? `moved from policy ${from} ` : ''}${r.policyId ? `now on policy ${policy(d, r.policyId).number}` : 'is held until its policy is confirmed'}`;
     }
-    case 'creditVoid': { const r = credit(d, x.id); r.voided = { at: c.now, why: x.why }; return `Removed an ICM row of ${usd(r.net)} net: ${x.why}`; }
+    case 'creditVoid': { const r = credit(d, x.id); wereTwo(d, r); r.voided = { at: c.now, why: x.why }; return `Removed an ICM row of ${usd(r.net)} net: ${x.why}`; }
     case 'policy': {
       const all = Object.values(d.policies), had = all.find(p => p.number === x.number);
       if (had) no(`Policy ${x.number} is already saved for ${nameFor(d, c, had.insuredId)}. One policy belongs to one person.`);
@@ -151,7 +156,6 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (!x.insuredId && !x.who) no('Say who it is for, so it can be matched later.');
       if (x.opened) past(x.opened, c, 'The opened date');
       if (x.mod && x.kind !== 'mod') no('Only a MOD has steps.');
-      noTwin(d, x);
       d.items[c.newId] = { id: c.newId, kind: x.kind, insuredId: x.insuredId, policyId: x.policyId, who: x.insuredId ? '' : x.who, ref: x.ref, text: x.text, opened: x.opened, due: x.due, state: 'open', at: c.now, reply: null, answer: null, listed: null, past: [], ...(x.mod ? { mod: newWork(x.mod) } : {}) } satisfies Item;
       return `Added ${KINDS[x.kind].label}${x.ref ? ` ${x.ref}` : ''} for ${x.insuredId ? nameFor(d, c, x.insuredId) : x.who}`;
     }
@@ -163,7 +167,6 @@ function act(d: Doc, x: Command, c: Ctx): string {
       }
       const next = { ...i, text: x.text, ref: x.ref, due: x.due, insuredId: x.insuredId, who: x.insuredId ? '' : i.who };
       if (same(next, i)) no('Nothing changed.');
-      if (tidy(next.ref) !== tidy(i.ref) || next.insuredId !== i.insuredId) noTwin(d, next, i.id);   // two already saved alike can still have their words and dates corrected
       d.items[x.id] = next; follow(d, next, c);
       return `Edited ${what(i)} for ${nameFor(d, c, x.insuredId)}`;
     }
@@ -203,7 +206,6 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (x.policyId && policy(d, x.policyId).insuredId !== i.insuredId) no('That policy belongs to someone else, or is not confirmed yet.');
       if (x.policyId && !i.insuredId) no('Say who this MOD is for first.');
       if (i.state === 'waiting' && m.need && (x.need !== m.need || x.amount !== m.amount)) no('This one is waiting on home office. If what they ask for changed, open it again first.');
-      if (x.policyId !== i.policyId) noTwin(d, next, i.id);
       if (same(next, i)) no('Nothing changed.');
       d.items[i.id] = next; follow(d, next, c);
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${NEEDS[x.need].says.toLowerCase().replace('cod', 'COD').replace('rt99', 'RT99')}${x.amount != null ? `, ${usd(x.amount)} due` : ''}`;
@@ -333,10 +335,6 @@ function follow(d: Doc, i: Item, c: Ctx) {
   if (!n || lost || unsettled(i) || amountMoved(i) || (i.mod!.need === 'cod' && !codNow(i)) || (i.mod!.letter && letterHolds(d, i, nameOn(d, i, c.people)).length)) return;
   toWaiting(i, n.day, null, c);
 }
-/** The same thing is tracked once per person and policy. `mine`: the item being changed. */
-function noTwin(d: Doc, x: Pick<Item, 'kind' | 'ref' | 'insuredId' | 'policyId'>, mine?: string) {
-  if (x.ref && Object.values(d.items).some(o => o.id !== mine && o.kind === x.kind && tidy(o.ref) === tidy(x.ref) && o.insuredId === x.insuredId && o.policyId === x.policyId)) no(`${KINDS[x.kind].label} ${x.ref} is already tracked for this policy. Open it instead.`);
-}
 /** One ARC confirmation belongs to one policy and person, and to one COD for one amount. See sharedProof for `mine` and `from`. */
 function otherCod(d: Doc, i: Item, ref: string, to: Pick<Item, 'policyId' | 'insuredId'>, covers: (number | null)[], mine?: Sent, from?: string | null) {
   const own = i.mod?.sent.find(s => s !== mine && s.step === 'arc' && s.state === 'sure' && refKey(s.ref) === refKey(ref)), o = sharedProof(d, i, ref, to, covers, mine, from);
@@ -374,14 +372,52 @@ export interface Change { part: (typeof PARTS)[number]; id: string; before: unkn
 export function changesBetween(a: Doc, b: Doc): Change[] {
   return PARTS.flatMap(part => [...new Set([...Object.keys(a[part]), ...Object.keys(b[part])])].sort().filter(k => !same(a[part][k], b[part][k])).map(k => ({ part, id: k, before: a[part][k] ?? null, after: b[part][k] ?? null })));
 }
-/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost. */
+/** Both show a row number, or George said they are two rows. */
+const areTwo = (a: Credit, b: Credit) => (!!a.ref.trim() && !!b.ref.trim()) || !!a.separateFrom?.includes(b.id) || !!b.separateFrom?.includes(a.id);
+/** Rows he kept apart before that was written down. Said on the other row as this one changes, so taking the change back is known to bring back two. */
+function wereTwo(d: Doc, r: Credit) { for (const o of lookalikes(d, r, r.id).alike) if (!areTwo(o, r)) o.separateFrom = [...(o.separateFrom ?? []), r.id]; }
+/** Every two things with the same key. */
+function pairs<T>(xs: T[], key: (x: T) => string | null): [T, T][] {
+  const by = new Map<string, T[]>(), out: [T, T][] = [];
+  for (const x of xs) { const k = key(x); if (k == null) continue; const at = by.get(k) ?? []; at.forEach(o => out.push([o, x])); by.set(k, [...at, x]); }
+  return out;
+}
+const pairKey = (a: { id: string }, b: { id: string }) => `twin|${[a.id, b.id].sort().join('|')}`;
+/** One MOD, note or requirement of one person and policy. Nothing without a number. */
+const itemKey = (i: Item) => (tidy(i.ref) ? JSON.stringify([i.kind, tidy(i.ref), i.insuredId, i.policyId]) : null);
+/**
+ * What an undo must never leave behind, because no other command would allow it: work on a policy that is gone or on one that belongs
+ * to somebody else, one policy number saved twice, one MOD tracked twice, or one ICM row counted twice.
+ */
+function faults(d: Doc, was: Doc) {
+  const out: { key: string; says: string }[] = [], items = Object.values(d.items), who = (x: string | null) => (x ? d.labels[x]?.name ?? was.labels[x]?.name : null) ?? 'someone not matched yet';
+  const gone = (key: string, policyId: string, name: string) => out.push({ key, says: own(was.policies, policyId) ? `Policy ${was.policies[policyId].number} still has work on it: ${name}. Undo that first.` : `That would put ${name} on a policy that was taken back. Bring the policy back first.` });
+  const twins = <T extends { id: string }>(xs: T[], same: (x: T) => string | null, says: (x: T) => string, fine: (a: T, b: T) => boolean = () => false) => { for (const [a, b] of pairs(xs, same)) if (!fine(a, b)) out.push({ key: pairKey(a, b), says: says(b) }); };
+  for (const i of items) if (i.policyId) {
+    const p = own(d.policies, i.policyId);
+    if (!p) gone(`gone|${i.id}|${i.policyId}`, i.policyId, what(i));
+    else if (p.insuredId !== i.insuredId) out.push({ key: `owner|${i.id}|${i.policyId}`, says: `That would leave policy ${p.number} with ${who(p.insuredId)} and its ${what(i)} with ${who(i.insuredId)}. Link the policy to the right person instead, and its work moves along.` });
+  }
+  for (const r of Object.values(d.credits)) for (const p of new Set([...(r.policyId ? [r.policyId] : []), ...r.maybe])) if (!own(d.policies, p)) gone(`gone|${r.id}|${p}`, p, 'an ICM row');
+  twins(Object.values(d.policies), p => p.number, p => `Policy ${p.number} was saved again since. One policy can\u2019t be saved twice. Undo the newer one first.`);
+  twins(items, itemKey, i => `${what(i)} is already tracked for this policy. Undo the newer one first.`);
+  twins(Object.values(d.credits).filter(r => !r.voided), r => (r.ref.trim() ? JSON.stringify([r.month, r.ref.trim().toLowerCase()]) : null), r => `ICM row ${r.ref} was saved again since. Undo the newer one first, so it isn\u2019t counted twice.`);
+  // the rule of lookalikes() in icm.ts: the same day and amounts, unless both show a row number or George already said they are two
+  twins(Object.values(d.credits).filter(r => !r.voided), r => JSON.stringify([r.run, r.gross, r.net]), r => `An ICM row for ${usd(r.gross)} gross, ${usd(r.net)} net on ${dayText(r.run)} was saved again since. Undo the newer one first. If the report really shows two, add it as a separate row instead.`, areTwo);
+  return out;
+}
+/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost, or when it would leave something no other command allows. */
 export function takeBack(doc: Doc, changes: Change[]): { ok: true; doc: Doc } | { ok: false; error: string } {
   const d = structuredClone(doc) as unknown as Record<string, Record<string, unknown>>;
   for (const c of changes) {
     if (!same(d[c.part]?.[c.id] ?? null, c.after)) return { ok: false, error: 'Something here changed after that. Undo the newer change first, or edit it by hand.' };
     if (c.before == null) delete d[c.part][c.id]; else d[c.part][c.id] = c.before;
   }
-  return { ok: true, doc: d as unknown as Doc };
+  const after = d as unknown as Doc, before = new Set(faults(doc, doc).map(x => x.key));   // one left over from an earlier undo doesn't block other undos
+  for (const [a, b] of pairs(changes.filter(c => c.before != null), c => c.part)) before.add(pairKey(a, b));   // nor do two that this same change found side by side
+  const bad = faults(after, doc).find(x => !before.has(x.key));
+  if (bad) return { ok: false, error: bad.says };
+  return { ok: true, doc: after };
 }
 /** Run every saved change again from nothing. It must give the current document exactly. */
 export function replay(history: { changes: Change[] }[]): Doc | null {

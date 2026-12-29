@@ -28,7 +28,7 @@ const modWhole = (m: z.infer<typeof Mod>) => m.sent.filter(s => s.state === 'uns
 
 const Shape = z.strictObject({
   reports: map(z.strictObject({ id, month, asOf: day, gross: cents.nullable(), net: cents.nullable(), note: text, seq, at, voided })),
-  credits: map(z.strictObject({ id, month, run: day, ref: text, gross: cents, net: cents, policyId: id.nullable(), maybe: z.array(id), note: text, seq, at, voided, was: z.array(z.strictObject({ gross: cents, net: cents, at, why: text })) })),
+  credits: map(z.strictObject({ id, month, run: day, ref: text, gross: cents, net: cents, policyId: id.nullable(), maybe: z.array(id), note: text, seq, at, voided, was: z.array(z.strictObject({ gross: cents, net: cents, at, why: text })), separateFrom: z.array(id).optional() })),
   policies: map(z.strictObject({ id, number: text.min(1), app: text, writer: text, insuredId: id.nullable(), at })),
   tracks: map(z.strictObject({ stages: marks(STAGES), tags: marks(TAGS) })),
   items: map(z.strictObject({ id, kind: z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]), insuredId: id.nullable(), policyId: id.nullable(), who: text, ref: text, text, opened: day.nullable(), due: day.nullable(), state: z.enum(['open', 'waiting', 'done']), at,

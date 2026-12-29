@@ -7,7 +7,7 @@ import type { Close, Insured } from './sales';
 /** Month-to-date totals copied from one ICM report. They are running totals, so the newest report is the answer and is never added to an older one. */
 export interface Report { id: string; month: string; asOf: string; gross: number | null; net: number | null; note: string; seq: number; at: number; voided: Voided | null }
 /** One signed row that explains part of a report. It belongs to one policy at most, and is never added to the total. */
-export interface Credit { id: string; month: string; run: string; ref: string; gross: number; net: number; policyId: string | null; maybe: string[]; note: string; seq: number; at: number; voided: Voided | null; was: { gross: number; net: number; at: number; why: string }[] }
+export interface Credit { id: string; month: string; run: string; ref: string; gross: number; net: number; policyId: string | null; maybe: string[]; note: string; seq: number; at: number; voided: Voided | null; was: { gross: number; net: number; at: number; why: string }[]; separateFrom?: string[] }
 export interface Voided { at: number; why: string }
 /** Policy and application numbers are text, so leading zeros stay. `insuredId` null = held until George confirms who it is. */
 export interface Policy { id: string; number: string; app: string; writer: string; insuredId: string | null; at: number }

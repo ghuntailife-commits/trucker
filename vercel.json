@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "feat/production-mod-steps": false
+      "feat/production-mod-steps": false,
+      "fix/production-undo-policy": false
     }
   },
   "crons": [

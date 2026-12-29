@@ -361,6 +361,8 @@ describe('one ARC confirmation belongs to one person', () => {
     const { d, p, id } = ready(), two = mod(d, p, { ref: '20419' }); d.go(sent(id, 'arc')); d.go(ask(two, p)); d.go(letter(two, { ref: '20419' })); d.go(cod(two)); d.go(sent(two, 'arc')); expect(d.next(two).next).toBe('draft');
     d.go({ do: 'policyLink', id: p, insuredId: NORA }); expect([d.next(id).next, d.next(two).next]).toEqual(['moved', 'moved']);
     d.go(answer(id, true)); d.go(letter(id, { insured: 'Nora Quill' })); d.go(draft(id, 'Confirmation ARC-778')); expect(d.next(id)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/also saved on MOD 20419 .*Warren Ashby/)] });
+    expect(d.no(sent(id, 'note'))).toMatch(/Not ready yet/); const kept = structuredClone(d.doc), r = run(kept, sent(id, 'note', { anyway: true }), { now: AT, today: DAY, people: new Map(), held: new Map(), newId: 'x' });   // what he already did is recorded, with what was missing
+    expect(r.ok && r.doc.items[id]).toMatchObject({ state: 'waiting', mod: { sent: [{}, { step: 'note', skipped: [expect.stringMatching(/also saved on MOD 20419/)] }] } });
     d.go(answer(two, true)); expect(d.next(id).next).toBe('note'); expect(d.item(two).mod!.sent[0]).toMatchObject({ owner: { insured: 'Nora Quill' }, moved: [{ from: { insured: 'Warren Ashby' } }] });
   });
 });
@@ -376,6 +378,23 @@ describe('who answers', () => {
     const files = ['src/productionPilot', 'app/ui'].flatMap(dir => readdirSync(dir).filter(f => dir !== 'app/ui' || f.startsWith('pilot')).map(f => `${dir}/${f}`));
     const left = files.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => /carrier/i.test(l.replace(/\bcarrier: (z\.boolean\(\)|sure)|x\.carrier/g, ''))).map(l => `${f}: ${l.trim()}`));
     expect(left).toEqual([]);
+  });
+});
+
+describe('undo keeps a MOD with its person and its number (from #88)', () => {
+  const undo = (d: D, n: number) => takeBack(d.doc, d.log[n].changes), last = (d: D) => d.log.length - 1;
+  it('can\u2019t take back a policy match once the new person has a COD and a note on it', () => {
+    const d = desk(), p = policy(d, 'DEMO-0115'); d.go({ do: 'policyLink', id: p, insuredId: NORA }); const link = last(d), id = mod(d, p, { insuredId: NORA });
+    d.go(ask(id, p)); d.go(letter(id, { insured: 'Nora Quill' })); d.go(cod(id, { who: 'Nora' })); d.go(sent(id, 'arc')); d.go(draft(id, 'Confirmation ARC-778')); expect(d.next(id).next).toBe('note');
+    expect(undo(d, link)).toEqual({ ok: false, error: 'That would leave policy DEMO-0115 with Warren Ashby and its MOD 20418 with Nora Quill. Link the policy to the right person instead, and its work moves along.' });
+    d.go({ do: 'policyLink', id: p, insuredId: WARREN }); expect(d.item(id).insuredId).toBe(WARREN); expect(d.next(id).next).toBe('moved'); expect(d.no(sent(id, 'note', { anyway: true }))).toBeTruthy();   // the way it points to asks whose COD it was
+  });
+  it('can\u2019t take back a new MOD number once the first number is in use again, however it is typed', () => {
+    for (const again of ['M 20418', 'm  20418']) {
+      const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { ref: 'M 20418' }); d.go({ do: 'itemEdit', id, insuredId: WARREN, ref: 'M 20419', text: 'Rated', due: '2027-01-20' }); const edit = last(d), two = mod(d, p, { ref: again });
+      expect(undo(d, edit)).toMatchObject({ ok: false, error: expect.stringMatching(/is already tracked for this policy\. Undo the newer one first\./) }); expect(Object.values(d.doc.items).map(i => i.ref)).toEqual(['M 20419', again]);
+      const t = undo(d, last(d)); if (!t.ok) throw new Error(t.error); expect(t.doc.items[two]).toBeUndefined(); expect(takeBack(t.doc, d.log[edit].changes)).toMatchObject({ ok: true });
+    }
   });
 });
 

@@ -4,7 +4,8 @@
 // Body: { agent: string | 'all', q: string, contactId?: string, from?: 'spotter' }. Spotter's Ask now uses this too (src/arc/clientAsk.ts). With two people of that name and no contactId, it
 // returns { choices } so the agent can pick.
 import { NextResponse } from 'next/server';
-import { adminDb, whoIsCalling } from '../../../../src/live/server';
+import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
+import { clientScope, mayAskAbout } from '../../../../src/arc/clientAccess';
 import { ASK_SYSTEM, ASK_TOOL, contactsInQuestion, distinctPeople, readAnswer, sourcesForClaude, type AskSource } from '../../../../src/coach/ask';
 import { aiClient } from '../../../../src/ai/spend';
 import { gatherSources } from '../../../../src/coach/askSources';
@@ -17,9 +18,13 @@ export async function POST(req: Request) {
     const db = adminDb();
     const me = await whoIsCalling(db, req.headers.get('authorization'));
     if ('error' in me) return NextResponse.json({ error: me.error }, { status: 401 });
-    const { agent, q: rawQ, contactId, from } = await req.json() as { agent: string; q: string; contactId?: string; from?: 'spotter' };
+    const { agent: askedFor, q: rawQ, contactId, from } = await req.json() as { agent: string; q: string; contactId?: string; from?: 'spotter' };
+    // D9 (George, 2026-12-23): the admin asks about anyone's clients, a manager about their own and their tree's, others their own
+    const scope = me.role === 'manager' ? clientScope(me, (await teamSettings(db))?.agents ?? []) : clientScope(me, []);
+    // 'all' = everyone this person may ask about; with only their own, that is just them
+    const agent = askedFor === 'all' && scope !== 'all' && scope.length === 1 ? me.agentId : askedFor;
     const all = agent === 'all';
-    if ((all || agent !== me.agentId) && me.role !== 'admin') return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
+    if (!all && !mayAskAbout(scope, agent)) return NextResponse.json({ error: 'Not yours.' }, { status: 403 });
     const q = String(rawQ ?? '').trim().slice(0, 500);
     if (q.length < 4) return NextResponse.json({ error: 'Ask a question first.' }, { status: 400 });
     if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: 'ANTHROPIC_API_KEY is not set on Vercel.' }, { status: 500 });
@@ -33,6 +38,7 @@ export async function POST(req: Request) {
       for (const r of data ?? []) {
         const a = String(r.key).replace(/^dispatch-agent-/, '').replace(/-v\d+$/, '');
         if (!all && a !== agent) continue;   // dispatch-agent-george% would also match george2
+        if (all && !mayAskAbout(scope, a)) continue;
         for (const c of (Array.isArray(r.value) ? r.value : []) as Contact[]) book.push({ contact: c, agentId: a });
       }
       if (!data || data.length < 50) break;
