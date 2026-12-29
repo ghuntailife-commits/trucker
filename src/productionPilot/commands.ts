@@ -231,18 +231,34 @@ export interface Change { part: (typeof PARTS)[number]; id: string; before: unkn
 export function changesBetween(a: Doc, b: Doc): Change[] {
   return PARTS.flatMap(part => [...new Set([...Object.keys(a[part]), ...Object.keys(b[part])])].sort().filter(k => !same(a[part][k], b[part][k])).map(k => ({ part, id: k, before: a[part][k] ?? null, after: b[part][k] ?? null })));
 }
-/** Work saved on a policy that is not there. A backup holding any of it could never be restored. */
-const adrift = (d: Doc) => [...Object.values(d.items).filter(i => i.policyId && !own(d.policies, i.policyId)).map(i => ({ key: `${i.id}|${i.policyId}`, policyId: i.policyId!, name: what(i) })),
-  ...Object.values(d.credits).flatMap(r => [...new Set([...(r.policyId ? [r.policyId] : []), ...r.maybe])].filter(p => !own(d.policies, p)).map(p => ({ key: `${r.id}|${p}`, policyId: p, name: 'an ICM row' })))];
-/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost, or when it would leave work on a policy that is gone. */
+/**
+ * What an undo must never leave behind, because no other command would allow it: work on a policy that is gone or on one that belongs
+ * to somebody else, one policy number saved twice, one MOD tracked twice, or one ICM row counted twice.
+ */
+function faults(d: Doc, was: Doc) {
+  const out: { key: string; says: string }[] = [], items = Object.values(d.items), who = (x: string | null) => (x ? d.labels[x]?.name ?? was.labels[x]?.name : null) ?? 'someone not matched yet';
+  const gone = (key: string, policyId: string, name: string) => out.push({ key, says: own(was.policies, policyId) ? `Policy ${was.policies[policyId].number} still has work on it: ${name}. Undo that first.` : `That would put ${name} on a policy that was taken back. Bring the policy back first.` });
+  const twins = <T extends { id: string }>(xs: T[], same: (x: T) => string | null, says: (x: T) => string) => { const seen = new Map<string, T>(); for (const x of xs) { const k = same(x), first = k == null ? null : seen.get(k); if (first) out.push({ key: `twin|${[first.id, x.id].sort().join('|')}`, says: says(x) }); else if (k != null) seen.set(k, x); } };
+  for (const i of items) if (i.policyId) {
+    const p = own(d.policies, i.policyId);
+    if (!p) gone(`gone|${i.id}|${i.policyId}`, i.policyId, what(i));
+    else if (p.insuredId !== i.insuredId) out.push({ key: `owner|${i.id}|${i.policyId}`, says: `That would leave policy ${p.number} with ${who(p.insuredId)} and its ${what(i)} with ${who(i.insuredId)}. Link the policy to the right person instead, and its work moves along.` });
+  }
+  for (const r of Object.values(d.credits)) for (const p of new Set([...(r.policyId ? [r.policyId] : []), ...r.maybe])) if (!own(d.policies, p)) gone(`gone|${r.id}|${p}`, p, 'an ICM row');
+  twins(Object.values(d.policies), p => p.number, p => `Policy ${p.number} was saved again since. One policy can\u2019t be saved twice. Undo the newer one first.`);
+  twins(items, i => (i.ref ? JSON.stringify([i.kind, i.ref.toLowerCase(), i.insuredId, i.policyId]) : null), i => `${what(i)} is already tracked for this policy. Undo the newer one first.`);
+  twins(Object.values(d.credits).filter(r => !r.voided), r => (r.ref.trim() ? JSON.stringify([r.month, r.ref.trim().toLowerCase()]) : null), r => `ICM row ${r.ref} was saved again since. Undo the newer one first, so it isn\u2019t counted twice.`);
+  return out;
+}
+/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost, or when it would leave something no other command allows. */
 export function takeBack(doc: Doc, changes: Change[]): { ok: true; doc: Doc } | { ok: false; error: string } {
   const d = structuredClone(doc) as unknown as Record<string, Record<string, unknown>>;
   for (const c of changes) {
     if (!same(d[c.part]?.[c.id] ?? null, c.after)) return { ok: false, error: 'Something here changed after that. Undo the newer change first, or edit it by hand.' };
     if (c.before == null) delete d[c.part][c.id]; else d[c.part][c.id] = c.before;
   }
-  const after = d as unknown as Doc, before = new Set(adrift(doc).map(x => x.key)), lost = adrift(after).find(x => !before.has(x.key));   // one left over from an earlier undo doesn't block other undos
-  if (lost) return { ok: false, error: own(doc.policies, lost.policyId) ? `Policy ${doc.policies[lost.policyId].number} still has work on it: ${lost.name}. Undo that first.` : `That would put ${lost.name} on a policy that was taken back. Bring the policy back first.` };
+  const after = d as unknown as Doc, before = new Set(faults(doc, doc).map(x => x.key)), bad = faults(after, doc).find(x => !before.has(x.key));   // one left over from an earlier undo doesn't block other undos
+  if (bad) return { ok: false, error: bad.says };
   return { ok: true, doc: after };
 }
 /** Run every saved change again from nothing. It must give the current document exactly. */
