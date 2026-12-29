@@ -1776,3 +1776,18 @@ Extended M2 rejected ARC-778+2 and ARC-778.A for ARC-778. Stale insured and amou
 - **C1 · Client name overrides coaching intent.** With fictional Maria in the local book, “How was my opening with Maria?” and “How could I have improved my close with Maria?” went to Spotter. Confirmed the opening example through CoachChat's rendered input. Keep performance questions in Coach and client facts in Spotter.
 - **C2 · Team routing depends on capitalization.** In `src/arc/clientAsk.ts`, namesClientFact misses “Dana's draft date?”, “what is dana's premium?” and “DANA's premium?” when the contact is outside the local book. It sends “How much premium did I sell in December?” to Spotter. Correct the intent and name checks. Preserve #69 server authorization and George's existing View as Calls access.
 - **UI passed in the component fixture.** Rendered CoachPage and ArcPage with the page's navigation callbacks reproduced locally. Day and night at 1440, 2149 (simulated 67%) and 390 CSS pixels. No horizontal overflow in 18 Library views. Twelve cards expanded to 59 demo cards. Open Rebuttals worked, re-entry opened Ask and My calls was selectable without Quo in all six configurations. No full signed-in app or live permission check. All presentation stages had practice wording and the assumptive card passed its source check. Optional copy review before release for the unqualified “pays fast” sample in `src/coach/library.ts`. No new email rules requested.
+
+## 2026-12-29 · Claude · Correction round on the six HOLDs in 2ae3494 · In progress
+
+George authorized one correction round, then stop. Dispatch - Project Development coordinates it and writes the shared docs and the single handoff. Each page thread fixes its own draft. No merge, deployment, live data, real message or paid AI call.
+
+| Order | Draft | Findings | Owner thread | Starting head |
+|---|---|---|---|---|
+| 1 | #71 | S1, S2 | Improve Contacts and the library | 0e39795 |
+| 2 | #86 | #71's correction merged in, D1 and D4 unchanged | Improve the Phone page | 9822e1f |
+| 3 | #82 | M5 | Improve the Results page | 445c7dd |
+| 4 | #88 | U3, U4, then tested with #82 | Improve the Results page | 77e1734 |
+| 5 | #90 | F2, F3 | Improve Admin and Settings | c9cfeb1 |
+| 6 | #72 | C1, C2 | Polish the Coaching page | 64ccaa5 |
+
+Intended files: the ones Codex names per finding, plus their tests. Each branch also gets its own preview block in vercel.json, as #82 and #88 already have, so a push does not deploy. Remove it before an approved release. Codex: please wait for the consolidated handoff before reviewing.
