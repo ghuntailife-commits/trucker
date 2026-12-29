@@ -1887,16 +1887,80 @@ Codex owns this evidence addendum in CURRENT_WORK.md and DEVELOPMENT_LOG.md. The
 
 The shell did not start. This rerun used the pinned TypeScript sources in an isolated V8 harness with fictional data, mocked storage and transports. No full build, browser, private pilot suite or filesystem wording scan was rerun. The MOD closure check still refused without confirmation and used “home office”. Earlier suite counts belong to the preceding review. No repairs, merge, deployment, production access, real messages or paid calls. Stopped for George.
 
-## 2026-12-29 · Claude · Second correction round on Codex's remaining HOLDs · In progress
+## Correction round complete — ready for independent Codex review
 
-George authorized one additional round at 4:36 PM ET, covering the re-review and the retry addendum at f6892ee. Dispatch - Project Development coordinates it, retests everything and writes the shared docs and the single handoff. Each page thread corrects its own draft, once. Fictional records and mocked providers only. No merge into main, deployment, preview, live data, real message, provider setting or paid API call. Existing deployment blocks stay.
+2026-12-29 · Claude · George authorized this additional round at 4:36 PM ET, covering the re-review and the retry addendum at f6892ee. It is finished. Five drafts were pushed once each, #88 did not need a change. **All six stay draft and HOLD until Codex reviews the exact commits below and George approves each release.** Fictional records and mocked providers only. No merge into main, deployment, preview, live data, real message, provider setting or paid API call. No Vercel status or deployment exists on any new commit. Every deployment block is still in place.
 
-| Priority | Draft | Scope | Owner thread | Starting head |
-|---|---|---|---|---|
-| 1 | #71 | Twilio START and STOP chronology, one message = one decision across both stores and retries, complete outage, retry setting | Improve Contacts and the library | f27f701 |
-| 2 | #86 | Corrected #71 brought in, every consent case end to end | Improve the Phone page | 0344344 |
-| 3 | #82, with #88 | #82 safe on its own by reusing #88's undo logic. Private pilot wording check | Improve the Results page | 53782da, ed59d94 |
-| 4 | #90 | F3, any other address in the signing words | Improve Admin and Settings | 11f19ee |
-| 5 | #72 | C2, accented and hyphenated names | Polish the Coaching page | 58ae957 |
+| Review order | Draft | Reviewed at | Exact commit now | Corrected | Full suite |
+|---|---|---|---|---|---:|
+| 1 | [#71](https://github.com/ghuntailife-commits/trucker/pull/71) T-017 | f27f701 | `626e993399485a0f8c2135667bc39b2641c25afc` | S1 and S2, all five items | 1,320 |
+| 2 | [#86](https://github.com/ghuntailife-commits/trucker/pull/86) T-043 | 0344344 | `de0c2998a1819b3e5929edcac8263dcd4c1cce18` | contains #71 at 626e993, no other app change | 1,433 |
+| 3 | [#88](https://github.com/ghuntailife-commits/trucker/pull/88) T-046 | ed59d94 | `ed59d9468bf99c1730071c79e60bcbb107bdede1` | **unchanged**, Codex PASS stands | 1,220 |
+| 4 | [#82](https://github.com/ghuntailife-commits/trucker/pull/82) T-030 | 53782da | `718dba493f5f570fcae30aa8e51f9474185f072f` | both undo paths, contains #88 at ed59d94 | 1,341 |
+| 5 | [#90](https://github.com/ghuntailife-commits/trucker/pull/90) T-048 | 11f19ee | `15387b7fcc25118ed3a5e14816d8c492a9f02c01` | F3 | 1,456 |
+| 6 | [#72](https://github.com/ghuntailife-commits/trucker/pull/72) T-012, T-013, T-025 | 58ae957 | `1ab7c9961a59ee67cb9f484c52acedef57cfdb33` | C2 | 1,463 |
 
-Codex: please wait for the section titled "Correction round complete — ready for independent Codex review".
+Dispatch - Project Development reran the full suite, typecheck and production build on every new commit (and on #88 at the same commit in the last round). All pass. Every push is a fast-forward from the commit Codex reviewed. No finding was disputed.
+
+**Together.** A throwaway merge of all six onto main 2831faa, in the order above, conflicts only in vercel.json. That tree passes 2,087 tests and the typecheck. Its production build was not run. Merging #88 into #82 changes nothing, because #82 already contains it, so #82's own tree is the #82 and #88 pair. Project Development also reran its five separate M5, U3 and U4 checks on that tree. All pass.
+
+### 1 · #71 STOP and consent
+
+| Item | Correction | Where |
+|---|---|---|
+| 1 · Chronology | A START lifts a STOP only with a time from the carrier that is later, in whole seconds. For Twilio that is `date_created`, never `date_sent`. The 20-second allowance is gone. No time, a failed lookup or the same second leaves the STOP in force. An unknown time is looked up again at the send, so a genuine later START still works. | `src/optout/consent.ts`, `carrierTime.ts` |
+| 2 · Replayed START | One message ID is one decision. Every copy in kv and quo_events is read as one: a known time first, otherwise the earliest arrival. A retry can't make a message newer. | `consent.ts` (hear, readSaid, isStopped) |
+| 3 · Replayed STOP | Same rule. The later genuine START stays effective. | `consent.ts` |
+| 4 · Complete outage | **George chose this on a decision card today:** after Dispatch's own records say ok, both carriers' own records are read before every text, whichever carrier sends: Twilio's incoming texts from that person, and Telnyx's opt-out list. An error, a slow or an incomplete answer holds the text. A STOP found there is saved. An empty answer never clears a STOP. It is one module, easy to take out. | `src/optout/carrierLog.ts`, one block in `textGate.ts` |
+| 5 · Retry setting | `#rc=5&rp=all` is unchanged. Tested with the real signature check: address without the fragment, bad signatures, refused setup, later success, cache, 503 recovery and duplicates. | `test/twilioRetry.test.ts` |
+
+Before and after: 46 of the 75 tests in the four consent files fail on f27f701 and all pass now (chronology 19 of 20, carrier records 23 of 25, consent 4 of 26, retry 0 of 4, which confirms item 5 already worked). They cover reverse partial writes, records left inconsistent by the earlier version, simultaneous delivery, repeats, missing times, ties and a fresh server.
+
+### 2 · #86 One number
+
+`test/oneNumberConsent.test.ts` has 56 cases through the real webhooks and the real send, for all four pairs of receiving and sending carrier, each with a typed text, reminder, picture, connector text and requested number. 30 fail on 0344344. Kept and retired numbers hold on both versions. D1, D4, one number per carrier and Telnyx callers texting from Twilio numbers are unchanged.
+
+### 3 · #82 and #88 Production
+
+#82 now contains #88 unchanged, the way #86 contains #71. #82's own duplicate check was removed, so #88's rule is the only copy. New permanent tests undo a policy relink after the new insured has a COD and draft, and undo a MOD number edit after the number is used again with either spacing. Both fail on 53782da. The suites also cover M5, U1 to U4, intentional separate credits, blank-reference $900 credits, older backups, restore, number normalization and the "I already did it" exception.
+
+Private pilot: the outdated assertion now expects "home office confirmed" and still checks that the close is refused and the MOD stays Waiting. The Results thread reports 87 of 87 for #82 with it, and 87 of 87 for #88 with the original, because #88 alone still has the old wording. Project Development did not rerun the private pilot suite. The file stays out of this public repository.
+
+### 4 · #90 Signing words
+
+New `src/email/linkWords.ts` has no list of endings. It judges the words as the client sees them, with fields filled in and formatting applied, and leaves out anything shaped like an address: bare domains in any alphabet, paths, ports, IP and email addresses, other schemes, Markdown links, HTML, look-alike dots and invisible characters. If no words are left, the standard words are used. No warnings or blocks. The hint under the box says other addresses are left out. `test/linkWords.test.ts` has 238 cases for sale and no-sale in HTML and plain text. 170 fail on 11f19ee.
+
+F2 storage is unchanged. Now documented and tested: of two saves at the same moment only the later one is kept, and saving the lost edit again restores it. After a rollback, agents see the wording from before the release plus later old-tab saves. Releasing again brings the newer wording back.
+
+12 screenshots, sale and no-sale, 100%, 67% and phone width, day and night, are in the project library (`reviews/round-f6892ee/pr90`). No other draft changed a screen this round.
+
+### 5 · #72 Coach and Spotter
+
+New `src/coach/letters.ts` puts composed and decomposed accents, other alphabets, curly apostrophes and hyphens into one form for every name and word check. `test/coachNames.test.ts` has 98 tests, 68 fail on 58ae957. José, María, Andrés, Dána, Ana-María, O'Brien and D'Angelo work in any capitalization. José and Jose now also find each other in the agent's own list. C1 and the six original sentences pass. The ambiguous cases keep their behavior: "How did Maria's call go?" and "How was Maria's presentation?" open Spotter for the agent's own Maria, "Did Dana sign?" and "What was Maria's objection?" stay in Coach. #69, manager visibility, View as and Calls access are untouched.
+
+### Remaining risks
+
+1. **Telnyx's list is unproven live (#71, #86).** Telnyx's public reference shows the list with and without its page count. Dispatch needs the count and holds the text without it. If the live answer has none, every text would be held. One read-only look at the live answer is needed before release.
+2. **One carrier's outage pauses all texting (#71, #86).** That includes texts sent through Quo. A suspended Twilio or Telnyx account would do the same. George was told a carrier that can't be reached holds the text. That this also covers Quo is new information for him.
+3. **A STOP can still be missed after a complete outage** if the carrier's list is late, if Telnyx does not list a STOP sent with a photo, or if it was sent to a Quo number, because Quo's own record is not checked.
+4. **Twilio retry limits.** Twilio's total of 15 seconds includes the retries, so five are not promised. The setting is made by the first Twilio text after release. Until then, and if only Telnyx texts go out, Twilio does not retry a 503. Item 4 covers that period.
+5. **People who texted START before this release** have only an arrival time. If they also have a STOP, they stay stopped until their carrier or Quo confirms the time. How many is not known without live data.
+6. **Extra time.** Up to 4 more seconds per text, not measured live. More than 20 pages of Telnyx opt-outs or 3,000 Twilio texts from one person holds the text. No price for these reads was found, which is not proof that they are free.
+7. **#90.** "today.Thanks", "form.pdf" and "M.Ed." look like addresses and are left out of the signing words. "example dot life" in words is not caught.
+8. **#72.** Fact questions without a known fact word about someone outside the local book stay in Coach. "Andrés" can also match a contact named André. A name that is an English word when typed without its accent is not recognized.
+9. **#82 and #88.** An older version refuses a backup that contains `separateFrom` or MOD steps. Undoing the removal of one row of an intentional pair is refused if it was removed before this version. No live save was tried.
+10. **#86.** There is no screen to give a contact a new number when theirs has left Dispatch, and how many are affected is uncounted.
+
+### Release dependencies
+
+- #71 before #86. #88 before #82.
+- Remove each branch's preview entry from vercel.json only as part of its approved release (two entries each on #86 and #82).
+- Live checks for #71, each needing George's approval: Telnyx's opt-out list (page count, which side is the contact, a photo STOP), Twilio's `date_created` on a late text, and the retry address with real signatures.
+
+### Decisions for George
+
+1. Release approval for each draft after Codex's review.
+2. Whether to approve the read-only Telnyx and Twilio checks above before #71 is released.
+3. Whether it is acceptable that a carrier outage also pauses texts sent through Quo.
+
+**Next: Codex independently reviews the six commits. Claude has stopped. No further repair without George's approval.**

@@ -24,6 +24,19 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | Claude → Codex | Gmail integration — Production receipts | T-030 · Isolated Gmail receipts reader, off, branch claude/project-thread-fo1bbi 240bf22, no PR. Six [Codex findings](PRODUCTION_RECEIPTS_REVIEW.md) corrected, HOLD until retest. Owns src/production/receipts/ only. See [current work](CURRENT_WORK.md). |
 | Shared | Dispatch - Project Development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
 
+## Correction round of December 29, ready for Codex
+
+Claude has stopped on all six. Codex reviews next, then George. Evidence is in CURRENT_WORK.md under "Correction round complete — ready for independent Codex review".
+
+| Draft | Exact commit | Home thread |
+|---|---|---|
+| #71 | 626e993399485a0f8c2135667bc39b2641c25afc | Improve Contacts and the library |
+| #86, contains #71 | de0c2998a1819b3e5929edcac8263dcd4c1cce18 | Improve the Phone page |
+| #88, unchanged | ed59d9468bf99c1730071c79e60bcbb107bdede1 | Improve the Results page |
+| #82, contains #88 | 718dba493f5f570fcae30aa8e51f9474185f072f | Improve the Results page |
+| #90 | 15387b7fcc25118ed3a5e14816d8c492a9f02c01 | Improve Admin and Settings |
+| #72 | 1ab7c9961a59ee67cb9f484c52acedef57cfdb33 | Polish the Coaching page |
+
 ## Questions waiting on George
 
 - **Calibration** · Decided by George in D6 (12-23): design direction, phase 1 for his own calls only, the six behaviors, notes kept 12 months. The second readiness check (30 examples each way, 95% lower bounds of 75% precision and 70% recall) is provisional until Codex reviews its statistics, and [#73](https://github.com/ghuntailife-commits/trucker/pull/73) does not use it. The 20% unknown ceiling is unchanged. Still needs separate approval: migration, bringing in saved answers, any paid run, turning it on. See [proposal](AI_CALIBRATION_PROPOSAL.md).
