@@ -214,6 +214,7 @@ export function WeekGrid({ context, loads, onDay, days, items, mine, today, now,
           {preview.company && <small>{preview.company.slice(0,48)} · </small>}
           <small>{state ? state[1] : preview.label}</small>
           {info?.place && <small> · {info.place}</small>}
+          {info?.own && <p><b>Note</b> {info.own}</p>}
           {info?.note && <p><b>Last call</b> {info.note}</p>}
           {preview.movable && <footer>Drag to move · Pull lower edge to resize</footer>}
         </div>, document.body)}
