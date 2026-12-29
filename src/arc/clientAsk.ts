@@ -5,7 +5,8 @@
 // sales questions still go to the guides (src/arc/kb.ts), with the client's calls as background only.
 // This file decides which of the two a question is. Pure, tested in test/clientAsk.test.ts.
 import type { Contact } from '../rules/types';
-import { contactsInQuestion, distinctPeople } from '../coach/ask';
+import { contactsInQuestion } from '../coach/ask';
+import { aboutMySelling, namesInQuestion } from '../coach/intent';
 
 /** "What did she say…": always about the transcripts, whatever else the question names. */
 const SAID = /\b(say|said|says|tell|told|mention(?:ed)?|talk(?:ed)? about|brought up)\b/i;
@@ -44,14 +45,16 @@ export const followsUp = (q: string) => PRONOUN.test(q);
 /** Could this be about a client nobody picked (the admin's whole team)? A fact question that isn't a rule question. */
 export const looksLikeClientFact = (q: string) => !COACH.test(q) && (SAID.test(q) || (FACT.test(q) && !GUIDE.test(q)));
 
-/** Coach chat (2026-12-24): a question that names one of the agent's clients and asks what is on file about them goes
- * to Spotter; "How do I handle Maria's spouse objection?" and "How did my week go?" stay with the coach. */
+/** Coach chat (2026-12-24, corrected 12-29): a question that names one of the agent's clients and asks what is on file
+ * about them goes to Spotter. Questions about the agent's own selling stay with the coach, client named or not
+ * ("How was my opening with Maria?"), and so do rules and rebuttals. Capital letters don't matter. */
 export function isClientQuestion(q: string, contacts: Contact[], agentId: string): boolean {
-  if (!contacts.length) return false;
-  const named = distinctPeople(contactsInQuestion(q, contacts.map(c => ({ contact: c, agentId }))));
-  return named.length > 0 && routeQuestion(q, true) === 'facts';
+  if (!contacts.length || routeQuestion(q, true) !== 'facts' || aboutMySelling(q, FACT.test(q))) return false;
+  // in lower case, so names that are also words (Will, Mark, May) count only where a name fits
+  return contactsInQuestion(q.toLowerCase(), contacts.map(c => ({ contact: c, agentId }))).length > 0;
 }
 
-/** The same for an admin or manager, whose question may be about another agent's client: a fact question with a
- * capitalized name in it ("What's Maria's draft date?"). Spotter looks the client up, within what the server allows. */
-export const namesClientFact = (q: string) => looksLikeClientFact(q) && /\b[A-Z][a-z]+/.test(q.trim().slice(1));
+/** The same for an admin or manager, whose question may be about another agent's client, so nobody here to match the
+ * name against: a fact question with a word where a name goes ("what is dana's premium?"). Spotter looks the client up,
+ * within what the server allows. "How much premium did I sell in December?" names nobody. */
+export const namesClientFact = (q: string) => looksLikeClientFact(q) && !aboutMySelling(q, FACT.test(q)) && namesInQuestion(q).length > 0;

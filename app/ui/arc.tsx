@@ -19,7 +19,7 @@ import { type ArcConflict } from '../../src/arc/extras';
 import { CashValueCalc } from './cashValue';
 import { askCalls, type AskResult } from '../../src/live/coachClient';
 import { contactsInQuestion, distinctPeople } from '../../src/coach/ask';
-import { followsUp, looksLikeClientFact, routeQuestion } from '../../src/arc/clientAsk';
+import { followsUp, namesClientFact, routeQuestion } from '../../src/arc/clientAsk';
 import { demoAnswer } from './transcriptSearch';
 
 /** The bot's name in the app (George picks it; one place to change). */
@@ -239,7 +239,7 @@ export function ArcPage({ admin, agent, contacts, now, about, onAbout, start, on
         if (named.length === 1) pick = { id: named[0].contact.id, agentId: agent, name: `${named[0].contact.first} ${named[0].contact.last}`.trim() };
         else if (!named.length && lastClient && followsUp(t)) pick = lastClient;
       }
-      const facts = opts.force === 'facts' || (pick ? routeQuestion(t, true) === 'facts' : everyone && looksLikeClientFact(t) && /\b[A-Z][a-z]+/.test(t.slice(1)));
+      const facts = opts.force === 'facts' || (pick ? routeQuestion(t, true) === 'facts' : everyone && namesClientFact(t));
       if (facts && (pick || opts.force === 'facts' || everyone) && await askFacts(t, pick)) return;
     }
     if (!LIVE && /rebut|objection|not looking|what do i say/i.test(t)) { add({ from: 'arc', q: t, text: DEMO_REBUTTAL, next: ['What do I say if they already have coverage through work?', 'How do I handle "call me back later"?', 'What if they say they\'re young and healthy?'] }); return; }

@@ -4,6 +4,7 @@
 // The pure parts (is it a question, which contact, what Claude is told) live here and are tested in test/coachAsk.test.ts.
 import type { Contact } from '../rules/types';
 import { digits10 } from '../contacts/phones';
+import { namesInQuestion } from './intent';
 
 /** True when the search box holds a question rather than words to find. */
 export function isQuestion(q: string): boolean {
@@ -36,8 +37,10 @@ export interface AskPick { contact: Contact; agentId: string; score: number }
 export function contactsInQuestion(q: string, contacts: { contact: Contact; agentId: string }[]): AskPick[] {
   const ws = questionWords(q);
   const caps = new Set<string>();
-  for (const raw of q.split(/[\s,.;:!?()"]+/)) if (/^[A-Z]/.test(raw)) { const w = lowWord(raw.replace(/['’]s$/i, '')); caps.add(w); if (w.endsWith('s')) caps.add(w.slice(0, -1)); }
-  const has = (name: string) => { const n = lowWord(name); return n.length >= 2 && ws.has(n) && (!COMMON.has(n) || caps.has(n)); };
+  // all capitals says nothing about which words are names
+  if (/[a-z]/.test(q)) for (const raw of q.split(/[\s,.;:!?()"]+/)) if (/^[A-Z]/.test(raw)) { const w = lowWord(raw.replace(/['’]s$/i, '')); caps.add(w); if (w.endsWith('s')) caps.add(w.slice(0, -1)); }
+  const placed = new Set(namesInQuestion(q));   // "what is will's premium?", "did mark say…": a name by where it stands
+  const has = (name: string) => { const n = lowWord(name); return n.length >= 2 && ws.has(n) && (!COMMON.has(n) || caps.has(n) || placed.has(n)); };
   const out: AskPick[] = [];
   for (const x of contacts) {
     const f = has(x.contact.first), l = has(x.contact.last);
