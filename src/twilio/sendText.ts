@@ -18,6 +18,8 @@ export type SendResult = { ok: true; from: string; id: string; duplicate?: true 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
 let ready: { at: number; base: string; pool: string } | null = null;
 
+/** Twilio only retries a failed connection unless told to. This asks it to deliver a text again when Dispatch couldn't save it. */
+export const SMS_IN_RETRY = '#rc=5&rp=all';
 /** Replies go to Dispatch, and every team number is in the texting service (checked at most every 10 minutes). */
 async function setUp(base: string, pool: string[]) {
   const key = pool.join(',');
@@ -25,7 +27,7 @@ async function setUp(base: string, pool: string[]) {
   const list = await twilioApi<{ services?: Svc[] }>('https://messaging.twilio.com/v1/Services?PageSize=50');
   const svc = (list.services ?? []).find(s => /dispatch/i.test(s.friendly_name));
   if (!svc) throw new Error('There is no "Dispatch" messaging service in Twilio.');
-  const hook = `${base}/api/twilio/sms-in`;
+  const hook = `${base}/api/twilio/sms-in${SMS_IN_RETRY}`;
   if (svc.inbound_request_url !== hook || svc.use_inbound_webhook_on_number)
     await twilioApi(`https://messaging.twilio.com/v1/Services/${svc.sid}`, { form: { InboundRequestUrl: hook, InboundMethod: 'POST', UseInboundWebhookOnNumber: 'false' } });
   const inSvc = new Set<string>();

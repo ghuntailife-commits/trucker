@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
 import { phoneForms, publicUrl } from '../../../../src/twilio/server';
 import { sendText, textNumbers } from '../../../../src/twilio/sendText';
-import { textedStop } from '../../../../src/optout/textGate';
+import { textedStop } from '../../../../src/optout/consent';
 import { KEYS, fingerprint } from '../../../../src/mcp/keys';
 import { d10, fail, handleRpc, ok, threadLines, type Rpc, type Tool } from '../../../../src/mcp/core';
 

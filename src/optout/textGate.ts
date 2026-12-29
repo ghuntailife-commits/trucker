@@ -5,32 +5,10 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { stopWord, textOf } from '../mcp/core';
+import { textedStop } from './consent';
 import { checkCall, prepareLater } from './server';
 
 export type TextCheck = 'ok' | 'blocked' | 'stop' | 'unknown';
-
-const PAGE = 500;
-/** Is this person's latest STOP or START a STOP? Reads every text they ever sent us, newest first, until one of those words
- *  turns up, so a STOP counts however many ordinary replies came after it. Stored texts are never deleted, so this is the
- *  lasting record. A STOP and START at the same moment counts as STOP. Throws when the texts can't all be read. */
-export async function textedStop(db: SupabaseClient, phone: string): Promise<boolean> {
-  const n = digits10(phone);
-  let startAt = '';
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from('quo_events').select('id,type,at,payload').in('phone', [`+1${n}`, n, `1${n}`])
-      .eq('type', 'message.received').order('at', { ascending: false }).order('id').range(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as { type: string; at: string; payload: Record<string, unknown> }[];
-    for (const r of rows) {
-      if (startAt && r.at !== startAt) return false;
-      const w = stopWord(textOf(r));
-      if (w === 'stop') return true;
-      if (w === 'start') startAt = r.at;
-    }
-    if (rows.length < PAGE) return false;
-  }
-}
 
 /** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws. */
 export async function checkText(db: SupabaseClient, phone: string, ms = 4000): Promise<TextCheck> {

@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "claude/project-thread-uz8vsy": false
+    }
+  },
   "crons": [
     {
       "path": "/api/coach/learn",
