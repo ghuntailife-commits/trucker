@@ -250,7 +250,7 @@ const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigi
 /** One short line for lists: "XWLPF $17,810 · $15.85/mo · Active". */
 export function policyLine(p: PosPolicy): string {
   const base = p.plans[0];
-  return [base ? `${base.plan} ${money(base.coverage).replace(/\.00$/, '')}` : '', p.fields.MonthlyBilling ? `${money(num(p.fields.MonthlyBilling))}/mo` : '', p.fields.Stage || p.fields.StatusCode || '']
+  return [base ? `${base.plan} ${money(base.coverage).replace(/\.00$/, '')}` : '', draftedOf(p) ? `${money(draftedOf(p))}/mo` : p.fields.MonthlyBilling ? `${money(num(p.fields.MonthlyBilling))}/mo` : '', p.fields.Stage || p.fields.StatusCode || '']
     .filter(Boolean).join(' · ');
 }
 export const totalCoverage = (r: PosRecord | undefined) => (r?.policies ?? []).reduce((s, p) => s + (p.plans.find(x => !/^(WP|ADB|ADD)$/i.test(x.plan))?.coverage ?? p.plans[0]?.coverage ?? 0), 0);
@@ -736,12 +736,22 @@ function classifiedLife(p:PosPolicy,rules?:Rules){
     return kind==='wl'||kind==='term'?total+line.coverage:total;
   },0);
 }
+/** An amount that can really be drafted: plain dollars above zero. A credit (-12.50, 12.50-, ($12.50), 12.50 CR) or anything
+ *  unreadable is 0, so it falls back like a blank and never shows as a charge. Checked before any sign is stripped. */
+const drafted = (v: string | undefined) => { const m = /^\+?\s*\$?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)$/.exec((v ?? '').trim()); return m ? Number(m[1].replace(/,/g, '')) : 0; };
 const money2 = (v: string | undefined) => { const n = parseFloat((v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 /** Paid up (reduced paid-up included): coverage stays in force and no premium is due. */
 export const isPaidUp = (p: PosPolicy) => /paid[- ]?up/i.test(`${p.fields.StatusCode ?? ''} ${p.fields.Stage ?? ''}`);
-/** Monthly premium. A paid-up policy owes nothing: old billing amounts and plan premiums stay on the policy as Impact shows them
- *  but never count. */
-export const monthlyOf = (p: PosPolicy) => isPaidUp(p) ? 0 : money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || p.plans.reduce((s, x) => s + x.annPrem, 0) / 12;
+/** Impact's Form Code: the premium is drafted from the client's bank account. */
+export const isBankDraft = (p: PosPolicy) => /bank\s*draft/i.test(p.fields.FormCode ?? '');
+/** What is drafted each month, or 0 when that isn't known or nothing is due. Everything else keeps Impact's Monthly Billing. */
+export const draftedOf = (p: PosPolicy) => isBankDraft(p) && !isPaidUp(p) ? drafted(p.fields.SpecialBilling) : 0;
+/** Monthly premium. A bank draft client pays Impact's Special Billing, not Monthly Billing (agency owner, 2026-12-29).
+ *  Special Billing is printed as a monthly amount even when the draft is semi-annual. Never work it out from the annual
+ *  amount: some policies carry a small charge on top. Blank, zero or a credit falls back to Monthly Billing.
+ *  A paid-up policy owes nothing: old billing amounts and plan premiums stay on the policy as Impact shows them but never count. */
+export const monthlyOf = (p: PosPolicy) => isPaidUp(p) ? 0
+  : draftedOf(p) || money2(p.fields.MonthlyBilling) || money2(p.fields.AnnualBilling) / 12 || p.plans.reduce((s, x) => s + x.annPrem, 0) / 12;
 
 export interface HouseFacts {
   age: string; owner: string; oldestIssue: number | null; oldestYears: number | null;
