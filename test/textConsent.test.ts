@@ -60,6 +60,7 @@ beforeEach(() => {
     if (i?.method === 'POST' && u.endsWith('/Messages.json')) { posts.push('twilio'); return Response.json({ sid: `SM${n}` }); }
     if (i?.method === 'POST' && u.endsWith('/messages')) { posts.push('telnyx'); return Response.json({ data: { id: `tx${n}` } }); }
     if (/\/Messages\/.+\.json$/.test(u)) return st.twilioTime ? Response.json({ date_sent: st.twilioTime }) : Response.json({ message: 'busy' }, { status: 500 });
+    if (u.includes('/10dlc/')) return Response.json({ phoneNumber: TX, assignmentStatus: 'ASSIGNED' });   // Telnyx approved the number for texting
     if (u.includes('/PhoneNumbers')) return Response.json({ phone_numbers: [{ phone_number: TW }] });
     if (i?.method === 'POST' && /\/Services\/MG1$/.test(u)) hook = Object.fromEntries(new URLSearchParams(i.body));
     return Response.json({ services: [{ sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }] });
