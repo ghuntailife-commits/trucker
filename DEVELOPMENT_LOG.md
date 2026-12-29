@@ -595,3 +595,7 @@ Offline HTML and PDF in George’s Dispatch Library use the branch components, a
 ## December 24, 2026 Central · T-030 · Claude · Gmail receipts corrections · HOLD
 
 Corrected all six items from [the independent review](PRODUCTION_RECEIPTS_REVIEW.md) on `claude/project-thread-fo1bbi` at 240bf22. 99 of 118 new tests failed on f29ce40 first. Now 180 receipts tests and the full 1,297 pass, with typecheck and a local build. Reader stays off and unconnected. Waiting for Codex's retest. See [current work](CURRENT_WORK.md).
+
+## December 29, 2026 ET · Codex · T-030, T-040–T-044 · six independent draft reviews
+
+See [CURRENT_WORK.md](CURRENT_WORK.md#december-29-2026-et--codex--claude--george--independent-review-of-8287) for exact heads, findings and synthetic reproductions. #83 PASS and preferred over #74; #84 PASS (full 185 files / 1,193 tests). #82 HOLD (two COD proof failures; live JSON schema compatible without writing records), #85 HOLD (wording/source and saved override risks), #86 HOLD (DNC/reminder bypass and one-number conflicts), #87 HOLD (two direct-bill presentation regressions). All drafts, all release HOLD until George's approval. No deploy, merge, provider send, or production data write. Documentation only; TASKS updated.
