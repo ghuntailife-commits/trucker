@@ -8,9 +8,10 @@
 //     they never move with it until George says whose they are.
 //   - A note draft belongs to the policy, person, MOD number and amount it was written for. If any of them changes it is kept,
 //     but it can't go in until it is written again.
-//   - One ARC confirmation is one COD for one amount. The same number on another MOD with another amount is held for review.
+//   - One ARC confirmation is one COD for one person and one amount. The same number on another MOD for somebody else, or for
+//     another amount, is held until George says whose it is.
 //   - Holds stop the next step, never the truth: a step already done can be recorded as it is, and the history says so.
-import { dayText, usd } from './basics';
+import { dayText, tidy, usd } from './basics';
 import type { Doc, Item } from './doc';
 
 export const NEEDS = {
@@ -38,7 +39,6 @@ export interface Drafted { owner: Owner; amount: number | null }
 export interface ModWork { round: number; need: Need | null; amount: number | null; letter: Letter | null; cod: Cod | null; draft: string; /** Missing on a draft nobody can place, which then has to be written again. */ drafted?: Drafted | null; sent: Sent[] }
 export const newWork = (x: Partial<ModWork> = {}): ModWork => ({ round: 1, need: null, amount: null, letter: null, cod: null, draft: '', sent: [], ...x });
 
-export const tidy = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 export const nameOn = (d: Doc, i: Item, people?: Map<string, { name: string }>) => (i.insuredId ? people?.get(i.insuredId)?.name ?? d.labels[i.insuredId]?.name : null) ?? '';
 export const ownerOf = (d: Doc, i: Item, name: string): Owner => ({ policyId: i.policyId, policy: (i.policyId ? d.policies[i.policyId]?.number : null) ?? '', insuredId: i.insuredId, insured: name || i.who, ref: i.ref });
 export const ownerText = (o: Owner) => [o.policy ? `policy ${o.policy}` : 'no policy', o.insured, o.ref ? `MOD ${o.ref}` : 'a MOD with no number'].filter(Boolean).join(', ');
@@ -111,18 +111,24 @@ export function namesRef(note: string, ref: string) {
 const inNote = (note: string) => new Set([...note.matchAll(/\$\s*(\d[\d,]*(?:\.\d{1,2})?)/g)].map(x => Math.round(Number(x[1].replace(/,/g, '')) * 100)));
 /** The amounts a COD is good for: what ARC took, and one home office said it also covers. */
 export const coversOf = (s: Sent) => [s.amount, s.stands?.amount ?? null];
-/** The same ARC confirmation on another MOD that it can't also be for: another policy, or another amount. `mine`: the record being looked at. */
-export function sharedProof(d: Doc, i: Item, ref: string, policyId: string | null, covers: (number | null)[], mine?: Sent) {
+/**
+ * The same ARC confirmation on another MOD that it can't also be for: another policy, another person, or another amount. The person is
+ * the one that COD was recorded for, even if the policy has moved since, until George says otherwise on that MOD.
+ * `mine`: the record being looked at. `from`: who it was for until now, when it moves together with the others on its policy.
+ */
+export function sharedProof(d: Doc, i: Item, ref: string, to: Pick<Owner, 'policyId' | 'insuredId'>, covers: (number | null)[], mine?: Sent, from?: string | null) {
   for (const x of Object.values(d.items)) if (x.id !== i.id) for (const s of x.mod?.sent ?? []) {
     if (s === mine || s.step !== 'arc' || s.state !== 'sure' || refKey(s.ref) !== refKey(ref)) continue;
-    if (!policyId || s.owner.policyId !== policyId) return { on: x, sent: s, why: 'policy' as const };
+    if (!to.policyId || s.owner.policyId !== to.policyId) return { on: x, sent: s, why: 'policy' as const };
+    const along = from !== undefined && s.owner.insuredId === from && x.insuredId === to.insuredId && !s.apart;   // it moved the same way and still has its own question waiting
+    if (s.owner.insuredId !== to.insuredId && !along) return { on: x, sent: s, why: 'person' as const };
     if (!coversOf(s).some(n => n != null && covers.includes(n))) return { on: x, sent: s, why: 'amount' as const };
   }
   return null;
 }
 const clashText = (d: Doc, i: Item) => {
-  const s = i.mod?.need === 'cod' ? codNow(i) : null, hit = s && sharedProof(d, i, s.ref, s.owner.policyId, coversOf(s), s);
-  return hit ? [`Confirmation ${s.ref} is also saved on MOD ${hit.on.ref || 'with no number'} for ${hit.why === 'policy' ? ownerText(hit.sent.owner) : amountText(hit.sent.amount)}. Find out which one it is for.`] : [];
+  const s = i.mod?.need === 'cod' ? codNow(i) : null, hit = s && sharedProof(d, i, s.ref, s.owner, coversOf(s), s);
+  return hit ? [`Confirmation ${s.ref} is also saved on MOD ${hit.on.ref || 'with no number'} for ${hit.why !== 'amount' ? ownerText(hit.sent.owner) : amountText(hit.sent.amount)}. Find out which one it is for.`] : [];
 };
 
 export function noteHolds(i: Item): string[] {

@@ -336,6 +336,35 @@ describe('a note draft belongs to what it was written for', () => {
   });
 });
 
+describe('one ARC confirmation belongs to one person', () => {
+  const answer = (id: string, here: boolean): Command => ({ do: 'modOwner', id, day: DAY, here, proof: 'ARC shows who paid' }), NQ = { insured: 'Nora Quill', ref: '20419' };
+  /** A COD for Warren, then the policy goes to Nora and she gets a MOD of her own, ready for a COD of the same amount. */
+  const relinked = () => { const r = ready(); r.d.go(sent(r.id, 'arc')); r.d.go({ do: 'policyLink', id: r.p, insuredId: NORA }); const two = mod(r.d, r.p, { insuredId: NORA, ref: '20419' }); r.d.go(ask(two, r.p)); r.d.go(letter(two, NQ)); r.d.go(cod(two)); return { ...r, two }; };
+  it('refuses Warren\u2019s number for Nora on the same policy at the same amount, even if he insists', () => {
+    const { d, id, two } = relinked(); expect(d.next(id).next).toBe('moved'); expect(d.next(two).next).toBe('arc');
+    for (const anyway of [false, true]) expect(d.no(sent(two, 'arc', { anyway }))).toBe('Confirmation ARC-778 is already saved on MOD 20418 for Warren Ashby. First say on MOD 20418 whose COD it was.');
+    d.go(sent(two, 'arc', { ref: '', sure: false })); expect(d.no({ do: 'modFound', id: two, sent: unsettled(d.item(two))!.id, day: DAY, went: true, ref: 'arc-778', proof: 'x', check: null })).toMatch(/for Warren Ashby/);
+  });
+  it('allows it once George says the first COD was Nora\u2019s, and never when it stays with Warren', () => {
+    const a = relinked(); a.d.go(answer(a.id, true)); a.d.go(sent(a.two, 'arc')); expect(codNow(a.d.item(a.two))!.ref).toBe('ARC-778'); a.d.go(draft(a.two, 'Confirmation ARC-778')); expect(a.d.next(a.two).next).toBe('note');
+    const b = relinked(); b.d.go(answer(b.id, false)); expect(b.d.no(sent(b.two, 'arc'))).toBe('Confirmation ARC-778 is already saved on MOD 20418 for Warren Ashby. Check the number.'); b.d.go(sent(b.two, 'arc', { ref: 'ARC-900' })); expect(codNow(b.d.item(b.two))!.ref).toBe('ARC-900');
+  });
+  it('says to open a closed MOD again, and that is enough to settle it', () => {
+    const { d, p, id, two } = relinked(); d.go({ do: 'itemDone', id, day: DAY, proof: 'Completed', carrier: true }); expect(d.no(sent(two, 'arc'))).toMatch(/Open MOD 20418 again/);
+    d.go({ do: 'itemOpen', id, day: DAY, why: 'Wrong person', due: '2027-01-20' }); d.go(ask(id, p)); d.go(answer(id, true)); expect(d.no(sent(two, 'arc'))).toBeNull();
+  });
+  it('is held at the note too, if it got in another way', () => {
+    const { d, id, two } = relinked(); d.go(answer(id, false)); d.go(sent(two, 'arc', { ref: 'ARC-900' })); d.go(draft(two, 'Confirmation ARC-778')); d.doc.items[two].mod!.sent[0].ref = 'ARC-778';
+    expect(d.next(two)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/ARC-778 is also saved on MOD 20418 for policy DEMO-0115, Warren Ashby, MOD 20418\. Find out/)] }); expect(d.no(sent(two, 'note'))).toMatch(/Not ready yet/);
+  });
+  it('still lets one COD serve two MODs of the same person, and move along with both after one answer each', () => {
+    const { d, p, id } = ready(), two = mod(d, p, { ref: '20419' }); d.go(sent(id, 'arc')); d.go(ask(two, p)); d.go(letter(two, { ref: '20419' })); d.go(cod(two)); d.go(sent(two, 'arc')); expect(d.next(two).next).toBe('draft');
+    d.go({ do: 'policyLink', id: p, insuredId: NORA }); expect([d.next(id).next, d.next(two).next]).toEqual(['moved', 'moved']);
+    d.go(answer(id, true)); d.go(letter(id, { insured: 'Nora Quill' })); d.go(draft(id, 'Confirmation ARC-778')); expect(d.next(id)).toMatchObject({ next: 'draft', holds: [expect.stringMatching(/also saved on MOD 20419 .*Warren Ashby/)] });
+    d.go(answer(two, true)); expect(d.next(id).next).toBe('note'); expect(d.item(two).mod!.sent[0]).toMatchObject({ owner: { insured: 'Nora Quill' }, moved: [{ from: { insured: 'Warren Ashby' } }] });
+  });
+});
+
 describe('who answers', () => {
   it('says underwriting or home office, never carrier', () => {
     const by = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.by]));

@@ -1,10 +1,10 @@
 // Every change George can make in the pilot (T-030), checked in one place on the server. A command either gives a new
 // document or says why not. It never touches a sale, a contact, Today, or anything outside the pilot's own document.
 import { z } from 'zod';
-import { dayText, isDay, isMonth, MAX_CENTS, monthText, same, usd } from './basics';
+import { dayText, isDay, isMonth, MAX_CENTS, monthText, same, tidy, usd } from './basics';
 import { KINDS, labelOf, orphans, PARTS, STAGES, TAGS, hasData, type Credit, type Doc, type Item, type Kind, type Policy, type Report, type Stage, type Tag, type Track } from './doc';
 import { checkReport, lookalikes, monthView, type MonthView, type Warning } from './icm';
-import { amountDue, amountMoved, astray, codNow, coversOf, draftStale, isRef, letterHolds, missingFor, nameOn, NEEDS, newWork, noteDone, ownerOf, ownerText, owns, refKey, sharedProof, stepped, tidy, unsettled, type ModWork, type Need, type Sent } from './mod';
+import { amountDue, amountMoved, astray, codNow, coversOf, draftStale, isRef, letterHolds, missingFor, nameOn, NEEDS, newWork, noteDone, ownerOf, ownerText, owns, refKey, sharedProof, stepped, unsettled, type ModWork, type Need, type Sent } from './mod';
 import type { Insured } from './sales';
 
 const text = (max: number) => z.string().trim().max(max), need = (max: number) => text(max).min(1), id = z.string().min(1).max(200);
@@ -243,7 +243,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (!arc && m.need === 'cod' && !had) no('Record the COD first. The note names its confirmation number.');
       if (arc && had) no(`ARC already confirmed this COD, number ${had.ref}. Only record another if home office asked for a new one.`);
       if (arc && x.sure && !isRef(x.ref)) no('Type the ARC confirmation number. If there isn\u2019t one, say you are not sure.');
-      if (arc && x.ref) otherCod(d, i, x.ref, i.policyId, [amountDue(m)]);
+      if (arc && x.ref) otherCod(d, i, x.ref, i, [amountDue(m)]);
       const skipped = missingFor(d, i, nameOn(d, i, c.people), x.step, x.day);
       if (skipped.length && !x.anyway) no(`Not ready yet. ${skipped[0]}`);
       m.sent.push({ id: c.newId, step: x.step, round: m.round, day: x.day, state: x.sure ? 'sure' : 'unsure', ref: x.ref, text: arc ? '' : m.draft, amount: arc ? amountDue(m) : null, skipped, at: c.now, owner: ownerOf(d, i, nameOn(d, i, c.people)), moved: [], apart: null, found: null, stands: null, replaced: null });
@@ -256,7 +256,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (s.state !== 'unsure') no('That one is already settled.');
       if (x.day < s.day) no('That is before you did it.');
       if (x.went && arc && !isRef(x.ref)) no('Type the ARC confirmation number you found.');
-      if (x.went && arc) otherCod(d, i, x.ref, s.owner.policyId, coversOf(s));
+      if (x.went && arc) otherCod(d, i, x.ref, s.owner, coversOf(s));
       s.state = x.went ? 'sure' : 'no'; s.found = { day: x.day, proof: x.proof, at: c.now }; if (x.went && arc) s.ref = x.ref;
       if (x.went && !arc && i.state === 'open' && s.round === i.mod!.round && owns(i, s) && !astray(i).length) toWaiting(i, s.day, x.check, c);
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: the ${arc ? 'COD' : 'note'} ${x.went ? 'did go through' : 'did not go through'}: ${x.proof}`;
@@ -270,7 +270,7 @@ function act(d: Doc, x: Command, c: Ctx): string {
       follow(d, i, c);   // never left waiting on someone else's step, even if an older version of the page moved it
       for (const s of lost) {
         if (!x.here) { s.apart = { day: x.day, proof: x.proof, at: c.now }; continue; }
-        if (s.step === 'arc') otherCod(d, i, s.ref, i.policyId, coversOf(s), s);
+        if (s.step === 'arc') otherCod(d, i, s.ref, i, coversOf(s), s, s.owner.insuredId);
         s.moved.push({ from: s.owner, day: x.day, proof: x.proof, at: c.now }); s.owner = to;
       }
       if (!x.here) { m.cod = null; m.draft = ''; m.drafted = null; }   // both were about the one before
@@ -337,11 +337,12 @@ function follow(d: Doc, i: Item, c: Ctx) {
 function noTwin(d: Doc, x: Pick<Item, 'kind' | 'ref' | 'insuredId' | 'policyId'>, mine?: string) {
   if (x.ref && Object.values(d.items).some(o => o.id !== mine && o.kind === x.kind && tidy(o.ref) === tidy(x.ref) && o.insuredId === x.insuredId && o.policyId === x.policyId)) no(`${KINDS[x.kind].label} ${x.ref} is already tracked for this policy. Open it instead.`);
 }
-/** One ARC confirmation belongs to one policy, and to one COD for one amount. `mine`: the record being looked at. */
-function otherCod(d: Doc, i: Item, ref: string, policyId: string | null, covers: (number | null)[], mine?: Sent) {
-  const own = i.mod?.sent.find(s => s !== mine && s.step === 'arc' && s.state === 'sure' && refKey(s.ref) === refKey(ref)), o = sharedProof(d, i, ref, policyId, covers, mine);
+/** One ARC confirmation belongs to one policy and person, and to one COD for one amount. See sharedProof for `mine` and `from`. */
+function otherCod(d: Doc, i: Item, ref: string, to: Pick<Item, 'policyId' | 'insuredId'>, covers: (number | null)[], mine?: Sent, from?: string | null) {
+  const own = i.mod?.sent.find(s => s !== mine && s.step === 'arc' && s.state === 'sure' && refKey(s.ref) === refKey(ref)), o = sharedProof(d, i, ref, to, covers, mine, from);
   if (own) no(`Confirmation ${ref} is already saved here for ${ownerText(own.owner)}. A new COD has its own number.`);
   if (o) no(o.why === 'policy' ? `Confirmation ${ref} is already saved on ${what(o.on)} for another policy. Check the number.`
+    : o.why === 'person' ? `Confirmation ${ref} is already saved on ${what(o.on)} for ${o.sent.owner.insured || 'someone not matched yet'}. ${o.sent.apart || o.sent.replaced || owns(o.on, o.sent) ? 'Check the number.' : o.on.state === 'done' ? `Open ${what(o.on)} again to say whose COD it was.` : astray(o.on).includes(o.sent) ? `First say on ${what(o.on)} whose COD it was.` : 'Check the number.'}`
     : `Confirmation ${ref} is already saved on ${what(o.on)} for ${o.sent.amount == null ? 'no amount' : usd(o.sent.amount)}. This one is for ${covers[0] == null ? 'no amount' : usd(covers[0])}. Check which COD it is.`);
 }
 /** Home office asked for more. The letter, checklist and draft start over. What was sent stays, because it still happened. */
