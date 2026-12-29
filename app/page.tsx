@@ -1206,7 +1206,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} />}
-      {page === 'pos' && <PosPage canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
+      {page === 'pos' && <PosPage agentName={me.name} canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call || !!checking,
           onCallNumber: (c, numId) => posCallRef.current(c, numId),
