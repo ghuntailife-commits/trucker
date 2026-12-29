@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isDay, isMonth, mark, MAX_CENTS, same } from './basics';
 import { changesBetween, replay, type Change } from './commands';
 import { KINDS, PARTS, STAGES, TAGS, type Doc, type Kind } from './doc';
+import { NEEDS, type Need } from './mod';
 
 const day = z.string().refine(isDay), month = z.string().refine(isMonth), cents = z.number().int().min(-MAX_CENTS).max(MAX_CENTS), text = z.string().max(400), id = z.string().min(1).max(200).refine(k => k !== '__proto__');
 /** A moment this century, so a broken date can't stop the page from drawing. */
@@ -12,13 +13,24 @@ const at = moment, seq = z.number().int().min(1), voided = z.strictObject({ at, 
 const map = <T extends z.ZodType>(x: T) => z.record(id, x);
 const marks = (xs: readonly { id: string }[]) => z.strictObject(Object.fromEntries(xs.map(x => [x.id, seen.optional()])));
 
+const need = z.enum(Object.keys(NEEDS) as [Need, ...Need[]]), form = z.enum(['none', 'have', 'missing']), money = z.number().int().min(0).max(MAX_CENTS).nullable(), proof = { day, proof: text, at }, round = z.number().int().min(1).max(1000), note = z.string().max(2000);
+const Mod = z.strictObject({
+  round, need: need.nullable(), amount: money, draft: note,
+  letter: z.strictObject({ policy: text.min(1), insured: text.min(1), ref: text.min(1), need, amount: money, due: day.nullable(), same: id.nullable(), at }).nullable(),
+  cod: z.strictObject({ status: z.enum(['pending', 'issued', 'other', '']), statusDay: day.nullable(), accepted: z.boolean(), amount: money, callDay: day.nullable(), who: text, relation: text, recode: form, bank: form, at }).nullable(),
+  sent: z.array(z.strictObject({ id, step: z.enum(['arc', 'note']), round, day, state: z.enum(['sure', 'unsure', 'no']), ref: text, text: note, amount: money, skipped: z.array(text).max(30), at,
+    found: z.strictObject(proof).nullable(), stands: z.strictObject({ ...proof, amount: money }).nullable(), replaced: z.strictObject(proof).nullable() })),
+});
+/** At most one step in doubt, a confirmed COD always has its number, and nothing is from a later round. */
+const modWhole = (m: z.infer<typeof Mod>) => m.sent.filter(s => s.state === 'unsure').length < 2 && m.sent.every(s => s.round <= m.round && (s.step !== 'arc' || s.state !== 'sure' || !!s.ref)) && new Set(m.sent.map(s => s.id)).size === m.sent.length;
+
 const Shape = z.strictObject({
   reports: map(z.strictObject({ id, month, asOf: day, gross: cents.nullable(), net: cents.nullable(), note: text, seq, at, voided })),
   credits: map(z.strictObject({ id, month, run: day, ref: text, gross: cents, net: cents, policyId: id.nullable(), maybe: z.array(id), note: text, seq, at, voided, was: z.array(z.strictObject({ gross: cents, net: cents, at, why: text })) })),
   policies: map(z.strictObject({ id, number: text.min(1), app: text, writer: text, insuredId: id.nullable(), at })),
   tracks: map(z.strictObject({ stages: marks(STAGES), tags: marks(TAGS) })),
   items: map(z.strictObject({ id, kind: z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]), insuredId: id.nullable(), policyId: id.nullable(), who: text, ref: text, text, opened: day.nullable(), due: day.nullable(), state: z.enum(['open', 'waiting', 'done']), at,
-    reply: z.strictObject({ day, what: text, check: day.nullable(), at }).nullable(), answer: z.strictObject({ day, proof: text, at }).nullable(), listed: z.strictObject({ on: z.boolean(), day, at }).nullable(), past: z.array(z.strictObject({ what: z.string().max(500), day, at })) })),
+    reply: z.strictObject({ day, what: text, check: day.nullable(), at }).nullable(), answer: z.strictObject({ day, proof: text, at }).nullable(), listed: z.strictObject({ on: z.boolean(), day, at }).nullable(), past: z.array(z.strictObject({ what: z.string().max(500), day, at })), mod: Mod.refine(modWhole).optional() })),
   links: map(id), labels: map(z.strictObject({ name: text, soldAt: at, contactId: id, spouse: z.boolean(), original: cents })),
 });
 
@@ -29,7 +41,7 @@ export function readDoc(x: unknown): Doc | null {
   const d = r.data as unknown as Doc, named = (part: Record<string, { id: string }>) => Object.entries(part).every(([k, v]) => v.id === k);
   const known = (p: string | null) => p == null || Object.hasOwn(d.policies, p);
   const whole = named(d.reports) && named(d.credits) && named(d.policies) && named(d.items) && Object.values(d.credits).every(c => known(c.policyId) && c.maybe.every(known))
-    && Object.values(d.items).every(i => known(i.policyId) && (i.state === 'waiting') === (!!i.reply && !i.answer) && (i.state === 'done') === !!i.answer);
+    && Object.values(d.items).every(i => known(i.policyId) && (!i.mod || i.kind === 'mod') && (i.state === 'waiting') === (!!i.reply && !i.answer) && (i.state === 'done') === !!i.answer);
   return whole ? d : null;
 }
 

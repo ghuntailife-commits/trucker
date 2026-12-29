@@ -1,6 +1,7 @@
 // What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Four things stay
 // separate on purpose: ICM report totals, ICM rows matched to a policy, George's own marks, and open work. None of them
 // can change another, and none of them can change a sale.
+import type { ModWork } from './mod';
 import type { Close, Insured } from './sales';
 
 /** Month-to-date totals copied from one ICM report. They are running totals, so the newest report is the answer and is never added to an older one. */
@@ -39,6 +40,8 @@ export interface Item {
   answer: { day: string; proof: string; at: number } | null;
   listed: { on: boolean; day: string; at: number } | null;
   past: { what: string; day: string; at: number }[];
+  /** The steps of a MOD. Left out on everything else, and on a MOD saved before the steps existed. */
+  mod?: ModWork;
 }
 /** What Dispatch said about a person when the pilot first kept something on them. It spots a sale that moved or changed name. */
 export interface Label { name: string; soldAt: number; contactId: string; spouse: boolean; original: number }

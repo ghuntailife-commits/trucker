@@ -3,6 +3,7 @@
 import { dayOf, dayText, daysBetween, monthText, usd, weekday } from './basics';
 import { hasData, KINDS, orphans, peopleOf, TAGS, type Doc, type Item, type Kind, type Policy, type Tag } from './doc';
 import { explained, icmMonths, liveCredits, monthView, personCredit, type Explained, type MonthView } from './icm';
+import { modNow } from './mod';
 import { closesFrom, type Close, type Insured, type SaleFact } from './sales';
 
 export type Urgency = 'overdue' | 'today' | 'soon' | 'later' | 'none';
@@ -20,7 +21,7 @@ export function dueText(due: string | null, today: string) {
 }
 
 /** One line of the queue: a tracked item, or the reminder to look for an approved sale in ICM. */
-export interface Row { key: string; kind: Kind | 'icm'; item: Item | null; insuredId: string | null; name: string; policy: Policy | null; title: string; text: string; next: string; due: string | null; urgency: Urgency; /** Waiting, but a deadline or a check-back day is close. */ warn: string | null }
+export interface Row { key: string; kind: Kind | 'icm'; item: Item | null; insuredId: string | null; name: string; policy: Policy | null; title: string; text: string; next: string; due: string | null; urgency: Urgency; /** Waiting with a date close, or a step that may have gone through. */ warn: string | null }
 /** Something only George can settle. It never counts as an action. */
 export interface Check { key: string; title: string; text: string; insuredId: string | null;
   fix: null | { do: 'match'; insuredId: string; choices: { spot: string; label: string }[] } | { do: 'separate'; spot: string } | { do: 'renamed'; spot: string; insuredId: string; was: string; now: string } | { do: 'again'; spot: string } | { do: 'policy'; id: string } | { do: 'credit'; id: string; choices: string[] } | { do: 'item'; id: string } }
@@ -32,18 +33,18 @@ export interface Pilot {
 export const heldOf = (closes: Close[]) => new Map(closes.flatMap(c => c.insureds.filter(i => !i.id).map(i => [i.spot, i] as [string, Insured])));
 export const policiesOf = (d: Doc, insuredId: string) => Object.values(d.policies).filter(p => p.insuredId === insuredId).sort((a, b) => a.number.localeCompare(b.number));
 
-const NEXT: Record<Kind, string> = { note: 'Answer in the same AWS note', form: 'Send the form, then answer the AWS note', mod: 'Open the MOD and respond', conservation: 'Work the Conservation item', delivery: 'Finish the delivery requirement', underwriter: 'Follow up on the AWS note', eapp: 'Fix it in eApp', manual: 'Your own follow-up' };
+const NEXT: Record<Kind, string> = { note: 'Answer in the same AWS note', form: 'Send the form, then answer the AWS note', mod: 'Open the MOD and say what it asks for', conservation: 'Work the Conservation item', delivery: 'Finish the delivery requirement', underwriter: 'Follow up on the AWS note', eapp: 'Fix it in eApp', manual: 'Your own follow-up' };
 const byDue = (a: Row, b: Row) => RANK[a.urgency] - RANK[b.urgency] || (a.due ?? '9').localeCompare(b.due ?? '9') || KIND_RANK[a.kind] - KIND_RANK[b.kind] || a.key.localeCompare(b.key);
 
 export function buildPilot(p: { doc: Doc; facts: SaleFact[]; unreadable: number; now: number; tz: string }): Pilot {
   const { doc, tz } = p, today = dayOf(p.now, tz), closes = closesFrom(p.facts, doc, tz), people = peopleOf(closes), held = heldOf(closes);
   const nameOf = (id: string | null, who = '') => (id ? people.get(id)?.name ?? doc.labels[id]?.name : who) || 'Not matched yet';
   const row = (i: Item): Row => {
-    const w = i.state === 'waiting', check = i.reply?.check ?? null, u = urgency(i.due, today);
+    const w = i.state === 'waiting', step = i.kind === 'mod' && !w ? modNow(doc, i, i.insuredId ? nameOf(i.insuredId) : '', today) : null, check = i.reply?.check ?? null, u = urgency(i.due, today);
     return { key: i.id, kind: i.kind, item: i, insuredId: i.insuredId, name: nameOf(i.insuredId, i.who), policy: i.policyId ? doc.policies[i.policyId] ?? null : null,   // only what George saved. A policy added later is never assumed
       title: `${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}`, text: i.text,
-      next: w ? (KINDS[i.kind].carrier ? 'Waiting for the carrier\u2019s answer' : 'Waiting') : NEXT[i.kind], due: i.due, urgency: u,
-      warn: !w ? null : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
+      next: w ? (KINDS[i.kind].carrier ? 'Waiting for the carrier\u2019s answer' : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
+      warn: !w ? (step?.next === 'find' ? step.text : null) : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
   };
   const items = Object.values(doc.items), todo = items.filter(i => i.state === 'open').map(row);
   for (const [id, i] of people) {   // approved, and nothing about ICM on file: look for it. George's own mark or a matched row answers it

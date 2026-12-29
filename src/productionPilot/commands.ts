@@ -4,12 +4,15 @@ import { z } from 'zod';
 import { dayText, isDay, isMonth, MAX_CENTS, monthText, same, usd } from './basics';
 import { KINDS, labelOf, orphans, PARTS, STAGES, TAGS, hasData, type Credit, type Doc, type Item, type Kind, type Policy, type Report, type Stage, type Tag, type Track } from './doc';
 import { checkReport, lookalikes, monthView, type MonthView, type Warning } from './icm';
+import { amountMoved, codNow, letterHolds, missingFor, nameOn, NEEDS, newWork, stepped, unsettled, type ModWork, type Need, type Sent } from './mod';
 import type { Insured } from './sales';
 
 const text = (max: number) => z.string().trim().max(max), need = (max: number) => text(max).min(1), id = z.string().min(1).max(200);
 const day = z.string().refine(isDay, 'Pick a real date'), month = z.string().refine(isMonth, 'Pick the ICM month'), cents = z.number().int().min(-MAX_CENTS).max(MAX_CENTS);
 const ids = <T extends string>(xs: readonly { id: T }[]) => z.enum(xs.map(x => x.id) as [T, ...T[]]);
 const kind = z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]);
+
+const asks = z.enum(Object.keys(NEEDS) as [Need, ...Need[]]), owed = z.number().int().min(0).max(MAX_CENTS).nullable(), form = z.enum(['none', 'have', 'missing']), step = z.enum(['arc', 'note']);
 
 export const Command = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('report'), month, asOf: day, gross: cents.nullable(), net: cents.nullable(), note: text(300) }),
@@ -22,12 +25,19 @@ export const Command = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('policyLink'), id, insuredId: id.nullable() }),
   z.strictObject({ do: z.literal('stage'), insuredId: id, stage: ids<Stage>(STAGES), day: day.nullable(), note: text(200) }),
   z.strictObject({ do: z.literal('tag'), insuredId: id, tag: ids<Tag>(TAGS), day: day.nullable(), note: text(200) }),
-  z.strictObject({ do: z.literal('item'), kind, insuredId: id.nullable(), policyId: id.nullable(), who: text(80), ref: text(60), text: need(400), opened: day.nullable(), due: day.nullable() }),
+  z.strictObject({ do: z.literal('item'), kind, insuredId: id.nullable(), policyId: id.nullable(), who: text(80), ref: text(60), text: need(400), opened: day.nullable(), due: day.nullable(), /** MOD only, and only what George picked. */ mod: z.strictObject({ need: asks, amount: owed }).optional() }),
   z.strictObject({ do: z.literal('itemEdit'), id, text: need(400), ref: text(60), due: day.nullable(), insuredId: id.nullable() }),
   z.strictObject({ do: z.literal('itemReply'), id, day, what: need(400), check: day.nullable() }),
   z.strictObject({ do: z.literal('itemDone'), id, day, proof: need(400), carrier: z.boolean() }),
   z.strictObject({ do: z.literal('itemOpen'), id, day, why: need(400), due: day.nullable() }),
   z.strictObject({ do: z.literal('itemListed'), id, on: z.boolean(), day }),
+  z.strictObject({ do: z.literal('modAsk'), id, need: asks, amount: owed, policyId: id.nullable() }),
+  z.strictObject({ do: z.literal('modLetter'), id, policy: need(40), insured: need(80), ref: need(60), need: asks, amount: owed, due: day.nullable(), same: z.boolean() }),
+  z.strictObject({ do: z.literal('modCod'), id, status: z.enum(['pending', 'issued', 'other', '']), statusDay: day.nullable(), accepted: z.boolean(), callDay: day.nullable(), who: text(80), relation: text(60), recode: form, bank: form }),
+  z.strictObject({ do: z.literal('modDraft'), id, text: text(1500) }),
+  z.strictObject({ do: z.literal('modSent'), id, step, day, ref: text(60), sure: z.boolean(), check: day.nullable(), /** He already did it, and wants it recorded with things still missing. */ anyway: z.boolean() }),
+  z.strictObject({ do: z.literal('modFound'), id, sent: id, day, went: z.boolean(), ref: text(60), proof: need(400), check: day.nullable() }),
+  z.strictObject({ do: z.literal('modCodAgain'), id, day, stands: z.boolean(), proof: need(400) }),
   z.strictObject({ do: z.literal('match'), spot: id, insuredId: id }),
   z.strictObject({ do: z.literal('separate'), spot: id }),
 ]);
@@ -140,8 +150,9 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (!x.insuredId && !x.who) no('Say who it is for, so it can be matched later.');
       if (x.opened) past(x.opened, c, 'The opened date');
       const twin = x.ref && Object.values(d.items).find(i => i.kind === x.kind && i.ref.toLowerCase() === x.ref.toLowerCase() && i.insuredId === x.insuredId && i.policyId === x.policyId);
+      if (x.mod && x.kind !== 'mod') no('Only a MOD has steps.');
       if (twin) no(`${KINDS[x.kind].label} ${x.ref} is already tracked for this policy. Open it instead.`);
-      d.items[c.newId] = { id: c.newId, kind: x.kind, insuredId: x.insuredId, policyId: x.policyId, who: x.insuredId ? '' : x.who, ref: x.ref, text: x.text, opened: x.opened, due: x.due, state: 'open', at: c.now, reply: null, answer: null, listed: null, past: [] } satisfies Item;
+      d.items[c.newId] = { id: c.newId, kind: x.kind, insuredId: x.insuredId, policyId: x.policyId, who: x.insuredId ? '' : x.who, ref: x.ref, text: x.text, opened: x.opened, due: x.due, state: 'open', at: c.now, reply: null, answer: null, listed: null, past: [], ...(x.mod ? { mod: newWork(x.mod) } : {}) } satisfies Item;
       return `Added ${KINDS[x.kind].label}${x.ref ? ` ${x.ref}` : ''} for ${x.insuredId ? nameFor(d, c, x.insuredId) : x.who}`;
     }
     case 'itemEdit': {
@@ -158,6 +169,8 @@ function act(d: Doc, x: Command, c: Ctx): string {
     case 'itemReply': {
       const i = item(d, x.id); past(x.day, c);
       if (i.state === 'done') no('This one is already closed.');
+      if (unsettled(i)) no('First say what happened with the step you were not sure about.');
+      if (stepped(i) && i.state === 'open') no('Record the COD or the note as its own step. It moves to Waiting after the note.');
       if (i.reply && i.state === 'waiting') i.past.push({ what: `You did: ${i.reply.what}`, day: i.reply.day, at: i.reply.at });
       i.reply = { day: x.day, what: x.what, check: x.check, at: c.now }; i.state = 'waiting';
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: your part is done, waiting for an answer`;
@@ -176,12 +189,78 @@ function act(d: Doc, x: Command, c: Ctx): string {
       if (i.answer) i.past.push({ what: `Closed: ${i.answer.proof}`, day: i.answer.day, at: i.answer.at });
       i.past.push({ what: `Opened again: ${x.why}`, day: x.day, at: c.now });
       i.reply = null; i.answer = null; i.state = 'open'; i.due = x.due;
+      if (i.mod) nextRound(i, x.day, c);
       return `Opened ${what(i)} again for ${nameFor(d, c, i.insuredId)}: ${x.why}`;
     }
     case 'itemListed': {
       const i = item(d, x.id); past(x.day, c);
       i.listed = { on: x.on, day: x.day, at: c.now };   // written down only. The state never moves
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.on ? 'still on the list' : 'not on the list'} ${dayText(x.day)}. Its status did not change`;
+    }
+    case 'modAsk': {
+      const i = modItem(d, x.id, true), m = i.mod ?? newWork(), next = { ...i, policyId: x.policyId, mod: { ...m, need: x.need, amount: x.amount } };
+      if (x.policyId && policy(d, x.policyId).insuredId !== i.insuredId) no('That policy belongs to someone else, or is not confirmed yet.');
+      if (x.policyId && !i.insuredId) no('Say who this MOD is for first.');
+      const twin = x.policyId !== i.policyId && i.ref && Object.values(d.items).find(o => o.id !== i.id && o.kind === 'mod' && o.ref.toLowerCase() === i.ref.toLowerCase() && o.insuredId === i.insuredId && o.policyId === x.policyId);
+      if (twin) no(`MOD ${i.ref} is already tracked for this policy. Open it instead.`);
+      if (same(next, i)) no('Nothing changed.');
+      d.items[i.id] = next;
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${NEEDS[x.need].says.toLowerCase().replace('cod', 'COD').replace('rt99', 'RT99')}${x.amount != null ? `, ${usd(x.amount)} due` : ''}`;
+    }
+    case 'modLetter': {
+      const i = modItem(d, x.id), m = work(i), name = nameOn(d, i, c.people);
+      m.letter = { policy: x.policy, insured: x.insured, ref: x.ref, need: x.need, amount: x.amount, due: x.due, same: x.same ? i.insuredId : null, at: c.now };
+      const wrong = letterHolds(d, i, name);
+      return `Checked the letter for ${what(i)}, ${nameFor(d, c, i.insuredId)}: ${wrong.length ? `${wrong.length} ${wrong.length === 1 ? 'thing does' : 'things do'} not match` : 'it matches'}`;
+    }
+    case 'modCod': {
+      const i = modItem(d, x.id), m = work(i);
+      if (m.need !== 'cod') no('This MOD does not ask for a COD.');
+      if (!m.letter) no('Check the letter first.');
+      if (x.statusDay) past(x.statusDay, c, 'The day you checked AWS'); if (x.callDay) past(x.callDay, c, 'The day you spoke');
+      const { do: _do, id: _id, ...rest } = x;
+      m.cod = { ...rest, amount: x.accepted ? m.letter!.amount : null, at: c.now };   // the client said yes to this amount, not to a later one
+      return `Saved the COD checklist for ${what(i)}, ${nameFor(d, c, i.insuredId)}`;
+    }
+    case 'modDraft': {
+      const i = modItem(d, x.id), m = work(i);
+      if (m.draft === x.text) no('Nothing changed.');
+      m.draft = x.text;
+      return `Saved the note draft for ${what(i)}, ${nameFor(d, c, i.insuredId)}`;
+    }
+    case 'modSent': {
+      const i = modItem(d, x.id), m = work(i), arc = x.step === 'arc'; past(x.day, c);
+      if (unsettled(i)) no('An earlier one may have gone through. Say what you found first.');
+      if (arc && m.need !== 'cod') no('This MOD does not ask for a COD.');
+      const had = codNow(i);
+      if (!arc && m.need === 'cod' && !had) no('Record the COD first. The note names its confirmation number.');
+      if (arc && had) no(`ARC already confirmed this COD, number ${had.ref}. Only record another if the carrier asked for a new one.`);
+      if (arc && x.sure && !x.ref) no('Type the ARC confirmation number. If there isn\u2019t one, say you are not sure.');
+      if (arc && x.ref) otherCod(d, i, x.ref);
+      const skipped = missingFor(d, i, nameOn(d, i, c.people), x.step, x.day);
+      if (skipped.length && !x.anyway) no(`Not ready yet. ${skipped[0]}`);
+      m.sent.push({ id: c.newId, step: x.step, round: m.round, day: x.day, state: x.sure ? 'sure' : 'unsure', ref: x.ref, text: arc ? '' : m.draft, amount: arc ? m.letter?.amount ?? m.amount : null, skipped, at: c.now, found: null, stands: null, replaced: null });
+      if (!arc && x.sure) toWaiting(i, x.day, x.check, c);
+      const late = skipped.length ? `. Recorded with ${skipped.length} ${skipped.length === 1 ? 'thing' : 'things'} still missing` : '';
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${arc ? (x.sure ? `COD submitted in ARC, confirmation ${x.ref}` : 'COD may have gone through, find out first') : x.sure ? 'note added in Impact, waiting for the carrier' : 'note may have saved, find out first'}${late}`;
+    }
+    case 'modFound': {
+      const i = modItem(d, x.id, true), s = i.mod?.sent.find(o => o.id === x.sent) ?? no('That step is not saved here.'), arc = s.step === 'arc'; past(x.day, c);
+      if (s.state !== 'unsure') no('That one is already settled.');
+      if (x.day < s.day) no('That is before you did it.');
+      if (x.went && arc && !x.ref) no('Type the ARC confirmation number you found.');
+      if (x.went && arc) otherCod(d, i, x.ref);
+      s.state = x.went ? 'sure' : 'no'; s.found = { day: x.day, proof: x.proof, at: c.now }; if (x.went && arc) s.ref = x.ref;
+      if (x.went && !arc && i.state === 'open' && s.round === i.mod!.round) toWaiting(i, s.day, x.check, c);
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: the ${arc ? 'COD' : 'note'} ${x.went ? 'did go through' : 'did not go through'}: ${x.proof}`;
+    }
+    case 'modCodAgain': {
+      const i = modItem(d, x.id), s = codNow(i) ?? no('There is no confirmed COD on this MOD.'), m = work(i); past(x.day, c);
+      if (unsettled(i)) no('An earlier one may have gone through. Say what you found first.');
+      if (x.day < s.day) no('That is before the COD.');
+      if (x.stands && !amountMoved(i)) no('The amount has not changed, so the COD still counts.');
+      if (x.stands) s.stands = { day: x.day, proof: x.proof, amount: m.letter!.amount, at: c.now }; else { s.replaced = { day: x.day, proof: x.proof, at: c.now }; m.cod = null; m.draft = ''; }
+      return `${what(i)} for ${nameFor(d, c, i.insuredId)}: ${x.stands ? `COD ${s.ref} still counts for ${usd(m.letter!.amount)}` : `the carrier asked for a new COD in place of ${s.ref}`}: ${x.proof}`;
     }
     case 'match': {   // this sale owns that saved record
       const all = [...c.people.values(), ...c.held.values()], h = all.find(i => i.spot === x.spot) ?? no('That sale is not in Dispatch any more. Reload and try again.'), id = x.insuredId, was = own(d.labels, id)?.name;
@@ -208,6 +287,28 @@ function act(d: Doc, x: Command, c: Ctx): string {
   }
 }
 const what = (i: Item) => `${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}`;
+// ---------- The steps of a MOD. The rules are in mod.ts ----------
+/** A MOD that can still be worked on. `settling` also allows one that is waiting, only to say what happened or what it asks for. */
+function modItem(d: Doc, x: string, settling = false): Item {
+  const i = item(d, x);
+  if (i.kind !== 'mod') no('Only a MOD has steps.');
+  if (i.state === 'done') no('This one is already closed.');
+  if (i.state === 'waiting' && !settling) no('This one is waiting for the carrier. If it needs more from you, open it again first.');
+  return i;
+}
+const work = (i: Item): ModWork => i.mod?.need ? i.mod : no('First say what the MOD asks for.');
+function toWaiting(i: Item, on: string, check: string | null, c: Ctx) { i.reply = { day: on, what: i.mod!.need === 'cod' ? 'COD submitted in ARC, note added in Impact' : 'Note added in Impact', check, at: c.now }; i.state = 'waiting'; }
+/** One ARC confirmation belongs to one policy. */
+function otherCod(d: Doc, i: Item, ref: string) {
+  const o = Object.values(d.items).find(x => x.id !== i.id && (x.policyId !== i.policyId || !i.policyId) && x.mod?.sent.some(s => s.step === 'arc' && s.state === 'sure' && s.ref.toLowerCase() === ref.toLowerCase()));
+  if (o) no(`Confirmation ${ref} is already saved on ${what(o)} for another policy. Check the number.`);
+}
+/** The carrier asked for more. The letter, checklist and draft start over. What was sent stays, because it still happened. */
+function nextRound(i: Item, on: string, c: Ctx) {
+  const m = i.mod!, l = m.letter;
+  if (l) i.past.push({ what: `Letter ${m.round}: ${NEEDS[l.need].label}${l.amount != null ? `, ${usd(l.amount)} due` : ''}${l.due ? `, complete by ${dayText(l.due)}` : ''}`, day: on, at: c.now });
+  i.mod = newWork({ round: m.round + 1, sent: m.sent });
+}
 /** The same amounts on the same run date are one row until George says the report shows two. */
 function twice(d: Doc, a: Credit): never { return no(`A row for ${usd(a.gross)} gross, ${usd(a.net)} net on ${dayText(a.run)} is already saved${a.policyId ? ` on policy ${d.policies[a.policyId]?.number}` : ''}. If the report really shows two, say it is a separate row.`); }
 /** An id nothing uses yet, for a new person in a spot that already had a record. */

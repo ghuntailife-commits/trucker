@@ -9,6 +9,7 @@ import { assignedMonth } from '../../src/productionPilot/sales';
 import { dueText, policiesOf, urgency } from '../../src/productionPilot/view';
 import { AddItem, AddPolicy, AddRow, CloseItem, DateNote, EditItem, IcmChange, LinkPolicy, ReopenItem, ReplyItem, type Say } from './pilotForms';
 import { Pill, Status } from './pilotDesk';
+import { ModSteps, modLead } from './pilotMod';
 import { Drawer } from './productionParts';
 import type { PilotDesk } from './pilotState';
 import { TZ } from './shared';
@@ -44,8 +45,9 @@ export function CasePanel({ desk, id, say }: { desk: PilotDesk; id: string; say:
         {x.answer && <p className={c.ok}>Closed {dayText(x.answer.day)}: {x.answer.proof}</p>}
         {x.listed && x.state !== 'done' && <small>{x.listed.on ? 'Still on' : 'Not on'} the list {dayText(x.listed.day)}. That doesn&rsquo;t change where it stands.</small>}
         {x.past.length > 0 && <details className={c.more}><summary>Earlier on this one ({x.past.length})</summary><ul>{x.past.map((h, n) => <li key={n}>{dayText(h.day)}: {h.what}</li>)}</ul></details>}
+        {x.kind === 'mod' && x.state !== 'done' && <ModSteps desk={desk} item={x} say={say} />}
         <div className={c.fix}>
-          {x.state === 'open' && <><button className="btn primary sm" onClick={() => setOpen({ what: 'reply', item: x })}>My part is done</button><button className="btn sm" onClick={() => setOpen({ what: 'close', item: x })}>{KINDS[x.kind].carrier ? 'Carrier closed it' : 'Close it'}</button></>}
+          {x.state === 'open' && <>{modLead(x) !== 'steps' && <button className={`btn ${modLead(x) === 'ask' ? '' : 'primary'} sm`} onClick={() => setOpen({ what: 'reply', item: x })}>My part is done</button>}<button className="btn sm" onClick={() => setOpen({ what: 'close', item: x })}>{KINDS[x.kind].carrier ? 'Carrier closed it' : 'Close it'}</button></>}
           {x.state === 'waiting' && <><button className="btn primary sm" onClick={() => setOpen({ what: 'close', item: x })}>{KINDS[x.kind].carrier ? 'The carrier answered' : 'Close it'}</button><button className="btn sm" onClick={() => setOpen({ what: 'reopen', item: x })}>Needs more from me</button></>}
           {x.state === 'done' ? <button className="linkish" onClick={() => setOpen({ what: 'reopen', item: x })}>Open again</button> : <><button className="linkish" onClick={() => setOpen({ what: 'edit', item: x })}>Edit</button>
             {KINDS[x.kind].carrier && <button className="linkish" disabled={desk.busy} onClick={() => void desk.save({ do: 'itemListed', id: x.id, on: x.listed ? !x.listed.on : false, day: p.today }).then(r => { if (r.ok) say(r.says); else if (!r.gone) say(r.error, 'warn'); })}>{x.listed && !x.listed.on ? 'It is on the list again' : 'It dropped off the list'}</button>}</>}</div>

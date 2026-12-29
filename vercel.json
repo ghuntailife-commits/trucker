@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "feat/production-mod-steps": false
+    }
+  },
   "crons": [
     {
       "path": "/api/coach/learn",
