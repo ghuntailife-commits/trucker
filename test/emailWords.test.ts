@@ -16,6 +16,20 @@ describe('my emails', () => {
       for (const m of w.def.matchAll(/\{(\w+)\}/g)) expect(w.fields).toContain(m[1]);
     }
   });
+  // AIL's Freedom of Choice guide: "not a guarantee of payment of the benefits", "does not result in faster payment of the claim".
+  it('Freedom of Choice: no promise of a fast or guaranteed payout, and an agent\'s own version still wins', () => {
+    const foc = ['meeting.foc', 'meeting.focList', 'intro.permanentList'].map(k => WORDS.find(w => w.key === k)!.def).join('\n');
+    expect(foc).not.toMatch(/\d+\s*(?:[–-]|to)\s*\d+\s*hours?|guaranteed payout|guarantees a payout|fast payout|right away|without delay/i);
+    const meeting = { kind: 'meeting' as const, first: 'Pat', to: 'pat@example.com', opening: 'Good to meet you.', foc: true, termWhole: false, tiers: [], nextStep: '', signoff: '' };
+    const std = buildFollowUp(meeting, sig, 0);
+    expect(std.html).toContain('it does not guarantee payment and it does not make the claim pay faster');
+    expect(std.html).not.toMatch(/fast payout/i);
+    // a saved version is kept word for word, so an old promise stays until that agent changes it
+    const own = buildFollowUp({ ...meeting, words: cleanMyEmails({ 'meeting.focList': '**My point:** paid in 24 to 72 hours' }) }, sig, 0);
+    expect(own.html).toContain('<b>My point:</b> paid in 24 to 72 hours');
+    expect(own.html).not.toContain('Your choice of funeral home');
+    expect(own.html).toContain('it does not guarantee payment');
+  });
   it('keeps only real changes', () => {
     expect(cleanMyEmails({ 'sale.subject': 'Your Policy Summary & No-Cost Benefits', 'nosale.close': '  Call me! ', bogus: 'x', 'sale.intro': 5 })).toEqual({ 'nosale.close': 'Call me!' });
     expect(cleanMyEmails(null)).toEqual({});

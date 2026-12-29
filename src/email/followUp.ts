@@ -218,7 +218,7 @@ function buildMeeting(e: MeetingEmail, hi: string, end: string, sig: Signature, 
     `<tr><td colspan="3" style="padding:14px 16px 4px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#00558C">Your Coverage Options</td></tr>\n${rows}\n</table>` : '';
   const html = wrap([hi,
     P(`${esc(opening)}${opening ? ' ' : ''}${W.line('meeting.summary')}`, 20),
-    ...(e.foc ? [H('The Freedom of Choice Certificate (Fast Payout &amp; Funeral Protection)'),
+    ...(e.foc ? [H('The Freedom of Choice Certificate (Help With Funeral Costs)'),
       ...W.paras('meeting.foc').map((t, i, a) => P(t, i === a.length - 1 ? 12 : 20)),
       UL(W.items('meeting.focList'))] : []),
     ...(e.termWhole ? [H('Term vs. Whole Life Insurance: The Core Differences'),

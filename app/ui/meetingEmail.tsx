@@ -128,7 +128,7 @@ export function MeetingEmailDialog({ agent, agentName, agentEmail, contact, onCl
         <p className="hint">The email adds &ldquo;Below is a summary of our discussion:&rdquo; after it.</p>
 
         <label className="fld"><span>Key points</span></label>
-        <label className="chk"><input type="checkbox" checked={foc} onChange={e => setFoc(e.target.checked)} /> Freedom of Choice Certificate (fast payout)</label>
+        <label className="chk"><input type="checkbox" checked={foc} onChange={e => setFoc(e.target.checked)} /> Freedom of Choice Certificate (help with funeral costs)</label>
         <label className="chk"><input type="checkbox" checked={termWhole} onChange={e => setTermWhole(e.target.checked)} /> Term vs. Whole Life</label>
 
         <label className="chk"><input type="checkbox" checked={hasTiers} onChange={e => setHasTiers(e.target.checked)} /> Coverage options</label>

@@ -79,10 +79,11 @@ export const WORDS: WordDef[] = [
   { key: 'meeting.subjectOptions', email: 'meeting', label: 'Subject (with coverage options)', shape: 'subject', fields: F, def: 'Meeting Key Points & Coverage Amounts' },
   { key: 'meeting.summary', email: 'meeting', label: 'Lead-in to the summary', shape: 'line', fields: F, def: 'Below is a summary of our discussion:', hint: 'Ends the opening paragraph.' },
   { key: 'meeting.foc', email: 'meeting', label: 'Freedom of Choice', shape: 'para', fields: F,
-    def: 'Standard life insurance policies often take 3 to 6 months to pay out due to administrative processes: a death claim has to be filed, which typically takes 30–60 days, then the claim must be received, reviewed and certified. After that the money can be sent, and the family has to deposit the check and wait for the funds to become available. This leaves families out of pocket for immediate costs. We realized this was a huge issue for the union families we work with, so our company put this in place.' },
+    def: 'When someone passes away, the family often has to plan a funeral before the life insurance claim is finished. The Freedom of Choice Certificate is a form that helps with that step. It gives your family and the funeral home the contact information they need to verify your coverage, and it lets your beneficiary assign part of the benefit to the funeral home you choose.\n\n' +
+      'It is not extra insurance, it does not guarantee payment and it does not make the claim pay faster. It does not take the place of a death certificate or claim form, and any claim in the first two years of a policy is subject to investigation.' },
   { key: 'meeting.focList', email: 'meeting', label: 'Freedom of Choice points', shape: 'list', fields: F,
-    def: '**24–72 Hour Guaranteed Payout:** Our Freedom of Choice Certificate guarantees a payout within 24 to 72 hours, so immediate final expenses are covered without delay.\n' +
-      '**Cost Protection & Control:** Beneficiaries present this certificate directly to the funeral director without revealing the full policy amount. This lets you negotiate a fair price upfront, write the agreed amount on the back, and let us handle the rest so the process is as stress-free and simple as possible.' },
+    def: '**Your choice of funeral home:** The form can be used at funeral homes nationwide. A funeral home may accept it as payment once the claim has been reviewed and approved.\n' +
+      '**Only the amount you agree on:** Your beneficiary agrees on a price with the funeral director and writes that amount on the form. If the funeral costs less than the death benefit, the difference goes to your beneficiary.' },
   { key: 'meeting.term', email: 'meeting', label: 'Term insurance box', shape: 'box', fields: F,
     def: 'Term stands for terminating or temporary coverage. It expires after a set period, or if you change jobs or retire.\n' +
       'Statistics show term insurance pays out only about **1% of the time**, because most people outlive the policy term.\n' +
@@ -113,7 +114,7 @@ export const WORDS: WordDef[] = [
   { key: 'intro.permanent', email: 'intro', label: 'The permanent benefit', shape: 'para', fields: F,
     def: 'Beyond the no-cost benefits, you will have the option to lock in permanent coverage for your family. In our meeting I will show you how it works and what fits you best. A few highlights:' },
   { key: 'intro.permanentList', email: 'intro', label: 'Permanent benefit highlights', shape: 'list', fields: F,
-    def: '**Fast payout with the Freedom of Choice Certificate:** your family is paid within 24–72 hours, so final expenses are covered right away instead of waiting the 3–6 months a standard claim can take.\n' +
+    def: '**Help with funeral costs:** with the Freedom of Choice Certificate, your family can assign part of the benefit to the funeral home they choose, to be paid once the claim is approved.\n' +
       '**Whole life, not term:** term coverage expires, and only about 1% of term policies ever pay out. Whole life never expires, your rate is locked in for life, and it builds cash value you can use while you’re living.\n' +
       '**Fully yours:** you control how much you pay in, how much coverage you have, and when you use the cash value.' },
   { key: 'intro.letter', email: 'intro', label: 'Meeting letter line', shape: 'para', fields: F,
