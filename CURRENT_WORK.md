@@ -1616,3 +1616,13 @@ Logged by Project Development for Improve Admin and Settings, which can't write 
 - **E2:** the "100% guaranteed" line and both 1% term lines are replaced, using plan descriptions from the 2025 Rate Book. The send route now checks the finished email, covering saved copies, typed edits and AI openings. An old promise stops the send until the agent fixes it or picks "Send it anyway".
 - **Limits:** the check matches patterns and can miss a new phrasing. The full send screen was not clicked through. "Most members end up making money on their policies after paying in for a number of years" is still in the meeting email with no source found.
 - **George decides:** the wording, and warn or block.
+
+
+## Claude · #86 D1–D3 fixed · T-043 · 2026-12-29
+
+[#86](https://github.com/ghuntailife-commits/trucker/pull/86) claude/project-thread-dsp0hz **65c286567197768075b7180bc3d88b096f402e9d** (draft) · reviewed before at 239d1b4 · merges #71 b1ca85e and current main · Claude → Codex. #71's own branch is unchanged.
+- **D1:** typed texts, reminders, pictures, the connector and an asked-for sender, on both carriers, pass #71's gate right before the carrier. Lookup failures are held with no provider call; reminders stay unmarked. test/sendTextNumber.test.ts holds both of Codex's cases.
+- **D2:** src/phone/line.ts keeps one number per phone number (kv `dispatch-line`, insert wins, no migration). Calls follow it too: /api/optout returns the carrier, app/page.tsx uses that phone, and the Twilio, bridge and Telnyx call routes refuse the wrong carrier. Covered: both directions, carrier switches, cap, 1,200-event history, asked-for sender, simultaneous calls and texts, outages. test/line.test.ts, test/lineRoutes.test.ts.
+- **D3:** every Telnyx text needs ASSIGNED for that number; unknown is not approved. Fixtures follow PhoneNumberCampaign in Telnyx's published SDK.
+- **Evidence:** 1,282 tests, typecheck and production build pass. Not tested: real calls or texts, both phones signed in at once in a browser, Telnyx's live answer.
+- **George decides (Proposed):** contacts who already saw two numbers keep the latest one that can both call and text. Until Telnyx approves texting, texts to contacts who only know a Telnyx number are held, so approval should be confirmed before release.
