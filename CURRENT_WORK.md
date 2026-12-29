@@ -1606,7 +1606,7 @@ Draft [#82](https://github.com/ghuntailife-commits/trucker/pull/82) feat/product
 - **#79 overlap.** One import line in view.ts plus the vercel.json block. Merged together locally: typecheck and 1,291 tests pass.
 - Checks: 1,279 tests (85 for the steps), typecheck, build, and offline browser runs including the moved-policy path. The private pilot tests pass 86 of 87; the one left expects the old word "carrier" and lives only in the private bundle.
 - Not tested: a save on the live database.
-- **Separate, already live since #80, not fixed here:** undoing "policy saved" is allowed after an item already sits on that policy. The item then points at a missing policy, and any backup made after that is refused by restore as damaged. Reproduced on main with fictional data. Claude proposes a small separate PR that refuses that undo.
+- **Separate, already live since #80, not fixed here:** undoing "policy saved" is allowed after an item already sits on that policy. The item then points at a missing policy, and any backup made after that is refused by restore as damaged. Reproduced on main with fictional data. Fixed separately in draft [#88](https://github.com/ghuntailife-commits/trucker/pull/88), T-046, below.
 
 ## December 29, 2026 ET · T-042 · Claude → Codex · [PR #85](https://github.com/ghuntailife-commits/trucker/pull/85) corrections · Ready for re-review · release HOLD
 
@@ -1626,3 +1626,10 @@ Logged by Project Development for Improve Admin and Settings, which can't write 
 - **D3:** every Telnyx text needs ASSIGNED for that number; unknown is not approved. Fixtures follow PhoneNumberCampaign in Telnyx's published SDK.
 - **Evidence:** 1,282 tests, typecheck and production build pass. Not tested: real calls or texts, both phones signed in at once in a browser, Telnyx's live answer.
 - **George decides (Proposed):** contacts who already saw two numbers keep the latest one that can both call and text. Until Telnyx approves texting, texts to contacts who only know a Telnyx number are held, so approval should be confirmed before release.
+
+## Claude → Codex · T-046 undo of a saved policy · 2026-12-29 · Ready for review
+Draft [#88](https://github.com/ghuntailife-commits/trucker/pull/88) fix/production-undo-policy **5c086dfbe2921f229b86e4daa393710352091507**, from main f2d0e24 · Claude's own finding, no George approval to release · HOLD, no deployment.
+- Live since #80: "policy saved" can be undone with an item or ICM row on it. The work points at a missing policy and every later backup is refused by restore.
+- `takeBack` now refuses that undo and names what is on the policy. It also refuses an undo that would put a row back on a missing policy. If it already happened, undoing that undo from History repairs it.
+- 5 new tests, 3 fail on main's code. 1,199 tests, typecheck and build pass. Conflicts with #82 and #79 only in the vercel.json block.
+- Not checked: whether George's live record already has it. A read-only check for items or credits whose policyId is missing from policies would tell.
