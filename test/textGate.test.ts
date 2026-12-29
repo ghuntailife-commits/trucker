@@ -44,7 +44,7 @@ function fakeDb(o: { kv?: Row[]; events?: Row[]; broken?: string[]; slow?: boole
 
 const BUILT = { key: OPTOUT_KEY, part: 'built', value: { at: 1 } };
 const NUM = '5550100123';
-const text = (type: string, body: string, at: string) => ({ type, at, phone: `+1${NUM}`, payload: { text: body, body } });
+const text = (type: string, body: string, at: string) => ({ type, at, phone: `+1${NUM}`, payload: { text: body, body, data: { object: { createdAt: at } } } });
 
 describe('a text is checked right before it goes (George D7)', () => {
   it('goes when the list is complete and the number is not on it', async () => {

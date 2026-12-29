@@ -28,9 +28,9 @@ export function telnyxInboundRow(p: P, agent: string | null, sentAt?: string): R
   const text = [s(p.text).trim(), media ? `[${media === 1 ? 'a picture' : `${media} pictures`}]` : ''].filter(Boolean).join(' ');
   const from = num(p.from);
   const to = Array.isArray(p.to) ? num(p.to[0]) : num(p.to);
-  const sent = Date.parse(sentAt ?? '');
-  return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date(sent || Date.now()).toISOString(), applied: false,
-    payload: { source: 'twilio', carrier: 'telnyx', ...(sent ? { timed: 'carrier' } : {}), type: 'message.received', data: { object: { id, text, from, to, media: Array.isArray(p.media) ? (p.media as P[]).map(m => s(m?.url)).filter(Boolean) : [] } } } };
+  const sent = Math.min(...[sentAt, s(p.received_at)].map(t => Date.parse(t ?? '')).filter(Number.isFinite));   // Infinity: it didn't say
+  return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date(Number.isFinite(sent) ? sent : Date.now()).toISOString(), applied: false,
+    payload: { source: 'twilio', carrier: 'telnyx', ...(Number.isFinite(sent) ? { timed: 'origin' } : {}), type: 'message.received', data: { object: { id, text, from, to, media: Array.isArray(p.media) ? (p.media as P[]).map(m => s(m?.url)).filter(Boolean) : [] } } } };
 }
 
 /** A text the carrier would not deliver, so the agent finds out (the screen already noted it as sent). */

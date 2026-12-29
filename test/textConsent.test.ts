@@ -59,7 +59,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (u: string, i?: { method?: string; body?: string }) => {
     if (i?.method === 'POST' && u.endsWith('/Messages.json')) { posts.push('twilio'); return Response.json({ sid: `SM${n}` }); }
     if (i?.method === 'POST' && u.endsWith('/messages')) { posts.push('telnyx'); return Response.json({ data: { id: `tx${n}` } }); }
-    if (/\/Messages\/.+\.json$/.test(u)) return st.twilioTime ? Response.json({ date_sent: st.twilioTime }) : Response.json({ message: 'busy' }, { status: 500 });
+    if (u.includes('/messaging_optouts')) return Response.json({ data: [], meta: { total_pages: 1 } });
+    if (u.includes('/Messages.json?From=')) return Response.json({ messages: [] });
+    if (/\/Messages\/.+\.json$/.test(u)) return st.twilioTime ? Response.json({ date_created: st.twilioTime, date_sent: new Date().toUTCString() }) : Response.json({ message: 'busy' }, { status: 500 });
     if (u.includes('/PhoneNumbers')) return Response.json({ phone_numbers: [{ phone_number: TW }] });
     if (i?.method === 'POST' && /\/Services\/MG1$/.test(u)) hook = Object.fromEntries(new URLSearchParams(i.body));
     return Response.json({ services: [{ sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }] });
@@ -117,10 +119,11 @@ describe.each(['twilio', 'telnyx'])('S2: a START on %s counts from when it was s
   it('really sent later: allowed, even seconds later, with or without pictures', async () => {
     await stop(); await arrive(carrier, 's2', 'START', { sent: min(10, 3), arrives: min(10, 4), pics: 1 }); await allowed();
   });
-  it('no time from the carrier: seconds after the STOP is unclear and stays blocked, minutes after is allowed', async () => {
+  it('no time from the carrier: blocked however much later it arrives, until the carrier can say', async () => {
     await stop();
     await arrive(carrier, 's2', 'START', { arrives: min(10, 10) }); await blocked();
-    await arrive(carrier, 's3', 'START', { arrives: min(12) }); await allowed();
+    await arrive(carrier, 's3', 'START', { arrives: min(59) }); await blocked();
+    await arrive(carrier, 's4', 'START', { sent: min(20), arrives: min(59) }); await allowed();
   });
   it('a STOP that arrives late still counts from when it was sent on Telnyx, and a newer one blocks again', async () => {
     await arrive(carrier, 's2', 'START', { sent: min(20), arrives: min(20) });
