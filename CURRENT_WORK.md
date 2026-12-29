@@ -1964,3 +1964,38 @@ New `src/coach/letters.ts` puts composed and decomposed accents, other alphabets
 3. Whether it is acceptable that a carrier outage also pauses texts sent through Quo.
 
 **Next: Codex independently reviews the six commits. Claude has stopped. No further repair without George's approval.**
+
+## Codex independent review of the December 29 correction round
+
+Reviewed handoff `6770bb819926e48b1ff20fec6678f89317ba11c3` once on December 29, 2026. All six heads matched. **HOLD for texting.** George retains all repair and release decisions.
+
+| Draft | Exact revision reviewed | Verdict | Evidence |
+|---|---|---|---|
+| #71 | `626e993399485a0f8c2135667bc39b2641c25afc` | HOLD | Two timing gaps still allow a reminder after STOP, described below. |
+| #86 | `de0c2998a1819b3e5929edcac8263dcd4c1cce18` | HOLD | Contains #71. Same failures. D1 and D4 controls, one number per carrier, retired numbers and Telnyx eligibility passed. |
+| #82 | `718dba493f5f570fcae30aa8e51f9474185f072f` | PASS | Standalone code includes #88. Both previously unsafe undos refused. COD ownership and ordinary Impact note holds passed. |
+| #88 | `ed59d9468bf99c1730071c79e60bcbb107bdede1` | PASS | Independently retested unchanged head. Duplicate credit, ownership, normalized MOD and restore checks passed. |
+| #82 + #88 | Both above | PASS | #88 is an ancestor. Tested the combined source in a separate disposable fixture with both deployment switches false. No Git merge. |
+| #90 | `15387b7fcc25118ed3a5e14816d8c492a9f02c01` | PASS for F2 and F3 | Both templates passed. Simultaneous edit loss and rollback limits remain. #85 is closed without merge. |
+| #72 | `1ab7c9961a59ee67cb9f484c52acedef57cfdb33` | PASS for C1 and C2 | Original sentences, accented names, routing and access controls passed. Known ambiguous cases remain. |
+
+### #71 and #86
+
+- **STOP saved before the outbound POST.** Pause the Twilio list response after the reminder has read local consent. Deliver a Telnyx photo STOP. The webhook returned 200 and both stores held the STOP. Finish the pending lookup with the earlier empty result. The reminder reached the mock transport once on each outbound carrier in separate tests. The next reminder was refused. [checkText](https://github.com/ghuntailife-commits/trucker/blob/626e993399485a0f8c2135667bc39b2641c25afc/src/optout/textGate.ts#L21-L38) uses the local snapshot taken before waiting for the carrier lists. The send claim prevents duplicates but does not recheck consent.
+- **No saved copy and a delayed list.** Fail both writes on a photo STOP at :05, observe 503, restore storage and return successful empty lists at :06 before any retry. Both mock carriers accepted reminders. On #86 each inbound provider reproduced 10/10 outbound attempts reaching the mocks across typed texts, reminders, pictures, connector and requested sender. Once listed, 10/10 were refused. Visible STOPs remained blocked after recovery and without retry. Failed or unreadable lists held sends. A late or missing listing, including a photo STOP omitted by a carrier, remains a risk. Quo inbound records have no equivalent external fallback. A configured carrier outage can hold Quo sends too.
+- **Chronology and replay passed.** Twilio START created :00, photo STOP :05, webhook :10 stayed stopped, as did an unavailable lookup at :26. Later proven START worked. Ties held. Both drafts passed both f6892ee probes with both write orders and fresh module instances. With only kv saved, the older START kept 12:00 proof despite the event copy arriving at 12:10:21. The STOP at :00 replayed at :08 did not reverse the :03 START. Inconsistent copies, concurrent delivery, duplicate sends, recovery, requested senders, photo annotations, reminders and connector paths were exercised. The service fragment, failed setup, retry, cache and fragment-free signature passed with fictional inputs. Retry settings cannot establish consent.
+- The 118 supplied cases on #71 and 231 on #86 passed in the harness, including a case documenting the unsafe empty-list behavior. The independent refusal assertions above failed. Live list completeness, page counts, Twilio times, actual retries and signatures remain unverified. George decides whether to address both gaps and whether to authorize separate provider checks.
+
+### Production
+
+M5 held conflicting proof, including later confirmation. The ordinary Impact note was held. The stricter probe requiring refusal even for “I already did it” failed as expected on #82 and the pair. That explicit audit action recorded Waiting with the ownership warning in skipped. Relink undo and reusing M 20418 with changed spacing and case were refused. A blank-reference $900 credit stayed at $900 after an attempted duplicate undo. Two intentional rows restored to $1,800. Old backups opened. The prior reader refused separateFrom and a pre-upgrade removal required adding the distinct row explicitly. Scanned 21 pilot files for the wording change.
+
+The available private fixture scored 87/87 on #88 and 86/87 on #82 with its original “carrier confirmed” expectation. Replacing that expectation locally with “home office confirmed” gave 87/87 on #82 and the pair. The refusal and Waiting assertion still held. Keep the stated release order of #88 before #82 and #71 before #86.
+
+### Email and Coach
+
+- #90 passed 238 signing cases and the independent .life, .ai and Markdown probes in sale and no-sale HTML and plain text. Across 136 comparisons with the previous renderer, 26 differed by the intended plain-text signing URL after normalizing equivalent entities. Old and new saves, omissions, reset, failed save and retry passed. Of two concurrent edits only the last persisted. Rollback showed the older copy. Terms shaped like domains can be removed. Spelled-out addresses remain a limitation.
+- #72 passed 98 name and 158 routing cases, six original sentences, case, punctuation, local and manager probes and the #69 scope and route tests. Maria’s call and presentation still open Spotter locally. “Did Dana sign?” outside the book and “What was Maria’s objection?” stay in Coach. View As mode checks and My calls without Quo passed. No signed-in test.
+- Offline Chromium used the prior UI fixtures with the revised logic loaded. Both email templates preserved the single signing destination. A failed save kept the edit, then retry succeeded. Coach passed day/night desktop, simulated 67% and phone widths, three Library tabs, expansion to 59, Rebuttals, Ask and My calls.
+
+Only fictional data and mocked providers were used. Local network-blocked Node harnesses substituted for Vitest and Zod, with selected dependencies mocked. No native full suite, typecheck, fresh application build, production access, preview, messages, paid calls or deployment. These are scoped review results. No release approval.
