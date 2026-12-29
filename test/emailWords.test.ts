@@ -18,8 +18,8 @@ describe('my emails', () => {
   });
   // AIL's Freedom of Choice guide: "not a guarantee of payment of the benefits", "does not result in faster payment of the claim".
   it('Freedom of Choice: no promise of a fast or guaranteed payout, and an agent\'s own version still wins', () => {
-    const foc = ['meeting.foc', 'meeting.focList', 'intro.permanentList'].map(k => WORDS.find(w => w.key === k)!.def).join('\n');
-    expect(foc).not.toMatch(/\d+\s*(?:[–-]|to)\s*\d+\s*hours?|guaranteed payout|guarantees a payout|fast payout|right away|without delay/i);
+    const foc = ['meeting.foc', 'meeting.focList', 'intro.permanentList', 'sale.details'].map(k => WORDS.find(w => w.key === k)!.def).join('\n');
+    expect(foc).not.toMatch(/\d+\s*(?:[–-]|to)\s*\d+\s*hours?|business days|guaranteed payout|guarantees a payout|fast payout|right away|without delay/i);
     const meeting = { kind: 'meeting' as const, first: 'Pat', to: 'pat@example.com', opening: 'Good to meet you.', foc: true, termWhole: false, tiers: [], nextStep: '', signoff: '' };
     const std = buildFollowUp(meeting, sig, 0);
     expect(std.html).toContain('it does not guarantee payment and it does not make the claim pay faster');

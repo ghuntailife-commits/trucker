@@ -34,8 +34,8 @@ export const WORDS: WordDef[] = [
   { key: 'sale.checkin', email: 'sale', label: 'Check-in promise', shape: 'para', fields: F,
     def: 'I will reach out in 6 months to a year to check in and see if you want to increase your investment or adjust anything.', hint: 'Under the policy box (not on trial-only emails).' },
   { key: 'sale.details', email: 'sale', label: 'Policy details', shape: 'list', fields: F,
-    def: 'Pays out to your beneficiary within 24–48 hours after you pass to help cover funeral and final expenses.\n' +
-      'Any amount remaining after final expenses is paid out to your family tax-free, typically within 1-3 business days.\n' +
+    def: 'Pays out to your beneficiary once the claim is reviewed and approved, to help cover funeral and final expenses.\n' +
+      'Any amount remaining after final expenses is paid out to your family tax-free.\n' +
       'Your whole life policy builds cash value over time at a 4.5% interest rate, and you have the ability to borrow against the cash value of your policy if needed.' },
   { key: 'sale.ailplus', email: 'sale', label: 'Free benefits: AIL Plus', shape: 'line', fields: F,
     def: 'You should have received a text with a TCPA consent form to enroll in the AIL+ discount card, if you did not please reach out and let me know. Just download the AIL Plus app, and you will be able to see providers in your area that we work with where you can receive discounts!' },
