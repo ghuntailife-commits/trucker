@@ -1,12 +1,13 @@
 // What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Four things stay
 // separate on purpose: ICM report totals, ICM rows matched to a policy, George's own marks, and open work. None of them
 // can change another, and none of them can change a sale.
+import type { ModWork } from './mod';
 import type { Close, Insured } from './sales';
 
 /** Month-to-date totals copied from one ICM report. They are running totals, so the newest report is the answer and is never added to an older one. */
 export interface Report { id: string; month: string; asOf: string; gross: number | null; net: number | null; note: string; seq: number; at: number; voided: Voided | null }
 /** One signed row that explains part of a report. It belongs to one policy at most, and is never added to the total. */
-export interface Credit { id: string; month: string; run: string; ref: string; gross: number; net: number; policyId: string | null; maybe: string[]; note: string; seq: number; at: number; voided: Voided | null; was: { gross: number; net: number; at: number; why: string }[] }
+export interface Credit { id: string; month: string; run: string; ref: string; gross: number; net: number; policyId: string | null; maybe: string[]; note: string; seq: number; at: number; voided: Voided | null; was: { gross: number; net: number; at: number; why: string }[]; separateFrom?: string[] }
 export interface Voided { at: number; why: string }
 /** Policy and application numbers are text, so leading zeros stay. `insuredId` null = held until George confirms who it is. */
 export interface Policy { id: string; number: string; app: string; writer: string; insuredId: string | null; at: number }
@@ -23,13 +24,16 @@ export type Tag = (typeof TAGS)[number]['id'];
 export interface Seen { day: string; note: string; at: number }
 export interface Track { stages: Partial<Record<Stage, Seen>>; tags: Partial<Record<Tag, Seen>> }
 
+/** Who answers each one. George's words (2026-12-29): underwriting or home office, never anything that sounds like another company. Null = nobody but him. */
+export type Desk = 'underwriting' | 'home office';
 export const KINDS = {
-  note: { label: 'AWS sales note', carrier: true }, form: { label: 'Questionnaire request', carrier: true }, mod: { label: 'MOD', carrier: true }, conservation: { label: 'Conservation', carrier: true },
-  delivery: { label: 'Delivery requirement', carrier: true }, underwriter: { label: 'Underwriter follow-up', carrier: true }, eapp: { label: 'eApp follow-up', carrier: true }, manual: { label: 'My follow-up', carrier: false },
-} as const;
+  note: { label: 'AWS sales note', by: 'underwriting' }, form: { label: 'Questionnaire request', by: 'underwriting' }, mod: { label: 'MOD', by: 'home office' }, conservation: { label: 'Conservation', by: 'home office' },
+  delivery: { label: 'Delivery requirement', by: 'home office' }, underwriter: { label: 'Underwriter follow-up', by: 'underwriting' }, eapp: { label: 'eApp follow-up', by: 'underwriting' }, manual: { label: 'My follow-up', by: null },
+} as const satisfies Record<string, { label: string; by: Desk | null }>;
 export type Kind = keyof typeof KINDS;
+export const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
- * One thing to handle. `waiting` means George did his part. Only a recorded answer from the carrier makes it `done`.
+ * One thing to handle. `waiting` means George did his part. Only a recorded answer from underwriting or home office makes it `done`.
  * Seeing it on a list, or not seeing it, is written down and changes nothing.
  */
 export interface Item {
@@ -39,6 +43,8 @@ export interface Item {
   answer: { day: string; proof: string; at: number } | null;
   listed: { on: boolean; day: string; at: number } | null;
   past: { what: string; day: string; at: number }[];
+  /** The steps of a MOD. Left out on everything else, and on a MOD saved before the steps existed. */
+  mod?: ModWork;
 }
 /** What Dispatch said about a person when the pilot first kept something on them. It spots a sale that moved or changed name. */
 export interface Label { name: string; soldAt: number; contactId: string; spouse: boolean; original: number }

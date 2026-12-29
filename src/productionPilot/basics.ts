@@ -47,6 +47,9 @@ export const dayTextY = (d: string) => mdyF.format(dayMs(d));
 export const weekday = (d: string) => wdF.format(dayMs(d));
 export const monthText = (m: string) => myF.format(dayMs(`${m}-15`));
 
+/** A name or a number as it is compared: capitals and extra spaces, also inside it, don't matter. */
+export const tidy = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
 /** The same text for the same content, whatever order the keys come back in (Postgres reorders jsonb keys). */
 export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(x => canonical(x === undefined ? null : x)).join(',')}]`;

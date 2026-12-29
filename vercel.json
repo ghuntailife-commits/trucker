@@ -1,9 +1,4 @@
 {
-  "git": {
-    "deploymentEnabled": {
-      "claude/emails-fully-editable-179856828910580": false
-    }
-  },
   "crons": [
     {
       "path": "/api/coach/learn",
