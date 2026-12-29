@@ -9,6 +9,8 @@ import { tagKind } from '../../src/rules/tags';
 import styles from './calendarReview.module.css';
 import { contactTz, addDays, parts, startOfDay, DAY_MS } from '../../src/rules/time';
 import { notesNewestFirst } from '../../src/rules/notes';
+import { apptNotes, isApptNote } from '../../src/calendar/apptNotes';
+import { ApptNotes, NoteRow, NOTE_BOX } from './apptNotes';
 import { LIVE, connectGoogleCalendar } from '../../src/live/supabase';
 import type { GoogleCal } from '../../src/live/useGoogleCalendar';
 import { calendarItems, eventFor, toIcs, type CalItem } from '../../src/calendar/events';
@@ -20,7 +22,7 @@ import { MonthGrid } from './monthGrid';
 import { colorFor, kindColor, hexOf, agentColor, SLOT_HEIGHT, type ColorKind } from '../../src/calendar/colors';
 import { CalSettings, Swatches } from './calSettings';
 import { useTeamCalendar } from '../../src/live/useTeamCalendar';
-import { TZ, TZ_ABBR, TZ_NAME, ZONE_NAME, saveText, timeOnly, localTime, NoteText, Reach, SpouseLine } from './shared';
+import { TZ, TZ_ABBR, TZ_NAME, ZONE_NAME, saveText, timeOnly, localTime, Reach, SpouseLine } from './shared';
 import { WeekGrid, type TeamBlock } from './weekGrid';
 import { NewEvent } from './newEvent';
 import { useMyEvents } from '../../src/app-store/useMyEvents';
@@ -205,6 +207,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
       const notes=person.notes || '';
       map.set(it.key,{moved:it.kind==='appt' && wasMoved(notes,it.at,TZ),
         place:[person.city,person.state].filter(Boolean).join(', '),
+        own:apptNotes(notes)[0]?.text.slice(0,180),
         note:lastCallNotes(notes)?.text.slice(0,180)});
     }
     return map;
@@ -470,7 +473,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
               : sel?.startsWith('t') ? (() => { const tb = teamBlocks.find(b => b.key === sel); return tb ? <div className="pad16"><div className="eyebrow">Team calendar</div><h2 className="dn">{tb.name}</h2>
                 <dl className="dl"><dt>When</dt><dd>{whenFull.format(tb.at)} {TZ_ABBR}</dd>{tb.company && <><dt>Company</dt><dd>{tb.company}</dd></>}<dt>What</dt><dd>{tb.label}</dd></dl>
                 <p className="hint">To change it, use View as to open their Dispatch.</p></div> : null; })()
-              : picked && c ? <Detail rem={rem} agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined} onLength={canMove(picked) ? mins => resizeTo(picked, mins) : undefined}
+              : picked && c ? <Detail key={picked.key} rem={rem} agentName={agentName} onMail={onMail} it={picked} c={c} d={d} onDial={onDial} onCall={onCall} onResult={onResult} onQuoText={onQuoText} onText={onText} onCancel={canMove(picked) ? () => cancelItem(picked) : undefined} onLength={canMove(picked) ? mins => resizeTo(picked, mins) : undefined}
                 color={look.events?.[picked.key]} kindHex={paint('', picked.kind === 'appt' && picked.label === 'Confirmed' ? 'confirmed' : picked.kind)} onColor={c2 => colorOne(picked.key, c2)} />
               : <div className="pad16">{undoMine && <p className="undoline">{undoMine.text} <button className="linkish" onClick={() => { undoMine.undo(); setUndoMine(null); }}>Undo</button></p>}<div className="eyebrow">Details</div><p className="hint">Pick anything on the week to see the contact, confirm it, or record how it went.{view === 'grid' ? ' Drag a block to a new time. Click open time to book a contact there or block it off for yourself.' : ''}</p></div>}
           </section>
@@ -510,6 +513,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
           ...(phone ? [['Call', () => onCall ? onCall(x.id) : openExternal(`tel:${phone}`)], ['Text', () => onText ? onText(x.id) : openExternal(`sms:${phone}`)]] : []),
           ...(it.kind === 'appt' && open && it.at >= d.now && it.label !== 'Confirmed' ? [['Mark confirmed', () => d.confirm(x.id)]] : []),
           ...(open ? [['Move…', () => onResult('reschedule', x.id)]] : []),
+          ['Add a note', () => { setSel(it.key); setTimeout(() => document.getElementById(NOTE_BOX)?.focus(), 60); }],
           ['Open in dialer', () => onDial(x.id)],
           ...(onMail ? [['Email meeting introduction…', () => onMail(x, 'intro')], ['Email meeting overview…', () => onMail(x, 'meeting')], ['Email policy summary…', () => onMail(x, 'sale')], ['Email no-cost benefits…', () => onMail(x, 'nosale')], ['Health questions…', () => onMail(x, 'health')], ['Fill questionnaires…', () => onMail(x, 'forms')], ['Cash value…', () => onMail(x, 'cv')]] : []),
           ...(open ? [[it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback', () => cancelItem(it), 'danger']] : []),
@@ -525,7 +529,7 @@ export function AppointmentsPage({ requested, onRequested, rem, agent, agentName
           const g2 = gEvents.find(e => e.start < end && e.end > at);
           return g2 ? `“${g2.title}” on your Google Calendar at ${timeOnly(g2.start)}` : '';
         }} onClose={() => setCreating(null)}
-        onBook={(id, kind, at, email) => { d.book(id, kind, at, email); setSel((kind === 'appt' ? 'a' : 'c') + id); }}
+        onBook={(id, kind, at, email, note) => { d.book(id, kind, at, email, note); setSel((kind === 'appt' ? 'a' : 'c') + id); }}
         onSave={saveMine} />}
       {proposal && <Dialog title={proposal.mins != null ? 'Change length?' : proposal.it.kind === 'appt' ? 'Move appointment?' : 'Move callback?'} onClose={() => propose(null)}>
         <p><b>{d.byId.get(proposal.it.contactId)?.first} {d.byId.get(proposal.it.contactId)?.last}</b></p>
@@ -617,7 +621,9 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
   const soon = open && it.at >= d.now && it.at < startOfDay(d.now, TZ) + 2 * DAY_MS;
   const confirmed = it.label === 'Confirmed';
   const tomorrow = it.at >= startOfDay(d.now, TZ) + DAY_MS;
-  const notes = notesNewestFirst(c.notes).slice(0, 4);
+  const known = d.byId.has(c.id);   // a stand-in for a contact that's gone has no notes to change
+  const notes = notesNewestFirst(c.notes).filter(l => !known || !isApptNote(l)).slice(0, 4);
+  const saveNote = known ? (line: string, text: string | null) => d.changeNote(c.id, line, text) : undefined;
   const target = resultTarget(it);
   const ics = () => saveText(`${c.first}-${c.last}.ics`.toLowerCase(),
     toIcs([{ ...eventFor(c, it.kind === 'callback' ? 'callback' : 'appt', it.at, { email: c.email, note: eventNote(c, d.now, !!c.email?.trim()), mins: eventMins(c, it.kind === 'callback' ? 'callback' : 'appt') }), uid: `${c.id}-${it.at}` }], Date.now()), 'text/calendar');
@@ -640,6 +646,7 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
           </select></dd></>}
       </dl>
       <SpouseLine c={c} />
+      {saveNote && <ApptNotes id={c.id} notes={c.notes} onAdd={t => d.apptNote(c.id, t)} onSave={saveNote} />}
       <div className="colorrow"><span>Color</span><Swatches value={color} def={kindHex} onPick={onColor} /></div>
       {open && (
         <div className="dacts">
@@ -670,7 +677,7 @@ function Detail({ rem, agentName, it, c, d, onDial, onCall, onResult, onQuoText,
         {onCancel && <ConfirmDelete label={it.kind === 'appt' ? 'Cancel appointment' : 'Remove callback'} onYes={onCancel} />}
       </div>
       {notes.length > 0 && <div className="hist"><div className="eyebrow">History</div>
-        {notes.map((l, i) => { const m = l.match(/^(\d{1,2}\/\d{1,2}):\s*(.*)$/); return <div className="hl" key={i}><span>{m ? m[1] : ''}</span><p><NoteText text={m ? m[2] : l} /></p></div>; })}</div>}
+        {notes.map((l, i) => <NoteRow key={l + i} line={l} onSave={saveNote} />)}</div>}
     </div>
   );
 }

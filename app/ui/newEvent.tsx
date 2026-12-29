@@ -26,7 +26,7 @@ export function NewEvent({ initialKind, at, contacts, edit, copy, len, kindColor
   /** The color own events get when they have none. */ kindColor?: string;
   /** What's already at that time, if anything (double-booking warning). */
   clash?: (at: number, mins: number, skipContact?: string) => string;
-  onBook: (id: string, kind: 'appt' | 'callback', at: number, email?: string) => void;
+  onBook: (id: string, kind: 'appt' | 'callback', at: number, email?: string, note?: string) => void;
   onSave: (e: Omit<MyEvent, 'id'>) => void;
 }) {
   const base = edit ?? copy;
@@ -61,7 +61,7 @@ export function NewEvent({ initialKind, at, contacts, edit, copy, len, kindColor
     const pending = guest.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guest.trim()) && !guests.includes(guest.trim()) ? [...guests, guest.trim()] : guests;
     if (kind === 'mine') onSave({ title: title.trim() || 'Busy', start: when, mins: allDay ? 1440 : mins, note: note.trim() || undefined, repeat: repeat || undefined,
       allDay: allDay || undefined, color, alerts: allDay ? undefined : alerts.length ? alerts : [], guests: pending.length ? pending : undefined, meet: meet || undefined, meetLink: edit?.meet && meet ? edit.meetLink : undefined });
-    else onBook(who!.id, kind, when, kind === 'appt' && email.trim() ? email.trim() : undefined);
+    else onBook(who!.id, kind, when, kind === 'appt' && email.trim() ? email.trim() : undefined, note.trim() || undefined);
     onClose();
   };
 
@@ -102,6 +102,7 @@ export function NewEvent({ initialKind, at, contacts, edit, copy, len, kindColor
           {who.tag && <small>Now: {tagShort(who.tag)}</small>}</div>
         <button className="linkish" onClick={() => setWho(null)}>Change</button>
         {kind === 'appt' && <label className="nefull"><span>Email for the invite (optional)</span><input value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" /></label>}
+        <label className="nefull"><span>Note (optional, the client never sees it)</span><textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
       </div> : <>
         <label className="nefull"><span>Contact</span><input autoFocus placeholder="Type a name, company or phone" value={q} onChange={e => setQ(e.target.value)} /></label>
         <div className="nelist">

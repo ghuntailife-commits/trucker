@@ -5,7 +5,7 @@ import css from './calendarPolish.module.css';
 
 const date=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:TZ});
 const time=(n:number)=>n<60?n+'m':Math.floor(n/60)+'h'+(n%60?' '+n%60+'m':'');
-export type Context={moved:boolean;note?:string;place?:string};
+export type Context={moved:boolean;/** the agent's latest appointment note */own?:string;note?:string;place?:string};
 const labels={confirmed:['✓','Confirmed'],pending:['○','Unconfirmed'],moved:['↻','Rescheduled'],follow:['→','Follow-up'],callback:['☎︎','Callback']} as const;
 export function status(it:CalItem,ctx?:Context):keyof typeof labels|undefined{
   if(it.kind==='followup')return 'follow';

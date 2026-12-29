@@ -45,6 +45,7 @@ export const GUIDE = `
 
 ## Appointments
 - The calendar shows booked appointments, callbacks (pink with a phone icon), confirmations and no-shows. Click one to open its card: Call, Text, Confirm, Showed, No-show, Reschedule, Delete.
+- Notes on an appointment or callback: click it, type in the Notes box and press Enter. Edit and Delete sit under each note (Undo works). Right-click > Add a note does the same, and New event has a note box when booking. Notes also show in the contact's history and on your Google Calendar event, except when the client is invited to it.
 - Calendar settings (gear) set colors for each kind and the Google Calendar sync.
 - Reminder texts: set them up in the profile menu > My reminders (night before, morning of, 1 hour before). Morning-of and 1-hour texts always send when on.
 - A reminder card pops up when an appointment starts, with Call, Text and Dismiss.

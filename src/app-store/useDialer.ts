@@ -2,6 +2,7 @@
 // The dialer's state on the agent's screen. Every click is applied here first with the same rules the server uses,
 // so the screen changes instantly. In the demo the data lives in this browser only; with the database connected,
 // each change is also sent to the server in the background.
+import { addApptNote, changeNote as changeNoteLine } from '../calendar/apptNotes';
 import { keepOptOut } from '../optout/optOut';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Contact, LogEvent } from '../rules/types';
@@ -359,6 +360,9 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   }, [commit, s?.lastBackupTry]);
 
   const note = useCallback((id: string, text: string) => commit(id, 'note', (c, t) => quickNote(c, text, t, CFG)), [commit]);
+  /** Notes typed on the calendar (George, 2026-12-29): saved word for word, edited or deleted one line at a time, each one Undo step. */
+  const apptNote = useCallback((id: string, text: string) => commit(id, 'note', (c, t) => addApptNote(c, text, t, CFG.tz)), [commit]);
+  const changeNote = useCallback((id: string, line: string, text: string | null) => commit(id, text == null ? 'delete note' : 'edit note', c => changeNoteLine(c, line, text)), [commit]);
   /** Facts from older calls, added quietly (no undo step, no message). */
   const learnFacts = useCallback((list: { id: string; facts: { topic: Topic; fact: string }[]; at: number }[]) => {
     if (!list.length) return;
@@ -403,11 +407,12 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     message: `${c.first} ${c.last}: automatic reminders ${off ? 'off for this appointment' : 'back on'}.` })), [commit]);
 
   /** Books an appointment or a callback at a set time, from the calendar's New event (George, 2026-11-26). */
-  const book = useCallback((id: string, kind: 'appt' | 'callback', at: number, email?: string) => {
+  const book = useCallback((id: string, kind: 'appt' | 'callback', at: number, email?: string, note?: string) => {
     commit(id, kind, (c, t) => {
       const r = disposition(c, kind === 'appt' ? TAGS.scheduled : TAGS.callback, t, CFG, { when: at });
       const when = new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
-      return { ...r, contact: email ? { ...r.contact, email } : r.contact, message: `${c.first} ${c.last}: ${kind === 'appt' ? 'appointment' : 'callback'} set for ${when}.` };
+      const x = note && !r.refused ? addApptNote(r.contact, note, t, CFG.tz).contact : r.contact;
+      return { ...r, contact: email ? { ...x, email } : x, message: `${c.first} ${c.last}: ${kind === 'appt' ? 'appointment' : 'callback'} set for ${when}.` };
     });
   }, [commit]);
 
@@ -662,5 +667,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
   return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, rebook, press, note, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, rebook, press, note, apptNote, changeNote, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }
