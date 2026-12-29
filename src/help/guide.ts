@@ -40,7 +40,7 @@ export const GUIDE = `
 
 ## Phone (texts and calls)
 - Messages lists text conversations. The green Call button calls the person. "Contact info" shows their status, numbers, details and notes; "Open full record" opens the contact.
-- Every contact keeps one Dispatch number for good: calls and texts both use it, whichever phone company it is on. If that number can't be used right now (for example Telnyx hasn't approved it for texting), the call or text is held and Dispatch says why. It never goes out from a different number.
+- Every contact is always texted from the same Dispatch number, and always called from the same Dispatch number. If your calls go through Twilio, calls and texts share one number. If your calls go through Telnyx, texts still go from a Twilio number, so the contact sees one number for calls and one for texts (the admin picks this in Settings > Calling & texting). If a contact's number isn't one of the team's any more, the call or text is held and Dispatch says why. It never goes out from a different number.
 - Missed calls lists calls you missed with Call back. Keypad dials any number.
 - You can add a picture, your business card or hardcard photos to a text when picture texts are on.
 - Calls forwarded to your cell still show in Missed calls if you don't answer.

@@ -1,6 +1,6 @@
 // Which of our numbers a contact has seen (George, 2026-12-29). Made-up numbers.
 import { describe, expect, it } from 'vitest';
-import { linesOf, owned } from '../src/phone/oneNumber';
+import { seenIn } from '../src/phone/oneNumber';
 import { pickFrom } from '../src/quo/localMatch';
 import { telnyxCanText } from '../src/telnyx/sms';
 
@@ -8,14 +8,15 @@ const TW = ['+13295550100', '+18045550101'], TX = ['+18045550200'];
 const dialed = (from: string) => ({ type: 'call.dialed', payload: { from } });
 const got = (to: unknown) => ({ type: 'message.received', payload: { data: { object: { from: '+18045550999', to } } } });
 
-it('reads calls and texts both ways, latest first', () => {
-  expect(linesOf([got(TW[0]), { type: 'message.sent', payload: { from: TW[1] } }, dialed(TX[0]), dialed(TW[0])])).toEqual(['3295550100', '8045550101', '8045550200']);
-  expect(linesOf([{ type: 'call.dialed', payload: null }, got([TW[0]])])).toEqual(['3295550100']);
+it('reads calls and texts both ways, latest first, with the carrier each was on', () => {
+  expect(seenIn([got(TW[0]), { type: 'message.sent', payload: { from: TW[1] } }, { type: 'call.dialed', payload: { source: 'twilio', carrier: 'telnyx', from: TX[0] } }, dialed(TW[0])]))
+    .toEqual([{ n: '3295550100', on: 'twilio' }, { n: '8045550101', on: 'twilio' }, { n: '8045550200', on: 'telnyx' }]);
+  expect(seenIn([{ type: 'call.dialed', payload: null }, got([TW[0]])])).toEqual([{ n: '3295550100', on: 'twilio' }]);
 });
-it('finds the carrier a number is on now, also after it moved', () => {
-  expect(owned({ twilio: TW, telnyx: TX }, TX[0], 'twilio')).toEqual({ carrier: 'telnyx', from: TX[0] });
-  expect(owned({ twilio: [...TW, TX[0]], telnyx: [] }, TX[0], 'telnyx')).toEqual({ carrier: 'twilio', from: TX[0] });
-  expect(owned({ twilio: TW, telnyx: TX }, '+19995550000', 'twilio')).toBeNull();
+it('tells Quo\'s own events apart, in both shapes Quo sends', () => {
+  const quo = (p: object) => seenIn([{ type: 'message.received', payload: p }]).map(x => x.on);
+  expect(quo({ object: 'event', apiVersion: 'v3', data: { object: { object: 'message', to: TW[0] } } })).toEqual(['quo']);
+  expect(quo({ data: { resource: { text: 'Hi' }, object: { to: TW[0] } } })).toEqual(['quo']);
 });
 it('the daily cap steers a first call only', () => {
   const o = { used: { '3295550100': 100 }, cap: 100 };

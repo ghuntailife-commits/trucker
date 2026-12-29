@@ -8,6 +8,7 @@ import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
 import { readSetup, telnyxApi } from '../telnyx/server';
 import { telnyxCanText, telnyxSmsProblem } from '../telnyx/sms';
 import { lineFor } from '../phone/line';
+import { telnyxNumbers } from '../phone/callLine';
 import { checkText, claimText, refusedStatus, TEXT_REFUSED, textStatus, UNSURE, type Claim } from '../optout/textGate';
 
 /** `duplicate`: this exact text already went (or is going) out, so nothing was sent now. `held`: Do Not Call couldn't be
@@ -102,18 +103,19 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
     // asked last, right before the carrier: Do Not Call, STOP, and once only
     const mayGo = () => gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
     const base = o.base;
-    // the one number this contact is called and texted from, whichever carrier has it (George, 2026-12-29)
-    const pool = teamTwilioNumbers(team);
-    const setup = await within(4000, readSetup(db), undefined);   // undefined: couldn't be read
-    const line = await lineFor(db, to, { twilio: twilioEnv() ? pool : [], telnyx: setup === undefined ? null : setup?.numbers ?? [], use: 'text', wanted: o.fromWanted,
-      prefer: team?.textCarrier === 'telnyx' ? 'telnyx' : 'twilio', canText: async n => (setup?.msgProfileId ? telnyxCanText(twilioE164(n) || n) : false) });
+    // the one number this contact is texted from on that carrier, for good (George, 2026-12-29): src/phone/line.ts
+    const telnyx = team?.textCarrier === 'telnyx', pool = teamTwilioNumbers(team);
+    const setup = telnyx ? await within(4000, readSetup(db), undefined) : null;   // undefined: couldn't be read
+    if (telnyx && setup !== undefined && !setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 400 };
+    const line = await lineFor(db, to, telnyx
+      ? { carrier: 'telnyx', pool: setup?.numbers ?? null, use: 'text', wanted: o.fromWanted, elsewhere: async () => pool, canText: n => telnyxCanText(twilioE164(n) || n) }
+      : { carrier: 'twilio', pool, use: 'text', wanted: o.fromWanted, elsewhere: telnyxNumbers });
     if ('held' in line) return { error: line.held, status: 503, held: true };
     const from = twilioE164(line.from) || line.from;
-    if (o.fromWanted && !same(from, o.fromWanted)) return { error: `Not sent: this contact knows ${from}, and one contact keeps one number. Leave the sender out, or use that one.`, status: 409 };
-    if (line.carrier === 'telnyx') {
-      if (!setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 503, held: true };
+    if (o.fromWanted && !same(from, o.fromWanted)) return { error: `Not sent: this contact is texted from ${from}, and a contact keeps one number. Leave the sender out, or use that one.`, status: 409 };
+    if (setup?.msgProfileId) {
       const may = await telnyxCanText(from);
-      if (may !== true) return { error: may === false ? `Not sent: this contact knows ${from}, and Telnyx hasn't approved that number for texting yet.` : `Not sent: Dispatch couldn't check that ${from} may text. Try again in a minute.`, status: 503, held: true };
+      if (may !== true) return { error: may === false ? `Not sent: Telnyx hasn't approved ${from} for texting yet.` : `Not sent: Dispatch couldn't check that ${from} may text. Try again in a minute.`, status: 503, held: true };
       // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link
       let link = '';
       if (pic) {

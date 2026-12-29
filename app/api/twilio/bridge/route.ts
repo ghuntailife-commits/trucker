@@ -7,8 +7,7 @@ import { twilioE164 } from '../../../../src/twilio/twilio';
 import { cellReady } from '../../../../src/twilio/cell';
 import { checkCall, prepareLater, REFUSED } from '../../../../src/optout/server';
 import { callLine } from '../../../../src/phone/callLine';
-import { LINE_MOVED, lineFor } from '../../../../src/phone/line';
-import { readSetup } from '../../../../src/telnyx/server';
+import { lineFor } from '../../../../src/phone/line';
 
 export async function POST(req: Request) {
   try {
@@ -31,9 +30,8 @@ export async function POST(req: Request) {
     const may = await checkCall(db, to);
     if (may === 'unknown') after(() => prepareLater(db));
     if (may !== 'ok') return NextResponse.json({ error: REFUSED[may] }, { status: may === 'blocked' ? 400 : 503 });
-    const line = await lineFor(db, to, { ...callLine(team, await within(4000, readSetup(db), undefined)), prefer: 'twilio' });
+    const line = await lineFor(db, to, callLine({ twilio: team }));
     if ('held' in line) return NextResponse.json({ error: line.held }, { status: 503 });
-    if (line.carrier !== 'twilio') return NextResponse.json({ error: LINE_MOVED }, { status: 409 });
     const { from } = line;
     const { base } = publicUrl(req);
     const q = new URLSearchParams({ a: agent.id, p: to, f: twilioE164(from), n: String(body.name ?? '').slice(0, 60) });

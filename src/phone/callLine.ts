@@ -1,15 +1,16 @@
-// Server only. What every outgoing call passes to lineFor, so the four places a call starts can't differ.
+// Server only. What every outgoing call passes to lineFor, so the places a call starts can't differ.
 import type { TeamSettings } from '../team/agents';
-import type { TelnyxSetup } from '../telnyx/server';
-import { telnyxCanText } from '../telnyx/sms';
+import { readSetup, type TelnyxSetup } from '../telnyx/server';
 import { adminDb } from '../live/server';
 import { DAILY_CAP, dialsToday, teamTwilioNumbers, within } from '../twilio/server';
-import { twilioE164 } from '../twilio/twilio';
 import type { LineAsk } from './line';
 
-/** `team` null or `setup` undefined: it couldn't be read, so a first number isn't picked. */
-export const callLine = (team: TeamSettings | null, setup: TelnyxSetup | null | undefined): Omit<LineAsk, 'prefer'> => ({
-  use: 'call', twilio: team ? teamTwilioNumbers(team) : null, telnyx: setup === undefined ? null : setup?.numbers ?? [],
-  canText: async n => (setup?.msgProfileId ? telnyxCanText(twilioE164(n) || n) : false),
-  used: () => within(3000, dialsToday(adminDb()), {} as Record<string, number>), cap: team?.twilioDailyCap ?? DAILY_CAP,
-});
+const ofTwilio = (team: TeamSettings | null) => (team ? teamTwilioNumbers(team) : null);
+/** `team` null or `setup` undefined: it couldn't be read, so the call is held. */
+export const callLine = (via: { twilio: TeamSettings | null } | { telnyx: TelnyxSetup | null | undefined; team: TeamSettings | null }): LineAsk => {
+  const team = 'twilio' in via ? via.twilio : via.team;
+  return { use: 'call', used: () => within(3000, dialsToday(adminDb()), {} as Record<string, number>), cap: team?.twilioDailyCap ?? DAILY_CAP,
+    ...('twilio' in via ? { carrier: 'twilio', pool: ofTwilio(team), elsewhere: telnyxNumbers }
+      : { carrier: 'telnyx', pool: via.telnyx === undefined ? null : via.telnyx?.numbers ?? [], elsewhere: async () => { const n = ofTwilio(team); if (!n) throw new Error('the Twilio numbers could not be read'); return n; } }) };
+};
+export const telnyxNumbers = async () => (await readSetup(adminDb()))?.numbers ?? [];

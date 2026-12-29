@@ -12,7 +12,7 @@ import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { adminDb, teamSettings } from '../../../../src/live/server';
 import { publicUrl, within, lastAgentFor, readGreeting } from '../../../../src/twilio/server';
 import { callLine } from '../../../../src/phone/callLine';
-import { LINE_MOVED, lineFor } from '../../../../src/phone/line';
+import { lineFor } from '../../../../src/phone/line';
 import { quoNumbers } from '../../../../src/team/agents';
 import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
@@ -96,16 +96,16 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
-    const [may, line] = await Promise.all([checkCall(db, to), lineFor(db, to, { ...callLine(team, setup), prefer: 'telnyx' })]);
+    const [may, line] = await Promise.all([checkCall(db, to), lineFor(db, to, callLine({ telnyx: setup, team }))]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed (George, 2026-12-22)
       if (may === 'unknown') after(() => prepareLater(db));
       await callAction(id, 'hangup', {}).catch(() => null);
       await noteEvent({ type: may === 'blocked' ? 'not dialed: Do Not Call' : 'not dialed: Do Not Call could not be checked', k: 'oa' });
       return;
     }
-    if ('held' in line || line.carrier !== 'telnyx') {   // the contact's one number can't be used here: nothing is dialed
+    if ('held' in line) {   // the contact's one number can't be used here: nothing is dialed
       await callAction(id, 'hangup', {}).catch(() => null);
-      await noteEvent({ type: `not dialed: ${'held' in line ? line.held : LINE_MOVED}`, k: 'oa' });
+      await noteEvent({ type: `not dialed: ${line.held}`, k: 'oa' });
       return;
     }
     const from = e164(line.from) || line.from;

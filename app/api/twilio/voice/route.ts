@@ -6,8 +6,7 @@ import { readGreeting, readTwilio, lastAgentFor, xml, readCell, contactName, wit
 import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164, voicemailTwiml, twilioEnv } from '../../../../src/twilio/twilio';
 import { callLine } from '../../../../src/phone/callLine';
-import { LINE_MOVED, lineFor } from '../../../../src/phone/line';
-import { readSetup } from '../../../../src/telnyx/server';
+import { lineFor } from '../../../../src/phone/line';
 import { missedRow } from '../../../../src/phone/inbox';
 import { checkCall, prepareLater, REFUSED } from '../../../../src/optout/server';
 import { greetingTwiml } from '../../../../src/twilio/greeting';
@@ -25,17 +24,17 @@ export async function POST(req: Request) {
     const agent = p.From.slice(7);
     const to = twilioE164(p.To ?? '');
     if (!to || !team?.agents.some(a => a.id === agent && a.twilio)) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>This number cannot be called.</Say></Response>');
-    // Twilio gives up after 15 seconds, so these lookups get 4 seconds together; a slow database just means the
-    // usual local-number pick (George, 2026-11-28: calls failed with 11200 while the database was busy)
+    // Twilio gives up after 15 seconds, so these lookups get 6 seconds together (George, 2026-11-28: calls
+    // failed with 11200 while the database was busy). Too slow to tell which number they know: not dialed, and it says so
     const [may, line] = await Promise.all([
       checkCall(db, to),   // Do Not Call for anyone on the team (George, 2026-12-22)
-      within(4000, readSetup(db), undefined).then(tx => lineFor(db, to, { ...callLine(team, tx), prefer: 'twilio' })),   // the one number this contact is called and texted from
+      lineFor(db, to, callLine({ twilio: team })),   // the one Twilio number this contact is called and texted from, for good
     ]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed
       if (may === 'unknown') { console.error('optout: could not check, call not placed', p.CallSid); after(() => prepareLater(db)); }
       return xml(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${REFUSED[may]}</Say></Response>`);
     }
-    if ('held' in line || line.carrier !== 'twilio') return xml(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${'held' in line ? line.held : LINE_MOVED}</Say></Response>`);
+    if ('held' in line) return xml(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${line.held}</Say></Response>`);
     const { from } = line;
     // counted for the spam watch (applied: the screen's pull skips it)
     await within(3000, db.from('quo_events').upsert({ id: `call.dialed:${p.CallSid}`, agent_id: agent, type: 'call.dialed', call_id: p.CallSid, phone: to, at: new Date().toISOString(),

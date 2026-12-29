@@ -10,7 +10,6 @@ const SETTLE_MS = 10_000;          // long enough to Undo a slip before it goes 
 const RETRY_MS = 2 * 60_000;
 const AGAIN_MS = 30 * 60_000;
 const CALL_MS = 12_000;
-export type CallLine = { carrier: 'twilio' | 'telnyx' } | { held: string };
 const NONE: ReadonlySet<string> = new Set();
 
 async function ask<T>(body: { call?: string; via?: 'twilio' | 'telnyx'; check?: string[]; add?: string[]; recheck?: string[] }, ms = 60_000): Promise<T> {
@@ -31,7 +30,7 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const sent = useRef<Map<string, string[]> | null>(null);
   const askedTwice = useRef(new Set<string>());
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lines = useRef(new Map<string, CallLine>());
+  const why = useRef('');
   const on = LIVE && ready;
 
   const sync = useCallback(async () => {
@@ -71,10 +70,11 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
 
   /** Before every call: may this number be called right now? Anything but a clear yes means it is not dialed. */
   const mayPlace = useCallback(async (num: string, via?: 'twilio' | 'telnyx'): Promise<'ok' | 'blocked' | 'unknown'> => {
+    why.current = '';
     if (!LIVE) return 'ok';
     try {
-      const { call, line } = await ask<{ call?: string; line?: CallLine }>({ call: num, ...(via ? { via } : {}) }, CALL_MS);
-      if (via) lines.current.set(digits10(num), line ?? { held: 'Dispatch couldn\u2019t check which number this contact knows. Not dialed. Try again in a minute.' });
+      const { call, why: held } = await ask<{ call?: string; why?: string }>({ call: num, ...(via ? { via } : {}) }, CALL_MS);
+      why.current = held ?? '';
       if (call === 'blocked') setElsewhere(s => new Set([...s, digits10(num)]));
       return call === 'ok' || call === 'blocked' ? call : 'unknown';
     } catch { return 'unknown'; }
@@ -83,7 +83,7 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const check = useCallback(async (nums: string[]) => (LIVE && nums.length ? blockedOf({ check: nums }) : []), []);
   /** George's Clear in the library: the server looks at the saved lists again, once the change has been saved. */
   const recheck = useCallback((nums: string[]) => { if (LIVE && nums.length) setTimeout(() => void ask({ recheck: nums }).catch(() => {}), 6_000); }, []);
-  /** What the last check said about the contact's one number: which carrier to call through, or why not to call. */
-  const lineOf = useCallback((num: string) => lines.current.get(digits10(num)), []);
-  return { elsewhere, check, recheck, mayPlace, lineOf };
+  /** Why the last call was held, when it was the contact's own number and not Do Not Call (George, 2026-12-29). */
+  const whyHeld = useCallback(() => why.current, []);
+  return { elsewhere, check, recheck, mayPlace, whyHeld };
 }

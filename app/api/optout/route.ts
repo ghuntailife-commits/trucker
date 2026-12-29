@@ -1,12 +1,11 @@
 // Do Not Call across the team (George, 2026-12-22). The screen sends numbers and hears only which are blocked, never whose
 // contact it is, who marked it or when.
-//   via (with call): also says which carrier has the contact's one number ·
-//   call: may this one number be called right now ("ok", "blocked" or "unknown") · check: which of these can't be called ·
+//   call: may this one number be called right now ("ok", "blocked" or "unknown"); with via (the carrier), also `why` when the
+//   contact's one number can't be used, so nothing is dialed · check: which of these can't be called ·
 //   add: numbers this agent just marked Do Not Call · recheck: an Undo or a library Clear may have freed these
 import { after, NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../src/live/server';
 import { addOptOuts, blockedAmong, checkCall, prepareLater, recheckOptOuts } from '../../../src/optout/server';
-
 import { callLine } from '../../../src/phone/callLine';
 import { lineFor } from '../../../src/phone/line';
 import { readSetup } from '../../../src/telnyx/server';
@@ -25,10 +24,10 @@ export async function POST(req: Request) {
       const call = await checkCall(db, b.call);
       if (call === 'unknown') after(() => prepareLater(db));   // first use
       if (call !== 'ok' || (b.via !== 'twilio' && b.via !== 'telnyx')) return NextResponse.json({ call });
-      // which phone company has this contact's one number, so the screen calls through it (George, 2026-12-29)
-      const [team, tx] = await Promise.all([within(4000, teamSettings(db), null), within(4000, readSetup(db), undefined)]);
-      const line = await lineFor(db, b.call, { ...callLine(team, tx), prefer: b.via });
-      return NextResponse.json({ call, line: 'held' in line ? line : { carrier: line.carrier } });
+      // the contact's one number on that carrier (George, 2026-12-29), so the screen can say why a call is held
+      const [team, tx] = await Promise.all([within(4000, teamSettings(db), null), b.via === 'telnyx' ? within(4000, readSetup(db), undefined) : null]);
+      const line = await lineFor(db, b.call, callLine(b.via === 'telnyx' ? { telnyx: tx, team } : { twilio: team }));
+      return NextResponse.json('held' in line ? { call: 'unknown', why: line.held } : { call });
     }
     const add = list(b.add, 5000), again = list(b.recheck, 20);
     if (add.length) await addOptOuts(db, add, me.agentId);
