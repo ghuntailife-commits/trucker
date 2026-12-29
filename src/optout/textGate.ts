@@ -5,17 +5,31 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { optedOut, threadLines } from '../mcp/core';
+import { stopWord, textOf } from '../mcp/core';
 import { checkCall, prepareLater } from './server';
 
 export type TextCheck = 'ok' | 'blocked' | 'stop' | 'unknown';
 
-/** Recent texts with this number, both ways, newest first. Throws when they can't be read. */
-async function recentTexts(db: SupabaseClient, n: string) {
-  const { data, error } = await db.from('quo_events').select('type,at,payload').in('phone', [n, `1${n}`, `+1${n}`])
-    .in('type', ['message.sent', 'message.received']).order('at', { ascending: false }).limit(60);
-  if (error) throw new Error(error.message);
-  return threadLines((data ?? []) as { type: string; at: string; payload: Record<string, unknown> }[], 25);
+const PAGE = 500;
+/** Is this person's latest STOP or START a STOP? Reads every text they ever sent us, newest first, until one of those words
+ *  turns up, so a STOP counts however many ordinary replies came after it. Stored texts are never deleted, so this is the
+ *  lasting record. A STOP and START at the same moment counts as STOP. Throws when the texts can't all be read. */
+export async function textedStop(db: SupabaseClient, phone: string): Promise<boolean> {
+  const n = digits10(phone);
+  let startAt = '';
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from('quo_events').select('id,type,at,payload').in('phone', [`+1${n}`, n, `1${n}`])
+      .eq('type', 'message.received').order('at', { ascending: false }).order('id').range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as { type: string; at: string; payload: Record<string, unknown> }[];
+    for (const r of rows) {
+      if (startAt && r.at !== startAt) return false;
+      const w = stopWord(textOf(r));
+      if (w === 'stop') return true;
+      if (w === 'start') startAt = r.at;
+    }
+    if (rows.length < PAGE) return false;
+  }
 }
 
 /** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws. */
@@ -24,7 +38,7 @@ export async function checkText(db: SupabaseClient, phone: string, ms = 4000): P
   if (n.length !== 10) return 'unknown';
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<'unknown'>(r => { timer = setTimeout(() => r('unknown'), ms); });
-  const stop = recentTexts(db, n).then(l => optedOut(l)).catch(() => null);
+  const stop = textedStop(db, n).catch(() => null);
   const [dnc, stopped] = await Promise.race([Promise.all([checkCall(db, n, ms), stop]), slow.then(() => ['unknown', null] as const)])
     .finally(() => clearTimeout(timer));
   if (dnc === 'blocked') return 'blocked';
@@ -46,42 +60,50 @@ export const SENT_KEY = 'dispatch-text-once';
 export const SAME_TEXT_MS = 10 * 60_000;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
 
-/** The claim rows a send is known by. With a key (a reminder, a connector's idempotencyKey) the key alone decides; without
- *  one, the same words to the same number in this or the last window. Pure. */
-export function onceParts(agent: string, o: { key?: string; to: string; words: string }, now = Date.now()): { claim: string; also: string[] } {
-  if (o.key) return { claim: `${agent}:k:${hash(o.key)}`, also: [] };
-  const base = `${agent}:t:${hash(`${digits10(o.to)}|${o.words.trim()}`)}`, slot = Math.floor(now / SAME_TEXT_MS);
-  return { claim: `${base}:${slot}`, also: [`${base}:${slot - 1}`] };
-}
+/** The one row a send is known by. With a key (a reminder, a connector's idempotencyKey) the key alone decides; without one,
+ *  the same words from this agent to the same number. Pure. */
+export const oncePart = (agent: string, o: { key?: string; to: string; words: string }) =>
+  (o.key ? `${agent}:k:${hash(o.key)}` : `${agent}:t:${hash(`${digits10(o.to)}|${o.words.trim()}`)}`);
 
-export type Claim = { ok: true; done: (id: string) => Promise<void>; undo: () => Promise<void> } | { ok: false; dup: true; id?: string } | { ok: false; dup: false; error: string };
+/** `sent`: that text went out. `unsure`: it is on its way, or the carrier never said whether it took it. */
+export type Claim = { ok: true; done: (id: string) => Promise<void>; unsure: () => Promise<void>; undo: () => Promise<void> }
+  | { ok: false; dup: true; state: 'sent' | 'unsure'; id?: string } | { ok: false; dup: false; error: string };
 
-/** Claims this send before anything goes to a carrier. A second claim for the same text loses (the database refuses the
- *  duplicate row), so two presses or two runs can't both send. A failed send gives the claim back so Try again works. */
+/** The carrier never clearly said yes or no, so the text may have gone. The claim stays, so a retry can't double it. */
+export const UNSURE = 'Dispatch couldn\'t confirm whether this text went out. Check with them or wait 10 minutes before sending it again.';
+/** Did the carrier clearly refuse? Only then is it safe to send again. No answer, a timeout or a carrier fault is not a no. */
+export const refusedStatus = (status?: number) => status != null && status >= 400 && status < 500 && status !== 408;
+
+/** Claims this send before anything goes to a carrier. There is one row per text, and the database lets one writer have it:
+ *  a new row by its primary key, a row past its 10 minutes by a compare-and-set on its time. So two presses or two runs
+ *  can't both send, whenever they land. Only a clear refusal gives the claim back. */
 export async function claimText(db: SupabaseClient, agent: string, o: { key?: string; to: string; words: string }, now = Date.now()): Promise<Claim> {
-  const { claim, also } = onceParts(agent, o, now);
-  if (also.length) {
-    const { data, error } = await db.from('kv').select('value').eq('key', SENT_KEY).in('part', also);
-    if (error) return { ok: false, dup: false, error: TEXT_REFUSED.unknown };
-    const was = ((data ?? []) as { value: { at?: number; id?: string } }[]).find(r => (r.value?.at ?? 0) > now - SAME_TEXT_MS);
-    if (was) return { ok: false, dup: true, id: was.value.id };
-  }
-  const { error } = await db.from('kv').insert({ key: SENT_KEY, part: claim, owner: agent, value: { at: now, to: digits10(o.to) }, updated_at: new Date(now).toISOString() });
+  const held: Claim = { ok: false, dup: false, error: TEXT_REFUSED.unknown };
+  const part = oncePart(agent, o), mark = new Date(now).toISOString(), value = { at: now, to: digits10(o.to) };
+  const { error } = await db.from('kv').insert({ key: SENT_KEY, part, owner: agent, value, updated_at: mark });
   if (error) {
-    if (error.code === '23505') {
-      const { data } = await db.from('kv').select('value').eq('key', SENT_KEY).eq('part', claim).maybeSingle();
-      return { ok: false, dup: true, id: (data?.value as { id?: string } | undefined)?.id };
-    }
-    return { ok: false, dup: false, error: TEXT_REFUSED.unknown };
+    if (error.code !== '23505') return held;
+    const { data, error: e2 } = await db.from('kv').select('value,updated_at').eq('key', SENT_KEY).eq('part', part).maybeSingle();
+    if (e2 || !data) return held;
+    const was = data as { value: { at?: number; id?: string; sent?: boolean }; updated_at: string };
+    const dup: Claim = { ok: false, dup: true, state: was.value?.sent ? 'sent' : 'unsure', id: was.value?.id };
+    if (o.key || (was.value?.at ?? now) > now - SAME_TEXT_MS) return dup;
+    const { data: won, error: e3 } = await db.from('kv').update({ value, updated_at: mark }).eq('key', SENT_KEY).eq('part', part).eq('updated_at', was.updated_at).select('part');
+    if (e3) return held;
+    if (!won?.length) return { ok: false, dup: true, state: 'unsure' };   // someone else took it a moment ago
   }
+  // only this send's own claim is changed, never one taken after it
+  const set = async (v: Record<string, unknown>) => { const { error: e } = await db.from('kv').update({ value: { ...value, ...v } }).eq('key', SENT_KEY).eq('part', part).eq('updated_at', mark); if (e) throw new Error(e.message); };
   return {
     ok: true,
-    done: async id => { await db.from('kv').update({ value: { at: now, to: digits10(o.to), id } }).eq('key', SENT_KEY).eq('part', claim); },
-    undo: async () => { await db.from('kv').delete().eq('key', SENT_KEY).eq('part', claim); },
+    done: id => set({ sent: true, id }),
+    unsure: () => set({ unsure: true }),
+    undo: async () => { const { error: e } = await db.from('kv').delete().eq('key', SENT_KEY).eq('part', part).eq('updated_at', mark); if (e) throw new Error(e.message); },
   };
 }
 
-/** Claims older than a day are no longer needed (a reminder key is unique to its appointment anyway). */
+/** Claims are kept 30 days, so a connector's key or a reminder can't be used again by a late retry. */
 export async function pruneClaims(db: SupabaseClient, now = Date.now()) {
-  await db.from('kv').delete().eq('key', SENT_KEY).lt('updated_at', new Date(now - 86_400_000).toISOString());
+  const { error } = await db.from('kv').delete().eq('key', SENT_KEY).lt('updated_at', new Date(now - 30 * 86_400_000).toISOString());
+  if (error) throw new Error(error.message);
 }

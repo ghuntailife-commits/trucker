@@ -5,8 +5,9 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
 import { phoneForms, publicUrl } from '../../../../src/twilio/server';
 import { sendText, textNumbers } from '../../../../src/twilio/sendText';
+import { textedStop } from '../../../../src/optout/textGate';
 import { KEYS, fingerprint } from '../../../../src/mcp/keys';
-import { d10, fail, handleRpc, ok, optedOut, threadLines, type Rpc, type Tool } from '../../../../src/mcp/core';
+import { d10, fail, handleRpc, ok, threadLines, type Rpc, type Tool } from '../../../../src/mcp/core';
 
 export const maxDuration = 30;
 
@@ -30,7 +31,7 @@ function tools(agent: string, base: string): Tool[] {
       run: async a => {
         const p = d10(a.phone); if (p.length !== 10) return fail('phone must be a 10-digit US number.');
         const lines = await thread(p, Math.max(1, Math.min(100, Number(a.limit) || 20)));
-        const stop = optedOut(lines);
+        const stop = await textedStop(adminDb(), p);
         return ok((lines.length ? lines.map(l => `${l.direction} | ${l.at} | ${l.text}`).join('\n') : 'No texts with this number yet.') + (stop ? '\n(This person texted STOP: do not text them.)' : ''),
           { phone: `+1${p}`, optedOut: stop, messages: lines });
       } },
@@ -48,7 +49,6 @@ function tools(agent: string, base: string): Tool[] {
           const was = data?.value as { id: string; from: string; to: string } | undefined;
           if (was) return ok(`Already sent with this idempotencyKey (message ${was.id}). Not sent again.`, { id: was.id, from: was.from, to: was.to, duplicate: true });
         }
-        if (optedOut(await thread(to, 50))) return fail('This person texted STOP. Not sent.');
         const r = await sendText({ agentId: agent, base, to, content, fromWanted: a.from ? String(a.from) : undefined, via: 'claude', ...(idem ? { key: `mcp:${idem}` } : {}) });
         if ('error' in r) return fail(r.error);
         if (r.duplicate) return ok(`This same text already went to +1${to} a moment ago${r.id ? ` (message ${r.id})` : ''}. Not sent again.`, { id: r.id, to: `+1${to}`, duplicate: true });

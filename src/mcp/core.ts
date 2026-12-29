@@ -37,9 +37,9 @@ export async function handleRpc(m: Rpc, tools: Tool[], instructions: string): Pr
 /** One stored text (quo_events row) as a thread line. Works for Dispatch (Twilio/Telnyx) and Quo rows. */
 type Row = { type: string; at: string; payload?: Record<string, unknown> | null };
 export function textOf(r: Row): string {
-  const p = (r.payload ?? {}) as { text?: string; body?: string; data?: { object?: { text?: string; body?: string; media?: unknown[] } } };
-  const o = p.data?.object;
-  const t = p.text ?? o?.text ?? o?.body ?? p.body ?? '';
+  const p = (r.payload ?? {}) as { text?: string; body?: string; data?: Record<'object' | 'resource', { text?: string; body?: string; content?: string; media?: unknown[] } | undefined> };
+  const o = p.data?.resource ?? p.data?.object;   // resource: Quo's 2026 webhooks
+  const t = p.text ?? o?.text ?? o?.body ?? o?.content ?? p.body ?? '';
   const pics = Array.isArray(o?.media) && o!.media!.length && !/\[a picture|pictures\]/.test(t) ? ` [${o!.media!.length === 1 ? 'a picture' : `${o!.media!.length} pictures`}]` : '';
   return (String(t) + pics).replace(/\s+/g, ' ').trim();
 }
@@ -55,6 +55,8 @@ export function threadLines(rows: Row[], limit: number): { direction: 'in' | 'ou
 
 const STOP = /^\s*(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt[\s-]?out|revoke)\s*[.!]*\s*$/i;
 const START = /^\s*(start|unstop|yes|subscribe)\s*[.!]*\s*$/i;
+/** Is this whole text a STOP or a START word? */
+export const stopWord = (t: string): 'stop' | 'start' | null => (START.test(t) ? 'start' : STOP.test(t) ? 'stop' : null);
 /** Did this person text STOP (and not START since)? Lines newest first. */
 export function optedOut(lines: { direction: 'in' | 'out'; text: string }[]): boolean {
   for (const l of lines) { if (l.direction !== 'in') continue; if (START.test(l.text)) return false; if (STOP.test(l.text)) return true; }

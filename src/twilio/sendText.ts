@@ -7,11 +7,11 @@ import { smsProblem, textFrom } from './sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
 import { readSetup, telnyxApi } from '../telnyx/server';
 import { telnyxSmsProblem } from '../telnyx/sms';
-import { checkText, claimText, TEXT_REFUSED, textStatus } from '../optout/textGate';
+import { checkText, claimText, refusedStatus, TEXT_REFUSED, textStatus, UNSURE, type Claim } from '../optout/textGate';
 
 /** `duplicate`: this exact text already went (or is going) out, so nothing was sent now. `held`: Do Not Call couldn't be
- *  checked, nothing was sent, and nothing will send by itself later. */
-export type SendResult = { ok: true; from: string; id: string; duplicate?: true } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop' };
+ *  checked, nothing was sent, and nothing will send by itself later. `unsure`: the carrier never clearly said yes or no. */
+export type SendResult = { ok: true; from: string; id: string; duplicate?: true } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop'; unsure?: true };
 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
 let ready: { at: number; base: string; pool: string } | null = null;
@@ -58,27 +58,30 @@ export async function textNumbers(): Promise<string[]> {
  *  intended text (a reminder, a connector's idempotencyKey); without one, the same words to the same number within 10
  *  minutes count as the same text. */
 export async function sendText(o: { agentId: string; base: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string; key?: string }): Promise<SendResult> {
-  let claim: Awaited<ReturnType<typeof claimText>> | null = null;
-  try {
-    const res = await sendTextInner(o, async (to, words) => {
-      const db = adminDb();
-      const check = await checkText(db, to);
-      if (check !== 'ok') return { error: TEXT_REFUSED[check], status: textStatus(check), ...(check === 'unknown' ? { held: true as const } : { refused: check }) };
-      claim = await claimText(db, o.agentId, { key: o.key, to, words });
-      if (!claim.ok) return claim.dup ? { dup: claim.id ?? '' } : { error: claim.error, status: 503, held: true as const };
-      return null;
-    });
-    const c = claim as Awaited<ReturnType<typeof claimText>> | null;
-    if (c?.ok) await ('error' in res ? c.undo() : c.done(res.id)).catch(e => console.error('text claim', (e as Error).message));
-    return res;
-  } catch (e) {
-    const c = claim as Awaited<ReturnType<typeof claimText>> | null;
-    if (c?.ok) await c.undo().catch(() => {});
-    return { error: (e as Error).message, status: 500 };
-  }
+  let claim: Extract<Claim, { ok: true }> | null = null;
+  const res = await sendTextInner(o, async (to, words) => {
+    const db = adminDb();
+    const check = await checkText(db, to);
+    if (check !== 'ok') return { error: TEXT_REFUSED[check], status: textStatus(check), ...(check === 'unknown' ? { held: true as const } : { refused: check }) };
+    const c = await claimText(db, o.agentId, { key: o.key, to, words });
+    if (c.ok) { claim = c; return null; }
+    if (!c.dup) return { error: c.error, status: 503, held: true };
+    return c.state === 'sent' ? { ok: true, from: '', id: c.id ?? '', duplicate: true } : { error: UNSURE, status: 409, unsure: true };
+  });
+  const c = claim as Extract<Claim, { ok: true }> | null;
+  // if this can't be saved the claim simply stays, which can only stop a repeat, never cause one
+  if (c) await ('ok' in res ? c.done(res.id) : res.unsure ? c.unsure() : c.undo()).catch(e => console.error('text claim', (e as Error).message));
+  return res;
 }
 
-type Gate = (to: string, words: string) => Promise<null | { dup: string } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop' }>;
+/** Keeps the sent text. The text has gone by now, so a problem here is logged and never reported as not sent. */
+async function noteSent(db: ReturnType<typeof adminDb>, row: Record<string, unknown>) {
+  try { const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }); if (error) throw new Error(error.message); }
+  catch (e) { console.error('text sent but not kept:', (e as Error).message); }
+}
+
+/** Null = go ahead and send; anything else is the answer, and nothing is sent. */
+type Gate = (to: string, words: string) => Promise<SendResult | null>;
 
 async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Promise<SendResult> {
   try {
@@ -96,9 +99,8 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
     if (pic && 'error' in pic) return { error: pic.error, status: 400 };
     if (!body && !pic) return { error: 'Write the text first.', status: 400 };
     if (body.length > 1600) return { error: 'That text is too long (1,600 characters at most).', status: 400 };
-    // last thing before anything is uploaded or sent: Do Not Call, STOP, and once only
-    const g = await gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
-    if (g) return 'dup' in g ? { ok: true, from: '', id: g.dup, duplicate: true } : g;
+    // asked last, right before the carrier: Do Not Call, STOP, and once only
+    const mayGo = () => gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
     const base = o.base;
     if (team?.textCarrier === 'telnyx') {
       // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link
@@ -110,7 +112,7 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
         if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
         link = pictureUrl(base, env.apiSecret, id);
       }
-      return await viaTelnyx(db, base, me.agentId, to, body, link, o.fromWanted, o.via);
+      return await viaTelnyx(mayGo, db, base, me.agentId, to, body, link, o.fromWanted, o.via);
     }
     const pool = teamTwilioNumbers(team);
     if (!pool.length) return { error: 'Add your Dispatch numbers in Settings first.', status: 400 };
@@ -129,21 +131,23 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
       if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
       mediaUrl = pictureUrl(base, env.apiSecret, id);
     }
+    const no = await mayGo(); if (no) return no;
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.accountSid}/Messages.json`, {
       method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ To: to, From: from, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}), StatusCallback: `${base}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() });
+      body: new URLSearchParams({ To: to, From: from, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}), StatusCallback: `${base}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() }).catch(e => { console.error('twilio text: no answer', (e as Error).message); return null; });
+    if (!r) return { error: UNSURE, status: 502, unsure: true };
     const j = await r.json().catch(() => ({})) as { sid?: string; code?: number; message?: string };
-    if (!r.ok || !j.sid) return { error: smsProblem(j.code, j.message), status: 502 };
+    if (!j.sid) return refusedStatus(r.status) ? { error: smsProblem(j.code, j.message), status: 502 } : { error: UNSURE, status: 502, unsure: true };
     // remembered so replies come to this agent and the next text uses the same number (applied: the screen already noted it)
-    await db.from('quo_events').upsert({ id: `message.sent:${j.sid}`, agent_id: me.agentId, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
-      applied: true, payload: { source: 'twilio', from, ...(o.via ? { via: o.via } : {}), ...(mediaUrl ? { pic: mediaUrl } : {}), text: [pic ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
+    await noteSent(db, { id: `message.sent:${j.sid}`, agent_id: me.agentId, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
+      applied: true, payload: { source: 'twilio', from, ...(o.via ? { via: o.via } : {}), ...(mediaUrl ? { pic: mediaUrl } : {}), text: [pic ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } });
     return { ok: true, from, id: j.sid };
   } catch (e) { return { error: (e as Error).message, status: 500 }; }
 }
 
 
 /** The same text through Telnyx (George, 2026-11-30): from the number the contact last heard from, else the best local one. */
-async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: string, fromWanted?: string, via?: string): Promise<SendResult> {
+async function viaTelnyx(mayGo: () => Promise<SendResult | null>, db: ReturnType<typeof adminDb>, base: string, agent: string, to: string, body: string, picture: string, fromWanted?: string, via?: string): Promise<SendResult> {
   if (!body && !picture) return { error: 'Write the text first.', status: 400 };
   const setup = await readSetup(db);
   if (!setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 400 };
@@ -152,16 +156,18 @@ async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: st
     .order('at', { ascending: false }).limit(1), { data: null });
   const from = pick(setup.numbers, fromWanted) ?? textFrom(setup.numbers, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
   if (!from) return { error: 'No Telnyx number to text from.', status: 400 };
+  const no = await mayGo(); if (no) return no;
   let id = '';
   try {
     const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, ...(body ? { text: body } : {}), ...(picture ? { media_urls: [picture], type: 'MMS' } : {}), messaging_profile_id: setup.msgProfileId,
       webhook_url: `${base}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
     id = r.data.id;
   } catch (e) {
+    if (!refusedStatus((e as { status?: number }).status)) { console.error('telnyx text: no clear answer', (e as Error).message); return { error: UNSURE, status: 502, unsure: true }; }
     const m = (e as Error).message; const code = /\b(4\d{4})\b/.exec(m)?.[1];
     return { error: code ? telnyxSmsProblem(code, m) : `Telnyx said: ${m}`, status: 502 };
   }
-  await db.from('quo_events').upsert({ id: `message.sent:${id}`, agent_id: agent, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
-    applied: true, payload: { source: 'twilio', carrier: 'telnyx', from, ...(via ? { via } : {}), ...(picture ? { pic: picture } : {}), text: [picture ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } }, { onConflict: 'id', ignoreDuplicates: true });
+  await noteSent(db, { id: `message.sent:${id}`, agent_id: agent, type: 'message.sent', call_id: null, phone: to, at: new Date().toISOString(),
+    applied: true, payload: { source: 'twilio', carrier: 'telnyx', from, ...(via ? { via } : {}), ...(picture ? { pic: picture } : {}), text: [picture ? '[a picture]' : '', body].filter(Boolean).join(' ').slice(0, 1600) } });
   return { ok: true, from, id };
 }

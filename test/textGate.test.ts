@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { checkText, claimText, onceParts, SAME_TEXT_MS, SENT_KEY } from '../src/optout/textGate';
+import { checkText, claimText, oncePart, pruneClaims, SAME_TEXT_MS, SENT_KEY } from '../src/optout/textGate';
 import { OPTOUT_KEY } from '../src/optout/server';
 
 type Row = Record<string, unknown>;
@@ -11,7 +11,7 @@ function fakeDb(o: { kv?: Row[]; events?: Row[]; broken?: string[]; slow?: boole
   const db = {
     from(t: string) {
       const filters: ((r: Row) => boolean)[] = [];
-      let op: 'select' | 'insert' | 'update' | 'delete' = 'select', payload: Row = {}, single = false;
+      let op: 'select' | 'insert' | 'update' | 'delete' = 'select', payload: Row = {}, single = false, page: [number, number] | null = null;
       const run = async () => {
         if (o.slow) await new Promise(r => setTimeout(r, 50));
         if (o.broken?.includes(t)) return { data: null, error: { message: 'offline' } };
@@ -20,12 +20,13 @@ function fakeDb(o: { kv?: Row[]; events?: Row[]; broken?: string[]; slow?: boole
           if (rows.some(r => r.key === payload.key && r.part === payload.part)) return { data: null, error: { message: 'duplicate', code: '23505' } };
           rows.push({ ...payload }); sent.push(String(payload.part)); return { data: null, error: null };
         }
-        if (op === 'update') { hit.forEach(r => Object.assign(r, payload)); return { data: null, error: null }; }
+        if (op === 'update') { hit.forEach(r => Object.assign(r, payload)); return { data: hit.map(r => ({ part: r.part })), error: null }; }
         if (op === 'delete') { tables[t] = rows.filter(r => !hit.includes(r)); return { data: null, error: null }; }
-        return { data: single ? hit[0] ?? null : hit, error: null };
+        const list = t === 'quo_events' ? [...hit].sort((a, b) => String(b.at).localeCompare(String(a.at))) : hit;
+        return { data: single ? (hit[0] ? { ...hit[0] } : null) : page ? list.slice(page[0], page[1] + 1) : list, error: null };
       };
       const q = {
-        select: () => q, order: () => q, limit: () => q,
+        select: () => q, order: () => q, limit: () => q, range: (a: number, b: number) => { page = [a, b]; return q; },
         eq: (k: string, v: unknown) => { filters.push(r => r[k] === v); return q; },
         in: (k: string, v: unknown[]) => { filters.push(r => v.includes(r[k])); return q; },
         lt: (k: string, v: string) => { filters.push(r => String(r[k]) < v); return q; },
@@ -70,43 +71,82 @@ describe('a text is checked right before it goes (George D7)', () => {
   });
 });
 
+describe('a STOP is never missed', () => {
+  const at = (i: number) => new Date(Date.UTC(2026, 11, 20) + i * 2000).toISOString();
+  const later = (n: number) => Array.from({ length: n }, (_, i) => text('message.received', 'hello', at(i + 1)));
+  const check = (events: Row[]) => checkText(fakeDb({ kv: [BUILT], events }).db, NUM);
+  it('counts however many ordinary replies came after it', async () => {
+    for (const n of [25, 60, 1200]) expect(await check([text('message.received', 'STOP', at(0)), ...later(n)])).toBe('stop');
+  });
+  it('START after it allows texts again, a later STOP blocks again, a tie blocks', async () => {
+    const s = text('message.received', 'STOP', at(0)), go = text('message.received', 'START', at(1));
+    expect(await check([s, go, ...later(40).slice(1)])).toBe('ok');
+    expect(await check([s, go, text('message.received', 'Stop.', at(2))])).toBe('stop');
+    expect(await check([text('message.received', 'START', at(0)), s])).toBe('stop');
+  });
+  it('is read in both shapes Quo sends', async () => {
+    const row = (data: object) => ({ type: 'message.received', at: at(0), phone: NUM, payload: { data } });
+    expect(await check([row({ object: { body: 'STOP' } })])).toBe('stop');
+    expect(await check([row({ resource: { text: 'STOP' }, context: {} })])).toBe('stop');
+    expect(await check([row({ resource: { content: 'unsubscribe' } })])).toBe('stop');
+  });
+  it('our own words are not theirs', async () => { expect(await check([text('message.sent', 'STOP', at(0))])).toBe('ok'); });
+});
+
 describe('the same text is never delivered twice', () => {
-  const now = 1_800_000_000_000;
+  const now = Math.ceil(1_800_000_000_000 / SAME_TEXT_MS) * SAME_TEXT_MS;
+  const hi = { to: NUM, words: 'Hi' };
   it('a second claim for the same words to the same number loses', async () => {
     const f = fakeDb();
-    const a = await claimText(f.db, 'ann', { to: NUM, words: 'See you at 7' }, now);
-    const b = await claimText(f.db, 'ann', { to: `+1${NUM}`, words: ' See you at 7 ' }, now + 1000);
-    expect(a.ok).toBe(true);
-    expect(b).toMatchObject({ ok: false, dup: true });
+    expect((await claimText(f.db, 'ann', { to: NUM, words: 'See you at 7' }, now)).ok).toBe(true);
+    expect(await claimText(f.db, 'ann', { to: `+1${NUM}`, words: ' See you at 7 ' }, now + 1000)).toMatchObject({ ok: false, dup: true });
     expect(f.sent).toHaveLength(1);
   });
-  it('catches a repeat that falls just over the window line', async () => {
-    const f = fakeDb(), edge = Math.ceil(now / SAME_TEXT_MS) * SAME_TEXT_MS - 1000;
-    const a = await claimText(f.db, 'ann', { to: NUM, words: 'Hi' }, edge);
-    expect(a.ok).toBe(true);
-    if (a.ok) await a.done('m1');
-    expect(await claimText(f.db, 'ann', { to: NUM, words: 'Hi' }, edge + 2000)).toEqual({ ok: false, dup: true, id: 'm1' });
+  it('two at the same moment on either side of a 10-minute line: one wins', async () => {
+    for (const [a, b] of [[-1, 1], [1, -1], [0, 0]]) {
+      const f = fakeDb({ slow: true });
+      const r = await Promise.all([claimText(f.db, 'ann', hi, now + a), claimText(f.db, 'ann', hi, now + b)]);
+      expect(r.filter(x => x.ok)).toHaveLength(1);
+    }
   });
-  it('a failed send gives the claim back so Try again works', async () => {
-    const f = fakeDb();
-    const a = await claimText(f.db, 'ann', { to: NUM, words: 'Hi' }, now);
+  it('after 10 minutes it is a new text, and only one of two takes it', async () => {
+    const f = fakeDb({ slow: true });
+    const first = await claimText(f.db, 'ann', hi, now); if (first.ok) await first.done('m1');
+    expect(await claimText(f.db, 'ann', hi, now + SAME_TEXT_MS - 1)).toEqual({ ok: false, dup: true, state: 'sent', id: 'm1' });
+    const r = await Promise.all([1, 2, 3].map(i => claimText(f.db, 'ann', hi, now + SAME_TEXT_MS + i)));
+    expect(r.filter(x => x.ok)).toHaveLength(1);
+  });
+  it('a refused send gives the claim back so Try again works', async () => {
+    const f = fakeDb(), a = await claimText(f.db, 'ann', hi, now);
     if (a.ok) await a.undo();
-    expect((await claimText(f.db, 'ann', { to: NUM, words: 'Hi' }, now + 5)).ok).toBe(true);
+    expect((await claimText(f.db, 'ann', hi, now + 5)).ok).toBe(true);
   });
-  it('different words, numbers or agents are different texts; the same words later are a new text', async () => {
+  it('an old send that finishes late never touches the claim taken after it', async () => {
+    const f = fakeDb(), old = await claimText(f.db, 'ann', hi, now), t = now + SAME_TEXT_MS + 1;
+    expect((await claimText(f.db, 'ann', hi, t)).ok).toBe(true);
+    if (old.ok) { await old.undo(); await old.done('late'); }
+    expect(await claimText(f.db, 'ann', hi, t + 5)).toEqual({ ok: false, dup: true, state: 'unsure', id: undefined });
+  });
+  it('one still on its way, or never confirmed, is not called sent', async () => {
+    const f = fakeDb(), a = await claimText(f.db, 'ann', hi, now);
+    expect(await claimText(f.db, 'ann', hi, now + 1)).toMatchObject({ dup: true, state: 'unsure' });
+    if (a.ok) await a.unsure();
+    expect(await claimText(f.db, 'ann', hi, now + 2)).toMatchObject({ dup: true, state: 'unsure' });
+  });
+  it('different words, numbers or agents are different texts', async () => {
     const f = fakeDb();
-    for (const [who, to, w, t] of [['ann', NUM, 'Hi', now], ['ann', NUM, 'Hello', now], ['ann', '5550100124', 'Hi', now], ['bo', NUM, 'Hi', now], ['ann', NUM, 'Hi', now + 3 * SAME_TEXT_MS]] as const)
-      expect((await claimText(f.db, who, { to, words: w }, t)).ok).toBe(true);
+    for (const [who, to, words] of [['ann', NUM, 'Hi'], ['ann', NUM, 'Hello'], ['ann', '5550100124', 'Hi'], ['bo', NUM, 'Hi']])
+      expect((await claimText(f.db, who, { to, words }, now)).ok).toBe(true);
   });
-  it('a keyed send (a reminder) is claimed by its key alone, forever', async () => {
-    const f = fakeDb();
-    expect((await claimText(f.db, 'ann', { key: 'reminder:ann:c1:1h', to: NUM, words: 'a' }, now)).ok).toBe(true);
-    expect(await claimText(f.db, 'ann', { key: 'reminder:ann:c1:1h', to: NUM, words: 'b' }, now + 5 * SAME_TEXT_MS)).toMatchObject({ ok: false, dup: true });
-    expect(onceParts('ann', { key: 'k', to: NUM, words: 'x' }).also).toEqual([]);
+  it('a keyed send (a reminder) is claimed by its key alone, with no 10-minute limit', async () => {
+    const f = fakeDb(), key = 'reminder:ann:c1:1h';
+    expect((await claimText(f.db, 'ann', { key, to: NUM, words: 'a' }, now)).ok).toBe(true);
+    await pruneClaims(f.db, now + 2 * 86_400_000);
+    expect(await claimText(f.db, 'ann', { key, to: NUM, words: 'b' }, now + 5 * SAME_TEXT_MS)).toMatchObject({ ok: false, dup: true });
+    expect(oncePart('ann', { key, to: NUM, words: 'a' })).toBe(oncePart('ann', { key, to: '5', words: 'b' }));
   });
-  it('holds when the claim can\'t be read', async () => {
-    const f = fakeDb({ broken: ['kv'] });
-    expect(await claimText(f.db, 'ann', { to: NUM, words: 'Hi' }, now)).toMatchObject({ ok: false, dup: false });
+  it('holds when the claim can\'t be saved', async () => {
+    expect(await claimText(fakeDb({ broken: ['kv'] }).db, 'ann', hi, now)).toMatchObject({ ok: false, dup: false });
   });
   it('keeps only the number and time, never the words', async () => {
     const f = fakeDb();

@@ -6,7 +6,7 @@ const API = 'https://api.telnyx.com/v2';
 
 /** Telnyx REST with the team's API key. Throws Telnyx's own error text. */
 export async function telnyxApi<T = Record<string, unknown>>(path: string, init: { method?: string; body?: unknown; text?: boolean } = {}): Promise<T> {
-  const env = telnyxEnv(); if (!env) throw new Error('Telnyx is not set up on Vercel yet.');
+  const env = telnyxEnv(); if (!env) throw Object.assign(new Error('Telnyx is not set up on Vercel yet.'), { status: 400 });
   const r = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),
     headers: { Authorization: `Bearer ${env.apiKey}`, Accept: init.text ? 'text/plain, application/json' : 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
@@ -14,7 +14,7 @@ export async function telnyxApi<T = Record<string, unknown>>(path: string, init:
   });
   if (init.text && r.ok) return await r.text() as T;
   const j = await r.json().catch(() => ({})) as T & { errors?: { title?: string; detail?: string }[] };
-  if (!r.ok) { const e = j.errors?.[0]; throw new Error(e ? `${e.title ?? 'Telnyx error'}${e.detail ? `: ${e.detail}` : ''}` : `Telnyx said ${r.status}`); }
+  if (!r.ok) { const e = j.errors?.[0]; throw Object.assign(new Error(e ? `${e.title ?? 'Telnyx error'}${e.detail ? `: ${e.detail}` : ''}` : `Telnyx said ${r.status}`), { status: r.status }); }
   return j;
 }
 
