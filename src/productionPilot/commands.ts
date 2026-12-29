@@ -231,14 +231,19 @@ export interface Change { part: (typeof PARTS)[number]; id: string; before: unkn
 export function changesBetween(a: Doc, b: Doc): Change[] {
   return PARTS.flatMap(part => [...new Set([...Object.keys(a[part]), ...Object.keys(b[part])])].sort().filter(k => !same(a[part][k], b[part][k])).map(k => ({ part, id: k, before: a[part][k] ?? null, after: b[part][k] ?? null })));
 }
-/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost. */
+/** Work saved on a policy that is not there. A backup holding any of it could never be restored. */
+const adrift = (d: Doc) => [...Object.values(d.items).filter(i => i.policyId && !own(d.policies, i.policyId)).map(i => ({ key: `${i.id}|${i.policyId}`, policyId: i.policyId!, name: what(i) })),
+  ...Object.values(d.credits).flatMap(r => [...new Set([...(r.policyId ? [r.policyId] : []), ...r.maybe])].filter(p => !own(d.policies, p)).map(p => ({ key: `${r.id}|${p}`, policyId: p, name: 'an ICM row' })))];
+/** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost, or when it would leave work on a policy that is gone. */
 export function takeBack(doc: Doc, changes: Change[]): { ok: true; doc: Doc } | { ok: false; error: string } {
   const d = structuredClone(doc) as unknown as Record<string, Record<string, unknown>>;
   for (const c of changes) {
     if (!same(d[c.part]?.[c.id] ?? null, c.after)) return { ok: false, error: 'Something here changed after that. Undo the newer change first, or edit it by hand.' };
     if (c.before == null) delete d[c.part][c.id]; else d[c.part][c.id] = c.before;
   }
-  return { ok: true, doc: d as unknown as Doc };
+  const after = d as unknown as Doc, before = new Set(adrift(doc).map(x => x.key)), lost = adrift(after).find(x => !before.has(x.key));   // one left over from an earlier undo doesn't block other undos
+  if (lost) return { ok: false, error: own(doc.policies, lost.policyId) ? `Policy ${doc.policies[lost.policyId].number} still has work on it: ${lost.name}. Undo that first.` : `That would put ${lost.name} on a policy that was taken back. Bring the policy back first.` };
+  return { ok: true, doc: after };
 }
 /** Run every saved change again from nothing. It must give the current document exactly. */
 export function replay(history: { changes: Change[] }[]): Doc | null {
