@@ -56,6 +56,7 @@ export const GUIDE = `
 - Editing a trial to Standard with a different premium or coverage records it as rated in underwriting, with what changed. Untick the box when it is only a typo fix.
 - "Declined" (in the sale form or on the sale) keeps the sale in your list marked Declined and takes its ALP and monthly premium out of every total. "Not declined after all" puts them back.
 - Policy summary and no-cost benefits emails are sent from the contact's Email & forms menu.
+- My emails (profile menu) changes the wording of every part of the emails Dispatch sends for you: greeting, headings, boxes, payment lines, spouse wording and links. A part can also be left out. Each email can still be edited in its preview before it goes out.
 
 ## Needs Number
 - Contacts with no phone number. "Find today" builds a list to look up. Paste or import numbers; review before saving.

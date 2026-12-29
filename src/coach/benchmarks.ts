@@ -62,6 +62,12 @@ const LISTENERS = { name: 'Zenger Folkman: What great listeners actually do', ur
 const TOUCHES = { name: 'RAIN Group: How many touches to make a sale', url: 'https://www.rainsalestraining.com/blog/how-many-touches-does-it-take-to-make-a-sale' };
 const COUPLES = { name: 'LIMRA: Who makes the financial decisions (2016)', url: 'https://limra.com/en/newsroom/industry-trends/2016/men-vs.-women-who-makes-the-financial-decisions' };
 const OWNNAME = { name: 'Dale Carnegie\'s name principle, explained by Michigan State University Extension', url: 'https://www.canr.msu.edu/news/using_a_persons_name_in_conversation' };
+const GONG_OPEN = { name: 'Gong Labs: cold call opening lines (90,380 calls)', url: 'https://www.gong.io/blog/cold-call-opening-lines' };
+const IFTHEN = { name: 'Gollwitzer & Sheeran (2006): if-then plans, 94 studies, summarized by the National Cancer Institute', url: 'https://cancercontrol.cancer.gov/brp/research/constructs/implementation-intentions' };
+const ZIGLAR = { name: 'Zig Ziglar, Secrets of Closing the Sale (1984), traced by Barry Popik', url: 'https://barrypopik.com/blog/every_sale_has_five_basic' };
+const BLS_LIFE = { name: 'Bureau of Labor Statistics: life insurance benefits at work (2010 data)', url: 'https://www.bls.gov/opub/btn/archive/program-perspectives-on-life-and-disability-insurance-benefits.pdf' };
+const LIMRA_JOB = { name: 'LIMRA: 2026 facts about life insurance, workplace benefits', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance---workplace-benefits.pdf' };
+const LIMRA_WOMEN = { name: 'LIMRA: 2026 facts about life insurance, women', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance---women.pdf' };
 
 export const BENCHMARKS: Benchmark[] = [
   { id: 'pace', topic: 'Talking speed', number: '130–170 words a minute',
@@ -268,6 +274,27 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'In 2016 LIMRA reported that 67% of women 50 and older said they share the financial decisions, but only 46% of men said they share them with their spouse. So "I handle all that" may not be how the other person at home sees it.',
     try: 'When you book: "Most couples like to hear it together so nobody has to explain it later. What time are you both around?"',
     sources: [COUPLES], group: 'dial', added: '2026-12-23' },
+  // ---------------- Added 2026-12-26
+  { id: 'whycall', topic: 'Say why you\'re calling', number: 'A reason: 2.1x the meetings',
+    what: 'Gong looked at 90,380 first-time cold calls. Callers who said the reason for the call did 2.1 times better at booking a meeting. Opening with "Did I catch you at a bad time?" did worse: 0.9% booked, against 1.5% for the average call.',
+    try: 'Put the reason in your first breath: "Hi James, it\'s Maria with Globe Life. The reason for my call is the benefits for union drivers, and I need two minutes to get you set up with a time."',
+    sources: [GONG_OPEN], group: 'dial', added: '2026-12-26' },
+  { id: 'ifthen', topic: 'Plan for the hard part', number: 'If-then plans: 94 studies',
+    what: 'Across 94 studies, people who decided ahead of time "if this happens, then I will do that" reached their goals more often than people who only set the goal. The effect was medium to large. It helped them get started and helped them stay on track.',
+    try: 'Write two before you dial: "If I get three no\'s in a row, then I stand up and call the next one." "If it\'s 5:00 and I have no bookings, then I dial my callbacks first."',
+    sources: [IFTHEN], group: 'dial', added: '2026-12-26' },
+  { id: 'fivereasons', topic: 'Find the real no', number: 'Ziglar: 5 reasons for no',
+    what: 'Zig Ziglar taught that a no comes down to one of five things: no need, no money, no hurry, no desire or no trust. It\'s his rule of thumb from years of selling, not a study. The point is to work out which one you have before you answer it.',
+    try: 'When you hear "let me think about it," sort it out kindly: "Of course. Is it the monthly amount, the timing, or something about the plan that doesn\'t sit right?" Then answer only that one.',
+    sources: [ZIGLAR], group: 'call', added: '2026-12-26' },
+  { id: 'jobpolicy', topic: 'What the work policy pays', number: 'Often just one year\'s pay',
+    what: 'In a 2010 government breakdown, most private workers with life insurance at work got a multiple of their pay, and the middle plan paid one year\'s worth. Flat-amount plans paid about $15,000 in the middle. In 2026, LIMRA says 27% of insured Americans have only the work policy.',
+    try: 'When they say "I have it through work," ask: "Good, do you know what it pays? A lot of them are about a year\'s pay. How long would that carry the house?" Have them check their own plan, since every contract is different.',
+    sources: [BLS_LIFE, LIMRA_JOB], group: 'call', added: '2026-12-26' },
+  { id: 'womengap', topic: 'Ask about her coverage', number: '41% of women need more',
+    what: 'LIMRA\'s 2026 facts say 49% of women have life insurance, against 55% of men. And 41% of women, about 50 million, say they need some or need more. It\'s easy to insure the driver and never ask about the other person at the table.',
+    try: 'Ask both of them the same question: "If something happened to him, what would you need? And if something happened to you, what would he have to pay someone to do, or miss work to cover?"',
+    sources: [LIMRA_WOMEN], group: 'call', added: '2026-12-26' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
