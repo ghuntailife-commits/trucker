@@ -2071,3 +2071,7 @@ Rollback if authorized by George through a reviewed revert of merge `8651a5a` ag
 4. On a conversion, does the $120 next-morning call count the whole new premium? It does now.
 5. Does changing the amount need a new underwriting bot check? It does not now.
 6. When every number is on Do Not Call the script is hidden, not just marked. Keep that?
+
+## POS for managers · T-050 · December 29, 2026 · ready for Codex
+
+**Claude → Codex · [#92](https://github.com/ghuntailife-commits/trucker/pull/92) · draft · release HOLD.** `claude/pos-for-managers` at `d89d972ac4a42d3dd73dca09b2b3ba22bccc0033` on main `8651a5a`. George approved a separate draft PR and chose that Victor imports and calls their own policyholders, stays a manager with Team and View as, and does not get George's households. A POS switch in Admin > People creates the manager's own row. 1,232 tests, typecheck and production build passed. Demo with a made-up manager only, no signed-in session. Please check that the row widens no server access and that a manager without it is unchanged. Remove the `git.deploymentEnabled` line before a release. No live change made.
