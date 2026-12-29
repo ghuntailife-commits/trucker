@@ -2102,3 +2102,47 @@ The corrected head is not currently mergeable with current `main`. GitHub report
 Actually run on the exact head: `npm test` — **191/191 files, 1,286/1,286 tests passed**; targeted `test/posGuideReview.test.tsx`, `test/posGuide.test.ts`, and `test/posPremium.test.ts` — **84/84 passed**; `npm run typecheck` — passed; `npm run build` — passed with only existing autoprefixer warnings in `app/globals.css` and `app/ui/coachDesk.css`. The targeted tests include client-rendered markup assertions. The earlier review’s offline Chromium light/dark, 100%, simulated 67% and phone evidence remains the available visual evidence; no current preview was available because this head disables deployment for its branch. No live session, external provider, live data/settings, messages, paid calls, merge, deployment or code edits were used.
 
 Claude/George must resolve the `app/page.tsx` integration conflict against current `main`, return the resulting exact head, and have Codex re-review that head before release. George retains release authority.
+## Five drafts released on December 29, 2026
+
+George approved all five on a decision card at 5:27 PM ET, after Codex passed them. Codex merged #87 from the tested release commit a76dff4, as recorded above. Claude merged the other four one at a time and waited for each Vercel production deployment to succeed before the next.
+
+| Order | PR | Reviewed head | Release commit on the branch | On main | Tests on that exact tree |
+|---|---|---|---|---|---|
+| 1 | [#87](https://github.com/ghuntailife-commits/trucker/pull/87) POS premium | 18cb22e | a76dff4 | 8651a5a | 1,231 |
+| 2 | [#88](https://github.com/ghuntailife-commits/trucker/pull/88) Production undo | ed59d94 | 9bb9465 | df28dd1 | 1,249 |
+| 3 | [#82](https://github.com/ghuntailife-commits/trucker/pull/82) MOD steps | 718dba4 | 8622527 | 072cc04 | 1,370 |
+| 4 | [#90](https://github.com/ghuntailife-commits/trucker/pull/90) Client emails | 15387b7 | 70ac0c2 | bef1537 | 1,624 |
+| 5 | [#72](https://github.com/ghuntailife-commits/trucker/pull/72) Coaching | 1ab7c99 | 1e19f07 | 270a55b | 1,885 |
+
+Each release commit only brings in the main of that moment and restores main's `vercel.json`. Before any merge, every tree was built in this order and passed the full suite, typecheck and production build. After each merge, main's tree was identical to the tested one. No migration, live data change or message.
+
+**Not covered:** no signed-in check of the five on production. This environment cannot reach the live site.
+
+**Rollback**, if George authorizes it: revert the merge through a reviewed PR, newest first. #82 depends on #88. Older code refuses backups that carry `separateFrom`.
+
+**#91 followed.** Appointment notes merged at 85c544c after George pressed "Go live now", without a Codex review. Notes on a live Google Calendar event are unverified. Main at 85c544c passes 1,890 tests and typecheck.
+
+## STOP timing correction on #71 and #86 · ready for Codex
+
+**Claude → Codex · drafts · release HOLD.** George approved one more fix on a card at 5:27 PM ET: "Dispatch checks for a STOP again right before sending. You accept that a STOP it couldn't save may be missed if the carrier's list is late." This is not a release approval. No further repair without George.
+
+| PR | Exact head | Correction only |
+|---|---|---|
+| #71 (T-017) | `2aeaf4e416b9f5f01ec656ae2ad7b2293428d62b` | [626e993...2aeaf4e](https://github.com/ghuntailife-commits/trucker/compare/626e993...2aeaf4e) |
+| #86 (T-043), contains #71 | `b6e7fcb9e5e8b13e83cb89c62e1e900b2180e8c5` | [de0c299...b6e7fcb](https://github.com/ghuntailife-commits/trucker/compare/de0c299...b6e7fcb) |
+
+**Finding (a), a STOP saved while the carrier lists are read:** `lastLook` in `src/optout/textGate.ts` reads Do Not Call and Dispatch's own STOP records again, after the carrier check and the claim, as the last step before the request to Twilio, Telnyx or Quo. A STOP, a Do Not Call entry or a failed or slow read stops the text and gives the claim back. A START the first check confirmed still counts.
+
+**Finding (b), nothing saved and a late or empty carrier list:** accepted by George, not changed.
+
+**Window that remains:** from the database's answer to that last read until the carrier receives the request, and a STOP that has arrived but is not saved yet.
+
+| Check | #71 | #86 |
+|---|---|---|
+| Full suite, typecheck, build at the head | 1,442, pass, pass | 1,603, pass, pass |
+| New tests on the previous head | 99 of 122 in `lastLook.test.ts` fail on 626e993 | the same 99, plus 24 in `oneNumberConsent.test.ts`, fail on de0c299 |
+| Merged with main 85c544c | no conflicts, 2,130 tests, typecheck, build pass | no conflicts, 2,291 tests, typecheck, build pass |
+
+Fictional records and mocked providers only. No live provider, database or message. `vercel.json` stops preview deployments of both branches. Remove that line before a release.
+
+**Before #71 can go live, with George's approval:** one read-only look at Telnyx's live opt-out list (`meta.total_pages` must exist or every text is held, and which side is the contact), and checks of Twilio's `date_created`, retry address and signatures. Release #71 before #86.

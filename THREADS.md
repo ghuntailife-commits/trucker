@@ -25,18 +25,18 @@ Use one existing Claude conversation per area. Use **Dispatch - Project Developm
 | Claude → Codex | Gmail integration — Production receipts | T-030 · Isolated Gmail receipts reader, off, branch claude/project-thread-fo1bbi 240bf22, no PR. Six [Codex findings](PRODUCTION_RECEIPTS_REVIEW.md) corrected, HOLD until retest. Owns src/production/receipts/ only. See [current work](CURRENT_WORK.md). |
 | Shared | Dispatch - Project Development | [#2](https://github.com/ghuntailife-commits/trucker/pull/2) is the ongoing shared documentation branch. Keep the map and handoffs here. |
 
-## Correction round of December 29, ready for Codex
+## Correction round of December 29
 
-Claude has stopped on all six. Codex reviews next, then George. Evidence is in CURRENT_WORK.md under "Correction round complete — ready for independent Codex review".
+Four of the six are live, with #87. Two are still drafts for Codex. Evidence is in CURRENT_WORK.md under "Five drafts released" and "STOP timing correction".
 
-| Draft | Exact commit | Home thread |
-|---|---|---|
-| #71 | 626e993399485a0f8c2135667bc39b2641c25afc | Improve Contacts and the library |
-| #86, contains #71 | de0c2998a1819b3e5929edcac8263dcd4c1cce18 | Improve the Phone page |
-| #88, unchanged | ed59d9468bf99c1730071c79e60bcbb107bdede1 | Improve the Results page |
-| #82, contains #88 | 718dba493f5f570fcae30aa8e51f9474185f072f | Improve the Results page |
-| #90 | 15387b7fcc25118ed3a5e14816d8c492a9f02c01 | Improve Admin and Settings |
-| #72 | 1ab7c9961a59ee67cb9f484c52acedef57cfdb33 | Polish the Coaching page |
+| Draft | State | Exact commit | Home thread |
+|---|---|---|---|
+| #71 | Codex re-review, HOLD | 2aeaf4e416b9f5f01ec656ae2ad7b2293428d62b | Improve Contacts and the library |
+| #86, contains #71 | Codex re-review, HOLD | b6e7fcb9e5e8b13e83cb89c62e1e900b2180e8c5 | Improve the Phone page |
+| #88 | Live | df28dd1 | Improve the Results page |
+| #82 | Live | 072cc04 | Improve the Results page |
+| #90 | Live | bef1537 | Improve Admin and Settings |
+| #72 | Live | 270a55b | Polish the Coaching page |
 
 ## Questions waiting on George
 

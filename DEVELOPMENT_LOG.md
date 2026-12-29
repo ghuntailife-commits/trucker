@@ -648,3 +648,7 @@ George approved [#87](https://github.com/ghuntailife-commits/trucker/pull/87). C
 ### December 29, 2026 · T-045 G1–G6 corrected
 
 Claude pushed `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` to [#89](https://github.com/ghuntailife-commits/trucker/pull/89) (draft). All six findings have regression tests: 30 of the 34 new tests failed on 72fc0ff, all pass now. Full suite 1,286, TypeScript and production build passed. #87's files are unchanged. [Corrections, evidence and six questions for George](CURRENT_WORK.md#pos-call-guide-corrections-on-december-29-2026--t-045-g1g6--awaiting-codex-re-review). Awaiting Codex re-review. Not merged or released.
+
+## 2026-12-29 · Five drafts live, STOP timing corrected · Claude
+
+George approved #87, #88, #82, #90 and #72 on a card after Codex passed them. All five are on main (8651a5a, df28dd1, 072cc04, bef1537, 270a55b), each deployed successfully before the next. #91 followed at 85c544c on George's approval, without a Codex review. #71 (2aeaf4e) and #86 (b6e7fcb) now check for a STOP again right before sending. They wait for Codex and are not approved for release. See [release and handoff](CURRENT_WORK.md#five-drafts-released-on-december-29-2026).
