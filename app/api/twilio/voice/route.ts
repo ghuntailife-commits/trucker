@@ -2,7 +2,7 @@
 // calling one of the team's numbers (George, 2026-11-27). Set as the TwiML App's Voice URL and each number's Voice URL.
 import { after } from 'next/server';
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { readGreeting, readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
+import { readGreeting, readTwilio, teamTwilioNumbers, lastAgentFor, lastFromFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
 import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164, voicemailTwiml, twilioEnv } from '../../../../src/twilio/twilio';
 import { pickFrom } from '../../../../src/quo/localMatch';
@@ -29,12 +29,7 @@ export async function POST(req: Request) {
     const [may, used, lastFrom] = await Promise.all([
       checkCall(db, to),   // Do Not Call for anyone on the team (George, 2026-12-22)
       within(4000, dialsToday(db), {} as Record<string, number>),
-      // the number this contact already knows us by (a past Dispatch call or text), unless it is resting for the day
-      within(4000, (async () => {
-        const { data: last } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).eq('phone', to)
-          .gte('at', new Date(Date.now() - 120 * 86_400_000).toISOString()).order('at', { ascending: false }).limit(1);
-        return (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from ?? null;
-      })(), null),
+      within(4000, lastFromFor(db, to, pool), null),   // the number this contact already knows us by
     ]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed
       if (may === 'unknown') { console.error('optout: could not check, call not placed', p.CallSid); after(() => prepareLater(db)); }

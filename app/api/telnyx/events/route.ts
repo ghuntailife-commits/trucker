@@ -95,7 +95,7 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
-    const [may, used, lastFrom] = await Promise.all([checkCall(db, to), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to), null)]);
+    const [may, used, lastFrom] = await Promise.all([checkCall(db, to), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to, setup.numbers), null)]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed (George, 2026-12-22)
       if (may === 'unknown') after(() => prepareLater(db));
       await callAction(id, 'hangup', {}).catch(() => null);

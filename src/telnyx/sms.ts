@@ -2,6 +2,7 @@
 // a text goes from the number the contact last heard from, replies land on the contact's notes like Quo's, and a
 // text the carrier refused shows up for the agent. Needs Telnyx's 10DLC approval. Pure parts, tested in test/telnyxSms.test.ts.
 import { twilioE164 } from '../twilio/twilio';
+import { telnyxApi } from './server';
 
 type P = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -41,4 +42,18 @@ export function telnyxFailedRow(p: P, agent: string | null): Record<string, unkn
   const err = (Array.isArray(p.errors) ? p.errors[0] : undefined) as P | undefined;
   return { id: `message.failed:${id}`, agent_id: agent, type: 'message.failed', call_id: null, phone: num(to0), at: new Date().toISOString(), applied: false,
     payload: { source: 'twilio', carrier: 'telnyx', type: 'message.failed', data: { object: { id, why: telnyxSmsProblem(s(err?.code), s(err?.detail) || s(err?.title)) } } } };
+}
+
+const textable = new Map<string, { at: number; ok: boolean }>();
+/** Is this Telnyx number on an approved texting campaign (10DLC)? Anything unclear counts as no, so texts keep going
+ *  through the carrier that works. Remembered 30 minutes. */
+export async function telnyxCanText(n: string, ask: (path: string) => Promise<unknown> = p => telnyxApi(p), now = Date.now()): Promise<boolean> {
+  const was = textable.get(n);
+  if (was && now - was.at < 30 * 60_000) return was.ok;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([ask(`/10dlc/phone_number_campaigns/${encodeURIComponent(n)}`), new Promise<null>(res => { timer = setTimeout(() => res(null), 3000); })])
+    .catch(() => null).finally(() => clearTimeout(timer)) as { assignmentStatus?: string; data?: { assignmentStatus?: string } } | null;
+  const ok = (r?.assignmentStatus ?? r?.data?.assignmentStatus) === 'ASSIGNED';
+  textable.set(n, { at: now, ok });
+  return ok;
 }

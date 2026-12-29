@@ -39,6 +39,7 @@ export const GUIDE = `
 
 ## Phone (texts and calls)
 - Messages lists text conversations. The green Call button calls the person. "Contact info" shows their status, numbers, details and notes; "Open full record" opens the contact.
+- Every contact keeps one Dispatch number: calls and texts both use the number they already know (the last one they were called or texted from, or texted). A Telnyx number that is not approved for texting yet texts from a Twilio number instead.
 - Missed calls lists calls you missed with Call back. Keypad dials any number.
 - You can add a picture, your business card or hardcard photos to a text when picture texts are on.
 - Calls forwarded to your cell still show in Missed calls if you don't answer.

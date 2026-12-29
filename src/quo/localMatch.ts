@@ -12,8 +12,10 @@ export function pickFrom(all: string[], to: string, lastUsed?: string | null, o:
   if (!all.length) return { from: '', why: '' };
   const n = (m: string) => o.used?.[d10(m)] ?? 0;
   const fresh = o.cap ? all.filter(m => n(m) < o.cap!) : all;
+  // a number they already know stays theirs, even one resting for the day: resting only steers first calls
+  // (George, 2026-12-29: "that number is used for their contact forever")
+  if (lastUsed) { const hit = all.find(m => d10(m) === d10(lastUsed)); if (hit) return { from: hit, why: 'the number they already know' }; }
   const mine = (fresh.length ? fresh : all).map((m, i) => ({ m, i })).sort((a, b) => n(a.m) - n(b.m) || a.i - b.i).map(x => x.m);
-  if (lastUsed) { const hit = mine.find(m => d10(m) === d10(lastUsed)); if (hit) return { from: hit, why: 'same line as your last texts with them' }; }
   const ac = d10(to).slice(0, 3);
   const same = ac.length === 3 ? mine.find(m => d10(m).slice(0, 3) === ac) : undefined;
   if (same) return { from: same, why: `same area code (${ac})` };

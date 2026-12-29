@@ -1,12 +1,14 @@
 // Sending one text from Dispatch's numbers, shared by the screen (/api/twilio/sms) and the Claude connector
 // (/api/mcp, George 2026-12-01). Twilio or Telnyx, whichever Settings says; from the number the contact last heard from.
 import { adminDb, teamSettings } from '../live/server';
-import { phoneForms, teamTwilioNumbers, twilioApi, within } from './server';
+import { knownNumbers, phoneForms, teamTwilioNumbers, twilioApi, within } from './server';
 import { twilioE164, twilioEnv } from './twilio';
 import { smsProblem, textFrom } from './sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
 import { readSetup, telnyxApi } from '../telnyx/server';
-import { telnyxSmsProblem } from '../telnyx/sms';
+import { telnyxCanText, telnyxSmsProblem } from '../telnyx/sms';
+import { optedOut } from '../mcp/core';
+import { textRoute, type Carrier } from '../phone/oneNumber';
 
 export type SendResult = { ok: true; from: string; id: string } | { error: string; status: number };
 
@@ -50,6 +52,21 @@ export async function textNumbers(): Promise<string[]> {
   return teamTwilioNumbers(team).map(n => twilioE164(n) || n);
 }
 
+/** The numbers this contact knows, asked twice before giving up. */
+async function known(db: ReturnType<typeof adminDb>, to: string): Promise<string[] | null> {
+  for (let i = 0; i < 2; i++) { const l = await within(4000, knownNumbers(db, to).catch(e => { console.error('text number lookup:', (e as Error).message); return null; }), null); if (l) return l; }
+  return null;
+}
+/** Did they text STOP to any of our numbers? Each carrier only blocks its own STOPs, so a text that crosses to the other
+ *  carrier checks here. Null = couldn't tell. */
+async function stopped(db: ReturnType<typeof adminDb>, to: string): Promise<boolean | null> {
+  return within<boolean | null>(4000, (async () => {
+    const { data, error } = await db.from('quo_events').select('payload').eq('type', 'message.received').in('phone', phoneForms(to.replace(/\D/g, '').slice(-10))).order('at', { ascending: false }).limit(500);
+    if (error) return null;
+    return optedOut(((data ?? []) as { payload: { data?: { object?: { text?: string; body?: string } } } | null }[]).map(r => ({ direction: 'in' as const, text: String(r.payload?.data?.object?.text ?? r.payload?.data?.object?.body ?? '') })));
+  })(), null);
+}
+
 /** Sends a text as this agent. `media` = a picture from the screen (data URL), `fromWanted` = a team number to send from. */
 export async function sendText(o: { agentId: string; base: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string }): Promise<SendResult> {
   try {
@@ -68,7 +85,25 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
     if (!body && !pic) return { error: 'Write the text first.', status: 400 };
     if (body.length > 1600) return { error: 'That text is too long (1,600 characters at most).', status: 400 };
     const base = o.base;
-    if (team?.textCarrier === 'telnyx') {
+    // the number this contact already knows, whichever carrier owns it (George, 2026-12-29: Ivan called from a Telnyx
+    // number and texted from a Twilio one, and people cancelled)
+    const main: Carrier = team?.textCarrier === 'telnyx' ? 'telnyx' : 'twilio';
+    const pool = teamTwilioNumbers(team);
+    const setup = await within(4000, readSetup(db), null);
+    let route: { carrier: Carrier; from: string } | null = null;
+    if (!o.fromWanted) {
+      const lines = await known(db, to);
+      // a reminder still goes out (it isn't tried again); anything typed waits rather than come from a new number
+      if (!lines && o.via !== 'reminder') return { error: 'Not sent: Dispatch couldn\'t check which number this contact knows. Try again in a minute.', status: 503 };
+      route = await textRoute(lines ?? [], { twilio: twilioEnv() ? pool : [], telnyx: setup?.msgProfileId ? setup.numbers : [] }, main,
+        async (c, n) => c === 'twilio' || telnyxCanText(twilioE164(n) || n));
+      if (route && route.carrier !== main) {
+        const stop = await stopped(db, to);
+        if (stop === null) return { error: 'Not sent: Dispatch couldn\'t check whether this person texted STOP. Try again in a minute.', status: 503 };
+        if (stop) return { error: 'This person texted STOP, so texts to them are blocked. They can text START to allow them again.', status: 403 };
+      }
+    }
+    if ((route?.carrier ?? main) === 'telnyx') {
       // pictures through Telnyx too (George, 2026-12-01): kept the same way, Telnyx fetches the same signed link
       let link = '';
       if (pic) {
@@ -78,15 +113,11 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
         if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
         link = pictureUrl(base, env.apiSecret, id);
       }
-      return await viaTelnyx(db, base, me.agentId, to, body, link, o.fromWanted, o.via);
+      return await viaTelnyx(db, base, me.agentId, to, body, link, o.fromWanted ?? route?.from, o.via);
     }
-    const pool = teamTwilioNumbers(team);
     if (!pool.length) return { error: 'Add your Dispatch numbers in Settings first.', status: 400 };
     await setUp(base, pool);
-    // the number this contact last heard from (a Dispatch call or text)
-    const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
-      .order('at', { ascending: false }).limit(1), { data: null });
-    const from = pick(pool, o.fromWanted) ?? textFrom(pool, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
+    const from = pick(pool, o.fromWanted ?? route?.from) ?? textFrom(pool, to, null);
     if (!from) return { error: 'No Dispatch number to text from.', status: 400 };
     const env = twilioEnv(); if (!env) return { error: 'Twilio is not set up on Vercel yet.', status: 500 };
     // the picture is kept where Twilio can fetch it (the same picture is stored once)
@@ -116,9 +147,7 @@ async function viaTelnyx(db: ReturnType<typeof adminDb>, base: string, agent: st
   const setup = await readSetup(db);
   if (!setup?.msgProfileId) return { error: 'Telnyx texting isn\'t set up yet. Press Set up again in Settings.', status: 400 };
   if (!setup.numbers.length) return { error: 'There are no Telnyx numbers to text from.', status: 400 };
-  const { data: last } = await within<{ data: { payload: unknown }[] | null }>(4000, db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).in('phone', phoneForms(to.replace(/\D/g, '').slice(-10)))
-    .order('at', { ascending: false }).limit(1), { data: null });
-  const from = pick(setup.numbers, fromWanted) ?? textFrom(setup.numbers, to, (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from);
+  const from = pick(setup.numbers, fromWanted) ?? textFrom(setup.numbers, to, null);
   if (!from) return { error: 'No Telnyx number to text from.', status: 400 };
   let id = '';
   try {

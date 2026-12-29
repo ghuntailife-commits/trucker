@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     if (may !== 'ok') return NextResponse.json({ error: REFUSED[may] }, { status: may === 'blocked' ? 400 : 503 });
     const pool = teamTwilioNumbers(team);
     const used = await within(4000, dialsToday(db), {} as Record<string, number>);
-    const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
+    const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to, pool), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
     if (!from) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
     const { base } = publicUrl(req);
     const q = new URLSearchParams({ a: agent.id, p: to, f: twilioE164(from), n: String(body.name ?? '').slice(0, 60) });
