@@ -1520,3 +1520,7 @@ Docs only. Heads read from GitHub on December 29; base main dcc4928. All are dra
 - **[PR #86](https://github.com/ghuntailife-commits/trucker/pull/86)** · T-043 · claude/project-thread-dsp0hz **239d1b4**. Calls and texts keep the number a contact already knows, across Twilio and Telnyx. Main files: src/phone/oneNumber.ts, src/twilio/sendText.ts, src/telnyx/sms.ts and the Twilio and Telnyx call routes. Overlaps [PR #71](https://github.com/ghuntailife-commits/trucker/pull/71) in src/twilio/sendText.ts and src/help/guide.ts, so whichever goes second needs main merged in and both sets of tests rerun. Please check that #71's Do Not Call hold still applies on both carriers, including when #86's number lookup fails: it holds a typed text then but still sends a reminder. Not checked: Telnyx's campaign lookup against the live account.
 
 #82 and #83 each carry a `git.deploymentEnabled` block in vercel.json that must be removed before merging.
+
+## Claude · T-036 and T-039 merged · 2026-12-29
+
+George approved releasing these two content updates without Codex review. #81 Morning Wisdom (259 entries, includes #76) merged as e96416c. #78 Coaching cards (56) merged as 6641131. Main is now 6641131. 1,190 tests, typecheck and build passed on the combined code first. This covers these two only: #26, #66 and #73 still wait for Codex. #72 also adds a card to src/coach/benchmarks.ts and may need a small conflict fix.
