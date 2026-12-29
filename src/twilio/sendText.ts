@@ -9,7 +9,8 @@ import { readSetup, telnyxApi } from '../telnyx/server';
 import { telnyxCanText, telnyxSmsProblem } from '../telnyx/sms';
 import { lineFor } from '../phone/line';
 import { telnyxNumbers } from '../phone/callLine';
-import { checkText, claimText, refusedStatus, TEXT_REFUSED, textStatus, UNSURE, type Claim } from '../optout/textGate';
+import { checkText, claimText, lastLook, refusedStatus, TEXT_REFUSED, textStatus, UNSURE, type Claim, type TextCheck } from '../optout/textGate';
+import type { SaidById } from '../optout/consent';
 
 /** `duplicate`: this exact text already went (or is going) out, so nothing was sent now. `held`: Do Not Call couldn't be
  *  checked, nothing was sent, and nothing will send by itself later. `unsure`: the carrier never clearly said yes or no. */
@@ -64,10 +65,16 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
   let claim: Extract<Claim, { ok: true }> | null = null;
   const res = await sendTextInner(o, async (to, words) => {
     const db = adminDb();
-    const check = await checkText(db, to);
-    if (check !== 'ok') return { error: TEXT_REFUSED[check], status: textStatus(check), ...(check === 'unknown' ? { held: true as const } : { refused: check }) };
+    const heard: SaidById = new Map();
+    const no = (c: Exclude<TextCheck, 'ok'>): SendResult => ({ error: TEXT_REFUSED[c], status: textStatus(c), ...(c === 'unknown' ? { held: true as const } : { refused: c }) });
+    const check = await checkText(db, to, undefined, heard);
+    if (check !== 'ok') return no(check);
     const c = await claimText(db, o.agentId, { key: o.key, to, words });
-    if (c.ok) { claim = c; return null; }
+    if (c.ok) {
+      claim = c;   // given back below when the last look refuses
+      const last = await lastLook(db, to, heard);
+      return last === 'ok' ? null : no(last);
+    }
     if (!c.dup) return { error: c.error, status: 503, held: true };
     return c.state === 'sent' ? { ok: true, from: '', id: c.id ?? '', duplicate: true } : { error: UNSURE, status: 409, unsure: true };
   });
@@ -102,7 +109,7 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
     if (pic && 'error' in pic) return { error: pic.error, status: 400 };
     if (!body && !pic) return { error: 'Write the text first.', status: 400 };
     if (body.length > 1600) return { error: 'That text is too long (1,600 characters at most).', status: 400 };
-    // asked last, right before the carrier: Do Not Call, STOP, and once only
+    // asked last, with nothing between it and the carrier: Do Not Call, STOP, once only, and Do Not Call and STOP again
     const mayGo = () => gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
     const base = o.base;
     // the one number this contact is texted from on that carrier, for good (George, 2026-12-29): src/phone/line.ts

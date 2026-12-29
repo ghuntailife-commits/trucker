@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
 import { readCarriers } from './carrierLog';
-import { hear, isStopped, keepSaid, readSaid } from './consent';
+import { hear, holds, isStopped, keepSaid, readKept, readSaid, type SaidById } from './consent';
 import { checkCall, prepareLater } from './server';
 
 export type TextCheck = 'ok' | 'blocked' | 'stop' | 'unknown';
@@ -17,11 +17,12 @@ async function inTime<T, L>(ms: number, p: Promise<T>, late: L): Promise<T | L> 
   return Promise.race([p, new Promise<L>(r => { timer = setTimeout(() => r(late), ms); })]).finally(() => clearTimeout(timer));
 }
 
-/** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws. */
-export async function checkText(db: SupabaseClient, phone: string, ms = 4000): Promise<TextCheck> {
+/** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws.
+ *  This takes a moment, so a send asks `lastLook` too, with the same `all`. */
+export async function checkText(db: SupabaseClient, phone: string, ms = 4000, all: SaidById = new Map()): Promise<TextCheck> {
   const n = digits10(phone);
   if (n.length !== 10) return 'unknown';
-  const said = readSaid(db, n).then(async all => ({ all, stop: await isStopped(all) })).catch(() => null);
+  const said = readSaid(db, n, all).then(async all => ({ all, stop: await isStopped(all) })).catch(() => null);
   const [dnc, own] = await inTime(ms, Promise.all([checkCall(db, n, ms), said]), ['unknown', null] as const);
   if (dnc === 'blocked') return 'blocked';
   if (own?.stop) return 'stop';
@@ -36,6 +37,19 @@ export async function checkText(db: SupabaseClient, phone: string, ms = 4000): P
     if (stop) await Promise.all([...theirs].filter(([id, s]) => s.word === 'stop' && !known.has(id)).map(([id, s]) => keepSaid(db, n, id, s)));
     return stop ? 'stop' as const : 'ok' as const;
   })().catch(e => { console.error('text check, carrier records:', (e as Error).message); return 'unknown' as const; }), 'unknown');
+}
+
+/** The very last step before a text is handed to a carrier or Quo: a STOP or Do Not Call saved while the carriers were read
+ *  and the send was claimed still holds it (Codex, 2026-12-29). Only Dispatch's own records, so it is quick; `all` = what
+ *  checkText learned, so a START it confirmed still counts. A STOP is saved in its small row first, so that is read last. */
+export async function lastLook(db: SupabaseClient, phone: string, all: SaidById, ms = 4000): Promise<TextCheck> {
+  const n = digits10(phone);
+  return inTime(ms, (async (): Promise<TextCheck> => {
+    const [dnc] = await Promise.all([checkCall(db, n, ms), readSaid(db, n, all)]);
+    if (dnc !== 'ok') return dnc;
+    await readKept(db, n, all);
+    return holds(all) ? 'stop' : 'ok';
+  })().catch(e => { console.error('text last look:', (e as Error).message); return 'unknown' as const; }), 'unknown');
 }
 
 /** What the agent is told. */

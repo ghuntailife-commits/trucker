@@ -63,7 +63,7 @@ describe.each(['twilio', 'telnyx', 'quo'])('a text through %s', carrier => {
   beforeEach(() => { st.carrier = carrier; st.answer = yes[carrier]; });
   it('goes once, checked and claimed right before the carrier; a repeat says it already went', async () => {
     expect(await send()).toMatchObject({ ok: true });
-    expect(st.order.slice(-3)).toEqual(['check', 'claim', 'carrier']);
+    expect(st.order.slice(-4)).toEqual(['check', 'claim', 'check', 'carrier']);
     expect(await send()).toMatchObject({ ok: true, duplicate: true }); expect(posts).toBe(1);
   });
   it('two presses at once reach the carrier once', async () => { await Promise.all([send(), send()]); expect(posts).toBe(1); });

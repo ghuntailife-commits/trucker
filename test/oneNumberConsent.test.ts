@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TW = ['+13295550100', '+18045550101'], TX = ['+18045550200', '+19195550201'], THEM = '+18045550999';
-const h = vi.hoisted(() => ({ db: null as unknown, out: 'twilio', log: null as null | { created: string; dispatched: string }, lists: { twilio: [], telnyx: [] } as Record<string, object[] | null> }));
+const h = vi.hoisted(() => ({ db: null as unknown, out: 'twilio', log: null as null | { created: string; dispatched: string }, asking: null as null | ((carrier: string) => unknown), lists: { twilio: [], telnyx: [] } as Record<string, object[] | null> }));
 vi.mock('../src/live/server', () => ({ adminDb: () => h.db,
   teamSettings: async () => ({ textCarrier: h.out, twilioNumbers: '+13295550100, +18045550101', agents: [{ id: 'ann', twilio: true, twilioText: true, twilioMms: true, active: true }] }) }));
 vi.mock('../src/twilio/twilio', async o => ({ ...(await o<object>()), validTwilio: () => true, twilioEnv: () => ({ accountSid: 'AC1', apiKey: 'k', apiSecret: 's', authToken: 't' }) }));
@@ -17,7 +17,7 @@ let st = store(), out: string[] = [], n = 0;
 const at = (m: number, s = 0) => new Date(Date.UTC(2026, 11, 20, 12, m, s)).toISOString();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(at(0)) }); for (const k of ['TELNYX_API_KEY', 'TELNYX_PUBLIC_KEY']) vi.stubEnv(k, 'k');
-  st = store(); h.db = fakeDb(st); out = []; h.lists = { twilio: [], telnyx: [] };
+  st = store(); h.db = fakeDb(st); out = []; h.lists = { twilio: [], telnyx: [] }; h.asking = null;
   st.kv.push({ key: 'dispatch-library-dnc', part: 'built', value: {} }, { key: 'dispatch-telnyx', part: 'setup', value: { numbers: TX, msgProfileId: 'mp' } });
   // called before from numbers that aren't the ones a new contact with this area code would get
   st.events.push({ id: 'c1', type: 'call.dialed', phone: THEM, at: at(-9), payload: { source: 'twilio', from: TW[0] } }, { id: 'c2', type: 'call.dialed', phone: THEM, at: at(-8), payload: { source: 'twilio', carrier: 'telnyx', from: TX[1] } });
@@ -26,6 +26,7 @@ beforeEach(() => {
     if (u.endsWith('/v2/messages')) { out.push(`telnyx ${JSON.parse(i!.body!).from}`); return Response.json({ data: { id: `tx${n}` } }); }
     // the carriers' own records, asked before every text: null = can't be read
     const list = u.includes('/messaging_optouts') ? h.lists.telnyx : u.includes('/Messages.json?From=') ? h.lists.twilio : undefined;
+    if (list !== undefined) await h.asking?.(u.includes('/messaging_optouts') ? 'telnyx' : 'twilio');
     if (list !== undefined) return list ? Response.json({ data: list, messages: list, meta: { total_pages: 1 } }) : Response.json({ message: 'busy' }, { status: 500 });
     if (/\/Messages\/.+\.json$/.test(u)) return h.log ? Response.json({ date_created: new Date(h.log.created).toUTCString(), date_sent: new Date(h.log.dispatched).toUTCString() }) : Response.json({ message: 'busy' }, { status: 500 });
     if (u.includes('/10dlc/')) return Response.json({ phoneNumber: decodeURIComponent(u.split('/').pop()!), assignmentStatus: 'ASSIGNED' });
@@ -98,6 +99,24 @@ describe.each([['twilio', 'telnyx'], ['telnyx', 'twilio'], ['twilio', 'twilio'],
   });
   it('a carrier\'s own record can\'t be read: held, whichever carrier sends', async () => {
     h.lists[on] = null; for (const r of await sendAll(over)) expect(r).toMatchObject({ status: 503, held: true }); expect(out).toEqual([]);
+  });
+  // a STOP saved while a send is already under way: the last look comes after the number is chosen and the claim is made
+  describe.each(['a number they know', 'a kept number', 'a number that has left'])('a STOP lands mid-send, %s', which => {
+    it.each(['the number is chosen', 'the Twilio list is read', 'the Telnyx list is read', 'the claim is made'])('while %s: nothing goes out', async when => {
+      if (which !== 'a number they know') st.kv.push({ key: 'dispatch-line', part: `8045550999:${over}`, value: { n: which === 'a kept number' ? asked(over).slice(2) : '2025550111' } });
+      const left = which === 'a number that has left'; h.out = over;
+      for (const [i, k] of kinds(over).entries()) {
+        let landed = false;
+        const land = async () => { if (landed) return; landed = true; expect(await arrive(on, `mid${i}`, 'STOP', at(10 * i + 10))).toBe(200); };
+        if (when === 'the number is chosen') st.on = (_t, _op, key) => (key === 'dispatch-line' ? land() : undefined);
+        if (when.endsWith('list is read')) h.asking = c => (when.toLowerCase().includes(c) ? land() : undefined);
+        if (when === 'the claim is made') st.on = (_t, op, key) => (key === 'dispatch-text-once' && op === 'insert' ? land() : undefined);
+        const r = await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k }); st.on = null; h.asking = null;
+        expect(out).toEqual([]); if (left) { expect(r).toMatchObject({ status: 503, held: true }); continue; }
+        expect(landed).toBe(true); expect(r).toMatchObject({ status: 403, refused: 'stop' });
+        await arrive(on, `ok${i}`, 'START', at(10 * i + 12)); // allowed again, so the next kind starts clean
+      }
+    });
   });
   it('a kept number holds through STOP and START; one that has left Dispatch is never replaced', async () => {
     const line = { key: 'dispatch-line', part: `8045550999:${over}`, value: { n: asked(over).slice(2) } }; st.kv.push(line);
