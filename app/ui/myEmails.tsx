@@ -37,9 +37,11 @@ function sampleEmail(key: string, words: MyEmails): FollowUp | null {
 }
 
 export function MyEmailsDialog({ agent, agentName, agentEmail, words, onSave, onClose }: {
-  agent: string; agentName: string; agentEmail?: string; words: MyEmails; onSave: (w: MyEmails) => void; onClose: () => void;
+  agent: string; agentName: string; agentEmail?: string; words: MyEmails; onSave: (w: MyEmails, base: MyEmails) => Promise<void>; onClose: () => void;
 }) {
+  const [base] = useState<MyEmails>(words);   // as it was when this opened: only what changes here is saved
   const [edits, setEdits] = useState<MyEmails>(() => ({ ...words }));
+  const [saving, setSaving] = useState<'' | 'busy' | 'failed'>('');
   const [kind, setKind] = useState<EmailId>('sale');
   const [sel, setSel] = useState('sale.thanks');
   const [sig, setSig] = useState<Signature | null>(null);
@@ -67,7 +69,10 @@ export function MyEmailsDialog({ agent, agentName, agentEmail, words, onSave, on
   const insert = (f: string) => setCur(`${cur}${cur.endsWith(' ') || cur.endsWith('\n') || !cur ? '' : ' '}{${f}}`);
   const shapeHint = w.shape === 'list' ? 'One bullet per line.' : w.shape === 'box' ? 'One line per row in the box. A row that starts in *italics* is set in grey.'
     : w.shape === 'para' ? 'A blank line starts a new paragraph.' : w.shape === 'subject' ? 'One line.' : w.shape === 'plain' ? 'Plain text, sent as you type it.' : '';
-  const save = () => { onSave(edits); onClose(); };
+  const save = async () => {
+    setSaving('busy');
+    try { await onSave(edits, base); onClose(); } catch { setSaving('failed'); }
+  };
   return <Dialog title="My emails" onClose={onClose} wide="x">
     <p className="hint" style={{ marginTop: 0 }}>Change any part of the emails Dispatch sends for you, or leave a part out. Anything you don&rsquo;t change stays the standard. You can still edit each email before it goes out. Your name, photo and contact details are in My email signature.</p>
     <div className="seg" role="tablist" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
@@ -87,7 +92,7 @@ export function MyEmailsDialog({ agent, agentName, agentEmail, words, onSave, on
           ? <input value={cur} disabled={out} onChange={e => setCur(e.target.value.replace(/[\r\n]+/g, ' '))} aria-label="Subject" />
           : <textarea rows={w.def.length < 90 && w.shape === 'line' ? 2 : w.shape === 'line' || w.shape === 'para' ? 5 : 9} value={cur} disabled={out} onChange={e => setCur(e.target.value)} aria-label={w.label} />}
         <div className="chips"><span className="hint">Add:</span>{w.fields.map(f => <button key={f} className="chip" disabled={out} title={FIELD_HINT[f]} onClick={() => insert(f)}>{`{${f}}`}</button>)}
-          <span className="hint">{shapeHint}{w.shape !== 'subject' && w.shape !== 'plain' ? ' **bold**, *italics*, [link words](https://address).' : ''}</span></div>
+          <span className="hint">{shapeHint}{w.shape !== 'subject' && w.shape !== 'plain' ? ` **bold**, *italics*${w.always ? '' : ', [link words](https://address)'}.` : ''}</span></div>
         {canLeaveOut(w) && <label className="chk"><input type="checkbox" checked={out} onChange={e => leaveOut(e.target.checked)} /> Leave this out of the email</label>}
         <div className="bar"><span className="muted" />
           {changed(sel) && <button className="linkish" onClick={() => setEdits(e => { const n = { ...e }; delete n[sel]; return n; })}>Back to the standard</button>}
@@ -101,9 +106,10 @@ export function MyEmailsDialog({ agent, agentName, agentEmail, words, onSave, on
           </> : <p className="hint">Loading…</p>}
       </div>
     </div>
+    {saving === 'failed' && <p className="errline">Your changes could not be saved. Check your internet and press Save again.</p>}
     <div className="bar"><span className="muted" />
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" onClick={save}>Save my emails</button>
+      <button className="btn primary" disabled={saving === 'busy'} onClick={() => void save()}>{saving === 'busy' ? 'Saving…' : 'Save my emails'}</button>
     </div>
   </Dialog>;
 }

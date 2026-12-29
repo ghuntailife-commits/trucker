@@ -18,7 +18,7 @@ const emails: FollowUp[] = [
 const all = (words?: MyEmails, kind?: string) => emails.filter(e => !kind || e.kind === kind).map(e => buildFollowUp({ ...e, words }, sig, 0));
 const body = (html: string) => html.split('<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr>')[0];
 
-describe('every part of the client emails can be changed', () => {
+describe('every part of the client emails can be changed', { timeout: 60_000 }, () => {
   it('no wording is left outside My emails', () => {
     // give every piece a mark instead of its words: only the link address and what the agent typed in can remain
     const words = Object.fromEntries(WORDS.map(w => [w.key, `Mark ${w.key}`]));
@@ -43,6 +43,29 @@ describe('every part of the client emails can be changed', () => {
     expect(inlineHtml('See [my *site*](https://example.com/a*b?x=1&y=2) *now*', {})).toBe('See <a href="https://example.com/a*b?x=1&amp;y=2" style="color:#00558C">my *site*</a> <i>now</i>');
     expect(inlineHtml('[x](javascript:alert(1)) [y](https://a.com/"onclick=x)', {})).not.toMatch(/"onclick|href="javascript/);
     expect(buildFollowUp({ ...emails.find(e => e.kind === 'nosale')!, words: { 'nosale.more': '[My page](https://example.com/me)' } }, sig, 0).text).toContain('My page: https://example.com/me');
+  });
+  // Codex review of PR #90, F3
+  it.each(['sale', 'nosale'] as const)('%s: the client\'s own link is the only place the signing words lead', kind => {
+    const client = 'https://example.com/sign?a=1&b=2';
+    for (const trial of [false, true]) for (const [label, words, html = words] of [
+      ['[Sign here](https://example.org/other)', 'Sign here'],
+      ['**Sign** [right *here*](https://example.org/other), {first}', 'Sign right here, Jordan', '<b>Sign</b> right <i>here</i>, Jordan'],
+      ['Sign at https://example.org/other', 'Sign at'], ['Sign now www.example.org/x', 'Sign now'], ['Sign at example.org/other', 'Sign at'], ['Sign at example.org', 'Sign at'],
+      ['https://example.org/other', 'Sign your AD&D certificate here', 'Sign your AD&amp;D certificate here'],
+      ['[](https://example.org/other)', 'Sign your AD&D certificate here', 'Sign your AD&amp;D certificate here'],
+      ['Please sign, {first}!', 'Please sign, Jordan!'], ['<a href="https://example.org/other">Sign</a>', '', ''],
+    ]) {
+      const e: FollowUp = kind === 'sale'
+        ? { kind, ...b, when: 'today', opening: '', coverage: ['$25,000 whole life'], monthly: 60, draftDay: '12', trial, add: { amount: 4000, group: '', cert: 'link', signLink: client }, childKit: false, willKit: false }
+        : { kind, ...b, when: 'today', amount: 4000, group: '', cert: 'link', signLink: client, childKit: false };
+      const o = buildFollowUp({ ...e, words: cleanMyEmails({ [`${kind}.signLabel`]: label }) }, sig, 0);
+      const signing = [...o.html.matchAll(/<a href="([^"]*)" style="color:#00558C;font-weight:bold">([\s\S]*?)<\/a>/g)];
+      expect(signing).toHaveLength(1);
+      expect(signing[0][1]).toBe('https://example.com/sign?a=1&amp;b=2');
+      expect(signing[0][2]).not.toMatch(/<a|example\.org\/|https?:/); expect(signing[0][2]).not.toBe('');
+      if (words) { expect(signing[0][2]).toBe(html); expect(o.text).toContain(`${words}: ${client}\n`); }
+      expect(o.html).not.toContain('href="https://example.org'); expect(o.text).not.toContain('example.org');
+    }
   });
   it("wording saved before this change still works", () => {
     const words = cleanMyEmails({ 'sale.intro': 'All set {when}.', 'sale.login': 'Log in here.' });

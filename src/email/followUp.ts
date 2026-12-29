@@ -118,7 +118,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const subj = (key: string) => W.text(key).replace(/\s+/g, ' ').trim() || 'Following up';
   if (e.kind === 'nosale') {
     const certPs = W.paras(e.cert === 'link' ? 'nosale.certLink' : e.cert === 'digital' ? 'nosale.certDigital' : 'nosale.cert');
-    if (e.cert === 'link') certPs[Math.max(0, certPs.length - 1)] = `${certPs[certPs.length - 1] ?? ''}${signLinkHtml(e.signLink ?? '', W.line('nosale.signLabel'))}`;
+    if (e.cert === 'link') certPs[Math.max(0, certPs.length - 1)] = `${certPs[certPs.length - 1] ?? ''}${signLinkHtml(e.signLink ?? '', W.label('nosale.signLabel'))}`;
     const ps = (list: string[], mb = 20) => list.map(t => P(t, mb));
     const html = wrap([...hi,
       ...Pif(`${e.opening?.trim() ? esc(e.opening.trim()) : W.line('nosale.thanks', { when: e.when })} ${W.line('nosale.intro', { group: e.group.trim() || 'your union' })}`, 16),
@@ -163,7 +163,7 @@ export function buildFollowUp(e: FollowUp, sig: Signature, now: number): Built {
   const group = add?.group.trim() ?? '';
   const certWords = add ? W.paras(add.cert === 'link' ? (e.trial ? 'sale.certLinkTrial' : 'sale.certLink') : e.trial ? 'sale.certTrial' : 'sale.cert',
     { group, member: group ? `for being a member in good standing with ${group}` : '' }) : [];
-  if (add?.cert === 'link') certWords[Math.max(0, certWords.length - 1)] = `${certWords[certWords.length - 1] ?? ''}${signLinkHtml(add.signLink ?? '', W.line('sale.signLabel'))}`;
+  if (add?.cert === 'link') certWords[Math.max(0, certWords.length - 1)] = `${certWords[certWords.length - 1] ?? ''}${signLinkHtml(add.signLink ?? '', W.label('sale.signLabel'))}`;
   const addBlock = add && add.cert !== 'later' ? [...addBox('sale', '#319B42', add.amount), ...certWords.map(t => P(t))] : [];
   const free = [
     ...(add?.cert === 'later' ? [W.line('sale.addLater', { amount: dollars(add.amount) })] : []),
@@ -254,7 +254,7 @@ function buildIntro(e: IntroEmail, hi: string[], end: string, sig: Signature, W:
 /** Plain-text copy for mail apps that don't show HTML. */
 export function htmlToText(html: string, sig: Signature): string {
   const body = html.split('<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr>')[0]
-    .replace(/<a [^>]*href="([^"]+)"([^>]*)>([^<]*)<\/a>/g, (_m, href: string, rest: string, t: string) => (href.startsWith('https://') && t !== href && !rest.includes('bold') ? `${t}: ${href}` : t))
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, (_m, href: string, t: string) => (href.startsWith('https://') && t !== href ? `${t}: ${href}` : t))
     .replace(/<li[^>]*>/g, '- ').replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|li|tr|ul)>/g, '\n')
     .replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/&ndash;/g, '–').replace(/&rsquo;/g, '’').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .split('\n').map(l => l.trim()).filter((l, i, a) => l || (a[i - 1] ?? '') !== '').join('\n').trim();

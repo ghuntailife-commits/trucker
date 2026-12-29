@@ -1,7 +1,7 @@
 // "My emails" (George, 2026-12-21): "allow agents to edit the content of the emails". Every email Dispatch sends for an
 // agent (policy summary, no-cost benefits, meeting overview, meeting introduction, questionnaires) is built from these
 // pieces of wording. The standard wording is the default; each agent can save their own version of any piece, kept
-// per agent under kv dispatch-emails-<agent>. Plain text with {fields}, **bold**, *italic* and [links](https://…); a blank line starts a
+// per agent (src/email/myEmailsStore.ts). Plain text with {fields}, **bold**, *italic* and [links](https://…); a blank line starts a
 // new paragraph, and in a list each line is one bullet. Pure; tested in test/emailWords.test.ts.
 
 export type EmailId = 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms';
@@ -250,12 +250,18 @@ export function inlineHtml(t: string, vars: Record<string, string>): string {
     .replace(/\u0001(\d+)\u0001/g, (_m, n: string) => links[Number(n)] ?? '').trim();
 }
 
+/** Takes web addresses out of words that are already a link, so the link they sit in is the only one. */
+export const withoutAddresses = (t: string) => t.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+  .replace(/(?:https?:\/\/|www\.)\S+|\b(?:[\w-]+\.)+(?:[a-z]{2,}\/\S*|(?:com|org|net|us|gov|edu|io|co|info|biz|app|link|me)\b)/gi, '').replace(/[ \t]{2,}/g, ' ').trim();
+
 /** The wording for one email, the agent's own where they have it. */
 export function emailWords(mine: MyEmails | undefined, base: Record<string, string>) {
   const v = (more?: Record<string, string>) => ({ ...base, ...(more ?? {}) });
   return {
     /** inline HTML for one line / bullet */
     line: (key: string, more?: Record<string, string>) => inlineHtml(raw(mine, key), v(more)),
+    /** inline HTML for the words of a link whose address is fixed (the client's signing link) */
+    label: (key: string) => inlineHtml(withoutAddresses(raw(mine, key)) || WORD[key].def, v()).replace(/<\/?a\b[^>]*>/g, ''),
     /** inline HTML of each paragraph (split on blank lines) */
     paras: (key: string, more?: Record<string, string>) => raw(mine, key).split(/\n\s*\n/).map(p => inlineHtml(p, v(more))).filter(Boolean),
     /** inline HTML of each bullet / box line (one per line) */
