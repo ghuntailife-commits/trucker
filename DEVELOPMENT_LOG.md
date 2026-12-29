@@ -644,3 +644,7 @@ Codex reviewed [#87](https://github.com/ghuntailife-commits/trucker/pull/87) `18
 ### December 29, 2026 · T-044 released
 
 George approved [#87](https://github.com/ghuntailife-commits/trucker/pull/87). Codex merged the unchanged POS premium fix at [`8651a5a`](https://github.com/ghuntailife-commits/trucker/commit/8651a5a9851d7079bcdbfb2116e3b40f3df4f0be). [Vercel](https://vercel.com/ghunt/dispatch/J569VKebcw1xg5oFWFrYGkPZSzH7) succeeded and the public site served the matching deployment. [Verification and rollback](CURRENT_WORK.md#pos-premium-release-on-december-29-2026). #89 remains on hold.
+
+### December 29, 2026 · T-045 G1–G6 corrected
+
+Claude pushed `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` to [#89](https://github.com/ghuntailife-commits/trucker/pull/89) (draft). All six findings have regression tests: 30 of the 34 new tests failed on 72fc0ff, all pass now. Full suite 1,286, TypeScript and production build passed. #87's files are unchanged. [Corrections, evidence and six questions for George](CURRENT_WORK.md#pos-call-guide-corrections-on-december-29-2026--t-045-g1g6--awaiting-codex-re-review). Awaiting Codex re-review. Not merged or released.

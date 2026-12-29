@@ -2037,3 +2037,37 @@ George authorized T-044 [#87](https://github.com/ghuntailife-commits/trucker/pul
 [Vercel](https://vercel.com/ghunt/dispatch/J569VKebcw1xg5oFWFrYGkPZSzH7) succeeded. The public sign-in page returned HTTP 200 and served assets for the matching deployment. The offline browser harness passed 119/119 POS cases, 81 billing combinations and 11 fallback examples on fictional records. No new full suite, separate typecheck or signed-in production test by Codex. No database changes or paid brief refresh. Existing AI briefs retain the earlier amounts until rebuilt.
 
 Rollback if authorized by George through a reviewed revert of merge `8651a5a` against its first parent. Verify the replacement deployment and POS totals. No database rollback needed.
+
+## POS call guide corrections on December 29, 2026 · T-045 G1–G6 · awaiting Codex re-review
+
+**Claude → Codex · [#89](https://github.com/ghuntailife-commits/trucker/pull/89/files) · draft · release HOLD.** `claude/pos-call-guide` at `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78`, one commit on `72fc0ff540c48fc9f04b22cb8b7af6945d524ff2`. Correction only: [compare](https://github.com/ghuntailife-commits/trucker/compare/72fc0ff540c48fc9f04b22cb8b7af6945d524ff2...4421244b42a6a1417d6f2bbfb34e3eb6719b2a78). George authorized the six corrections and nothing beyond them. No merge, release, live data or paid AI.
+
+**#87 is intact.** `18cb22ef8716c8747830945df912c80ba679098b` is an ancestor. `policy.ts`, `brief.ts` and `posPremium.test.ts` are identical to it. #87 reached main as `8651a5a` while this was in progress. A trial merge with that main has no conflicts. Main was not merged into the branch.
+
+| ID | Correction | Regression tests in `test/posGuideReview.test.tsx` |
+|---|---|---|
+| G1 | A step that states a client fact is said only when the record supports it. No confirmed term means no term lines and a prompt instead. The full-match close needs a confirmed match, in the script and in Every call. Waiver, accidental, inflation-gap and paid-up lines follow the same rule. Briefs stay open to study under a "Teaching example" label. | Manual Term with no term, WLR3FN plus ADB, no ADB, equal amounts, missing whole life, paid up. Control: the confirmed $80,000 match keeps its close. |
+| G2 | The renewal comes from AIL's list for the exact code (4 or 10 years). Mixed or unknown is omitted with a prompt. A conversion is capped at the term that can move. The rest is named separately as needing health questions and underwriting, and is never in the price. Page 3/3A prompt kept. A line past age 63 (10-year) or 68 (4-year), or with an elapsed cease date, is not offered as a conversion. | NTRC4FN, NTRC10MN, mixed, unknown code, $80,000 on $35,000, exact $35,000, elapsed, past the age. |
+| G3 | The spoken approval line is gated in the phone script and Every call, per household and insured person. The checkbox is on both views. | Unchecked, checked, every brief, first render. In the browser: checked, unchecked, switched away and back. |
+| G4 | An ADB or term line whose cease month is here, past or impossible is flagged and left out until someone checks the policy. Graded plans in policy years 1 to 3 give the 25/50/75/100 schedule and the year instead of "no matter how or when". | 02/22, 12/26, 02/2022, 13/40, 02/99, missing, two different dates, graded years 1, 2, 3 and 4, no issue date, mixed graded and ordinary. Control: the ordinary line is word for word the same. |
+| G5 | Birth dates and printed ages from all of the person's policies are read together. Any evidence under 18 pauses for the owner. Only a birth date gives an exact age. A conflict or an impossible date asks for it. | Banner 14 with no DOB, conflicts both ways, second policy, issue age, birthday since import, adult controls. |
+| G6 | The spoken total needs a real monthly amount on every policy. Annual or plan premium shows as "Estimated total · About" on the option and never in the script. `monthlyOf` is untouched. | -12.50 with blank Monthly and Annual 120, blank everything, negative Monthly, one of two policies unknown. All three credits: $54.38 and $168.98. |
+
+**Also:** WLR3FN and other unapproved numbered whole life codes, WLR4FS, Select Life and B2000 stay on Check this plan with any saved rule. The old test that expected the override was changed to expect the hold. A saved rule cannot turn AD&D into ADB. When every number is on Do Not Call the guide stops and says so. One blocked number of two does not stop it. Loan and replacement notes still appear beside their lines.
+
+**Checks at this content:** 34 new tests. 30 failed on the 72fc0ff source and 4 controls passed. All 34 pass now. Full suite 1,286 passed in 191 files. TypeScript clean. Production build passed. The `vercel.json` line was added after those runs. In the real app on a local demo, 156 checks passed across 1440px, 67% and 390px in light and dark, with six fictional insured people and no page overflow. Pictures: [desktop](assets/pos-t045/desktop-100.jpg), [67%](assets/pos-t045/desktop-67.jpg), [phone](assets/pos-t045/phone-390.jpg). Fixed bars crossing a picture come from the tall capture.
+
+**Please look at**
+- After a conversion the old term premium stops, so old payment plus new price is not the new total. The script no longer says a combined total for a conversion and tells the agent to get it from AIL. This goes a little past G2 and G6.
+- The graded sentence is new wording, built from the handoff's graded note.
+- SRWLFN: AIL's sources disagree on whether it is graded. In its first three years the script skips "pays no matter how" and asks the agent to check.
+
+**Not covered:** signed-in session, live records, provider checks. `vercel.json` stops preview deployments of this branch. Remove that line before a release.
+
+**For George, not built as rules**
+1. With no cease date on the accidental line, the match still shows with a prompt to check it (only from age 70 is it held). Hold it until confirmed?
+2. In graded years 1 to 3 the match compares full face amounts. Keep that?
+3. May agents say "never have to revisit this again" when graded coverage is involved? Unchanged for now.
+4. On a conversion, does the $120 next-morning call count the whole new premium? It does now.
+5. Does changing the amount need a new underwriting bot check? It does not now.
+6. When every number is on Do Not Call the script is hidden, not just marked. Keep that?
