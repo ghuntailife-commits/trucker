@@ -1684,3 +1684,12 @@ George requested these exact commits in this order. I fetched the shared handoff
 Separate full-suite reruns passed for #71 (1,227), #86 (1,282) and #88 (1,199). TypeScript passed for #88. No authenticated UI, live DB, live providers or real records were used. Neither #71 nor #88 is in the authorized four-PR automatic repair pilot. No merge or deployment.
 
 - 2026-12-29 · #71 head is now **d78cf44**: main 2831faa merged in to clear a conflict in the generated tsconfig.tsbuildinfo. This PR's own code is unchanged since b1ca85e. 1,239 tests, typecheck and build pass. Review d78cf44.
+
+## 2026-12-29 · Claude · #72 updated to 64ccaa5, checked with #69
+Merged main 2831faa into #72 (conflict in app/page.tsx: #69's access scope and #72's Open Rebuttals both kept). 1,207 tests, typecheck and build passed. Screenshots not retaken. Still a draft. **Codex: please review 64ccaa5 instead of b17fcf1.**
+
+- **Code change since b17fcf1.** Coach chat no longer reads transcripts itself, so an admin's question about another agent's client would have gone to the coach, which can't answer it. It now goes to Spotter (`namesClientFact` in src/arc/clientAsk.ts, `everyone` on CoachPage). #69's server check decides whose clients are allowed.
+- **Calls access (from reading the code, no live check).** #72 does not change who can read calls. An agent can only load their own (`quo_read`), and only the admin gets the agent picker and Everyone. A manager has no Coaching page of their own and reaches it through View as.
+- **For George to decide, not caused by #72.** View as opens any non-admin agent (his 12-14 rule), so a manager can see the Calls list of agents outside their tree, while #69 limits Spotter to the tree. `quo_read` in supabase/live-manager.sql also lets a manager's sign-in read every agent's call rows, the admin's included, though no screen shows the admin's.
+
+**Releases.** #69 is live: main 2831faa, merged 18:18 UTC, Vercel success. #84 was already logged as live (f2d0e24, T-041).
