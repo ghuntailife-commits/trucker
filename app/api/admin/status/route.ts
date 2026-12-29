@@ -18,18 +18,19 @@ export async function GET(req: Request) {
     if (me.role !== 'admin') return NextResponse.json({ error: 'Only the admin can see system status.' }, { status: 403 });
     const now = Date.now(), week = new Date(now - 7 * 86_400_000).toISOString();
 
-    const [people, saves, pings, inboxes, calStat, tokens, calRows, quo, crashes] = await Promise.all([
+    const [people, saves, pings, inboxes, waiting, calStat, tokens, calRows, quo, crashes] = await Promise.all([
       db.from('people').select('agent_id,email,role'),
       db.from('kv').select('owner,updated_at').like('key', 'dispatch-agent-%').order('updated_at', { ascending: false }).limit(3000),
       db.from('kv').select('part,value').eq('key', 'dispatch-status-ping'),
       db.from('kv').select('key,value').like('key', 'dispatch-inbox-%'),
+      db.from('kv').select('key').like('key', 'dispatch-changes-%').limit(2000),
       db.from('kv').select('part,value').eq('key', 'dispatch-status-cal'),
       db.from('google_tokens').select('agent_id,email'),
       db.from('calendar_events').select('agent_id'),
       db.from('quo_events').select('agent_id,type,at,ai_note,applied').gte('at', week).order('at', { ascending: false }).limit(5000),
       db.from('kv').select('value').eq('key', 'dispatch-status-error'),
     ]);
-    const err = [people, saves, pings, inboxes, quo].find(r => r.error)?.error;
+    const err = [people, saves, pings, inboxes, waiting, quo].find(r => r.error)?.error;
     if (err) return NextResponse.json({ error: err.message }, { status: 500 });
 
     const lastSave = new Map<string, number>();
@@ -48,6 +49,8 @@ export async function GET(req: Request) {
       const n = ['contacts', 'removed', 'changed', 'events', 'sales', 'noSales'].reduce((s, k) => s + (Array.isArray(v[k]) ? v[k].length : 0), 0);
       if (n) inbox.set(String(r.key).replace(/^dispatch-inbox-/, ''), n);
     }
+    // changed results wait on their own, one row each (src/live/changeQueue.ts)
+    for (const r of (waiting.data ?? []) as Any[]) { const id = String(r.key).replace(/^dispatch-changes-/, ''); inbox.set(id, (inbox.get(id) ?? 0) + 1); }
     const cal = new Map(((calStat.data ?? []) as Any[]).map(r => [r.part, r.value]));
     const tok = new Map(((tokens.data ?? []) as Any[]).map(r => [r.agent_id, r.email]));
     const calCount = new Map<string, number>();

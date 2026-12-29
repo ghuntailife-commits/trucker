@@ -7,8 +7,8 @@ import type { useDialer } from '../../src/app-store/useDialer';
 import type { Team } from '../../src/app-store/useTeam';
 import { loadAgentData } from '../../src/app-store/useTeam';
 import type { Seed } from '../../src/app-store/agentSeeds';
-import { descendants, visibleAgents, type AgentId, type AgentSetting } from '../../src/team/agents';
-import { ResultsPage, AgentOf } from './results';
+import { descendants, managerMayView, visibleAgents, type AgentId, type AgentSetting } from '../../src/team/agents';
+import { ResultsPage, AgentOf, OpenAgent } from './results';
 import { TeamPage } from './team';
 import { TZ } from './shared';
 import type { OnResult } from './appointments';
@@ -16,10 +16,21 @@ import type { Contact } from '../../src/rules/types';
 
 type D = ReturnType<typeof useDialer>;
 type Mode = 'me' | 'team';
-const MODE_KEY = 'dispatch-results-mode', PEOPLE_KEY = 'dispatch-results-people';
+/** `TAB_KEY` is the tab a person's own Results opens on. */
+const MODE_KEY = 'dispatch-results-mode', TAB_KEY = 'trucker-results-tab', PEOPLE_KEY = 'dispatch-results-people';
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* no storage */ } };
 const noop = () => {};
+
+/** Which side Results shows. The saved Me / Team choice is only for your own screen. Someone else's screen (View as)
+ *  opens on their own sales, where they can be edited, because Team totals are read-only (George, 2026-12-26). */
+export function resultsMode(p: { agent: AgentId; self: AgentId; saved: Mode; choice: { agent: AgentId; mode: Mode } | null }): Mode {
+  return p.choice?.agent === p.agent ? p.choice.mode : p.agent === p.self ? p.saved : 'me';
+}
+
+/** The dialer with every action turned off. The team book has other people's records in it, in its own order, so no action may
+ *  reach the real one, whatever button is on the page (George, 2026-12-26). */
+export const readOnly = (d: D): D => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'function' ? noop : v])) as unknown as D;
 
 /** Everyone's records as one book: contact ids become "agent:id" so two agents' contacts never mix. */
 export function mergeSeeds(d: D, picked: AgentSetting[], all: Partial<Record<AgentId, Seed>>): D {
@@ -33,19 +44,25 @@ export function mergeSeeds(d: D, picked: AgentSetting[], all: Partial<Record<Age
     for (const x of s.noSales) noSales.push({ ...x, contactId: k(x.contactId) });
   }
   log.sort((x, y) => x.at - y.at); sales.sort((x, y) => x.at - y.at); noSales.sort((x, y) => x.at - y.at);
-  return { ...d, contacts, log, sales, noSales, byId: new Map(contacts.map(c => [c.id, c])),
-    goal: picked.reduce((n, a) => n + (a.goal || 0), 0), setGoal: noop, addOutsideSale: noop, setNoProd: noop } as unknown as D;
+  return { ...readOnly(d), contacts, log, sales, noSales, byId: new Map(contacts.map(c => [c.id, c])),
+    goal: picked.reduce((n, a) => n + (a.goal || 0), 0) };
 }
 
-export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, onMail, onViewAs }: { homeReport?: { range?: { from: number; to: number; label: string } } | null; t: Team; d: D; agent: AgentId;
-  onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: Parameters<typeof ResultsPage>[0]['onMail']; onViewAs?: (id: AgentId) => void }) {
+export function ResultsHub({ homeReport, t, d, agent, self, onDial, onResult, onText, onMail, onViewAs, onOpenSales }: { homeReport?: { range?: { from: number; to: number; label: string } } | null; t: Team; d: D; agent: AgentId;
+  /** whoever is signed in: `agent` is someone else while they use View as */ self: AgentId;
+  onDial: (id: string) => void; onResult: OnResult; onText?: (id: string) => void; onMail?: Parameters<typeof ResultsPage>[0]['onMail']; onViewAs?: (id: AgentId) => void;
+  /** switch to someone's screen and stay on Results */ onOpenSales?: (id: AgentId) => void }) {
   const visible = useMemo(() => visibleAgents({ id: t.viewer, role: t.role }, t.team), [t.viewer, t.role, t.team]);
   const canTeam = visible.length > 1;
-  const [mode, setMode0] = useState<Mode>('me');
+  const [saved, setSaved] = useState<Mode>('me'), [choice, setChoice] = useState<{ agent: AgentId; mode: Mode } | null>(null);
+  const mode = resultsMode({ agent, self, saved, choice });
   const [people, setPeople0] = useState<Set<AgentId> | null>(null);
-  useEffect(() => { if (!homeReport && read(MODE_KEY) === 'team') setMode0('team');
+  useEffect(() => { if (!homeReport && read(MODE_KEY) === 'team') setSaved('team');
     const p = read(PEOPLE_KEY); if (p) setPeople0(new Set(p.split(',').filter(Boolean))); }, []);
-  const setMode = (m: Mode) => { setMode0(m); write(MODE_KEY, m); };
+  const setMode = (m: Mode) => { setChoice({ agent, mode: m }); if (agent === self) { setSaved(m); write(MODE_KEY, m); } };
+  /** From a sale in the team list to that person's own Sales tab, where it can be changed. */
+  const openAgent = (id: AgentId) => { write(TAB_KEY, 'sales'); if (id === agent) setMode('me'); else onOpenSales?.(id); };
+  const canOpen = (id: AgentId) => id === agent || (!!onOpenSales && (t.person?.role !== 'manager' || managerMayView(t.team, id)));
   const picked = useMemo(() => { const ok = people ? visible.filter(a => people.has(a.id)) : visible; return ok.length || !people ? ok : visible; }, [people, visible]);
   const setPeople = (ids: Set<AgentId>) => { setPeople0(ids); write(PEOPLE_KEY, [...ids].join(',')); };
 
@@ -65,25 +82,26 @@ export function ResultsHub({ homeReport, t, d, agent, onDial, onResult, onText, 
   const all = useMemo(() => ({ ...data, [agent]: mine }), [data, agent, mine]);
   const ready = picked.every(a => all[a.id]);
   const merged = useMemo(() => (team && ready ? mergeSeeds(d, picked, all) : d), [team, ready, d, picked, all]);
+  const locked = useMemo(() => readOnly(d), [d]);
   const only = useMemo(() => new Set(picked.map(a => a.id)), [picked]);
   const nameOf = useMemo(() => { const m = new Map(t.team.agents.map(a => [a.id, a.name])); return (id: string) => m.get(id.split(':')[0]) ?? id.split(':')[0]; }, [t.team.agents]);
 
   const head = canTeam ? <>
     <div className="seg rmode" role="group" aria-label="Whose results">
-      <button className={!team ? 'on' : ''} aria-pressed={!team} onClick={() => setMode('me')}>Me</button>
+      <button className={!team ? 'on' : ''} aria-pressed={!team} onClick={() => setMode('me')}>{agent === self ? 'Me' : nameOf(agent)}</button>
       <button className={team ? 'on' : ''} aria-pressed={team} onClick={() => setMode('team')}>Team</button>
     </div>
     {team && <PeoplePick visible={visible} all={t.team.agents} picked={only} onPick={setPeople} me={t.viewer as AgentId} />}
   </> : null;
 
   if (!team) return <ResultsPage evidenceAgent={!t.person || t.person.agent_id===agent || t.person.role==='admin' ? agent : undefined} homeReport={homeReport} d={d} onDial={onDial} onResult={onResult} onText={onText} onMail={onMail} head={head} />;
-  if (!ready) return <ResultsPage d={d} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
+  if (!ready) return <ResultsPage d={locked} onDial={noop} onResult={noop as unknown as OnResult} head={head} title="Team results"
     team={{ overview: <div className="empty span4">Loading the team…</div>, daily: <div className="empty span4">Loading the team…</div> }} />;
-  return <AgentOf.Provider value={nameOf}>
+  return <OpenAgent.Provider value={{ can: canOpen, open: openAgent }}><AgentOf.Provider value={nameOf}>
     <ResultsPage d={merged} onDial={noop} onResult={noop as unknown as OnResult} head={head} title={picked.length === visible.length ? 'Team results' : `Results · ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`}
       team={{ overview: <TeamPage t={t} now={d.now} onViewAs={onViewAs} embedded={{ view: 'overview', data: all, only }} />,
         daily: <TeamPage t={t} now={d.now} onViewAs={onViewAs} embedded={{ view: 'daily', data: all, only }} /> }} />
-  </AgentOf.Provider>;
+  </AgentOf.Provider></OpenAgent.Provider>;
 }
 
 /** Tick people on and off, or pick a whole team in one click (George, 2026-12-20). */

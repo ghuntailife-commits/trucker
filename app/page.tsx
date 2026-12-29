@@ -57,6 +57,10 @@ import { visibleAgents, pagesFor, quoNumbers, viewers, type AgentId, type Page, 
 import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
+import { PilotPage } from './ui/pilotDesk';
+import { PilotHome, PilotToday } from './ui/pilotLinks';
+import { usePilot, usePilotFresh } from './ui/pilotState';
+import pilotLayer from './ui/productionParts.module.css';
 import { AddAgentDialog } from './ui/addAgent';
 import { Signups } from './ui/signups';
 import { QuoText } from './ui/quo';
@@ -133,6 +137,7 @@ import { useReminderLog } from '../src/app-store/useReminderLog';
 import { forsContact, rulesFor } from '../src/reminders/plan';
 import { LIVE, signOut, db as supaDb, type Person } from '../src/live/supabase';
 import { LiveGate, useSaveStatus } from './ui/live';
+import { ChangeNotices } from './ui/changeNotices';
 import { useOneTab } from '../src/live/oneTab';
 import { newQuoEvents, markQuoApplied, sendQuoText } from '../src/live/quoClient';
 import { confirmsAppt } from '../src/rules/confirmText';
@@ -147,12 +152,13 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 /** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
 const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
 // survives the screen reloading when Search every agent switches to another agent's Dispatch
-const PENDING: { pick: { agent: string; id: string } | null } = { pick: null };
+/** `results`: this person's screen opens on Results, not Home. Set just before switching to them. */
+const PENDING: { pick: { agent: string; id: string } | null; results: string | null } = { pick: null, results: null };
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark' | null>(null);
@@ -178,6 +184,8 @@ function Main({ person }: { person?: Person }) {
   const [theme, setTheme] = useTheme();
   const [now] = useState(() => Date.now());
   const [addingAgent, setAddingAgent] = useState(false);
+  // counts up to load an agent's Dispatch again, so a change starts from their latest copy
+  const [opened, setOpened] = useState(0);
   const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
   if (!t.ready) return <div className="empty dispatch-loading" role="status">Loading Dispatch…</div>;
   if (t.viewer === 'boss') return (
@@ -225,7 +233,7 @@ function Main({ person }: { person?: Person }) {
     </div></div>
   );
   // a rules change in Settings reloads the dialer with the new rules
-  return <Today key={agent + JSON.stringify(t.team.rules)} t={t} agent={agent} theme={theme} setTheme={setTheme} />;
+  return <Today key={agent + opened + JSON.stringify(t.team.rules)} t={t} agent={agent} theme={theme} setTheme={setTheme} onReopen={() => setOpened(n => n + 1)} />;
 }
 
 /** A sale or no-sale whose contact is gone (Production Desk): enough of a contact for the form header. */
@@ -248,7 +256,7 @@ const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const hourOf = (t: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(t));
 const hourLabel = (h: number) => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
 
-function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void }) {
+function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentId; theme: 'light' | 'dark' | null; setTheme: (x: 'light' | 'dark') => void; onReopen: () => void }) {
   const me = t.team.agents.find(a => a.id === agent)!;
   const d0 = useDialer(agent, useMemo(() => ({ ...t.cfg, tz: TZ }), [t.cfg]));   // the agent's own time zone (profile menu)
   // the monthly goal lives in Settings, so George can set everyone's
@@ -337,8 +345,11 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const myCal = useMyEvents(agent);
   const occDay = Math.floor(Date.now() / 3_600_000);
   const myOcc = useMemo(() => occurrencesBetween(myCal.events, occDay * 3_600_000 - 86_400_000, occDay * 3_600_000 + 3 * 86_400_000, TZ), [myCal.events, occDay]);
+  // George's own pilot (T-030). Every way in waits until the server says it is his. Off unless the build says so
+  const pilotGo = useRef<(p: Page) => void>(() => {}), pilot = usePilot({ agent, selfId, isAdmin: LIVE && isAdmin, clock: d0.now, tz: TZ, goTo: p => pilotGo.current(p) });
   // POS policyholders (George, 2026-12-21): a page only for agents given POS access (and the admin, who imports them)
   const pages = pagesFor(t.role).filter(p => (p !== 'coach' || t.role === 'admin' || me.quo || me.twilio) && (p !== 'pos' || isAdmin || !!me.pos));
+  if (pilot.open && t.role === 'admin') pages.splice(pages.indexOf('results') + 1, 0, 'production');
   // team feed (George, 2026-11-27): everyone's leads, sales, presentations and bookings
   const feedSnap = useMemo(() => ({ contacts: d0.contacts ?? NONE, log: d0.log ?? NONE, sales: d0.sales ?? NONE, noSales: d0.noSales ?? NONE }) as Snap,
     [d0.contacts, d0.log, d0.sales, d0.noSales]);
@@ -578,7 +589,8 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const viewKey = `dispatch-today-view:${agent}`;
   const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
   const [homeReport, setHomeReport] = useState<{ range?: { from: number; to: number; label: string } } | null>(null);
-  const [page, setPage0] = useState<Page>('home');
+  const [page, setPage0] = useState<Page>(() => (PENDING.results === agent ? 'results' : 'home'));
+  useEffect(() => { PENDING.results = null; }, []);
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
   const [arcReb, setArcReb] = useState(0);   // Coaching > Library opens Spotter's Rebuttals (2026-12-24)
@@ -588,7 +600,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
   const [rebKey, setRebKey] = useState(0);
   infoRef.current = { viewing: agent, page };
-  const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
+  const setPage = (p: Page) => { if (p !== 'results') setHomeReport(null); if (p !== 'production') pilot.leave(); setPage0(pages.includes(p) ? p : 'today'); window.scrollTo?.(0, 0); };
+  pilotGo.current = setPage;
+  usePilotFresh(pilot, { onPage: page === 'production', sales: d0.sales, saving: !!saveSt && saveSt.state !== 'saved' });
+  const noProduction = page === 'production' && !pages.includes('production');   // switched off or access ended while it was open
+  useEffect(() => { if (noProduction) setPage0('home'); }, [noProduction]);
+  const spotAway = page === 'production' && !!(pilot.look.person || pilot.look.side);   // a case is open: keep the side tab off it
   const sb = useSidebar();
   const [fullQueue, setFullQueue] = useState(false);
   const [chartBy, setChartBy] = useState<'hour' | 'dial'>('hour');
@@ -1175,10 +1192,12 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         <span>You&rsquo;re viewing <b>{me.name}&rsquo;s</b> Dispatch as {me.name} sees it. Anything you change here changes {me.name}&rsquo;s lists.</span>
         <button className="btn sm" onClick={() => t.setViewer(selfId)}>Back to mine</button>
       </div>}
+      {canViewAs && <ChangeNotices nameOf={id => t.team.agents.find(a => a.id === id)?.name ?? id} onOpen={id => { PENDING.results = id; if (id === agent) onReopen(); else t.setViewer(id as ViewerId); }} />}
 
       <Suspense fallback={<div className="empty dispatch-loading" role="status">Loading {PAGE_LABEL[page]}…</div>}>
       {page === 'home' && <HomePage salesCard={<SalesCard social={social} items={feed.items} me={{ id: agent, name: myName, admin: isAdmin }} photos={Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!]))} nameOf={nameOf} ago={at => ago(at, d.now, TZ)} />} board={{ loadRanking: historyAgents.length > 1 ? loadRanking : undefined, rows: boardRows, me: agent, day: dayKey(d.now, TZ), now: d.now, photos: Object.fromEntries(Object.entries(prof.all).filter(([, p]) => p.photo).map(([k, p]) => [k, p.photo!])) }} note={note} stats={s} appts={homeAppts} nextAppts={nextAppts} nextLabel={nextLabel} waiting={{ ...waiting, newNumbers: newNums }} coach={coach}
         health={hc} sheet={{ waiting: sheetWaitN, look: sheetLookN, needs: needsN }} wins={wins} recent={recent} ago={x => ago(x, d.now, TZ)} monthDays={monthDays} daysInMonth={daysInMonth} monthStart={monthStart} alpSales={alpSales} exec={execHome}
+        production={pilot.open ? <PilotHome desk={pilot} /> : null}
         go={setPage} onPriority={() => { changeQueue('Priority'); setPage('today'); }}
         onResults={range => { setHomeReport({ range }); setPage('results'); }} openHealth={() => setHealthOpen(true)} onDial={id => { setPicked(id); setPage('today'); }} onAppt={(id, at) => { setOpenAppt({ id, at }); setPage('appts'); }} timeOnly={timeOnly} md={x => md(x, TZ)} />}
       {page === 'phone' && <PhonePage me={me} contacts={d.contacts} events={phone.events} st={phone.st} save={phone.save} tz={TZ} now={d.now}
@@ -1213,13 +1232,14 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
-      {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
+      {page === 'production' && pilot.open && <PilotPage desk={pilot} say={d.say} />}
+      {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} self={selfId} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onOpenSales={canViewAs ? id => { PENDING.results = id; t.setViewer(id as ViewerId); } : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
       {page === 'appts' && <AppointmentsPage requested={quick==='add'?null:quick} onRequested={()=>setQuick(null)} rem={remProps} agent={agent} agentName={me.name} d={d} cal={cal} teamAgents={teamCal} onMail={mailFor} open={openAppt} onOpened={() => setOpenAppt(null)} onText={textInWindow} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} 
         onQuoText={textOn ? (id, at, tomorrow) => setQuo({ id, apptAt: at, first: suggestText(at, d.now, false, !tomorrow) }) : undefined} />}
       {/* Spotter side tab on every page (George, 2026-12-20), not on the Spotter page itself */}
       {page !== 'arc' && pages.includes('arc') && <>
-        <button className={`spotdock${spotOpen ? ' on' : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
-        <aside className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
+        <button style={spotAway ? { display: 'none' } : undefined} className={`spotdock${spotOpen ? ' on' : ''}${page === 'production' && !spotOpen ? ' ' + pilotLayer.phoneHide : ''}`} aria-expanded={spotOpen} onClick={() => setSpotOpen(o => !o)} title="Ask Spotter without leaving the call">Spotter</button>
+        <aside style={spotAway ? { display: 'none' } : undefined} className={`spotdrawer${spotOpen ? ' open' : ''}`} aria-hidden={!spotOpen} aria-label="Spotter">
           <div className="spotdrawerhead"><b>Spotter</b><button className="btn sm" onClick={() => setHealthFor((spotAbout && d.byId.get(spotAbout)) || (call ? d.byId.get(call.id) ?? 'none' : 'none'))}>Health questions</button><button className="linkish" onClick={() => setSpotOpen(false)}>Close</button></div>
           <ArcPage compact admin={false} everyone={t.role === 'admin'} agent={agent} contacts={d.contacts} now={d.now} about={spotAbout} onAbout={setSpotAbout} rebKey={rebKey} />
         </aside>
@@ -1248,6 +1268,7 @@ function Today({ t, agent, theme, setTheme }: { t: Team; agent: AgentId; theme: 
         </div>
       </section>
 
+      {pilot.open && <PilotToday desk={pilot} />}
       <main className={`work ${desk.work}`}>
         <div className="leftcol">
           <div className={desk.lookahead}>
