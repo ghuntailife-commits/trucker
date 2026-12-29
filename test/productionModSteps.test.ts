@@ -234,6 +234,11 @@ describe('a step stays with the policy, person and MOD number it was recorded fo
   it('waits again once both are confirmed for the new policy and its letter matches', () => {
     const { d, id } = through(), p2 = policy(d, 'DEMO-0116'); d.go(ask(id, p2)); d.go(owner(id, true)); expect(d.next(id).next).toBe('fix'); expect(d.no(sent(id, 'note'))).toBeTruthy(); d.go(letter(id, B)); expect(d.item(id).state).toBe('waiting');
   });
+  it('asks even if an older version of the page moved it and left it waiting', () => {
+    const { d, id } = through(), p2 = policy(d, 'DEMO-0116'); d.doc.items[id].policyId = p2;
+    expect(d.item(id).state).toBe('waiting'); expect(d.next(id).next).toBe('moved'); expect(d.pilot().waiting[0].warn).toMatch(/for this MOD or the one before/);
+    d.go(owner(id, false)); expect(d.item(id)).toMatchObject({ state: 'open', reply: null });
+  });
   it('works the same for a note-only MOD', () => {
     const d = desk(), p = policy(d, 'DEMO-0115'), id = mod(d, p, { mod: { need: 'note', amount: null } }), p2 = policy(d, 'DEMO-0116'), n = { need: 'note', amount: null } as const; d.go(letter(id, n)); d.go(draft(id, 'Address confirmed')); d.go(sent(id, 'note'));
     d.go(ask(id, p2, n)); d.go(letter(id, { ...n, ...B })); expect(d.next(id).next).toBe('moved'); d.go(owner(id, false)); expect(d.next(id).next).toBe('draft'); expect(d.item(id).mod!.draft).toBe('');

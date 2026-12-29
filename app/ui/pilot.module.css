@@ -13,8 +13,6 @@
 .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .saved { color: var(--muted); font-size: 13px; margin-right: 6px; }
 
-.page :global(.btn.primary):hover:not(:disabled) { background: var(--accent); border-color: var(--accent); filter: brightness(1.12); }   /* the app's plain hover would leave white words on white */
-
 /* the two totals */
 .money { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 28px; }
 .total { padding: 16px 20px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }

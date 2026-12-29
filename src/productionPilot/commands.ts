@@ -259,11 +259,12 @@ function act(d: Doc, x: Command, c: Ctx): string {
       return `${what(i)} for ${nameFor(d, c, i.insuredId)}: the ${arc ? 'COD' : 'note'} ${x.went ? 'did go through' : 'did not go through'}: ${x.proof}`;
     }
     case 'modOwner': {
-      const i = modItem(d, x.id), m = work(i), lost = astray(i), to = ownerOf(d, i, nameOn(d, i, c.people)); past(x.day, c);
+      const i = modItem(d, x.id, true), m = work(i), lost = astray(i), to = ownerOf(d, i, nameOn(d, i, c.people)); past(x.day, c);
       if (unsettled(i)) no('An earlier one may have gone through. Say what you found first.');
       if (!lost.length) no('Everything recorded here is already for this MOD.');
       if (lost.some(s => x.day < s.day)) no('That is before you did it.');
       if (x.here && (!i.policyId || !i.insuredId)) no('Tie this MOD to its person and policy first.');
+      follow(d, i, c);   // never left waiting on someone else's step, even if an older version of the page moved it
       for (const s of lost) {
         if (!x.here) { s.apart = { day: x.day, proof: x.proof, at: c.now }; continue; }
         if (s.step === 'arc') otherCod(d, i, s.ref, i.policyId, s);

@@ -40,11 +40,11 @@ export function buildPilot(p: { doc: Doc; facts: SaleFact[]; unreadable: number;
   const { doc, tz } = p, today = dayOf(p.now, tz), closes = closesFrom(p.facts, doc, tz), people = peopleOf(closes), held = heldOf(closes);
   const nameOf = (id: string | null, who = '') => (id ? people.get(id)?.name ?? doc.labels[id]?.name : who) || 'Not matched yet';
   const row = (i: Item): Row => {
-    const w = i.state === 'waiting', step = i.kind === 'mod' && !w ? modNow(doc, i, i.insuredId ? nameOf(i.insuredId) : '', today) : null, check = i.reply?.check ?? null, u = urgency(i.due, today);
+    const w = i.state === 'waiting', step = i.kind === 'mod' ? modNow(doc, i, i.insuredId ? nameOf(i.insuredId) : '', today) : null, check = i.reply?.check ?? null, u = urgency(i.due, today);
     return { key: i.id, kind: i.kind, item: i, insuredId: i.insuredId, name: nameOf(i.insuredId, i.who), policy: i.policyId ? doc.policies[i.policyId] ?? null : null,   // only what George saved. A policy added later is never assumed
       title: `${KINDS[i.kind].label}${i.ref ? ` ${i.ref}` : ''}`, text: i.text,
-      next: w ? (KINDS[i.kind].by ? `Waiting on ${KINDS[i.kind].by}` : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
-      warn: !w ? (step?.next === 'find' || step?.next === 'moved' ? step.text : null) : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
+      next: w && step?.next !== 'moved' ? (KINDS[i.kind].by ? `Waiting on ${KINDS[i.kind].by}` : 'Waiting') : step?.text ?? NEXT[i.kind], due: i.due, urgency: u,
+      warn: step?.next === 'find' || step?.next === 'moved' ? step.text : !w ? null : u === 'overdue' || u === 'today' || u === 'soon' ? `${dueText(i.due, today)}, no answer yet` : check && check <= today ? `Check back today${check < today ? `, planned for ${dayText(check)}` : ''}` : null };
   };
   const items = Object.values(doc.items), todo = items.filter(i => i.state === 'open').map(row);
   for (const [id, i] of people) {   // approved, and nothing about ICM on file: look for it. George's own mark or a matched row answers it
