@@ -7,6 +7,7 @@ import { DAY_MS, addDays, parts, startOfDay, zoned } from '../rules/time';
 import { fmtPhone, digits10 } from '../contacts/phones';
 import type { SaleRecord, NoSaleRecord } from '../rules/results';
 import { holdMins } from './duration';
+import { isApptNote } from './apptNotes';
 
 export type EventKind = 'appt' | 'callback';
 
@@ -112,7 +113,8 @@ export function weekStart(ms: number, tz: string): number {
 /** Appointment times written in a contact's notes ("Scheduled Fri 11/13 11:00 AM", "No-showed (appt 11/13 11:00 AM)"). */
 export function apptTimesInNotes(notes: string, near: number, tz: string): number[] {
   const y0 = parts(near, tz).y, out: number[] = [];
-  for (const m of notes.matchAll(/(?:Scheduled\s+\w{3}\s+|appt\s+)(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*([AP]M)/gi)) {
+  // what an agent typed is never read as the time of an appointment
+  for (const m of notes.split(' | ').filter(l => !isApptNote(l)).join(' | ').matchAll(/(?:Scheduled\s+\w{3}\s+|appt\s+)(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*([AP]M)/gi)) {
     const mo = +m[1], d = +m[2], h = (+m[3] % 12) + (/p/i.test(m[5]) ? 12 : 0);
     for (const y of [y0 - 1, y0, y0 + 1]) out.push(zoned(y, mo, d, h, +m[4], tz));
   }

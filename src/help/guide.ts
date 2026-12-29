@@ -45,6 +45,7 @@ export const GUIDE = `
 
 ## Appointments
 - The calendar shows booked appointments, callbacks (pink with a phone icon), confirmations and no-shows. Click one to open its card: Call, Text, Confirm, Showed, No-show, Reschedule, Delete.
+- Notes on an appointment or callback: click it, type in the Notes box and press Enter. Edit and Delete sit under each note (Undo works). Right-click > Add a note does the same, and New event has a note box when booking. Notes also show in the contact's history and on your Google Calendar event, except when the client is invited to it.
 - Calendar settings (gear) set colors for each kind and the Google Calendar sync.
 - Reminder texts: set them up in the profile menu > My reminders (night before, morning of, 1 hour before). Morning-of and 1-hour texts always send when on.
 - A reminder card pops up when an appointment starts, with Call, Text and Dismiss.
@@ -62,7 +63,10 @@ export const GUIDE = `
 - Contacts with no phone number. "Find today" builds a list to look up. Paste or import numbers; review before saving.
 
 ## Coaching
-- Coaching cards are research-backed sales tips. Monday notes are your weekly coaching note. Game film shows your recorded presentations with notes.
+- Coaching has tabs: My Coach (what to practice this week, with a line to rehearse; last 7 days; your next appointment; your latest presentation; talking speed; your score week by week out of 10), Game film (a presentation moment by moment), Coach chat (ask the coach, or practice with a pretend client; New chat starts over, Stop practice ends a practice without a debrief), Library and Numbers. Admins also have Team.
+- Library has three parts: What top sellers do (research and team cards), Slide by slide, and the Team Playbook. Objections and what to say are in Ask Spotter > Rebuttals (Library has an Open Rebuttals button).
+- Questions about a client ("What's Maria's draft date?") are answered in Ask Spotter, from Coach chat or the transcript search.
+- Numbers has Presentations, Calls (every transcribed call, from Dispatch or Quo) and Monday notes, your weekly coaching note.
 
 ## Ask Spotter
 - Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.

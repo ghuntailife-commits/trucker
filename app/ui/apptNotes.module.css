@@ -1,0 +1,8 @@
+.box { margin: 16px 0 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.box > label { display: block; margin-bottom: 8px; }
+.box textarea, .edit textarea { resize: vertical; min-height: 44px; }
+.text { margin: 0; overflow-wrap: anywhere; }
+.row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.acts { display: flex; gap: 14px; margin-top: 2px; }
+.acts button { font-size: 13px; }
+@media (max-width: 700px) { .acts button { min-height: 36px; min-width: 44px; text-align: left; } }
