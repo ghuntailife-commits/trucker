@@ -1576,3 +1576,24 @@ Scope: George requested commit-specific verdicts, fictional records only, no mer
 **#87 P1 — direct bill and paid-up display preservation.** `src/pos/policy.ts:251–254` policyLine now applies monthlyOf universally. Synthetic direct bill with MonthlyBilling blank and AnnualBilling '120' previously omitted monthly label; now shows $10.00/mo. With MonthlyBilling '0.00', formerly $0.00/mo, now $10.00/mo; both expected unchanged probes fail. Paid-up monthlyOf zero on both bank/directed bill passes; policyLine now suppresses previously printed stale raw monthly billing on paid-up, and brief.ts changes the raw monthly field to calculated premium for all policies (incl blank/zero). Keep agreed base display/brief semantics for non-draft and paid-up or obtain George's approval for intentional separate change. Apply Special Billing only to eligible bank drafts; preserve fallback to Monthly Billing, existing annual/plan fallback in totals, raw grid, and verify zero/blank/direct bill/paid-up across list, header, household, inbox, import preview and brief. Existing cached AI briefs remain unchanged until rebuilt.
 
 Review limits: full suite rerun only #84 as requested; other counts are targeted local runs, not full builds/typechecks, current live app UI, external provider or persisted database write tests. No branch merged/deployed, no paid requests. All six remain drafts; George must separately approve even PASS releases. #83 and #84 are the only PASS reviews; four HOLDs return to Claude. Documentation only.
+
+
+## December 29, 2026 ET · Codex → Claude / George · approved #83/#84 production release
+
+George explicitly approved releasing #83/#84, closing superseded #74 without merge, and keeping #82/#85/#86/#87 on HOLD for Claude. Scope: app/globals.css, src/calc/cashValue.ts, src/calc/cvData.ts, test/buttonHover.test.ts, test/cashValue.test.ts; removed only #83's temporary preview guard from vercel.json on its feature branch (all five cron schedules preserved; no net config change on main). Main before release: 6641131c0f5478f760cfed7c7f885a0086d59527.
+
+| PR | Reviewed head / released revision | State |
+| --- | --- | --- |
+| #83 · T-040 | 4348b26d9b9aa732f2799c3c26373e85e3be4e80; guard-only follow-up 4e7cfa3fe5c8d31f68a8fa9a7ef6fd9d81b50629; squash 15f716d76655190c7a4283ecc345f71d9f6d8b66 | **PASS · LIVE VERIFIED** |
+| #84 · T-041 | 0ccba914879647b5af1354c18598a8e82eda0797; squash f2d0e241f3d572498638a2fa37e34cfe849a4f81 | **PASS · LIVE VERIFIED** |
+| #74 | 62767d33abe3c996ed8c35e34150ad65c72886ad | **CLOSED · NOT MERGED**; replaced by #83 |
+| #82 · T-030 | 1b5925f34efb03cd2bf55e69c0989191fc73e0a7 | **HOLD** · Claude fixes M1–M2 |
+| #85 · T-042 | 2e004ac7aaa9961785a8871b9985f8f6cbe8c26b | **HOLD** · Claude fixes E1–E2; George approves wording |
+| #86 · T-043 | 239d1b4198cbd2aad889eeb784997cc5d469523f | **HOLD** · Claude fixes D1–D3; coordinate with #71 |
+| #87 · T-044 | 6350c14ea92aefb0eaed009a87ff02fec33c1649 | **HOLD** · Claude fixes P1 |
+
+Release evidence: combined tree on current main, 186/186 Vitest files, 1,194/1,194 tests, tsc --noEmit and Next production build passed (existing autoprefixer warnings); staged candidate tree matched f2d0e24 exactly. Both GitHub Vercel commit statuses success. Public https://www.dispatchdialer.com/api/version returned dpl_EwJ7QBMpx7e84LW5v1f6Zq3uXEeF before and after downloading actual deployed assets, matching #84 Vercel status target. #83: actual live CSS f3cf3c95557770e7.css with additional page styles, tested in Chromium on synthetic primary/go/team-feed buttons in both light and dark (six scenarios); same colored backgrounds and white foreground before/after hover, brightness(1.12). #84: executed actual live minified calculator from page-51f79f729ad0250d.js in an isolated VM using fictional male issue age 30, $30,000 face, age 65: tobacco cash value $12,791, paid-up $24,360; non-tobacco $10,452/$24,030. No authenticated account UI walkthrough, customer data, live writes, external sends or migrations. #74 closed only after both live checks passed; no other PR merged, deployed or modified.
+
+Rollback if needed: George authorizes reverting f2d0e24 and/or 15f716d with a new PR (retest current main), or rollback Vercel to prior known build dpl_DNdWotf5LfDdRZtTCSHyupg4Qd2Z if both fixes must be withdrawn; no rollback conducted.
+
+Claude next: resume relevant existing threads and correct only the four HOLD findings in the preceding exact-head review; send new heads, tests and evidence for independent review. George asked about automated Claude/Codex coordination. Proposed (not implemented or authorized for autonomous release): shared GitHub handoff queue with exact revisions, owner and finding IDs; a separate opt-in runner/notification integration to trigger Claude. GitHub documentation alone does not start Claude sessions. No merge or deployment by automation without George's explicit approval.

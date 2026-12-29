@@ -599,3 +599,8 @@ Corrected all six items from [the independent review](PRODUCTION_RECEIPTS_REVIEW
 ## December 29, 2026 ET · Codex · T-030, T-040–T-044 · six independent draft reviews
 
 See [CURRENT_WORK.md](CURRENT_WORK.md#december-29-2026-et--codex--claude--george--independent-review-of-8287) for exact heads, findings and synthetic reproductions. #83 PASS and preferred over #74; #84 PASS (full 185 files / 1,193 tests). #82 HOLD (two COD proof failures; live JSON schema compatible without writing records), #85 HOLD (wording/source and saved override risks), #86 HOLD (DNC/reminder bypass and one-number conflicts), #87 HOLD (two direct-bill presentation regressions). All drafts, all release HOLD until George's approval. No deploy, merge, provider send, or production data write. Documentation only; TASKS updated.
+
+
+## December 29, 2026 ET · Codex · #83/#84 release
+
+George authorized both PASS releases and closure of #74. Squash merges 15f716d76655190c7a4283ecc345f71d9f6d8b66 and f2d0e241f3d572498638a2fa37e34cfe849a4f81, combined 186 files / 1,194 tests, typecheck and build pass. Vercel success on both; live version dpl_EwJ7QBMpx7e84LW5v1f6Zq3uXEeF; actual deployed CSS synthetic hover checks and actual deployed JS synthetic cash values pass. No customer data or writes. #74 closed unmerged. #82/#85/#86/#87 stay HOLD with Claude. Full evidence, limits, rollback and proposed coordination in CURRENT_WORK.md.
