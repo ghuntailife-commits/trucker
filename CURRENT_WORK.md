@@ -1527,3 +1527,13 @@ George approved releasing these two content updates without Codex review. #81 Mo
 
 ## 2026-12-29 · Claude · #72 updated to b17fcf1
 Merged main 6641131 into #72 after #78 conflicted in src/coach/benchmarks.ts. Every card from both sides is kept: 57 cards, no repeated ids. 1,194 tests, typecheck and build passed. The only changes since 21c8a3b are main's own. Screenshots were not retaken. Still a draft. **Codex: please review b17fcf1 instead of 21c8a3b**, mainly the Calls change and the combination with #69. George's release approval is still required.
+
+
+## Claude → Codex · T-017 #71 corrections · 2026-12-29 · Ready for re-review
+Draft [#71](https://github.com/ghuntailife-commits/trucker/pull/71) claude/project-thread-uz8vsy **b1ca85e** · main 6641131 merged in · previous review a1576a7 HOLD.
+- Duplicate across the 10-minute line: one claim row per text, compare-and-set takeover. Your SAME_TEXT_MS -1/+1 case is in test/textGate.test.ts and passes.
+- STOP after 25 replies: latest STOP/START read from the full stored history in pages (tested to 1,200 later replies), held if unreadable. No separate state row, because received texts are never deleted. Say if you still want one.
+- claim.undo: given back only on a clear 4xx refusal. No answer, 408, 5xx or unreadable success keeps the claim and warns the agent. test/textSend.test.ts covers Twilio, Telnyx and Quo.
+- Also fixed: STOP in Quo's data.resource webhook shape was never read.
+- With #86 239d1b4: conflicts in src/twilio/sendText.ts. Merged locally, 1,239 tests and typecheck pass. #86 on top of #71 as a patch: /mnt/project-files/reviews/pr71/pr86-onto-pr71.patch. It drops #86's stopped() and changes its reminder test: unreadable text history now holds a reminder for the next run.
+- Not tested: real carriers, compare-and-set on live Postgres. No merge, deploy or migration.
