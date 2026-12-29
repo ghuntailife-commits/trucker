@@ -608,3 +608,7 @@ George authorized both PASS releases and closure of #74. Squash merges 15f716d76
 ## December 29, 2026 ET · Codex · T-047 review webhook and follow-ups
 
 Enabled narrowly scoped GitHub review events for #82, #85, #86 and #87. A live #87 event yielded a completed automated HOLD on 43103c4. The 165 focused tests and full suite of 1,205 passed, but three extra credit-sign checks failed. #82 (2067d44), #85 (a6733c1) and #86 (65c2865) also stay HOLD. George approved one automatic Claude fix attempt per draft, then stop for review. Claude setup pending. Main f2d0e24 passed 1,194 tests. Reopened T-040 for two Call hover cases, and T-041 for carrier rounding verification. See [details](CURRENT_WORK.md) and [trigger scope](reviews/DISPATCH_TRIGGER.md). Documentation only, no production or PR branch changes.
+
+## December 29, 2026 ET · Codex · six requested revisions
+
+[CURRENT_WORK.md](CURRENT_WORK.md) records #71 b1ca85e, #86 65c2865, #82 2067d44, #85 a6733c1, #87 43103c4 and #88 5c086df. All six HOLD. STOP with a picture reached both mocked carriers on each phone draft. #88 fixed the missing-policy deletion path but failed wrong-insured and duplicate-policy undo tests on both main and the draft. Fictional tests only. No merge or deployment.
