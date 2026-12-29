@@ -1,6 +1,6 @@
 // Admin changes on another agent's Dispatch travel through their inbox (George, 2026-11-27). Made-up contacts only.
 import { describe, expect, it } from 'vitest';
-import { applyInbox, diffState, isEmpty, mergeInbox } from '../src/app-store/inbox';
+import { applyInbox, diffState, isEmpty, mergeInbox, minusInbox } from '../src/app-store/inbox';
 import type { Contact, LogEvent } from '../src/rules/types';
 
 const c = (id: string, over: Partial<Contact> = {}) => ({ id, first: 'Avery', last: id, phone: '(214) 555-0150', dials: 0, notes: '', ...over }) as Contact;
@@ -13,7 +13,7 @@ describe('admin changes through the inbox', () => {
     const b = st([c('1'), c('2', { notes: 'edited' }), c('4')], [ev(5, '4')]);
     const d = diffState(a, b);
     expect(d.contacts.map(x => x.id)).toEqual(['4']);
-    expect(d.patches).toEqual([{ id: '2', set: { notes: 'edited' } }]);
+    expect(d.patches).toEqual([{ id: '2', set: { notes: 'edited' }, notesWas: '' }]);
     expect(d.removed).toEqual(['3']);
     expect(d.events).toHaveLength(1);
     expect(isEmpty(diffState(a, a))).toBe(true);
@@ -42,6 +42,20 @@ describe('admin changes through the inbox', () => {
     expect(out.tag).toBe('SCHEDULED PRESO');
     expect(out.callAt).toBe(99);
     expect(out.dials).toBe(3);
+  });
+  it('keeps what the agent wrote in the notes meanwhile', () => {
+    const box = mergeInbox(null, diffState(st([c('1', { notes: 'old' })]), st([c('1', { notes: 'old | from the office' })])));
+    const out = applyInbox(st([c('1', { notes: 'old | from the agent' })]), box);
+    expect(out.contacts[0].notes).toBe('old | from the agent | from the office');
+    expect(applyInbox(out, box).contacts[0].notes).toBe(out.contacts[0].notes);
+  });
+  it('a sale waiting twice is added once, and taking off what was added keeps what came since', () => {
+    const sale: object = { at: 5, contactId: '1' }, first = { contacts: [c('4')], removed: ['3'], sales: [sale, { ...sale }], events: [ev(5, '4'), ev(5, '4')] };
+    const out = applyInbox({ ...st([c('1')]), sales: [] as object[], noSales: [] as object[] }, first);
+    expect([out.sales.length, out.log.length]).toEqual([1, 1]);
+    const left = minusInbox(mergeInbox(first, { contacts: [c('5')], removed: [], events: [ev(6, '5')] }), first);
+    expect([left.contacts.map(x => x.id), left.removed, left.events!.length, left.sales]).toEqual([['5'], [], 1, []]);
+    expect(isEmpty(minusInbox(first, first))).toBe(true);
   });
   it('patches for the same contact pile up, later fields win, removed fields stay removed', () => {
     const box = mergeInbox(mergeInbox(null, { contacts: [], removed: [], patches: [{ id: '2', set: { notes: 'a', phone: 'x' } }] }),

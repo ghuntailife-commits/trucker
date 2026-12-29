@@ -1,0 +1,14 @@
+.scrim { position: fixed; inset: 0; background: #0b1324; opacity: .35; z-index: 38; }
+.drawer:focus, .pop:focus { outline: none; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 39; display: flex; flex-direction: column; box-shadow: -12px 0 32px #0b13242e; }
+.drawer.wide { width: min(1120px, 100vw); }
+.popbg { position: fixed; inset: 0; z-index: 41; background: #0b132459; display: grid; place-items: center; padding: 16px; }
+.pop { width: min(620px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px 20px; box-shadow: 0 24px 60px #0b132447; }
+.pop header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pop h2 { font: 600 22px/1.2 var(--serif); margin: 0; }
+@media (max-width: 720px) {
+  .pop { padding: 16px; }
+  .popbg { padding: 8px; }
+  .drawer { width: 100vw; }
+  .phoneHide { display: none; }
+}
