@@ -1,9 +1,4 @@
 {
-  "git": {
-    "deploymentEnabled": {
-      "fix/button-hover-words": false
-    }
-  },
   "crons": [
     {
       "path": "/api/coach/learn",
