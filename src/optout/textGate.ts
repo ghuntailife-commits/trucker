@@ -5,24 +5,37 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { textedStop } from './consent';
+import { readCarriers } from './carrierLog';
+import { hear, isStopped, keepSaid, readSaid } from './consent';
 import { checkCall, prepareLater } from './server';
 
 export type TextCheck = 'ok' | 'blocked' | 'stop' | 'unknown';
+
+/** The answer, or `late` when it takes too long. */
+async function inTime<T, L>(ms: number, p: Promise<T>, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<L>(r => { timer = setTimeout(() => r(late), ms); })]).finally(() => clearTimeout(timer));
+}
 
 /** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws. */
 export async function checkText(db: SupabaseClient, phone: string, ms = 4000): Promise<TextCheck> {
   const n = digits10(phone);
   if (n.length !== 10) return 'unknown';
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const slow = new Promise<'unknown'>(r => { timer = setTimeout(() => r('unknown'), ms); });
-  const stop = textedStop(db, n).catch(() => null);
-  const [dnc, stopped] = await Promise.race([Promise.all([checkCall(db, n, ms), stop]), slow.then(() => ['unknown', null] as const)])
-    .finally(() => clearTimeout(timer));
+  const said = readSaid(db, n).then(async all => ({ all, stop: await isStopped(all) })).catch(() => null);
+  const [dnc, own] = await inTime(ms, Promise.all([checkCall(db, n, ms), said]), ['unknown', null] as const);
   if (dnc === 'blocked') return 'blocked';
-  if (stopped) return 'stop';
+  if (own?.stop) return 'stop';
   if (dnc === 'unknown') { prepareLater(db); return 'unknown'; }   // builds the list if that was why, so Try again works
-  return stopped === null ? 'unknown' : 'ok';
+  if (!own) return 'unknown';
+  // the carriers' own records (George, 2026-12-29; carrierLog.ts): the only place a STOP is when nothing could be saved
+  return inTime(ms, (async () => {
+    const theirs = await readCarriers(n), known = new Set(own.all.keys());
+    for (const [id, s] of theirs) hear(own.all, id, s);
+    const stop = await isStopped(own.all);
+    // a STOP only the carrier had is kept from now on
+    if (stop) await Promise.all([...theirs].filter(([id, s]) => s.word === 'stop' && !known.has(id)).map(([id, s]) => keepSaid(db, n, id, s)));
+    return stop ? 'stop' as const : 'ok' as const;
+  })().catch(e => { console.error('text check, carrier records:', (e as Error).message); return 'unknown' as const; }), 'unknown');
 }
 
 /** What the agent is told. */

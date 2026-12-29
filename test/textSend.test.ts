@@ -51,6 +51,8 @@ beforeEach(() => {
   st.kv.push(LIST, { key: 'dispatch-telnyx', part: 'setup', value: { numbers: ['+18045550200'], msgProfileId: 'mp' } });
   vi.stubGlobal('fetch', async (u: string, i?: { method?: string }) => {
     if (i?.method === 'POST' && /messages(\.json)?$/i.test(u)) { posts++; st.order.push('carrier'); return st.answer(); }
+    if (u.includes('/messaging_optouts')) return Response.json({ data: [], meta: { total_pages: 1 } });
+    if (u.includes('/Messages.json?From=')) return Response.json({ messages: [] });
     if (u.includes('/10dlc/')) return Response.json({ phoneNumber: '+18045550200', assignmentStatus: 'ASSIGNED' });
     if (u.includes('/PhoneNumbers')) return Response.json({ phone_numbers: [{ phone_number: '+13295550100' }] });
     return Response.json({ services: [{ sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }] });
@@ -94,8 +96,8 @@ describe.each(['twilio', 'telnyx'])('a STOP with pictures, through %s', carrier 
   const got = (text: string, pics: number, at: string): Row => {
     const urls = Array.from({ length: pics }, (_, i) => `https://x/${i}`);
     const row = carrier === 'twilio'
-      ? inboundRow({ MessageSid: at, From: THEM, To: '+13295550100', Body: text, NumMedia: String(pics), ...Object.fromEntries(urls.map((u, i) => [`MediaUrl${i}`, u])) }, 'ann')
-      : telnyxInboundRow({ id: at, from: { phone_number: THEM }, to: [{ phone_number: '+18045550200' }], text, media: urls.map(url => ({ url })) }, 'ann');
+      ? inboundRow({ MessageSid: at, From: THEM, To: '+13295550100', Body: text, NumMedia: String(pics), ...Object.fromEntries(urls.map((u, i) => [`MediaUrl${i}`, u])) }, 'ann', at)
+      : telnyxInboundRow({ id: at, from: { phone_number: THEM }, to: [{ phone_number: '+18045550200' }], text, media: urls.map(url => ({ url })) }, 'ann', at);
     return { ...row!, at };
   };
   const NOON = Date.UTC(2026, 11, 29, 17), appt = NOON + 60 * 60_000 /* the 1-hour reminder */;

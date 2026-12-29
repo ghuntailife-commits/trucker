@@ -1,12 +1,14 @@
 // A small stand-in for the database's kv and quo_events tables: filters, paging, and one row per key and part.
 export type Row = Record<string, unknown>;
-export const store = () => ({ kv: [] as Row[], events: [] as Row[], down: '' as '' | 'kv' | 'quo_events' });
+export const store = () => ({ kv: [] as Row[], events: [] as Row[], down: '' as '' | 'kv' | 'quo_events',
+  /** tables that can be read but not written */ noSave: [] as string[] });
 export function fakeDb(st: ReturnType<typeof store>) {
   return { from: (t: 'kv' | 'quo_events') => {
     const f: ((r: Row) => boolean)[] = []; let op = 'select', p: Row = {}, skip = false, one = false, a = 0, b = 999;
     const run = async () => {
       await new Promise(r => setTimeout(r, 0));   // lets two callers really overlap
       if (st.down === t) return { data: null, error: { message: 'busy' } };
+      if (op !== 'select' && st.noSave.includes(t)) return { data: null, error: { message: 'could not save' } };
       const rows = t === 'kv' ? st.kv : st.events, hit = rows.filter(r => f.every(x => x(r)));
       if (op === 'insert' || op === 'upsert') {
         const old = rows.find(r => (t === 'kv' ? r.key === p.key && r.part === p.part : !!p.id && r.id === p.id));

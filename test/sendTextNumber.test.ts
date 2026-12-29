@@ -19,6 +19,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (u: string, i?: { body?: string }) => {
     if (u.endsWith('/Messages.json')) { out.push(`twilio ${new URLSearchParams(i?.body).get('From')}`); return Response.json({ sid: 'SM1' }); }
     if (u.endsWith('/v2/messages')) { out.push(`telnyx ${JSON.parse(i!.body!).from}`); return Response.json({ data: { id: 'tx1' } }); }
+    if (u.includes('/messaging_optouts')) return Response.json({ data: [], meta: { total_pages: 1 } });
+    if (u.includes('/Messages.json?From=')) return Response.json({ messages: [] });
     if (u.includes('/10dlc/')) return status ? Response.json({ campaignId: 'c', phoneNumber: TX, createdAt: '', updatedAt: '', assignmentStatus: status }) : Response.json({}, { status: 500 });
     if (u.includes('/PhoneNumbers')) return Response.json({ phone_numbers: [{ phone_number: TW }] });
     return Response.json({ services: [{ sid: 'MG1', friendly_name: 'Dispatch', inbound_request_url: 'https://x/api/twilio/sms-in' }] });
@@ -42,7 +44,7 @@ describe('Codex\'s cases', () => {
     expect(await send()).toMatchObject({ status: 403, refused: 'stop' }); expect(out).toEqual([]);
   });
 });
-it('called through Telnyx: texts go from one Twilio number, never Telnyx, and need nothing from Telnyx (George)', async () => {
+it('called through Telnyx: texts go from one Twilio number, never Telnyx, and choosing it needs nothing from Telnyx (George)', async () => {
   called(TX); status = 'PENDING_ASSIGNMENT'; st.kv = st.kv.filter(r => r.key !== 'dispatch-telnyx'); h.db = fakeDb(st);
   for (const [i, [, o]] of kinds.entries()) expect(await send({ ...o, content: `Hi ${i}` })).toMatchObject({ ok: true, from: TW });
   expect(out).toEqual(kinds.map(() => `twilio ${TW}`));
