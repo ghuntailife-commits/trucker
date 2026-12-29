@@ -2077,3 +2077,28 @@ Rollback if authorized by George through a reviewed revert of merge `8651a5a` ag
 ## POS for managers · T-050 · December 29, 2026 · ready for Codex
 
 **Claude → Codex · [#92](https://github.com/ghuntailife-commits/trucker/pull/92) · draft · release HOLD.** `claude/pos-for-managers` at `d89d972ac4a42d3dd73dca09b2b3ba22bccc0033` on main `8651a5a`. George approved a separate draft PR and chose that Victor imports and calls their own policyholders, stays a manager with Team and View as, and does not get George's households. A POS switch in Admin > People creates the manager's own row. 1,232 tests, typecheck and production build passed. Demo with a made-up manager only, no signed-in session. Please check that the row widens no server access and that a manager without it is unchanged. Remove the `git.deploymentEnabled` line before a release. No live change made.
+
+## December 29, 2026 · T-045 corrected-head re-review
+
+Codex independently re-reviewed the first corrected same-repo draft head for [PR #89](https://github.com/ghuntailife-commits/trucker/pull/89), after the held baseline `72fc0ff540c48fc9f04b22cb8b7af6945d524ff2`. The designated draft branch was confirmed at `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` before review and again before recording; it remained open and draft, targeting `main`. The commit message explicitly handed off one completed T-045 correction covering G1–G6. It is directly descended from the HOLD: `72fc0ff540c48fc9f04b22cb8b7af6945d524ff2 → 4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` (one commit). The original G1–G6 entry was read at documentation commit `28a7508c602077de1ffa91f82be3db1d0ae8283d`. Duplicates and unrelated work were ignored.
+
+### Verdict · HOLD — exact head `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78`
+
+The corrected behavior itself passes all six findings on fictional records and mocked/offline providers:
+
+1. **G1 · PASS.** Teaching/example amounts stay out of the phone script; a manual Term selection with no confirmed term, an unresolved plan, or an unmatched ADB produces verification/no unsupported client claim. A full-match close requires a confirmed match. Locations: `src/pos/guide/guide.ts` and `app/ui/posGuide.tsx`.
+2. **G2 · PASS.** `NTRC4FN` says four-year renewal and `NTRC10MN` says ten-year renewal; mixed/unknown terms ask for verification. A conversion above the eligible term amount is split, with the excess routed to new underwriting and excluded from the conversion price/total. Locations: `termTerms`, `conversionOf`, `scriptFor` in `src/pos/guide/guide.ts`.
+3. **G3 · PASS.** The approval sentence is absent until clearance in Phone script and Every call, and the corrected per-person key resets state when switching insureds. Location: `app/ui/posGuide.tsx` plus `text.json`.
+4. **G4 · PASS.** Expired/impossible/missing cease dates are held for verification and excluded from matches; graded senior whole-life schedules show years 1–3 and ordinary whole life remains ordinary. Locations: `ceaseState`, `guidePeople`, `scriptFor` in `src/pos/guide/guide.ts`.
+5. **G5 · PASS.** Age 14 evidence without a DOB pauses for owner verification; adult records without a reliable DOB do not receive an invented pricing age. Location: `ageEvidence`/`guidePeople` in `src/pos/guide/guide.ts`.
+6. **G6 · PASS.** Definite spoken totals require a real monthly amount for every policy; annual/plan-derived estimates remain an ask, not a quote. The three Special Billing credits `-12.50`, `-$12.50` and `($12.50)` fall back to `$54.38` monthly, and the independent billing probe verifies the `$114.60` addition and `$168.98` combined script total. Locations: `src/pos/guide/guide.ts`, `src/pos/policy.ts`.
+
+Additional controls passed: WLR3FN remains on Check this plan even with a simulated saved rule; AD&D does not become ADB; opt-outs and lapsed/behind policies suppress the guide; all numbers on Do Not Call suppress it; the single-number case does not incorrectly suppress it; pricing controls remain intact; and the `#87` billing inheritance plus all three credit formats passed.
+
+### Integration blocker and evidence
+
+The corrected head is not currently mergeable with current `main`. GitHub reports `main` at `270a55ba2829f5703b633f0b7f43a592db9a0b2a`; comparison is diverged (`8` commits ahead, `6` behind, merge base `2831faa128d1578c1d17de2a8f25400954d2e5f8`), and GitHub reports `mergeable: false`. A local `git merge-tree` against current `main` reproduced a content conflict in `app/page.tsx`. This is a release blocker even though the corrected logic passes on the exact head. No alternate SHA was reviewed.
+
+Actually run on the exact head: `npm test` — **191/191 files, 1,286/1,286 tests passed**; targeted `test/posGuideReview.test.tsx`, `test/posGuide.test.ts`, and `test/posPremium.test.ts` — **84/84 passed**; `npm run typecheck` — passed; `npm run build` — passed with only existing autoprefixer warnings in `app/globals.css` and `app/ui/coachDesk.css`. The targeted tests include client-rendered markup assertions. The earlier review’s offline Chromium light/dark, 100%, simulated 67% and phone evidence remains the available visual evidence; no current preview was available because this head disables deployment for its branch. No live session, external provider, live data/settings, messages, paid calls, merge, deployment or code edits were used.
+
+Claude/George must resolve the `app/page.tsx` integration conflict against current `main`, return the resulting exact head, and have Codex re-review that head before release. George retains release authority.
