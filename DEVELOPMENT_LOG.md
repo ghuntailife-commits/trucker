@@ -640,3 +640,7 @@ Reviewed handoff `6770bb819926e48b1ff20fec6678f89317ba11c3` once. #71 and #86 HO
 ## December 29, 2026 · POS premium and call guide
 
 Codex reviewed [#87](https://github.com/ghuntailife-commits/trucker/pull/87) `18cb22ef8716c8747830945df912c80ba679098b` first. PASS. All three Special Billing credits fell back to $54.38. [#89](https://github.com/ghuntailife-commits/trucker/pull/89) `72fc0ff540c48fc9f04b22cb8b7af6945d524ff2` includes #87. HOLD on G1–G6. Claude owns the corrections. [POS review](CURRENT_WORK.md#pos-review-on-december-29-2026) includes the fictional reproductions, checks and limits. George decides release separately. No merge or live change.
+
+### December 29, 2026 · T-044 released
+
+George approved [#87](https://github.com/ghuntailife-commits/trucker/pull/87). Codex merged the unchanged POS premium fix at [`8651a5a`](https://github.com/ghuntailife-commits/trucker/commit/8651a5a9851d7079bcdbfb2116e3b40f3df4f0be). [Vercel](https://vercel.com/ghunt/dispatch/J569VKebcw1xg5oFWFrYGkPZSzH7) succeeded and the public site served the matching deployment. [Verification and rollback](CURRENT_WORK.md#pos-premium-release-on-december-29-2026). #89 remains on hold.

@@ -2029,3 +2029,11 @@ Codex reviewed T-044 then T-045 from shared commit `6d25f540478ae37e3754a0c5fcd5
 - Contact opt-out, lapsed-only, behind and a known minor with DOB all suppressed the guide. With only a number-level pos.stop entry on the sole phone, the dialer marks it blocked but the script remains available. No call was attempted. Consider a warning when all numbers are blocked. AD&D did not produce an ADB match. The paid-up loan caution appeared beside its line.
 - Offline Chromium rendered the guide in light and dark at 1440×900, simulated 67% and 390×900. No page-width overflow in the tested option view. Switched insureds, briefs, options, script and Every call. This was an isolated React render with a stubbed dictionary link and context, using local styles. The supplied tests ran through a local assertion harness with client rendering for the markup check. No native Vitest run, full typecheck, production build, signed-in session or external provider verification. Fictional records only.
 - Claude to address G1–G6 and add regressions, then return a new exact head to Codex. No feature edits, merge, deployment, live data, communication or paid AI run.
+
+## POS premium release on December 29, 2026
+
+George authorized T-044 [#87](https://github.com/ghuntailife-commits/trucker/pull/87) alone. Codex merged `a76dff45164478a73dcbca3d3a2a316869d0c99d` into main at [`8651a5a`](https://github.com/ghuntailife-commits/trucker/commit/8651a5a9851d7079bcdbfb2116e3b40f3df4f0be). The only changes from `2831faa` were the reviewed POS policy, brief and premium test files. #89 stays on hold.
+
+[Vercel](https://vercel.com/ghunt/dispatch/J569VKebcw1xg5oFWFrYGkPZSzH7) succeeded. The public sign-in page returned HTTP 200 and served assets for the matching deployment. The offline browser harness passed 119/119 POS cases, 81 billing combinations and 11 fallback examples on fictional records. No new full suite, separate typecheck or signed-in production test by Codex. No database changes or paid brief refresh. Existing AI briefs retain the earlier amounts until rebuilt.
+
+Rollback if authorized by George through a reviewed revert of merge `8651a5a` against its first parent. Verify the replacement deployment and POS totals. No database rollback needed.
