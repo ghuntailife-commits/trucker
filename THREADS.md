@@ -31,7 +31,7 @@ Four of the six are live, with #87. Two are still drafts for Codex. Evidence is 
 
 | Draft | State | Exact commit | Home thread |
 |---|---|---|---|
-| #71 | Codex re-review, HOLD | 2aeaf4e416b9f5f01ec656ae2ad7b2293428d62b | Improve Contacts and the library |
+| #71 | Live, one real text still to confirm | d44d563 | Improve Contacts and the library |
 | #86, contains #71 | Codex re-review, HOLD | b6e7fcb9e5e8b13e83cb89c62e1e900b2180e8c5 | Improve the Phone page |
 | #88 | Live | df28dd1 | Improve the Results page |
 | #82 | Live | 072cc04 | Improve the Results page |
