@@ -51,6 +51,17 @@ describe('email wording kept across versions', () => {
     await a.edit({ 'sale.pay': 'A.' }); await b.edit({ 'sale.more': 'B.' });
     expect(await s.now()).toEqual({ 'sale.pay': 'A.', 'sale.more': 'B.' });
   });
+  it('known limits: two saves at the same moment keep only the later one, and a rollback shows the earlier wording', async () => {
+    const s = setup({ 'sale.intro': 'First.' }); const a = await s.newTab(), b = await s.newTab();
+    await Promise.all([a.edit({ 'sale.pay': 'A.' }), b.edit({ 'sale.more': 'B.' })]);
+    const kept = await s.now(); expect([kept['sale.pay'], kept['sale.more']].filter(Boolean)).toHaveLength(1);
+    // saving the lost one again brings it back and keeps the other
+    await a.edit({ 'sale.pay': 'A again.' }); if (!kept['sale.more']) await b.edit({ 'sale.more': 'B again.' });
+    expect(Object.keys(await s.now()).sort()).toEqual(['sale.intro', 'sale.more', 'sale.pay']);
+    // rolled back: the old version still has what was saved before the release; released again: nothing was lost
+    expect(oldClean(s.kv.get(oldEmailsKey('sam')))).toEqual({ 'sale.intro': 'First.' });
+    await s.oldTab().edit({ 'sale.thanks': 'Hi.' }); expect(await s.now()).toMatchObject({ 'sale.intro': 'First.', 'sale.thanks': 'Hi.', 'sale.pay': 'A again.' });
+  });
   it('the old copy is never written, and pieces from a later version are kept', async () => {
     const s = setup({ 'sale.intro': 'First.' }); s.kv.set(emailsKey('sam'), { 'later.piece': { v: 'x', was: [null] } });
     await (await s.newTab()).edit({ 'sale.intro': 'Second.' });

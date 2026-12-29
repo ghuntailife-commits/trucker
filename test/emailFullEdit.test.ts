@@ -21,7 +21,7 @@ const body = (html: string) => html.split('<table cellpadding="0" cellspacing="0
 describe('every part of the client emails can be changed', { timeout: 60_000 }, () => {
   it('no wording is left outside My emails', () => {
     // give every piece a mark instead of its words: only the link address and what the agent typed in can remain
-    const words = Object.fromEntries(WORDS.map(w => [w.key, `Mark ${w.key}`]));
+    const words = Object.fromEntries(WORDS.map(w => [w.key, `Mark ${w.key.replace('.', '_')}`]));
     const typed = /Mark [\w.]+|\$25,000 whole life|\$15,000 whole life|Good to meet you\.|Have a wonderful day,|Gold|Bronze|Option 2|\$(60|50|40)\b|✓/g;
     for (const out of all(words)) expect(body(out.html).replace(/<[^>]+>/g, ' ').replace(/&#10003;/g, '✓').replace(/&nbsp;/g, ' ').replace(typed, '').trim()).toBe('');
   });

@@ -4,6 +4,8 @@
 // per agent (src/email/myEmailsStore.ts). Plain text with {fields}, **bold**, *italic* and [links](https://…); a blank line starts a
 // new paragraph, and in a list each line is one bullet. Pure; tested in test/emailWords.test.ts.
 
+import { withoutAddresses, wordsOnly } from './linkWords';
+
 export type EmailId = 'sale' | 'nosale' | 'meeting' | 'intro' | 'forms';
 /** paragraph(s) | one bullet/line inside the email | a bulleted list | lines inside a colored box | subject | plain-text email */
 export type WordShape = 'para' | 'line' | 'list' | 'box' | 'subject' | 'plain';
@@ -72,7 +74,7 @@ export const WORDS: WordDef[] = [
   { key: 'sale.certLinkTrial', email: 'sale', label: 'AD&D certificate (signing link, trial)', shape: 'para', fields: [...F, 'group', 'member'], def: 'This is provided to you at no cost {member}, and it is active now regardless of your application. Please use the link below to sign your AD&D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it.',
     hint: '{member} is "for being a member in good standing with <group>", or nothing when no group is typed in. The signing link always follows it.' },
   { key: 'sale.signLabel', email: 'sale', label: 'AD&D signing link: words', shape: 'line', fields: F, def: 'Sign your AD&D certificate here',
-    hint: 'The words the client clicks. The link itself is the one you paste in.', always: true },
+    hint: 'The words the client clicks. They always open the link you paste in, so any other web address is left out.', always: true },
   { key: 'sale.freeTitle', email: 'sale', label: 'Free benefits: heading', shape: 'line', fields: F, def: 'Free Benefits' },
   { key: 'sale.addLater', email: 'sale', label: 'Free benefits: AD&D not ready yet', shape: 'line', fields: [...F, 'amount'], def: 'I am working with the home office to get you your {amount} AD&D (Accidental Death & Dismemberment) benefit, and I will send your certificate as soon as it is ready.' },
   { key: 'sale.ailplus', email: 'sale', label: 'Free benefits: AIL Plus', shape: 'line', fields: F,
@@ -114,7 +116,7 @@ export const WORDS: WordDef[] = [
     def: 'Please use the link below to sign your AD&D certificate. Once it is signed, please keep a copy somewhere safe so that if something happens, you and your family will have proof of it. Last year our company paid out over $4 million in these no-cost accidental policies.',
     hint: 'The signing link always follows it.' },
   { key: 'nosale.signLabel', email: 'nosale', label: 'AD&D signing link: words', shape: 'line', fields: F, def: 'Sign your AD&D certificate here',
-    hint: 'The words the client clicks. The link itself is the one you paste in.', always: true },
+    hint: 'The words the client clicks. They always open the link you paste in, so any other web address is left out.', always: true },
   { key: 'nosale.ailplusTitle', email: 'nosale', label: 'AIL Plus Discount Card: heading', shape: 'line', fields: F, def: 'AIL Plus Discount Card' },
   { key: 'nosale.ailplus', email: 'nosale', label: 'AIL Plus Discount Card', shape: 'para', fields: F,
     def: 'The AIL Plus Discount Card is designed to help lower your out-of-pocket medical expenses and will not affect your existing health coverage. This benefit is at no cost to you and everyone in your household, and provides a 10 to 85% discount on prescriptions, vision, hearing, chiropractic services and much more. You access the discount card with the AIL Plus mobile app: plug in your zip code and medications, and you will see all of the local providers and how you can save money for you and your family right away. A flyer with more details is attached.' },
@@ -250,10 +252,6 @@ export function inlineHtml(t: string, vars: Record<string, string>): string {
     .replace(/\u0001(\d+)\u0001/g, (_m, n: string) => links[Number(n)] ?? '').trim();
 }
 
-/** Takes web addresses out of words that are already a link, so the link they sit in is the only one. */
-export const withoutAddresses = (t: string) => t.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
-  .replace(/(?:https?:\/\/|www\.)\S+|\b(?:[\w-]+\.)+(?:[a-z]{2,}\/\S*|(?:com|org|net|us|gov|edu|io|co|info|biz|app|link|me)\b)/gi, '').replace(/[ \t]{2,}/g, ' ').trim();
-
 /** The wording for one email, the agent's own where they have it. */
 export function emailWords(mine: MyEmails | undefined, base: Record<string, string>) {
   const v = (more?: Record<string, string>) => ({ ...base, ...(more ?? {}) });
@@ -261,7 +259,10 @@ export function emailWords(mine: MyEmails | undefined, base: Record<string, stri
     /** inline HTML for one line / bullet */
     line: (key: string, more?: Record<string, string>) => inlineHtml(raw(mine, key), v(more)),
     /** inline HTML for the words of a link whose address is fixed (the client's signing link) */
-    label: (key: string) => inlineHtml(withoutAddresses(raw(mine, key)) || WORD[key].def, v()).replace(/<\/?a\b[^>]*>/g, ''),
+    label: (key: string) => {
+      const words = (t: string) => inlineHtml(wordsOnly(t), v()).replace(/<\/?a\b[^>]*>/g, '');
+      return withoutAddresses(words(raw(mine, key))) || words(WORD[key].def);
+    },
     /** inline HTML of each paragraph (split on blank lines) */
     paras: (key: string, more?: Record<string, string>) => raw(mine, key).split(/\n\s*\n/).map(p => inlineHtml(p, v(more))).filter(Boolean),
     /** inline HTML of each bullet / box line (one per line) */
