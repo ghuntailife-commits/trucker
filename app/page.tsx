@@ -593,6 +593,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   useEffect(() => { PENDING.results = null; }, []);
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
+  const [arcReb, setArcReb] = useState(0);   // Coaching > Library opens Spotter's Rebuttals (2026-12-24)
+  useEffect(() => { if (page !== 'arc') setArcReb(0); }, [page]);
   // Spotter on the call screen (George, 2026-12-12): a side drawer on Today and Phone, about the contact on screen
   const [spotOpen, setSpotOpen] = useState(false);
   const [spotAbout, setSpotAbout] = useState<string | null>(null);
@@ -1204,8 +1206,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {page === 'contacts' && <ContactsPage addRequested={quick==='add'} onRequested={()=>setQuick(null)} d={d} onOpenPos={pages.includes('pos') ? id => { setPosOpen(id); setPage('pos'); } : undefined} onMail={mailFor} onDial={id => { setPicked(id); setPage('today'); }} onCall={callFromPage} onText={textContact} agentName={me.name}
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
-      {page === 'arc' && <ArcPage admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
-      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} />}
+      {page === 'arc' && <ArcPage admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} rebKey={arcReb} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} onRebuttals={() => { setArcReb(k => k + 1); setPage('arc'); }} />}
       {page === 'pos' && <PosPage agentName={me.name} canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call || !!checking,
@@ -1693,7 +1695,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {sigOpen && <SignatureDialog agent={agent} name={me.name} email={t.person?.email ?? undefined} onClose={() => setSigOpen(false)} />}
       {remOpen && <MyRemindersDialog agentId={agent} agentName={me.name} texts={myTexts.texts} teamOn={t.team.autoReminders} turnedOn={!!me.autoRemind && !!me.twilioText}
         lists={[...new Set(d.contacts.map(c => c.list))].sort()} onSave={x => { myTexts.save(x); d0.say('Your reminders are saved.'); }} onClose={() => setRemOpen(false)} />}
-      {emailsOpen && <MyEmailsDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} words={myEmails.words} onSave={w => { myEmails.save(w); d0.say('Your emails are saved.'); }} onClose={() => setEmailsOpen(false)} />}
+      {emailsOpen && <MyEmailsDialog agent={agent} agentName={me.name} agentEmail={t.person?.agent_id === agent ? t.person?.email ?? undefined : undefined} words={myEmails.words} onSave={async (w, base) => { await myEmails.save(w, base); d0.say('Your emails are saved.'); }} onClose={() => setEmailsOpen(false)} />}
       {textsOpen && <MyTextsDialog agentName={me.name} texts={myTexts.texts} onSave={t => { myTexts.save(t); d0.say('Your texts are saved.'); }} onClose={() => setTextsOpen(false)} />}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
       {allOpen !== null && <AllSearch agents={t.team.agents.map(a => ({ id: a.id, name: a.name }))} start={allOpen} onClose={() => setAllOpen(null)}
