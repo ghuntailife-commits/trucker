@@ -45,7 +45,7 @@ describe.each(['twilio', 'telnyx'])('a STOP on %s that could not be saved anywhe
 });
 
 const slow = () => new Promise<Response>(() => {}), page = (o: object) => () => Response.json(o);
-describe('a carrier that can\'t be read in full: held, whichever one is sending', () => {
+describe('automated sends with a carrier that can\'t be read in full: held, whichever one is sending', () => {
   const held = { held: true, status: 503 };
   it.each([
     ['an error', () => Response.json({ message: 'suspended' }, { status: 401 })], ['no connection', () => Promise.reject(new Error('down'))], ['something else', page({})],
@@ -83,4 +83,52 @@ it('KNOWN LIMIT: a STOP not yet in the carrier\'s list and saved nowhere can\'t 
   w.down = ['kv', 'quo_events']; await stop('telnyx', 5, 1); w.down = []; w.optouts = [];
   await all({ ok: true }, ['twilio', 'telnyx']);
   w.optouts = [optout()]; await all({ refused: 'stop' });
+});
+
+describe('agent texts when carrier records are incomplete', () => {
+  const manual = () => sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'Hi' });
+  it('a Telnyx response without a page count does not block or duplicate a manual send', async () => {
+    w.telnyxList = page({ data: [] });
+    expect(await manual()).toMatchObject({ ok: true });
+    expect(await manual()).toMatchObject({ duplicate: true });
+    expect(w.posts).toEqual(['twilio']);
+  });
+  it('a missing page count does not hide a STOP in the response', async () => {
+    w.telnyxList = page({ data: [optout()] });
+    expect(await manual()).toMatchObject({ refused: 'stop' });
+    expect(w.posts).toEqual([]);
+  });
+  it('a timeout keeps STOPs already seen and never skips a failed local check', async () => {
+    const check = () => checkText(adminDb() as never, THEM, 60, new Map(), 'manual');
+    w.twilioList = slow;
+    expect(await check()).toBe('ok');
+    w.optouts = [optout()];
+    expect(await check()).toBe('stop');
+    w.readsDown = true;
+    expect(await check()).toBe('unknown');
+  });
+  it('a missing Twilio id does not hide an inbound STOP', async () => {
+    w.twilioList = page({ messages: [{ direction: 'inbound', from: THEM, body: 'STOP' }] });
+    expect(await manual()).toMatchObject({ refused: 'stop' });
+    expect(w.posts).toEqual([]);
+  });
+  it('a failed second page does not hide a STOP from the first', async () => {
+    w.telnyxList = i => i === 1 ? Response.json({ data: [optout()], meta: { total_pages: 2 } }) : Response.json({}, { status: 500 });
+    expect(await manual()).toMatchObject({ refused: 'stop' });
+    expect(w.posts).toEqual([]);
+  });
+  it('a STOP from Twilio still blocks when Telnyx fails', async () => {
+    w.telnyxList = page({}); inLog('SMs', 'STOP', t(0, 5));
+    expect(await manual()).toMatchObject({ refused: 'stop' });
+    expect(w.posts).toEqual([]);
+  });
+  it('a failed lookup cannot bypass the team list or a STOP arriving during the claim', async () => {
+    w.telnyxList = page({});
+    w.kv.push({ key: 'dispatch-library-dnc', part: THEM.slice(2), value: {} });
+    expect(await manual()).toMatchObject({ refused: 'blocked' });
+    reset(); w.telnyxList = page({});
+    w.during.claim = () => stop('twilio', 7);
+    expect(await manual()).toMatchObject({ refused: 'stop' });
+    expect(w.posts).toEqual([]);
+  });
 });

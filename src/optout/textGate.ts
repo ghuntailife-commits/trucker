@@ -19,7 +19,7 @@ async function inTime<T, L>(ms: number, p: Promise<T>, late: L): Promise<T | L> 
 
 /** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws.
  *  This takes a moment, so a send asks `lastLook` too, with the same `all`. */
-export async function checkText(db: SupabaseClient, phone: string, ms = 4000, all: SaidById = new Map()): Promise<TextCheck> {
+export async function checkText(db: SupabaseClient, phone: string, ms = 4000, all: SaidById = new Map(), mode: 'strict' | 'manual' = 'strict'): Promise<TextCheck> {
   const n = digits10(phone);
   if (n.length !== 10) return 'unknown';
   const said = readSaid(db, n, all).then(async all => ({ all, stop: await isStopped(all) })).catch(() => null);
@@ -29,8 +29,16 @@ export async function checkText(db: SupabaseClient, phone: string, ms = 4000, al
   if (dnc === 'unknown') { prepareLater(db); return 'unknown'; }   // builds the list if that was why, so Try again works
   if (!own) return 'unknown';
   // the carriers' own records (George, 2026-12-29; carrierLog.ts): the only place a STOP is when nothing could be saved
+  const partial: SaidById = new Map();
+  const complete = await inTime(ms, readCarriers(n, partial).catch(() => false), false);
+  if (!complete) {
+    console.warn('text check: incomplete carrier history', mode);
+    if (mode !== 'manual') return 'unknown';
+  }
+  // A partial log can add STOPs but must never grant permission via START.
+  const theirs = new Map([...partial].filter(([, s]) => complete || s.word === 'stop'));
   return inTime(ms, (async () => {
-    const theirs = await readCarriers(n), known = new Set(own.all.keys());
+    const known = new Set(own.all.keys());
     for (const [id, s] of theirs) hear(own.all, id, s);
     const stop = await isStopped(own.all);
     // a STOP only the carrier had is kept from now on

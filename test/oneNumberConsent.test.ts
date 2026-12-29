@@ -97,8 +97,13 @@ describe.each([['twilio', 'telnyx'], ['telnyx', 'twilio'], ['twilio', 'twilio'],
     vi.setSystemTime(new Date(at(0, 6))); await stopped();
     h.lists[on] = []; if (retried) expect(await arrive(on, 'm1', 'STOP', at(0, 5), at(0, 8))).toBe(200); await stopped();   // kept, so an empty list later changes nothing
   });
-  it('a carrier\'s own record can\'t be read: held, whichever carrier sends', async () => {
-    h.lists[on] = null; for (const r of await sendAll(over)) expect(r).toMatchObject({ status: 503, held: true }); expect(out).toEqual([]);
+  it('only manual sends tolerate unavailable carrier history and still use the assigned line', async () => {
+    h.lists[on] = null;
+    const results = await sendAll(over);
+    for (const [i, k] of kinds(over).entries())
+      expect(results[i]).toMatchObject(k.via ? { status: 503, held: true } : { ok: true });
+    expect(out).toEqual([own(over), own(over)]);
+    out = []; await arrive(on, 'stop', 'STOP', at(10)); await stopped();
   });
   // a STOP saved while a send is already under way: the last look comes after the number is chosen and the claim is made
   describe.each(['a number they know', 'a kept number', 'a number that has left'])('a STOP lands mid-send, %s', which => {
