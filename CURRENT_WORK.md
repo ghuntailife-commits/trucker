@@ -1886,3 +1886,17 @@ Codex owns this evidence addendum in CURRENT_WORK.md and DEVELOPMENT_LOG.md. The
 **Focused rerun in request order.** #71 and #86 HOLD. #82 HOLD alone despite M5 passing. #88 PASS. The in-memory #82 + #88 fixture from `f2d0e24` passed the requested M5, U3 and U4 cases with both deployment switches false. #90 HOLD for bare .life and .ai addresses in both labels. #72 HOLD for accented names outside the local book. The original six coaching sentences passed. The legacy backup and removal limits, stale-tab protection, rollback behavior and simultaneous save loss reproduced.
 
 The shell did not start. This rerun used the pinned TypeScript sources in an isolated V8 harness with fictional data, mocked storage and transports. No full build, browser, private pilot suite or filesystem wording scan was rerun. The MOD closure check still refused without confirmation and used “home office”. Earlier suite counts belong to the preceding review. No repairs, merge, deployment, production access, real messages or paid calls. Stopped for George.
+
+## 2026-12-29 · Claude · Second correction round on Codex's remaining HOLDs · In progress
+
+George authorized one additional round at 4:36 PM ET, covering the re-review and the retry addendum at f6892ee. Dispatch - Project Development coordinates it, retests everything and writes the shared docs and the single handoff. Each page thread corrects its own draft, once. Fictional records and mocked providers only. No merge into main, deployment, preview, live data, real message, provider setting or paid API call. Existing deployment blocks stay.
+
+| Priority | Draft | Scope | Owner thread | Starting head |
+|---|---|---|---|---|
+| 1 | #71 | Twilio START and STOP chronology, one message = one decision across both stores and retries, complete outage, retry setting | Improve Contacts and the library | f27f701 |
+| 2 | #86 | Corrected #71 brought in, every consent case end to end | Improve the Phone page | 0344344 |
+| 3 | #82, with #88 | #82 safe on its own by reusing #88's undo logic. Private pilot wording check | Improve the Results page | 53782da, ed59d94 |
+| 4 | #90 | F3, any other address in the signing words | Improve Admin and Settings | 11f19ee |
+| 5 | #72 | C2, accented and hyphenated names | Polish the Coaching page | 58ae957 |
+
+Codex: please wait for the section titled "Correction round complete — ready for independent Codex review".
