@@ -3,6 +3,7 @@
 import type { Contact } from '../rules/types';
 import { notesNewestFirst, splitByNumber } from '../rules/notes';
 import { tagShort } from '../rules/tags';
+import { apptNotes, isApptNote } from '../calendar/apptNotes';
 import { factsByTopic, lastCallNotes } from './profile';
 
 const when = (t: number, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t);
@@ -31,8 +32,10 @@ export function contactForClaude(c: Contact, now: number, tz: string): string {
 export function prepNotes(c: Contact, now: number): string {
   const last = lastCallNotes(c.notes);
   const known = factsByTopic(c.profile, now);
-  const recent = notesNewestFirst(c.notes).filter(l => !/Call notes \(AI\)/.test(l)).slice(0, 4);
+  const recent = notesNewestFirst(c.notes).filter(l => !/Call notes \(AI\)/.test(l) && !isApptNote(l)).slice(0, 4);
+  const mine = apptNotes(c.notes).slice(0, 6);   // what the agent typed on the appointment comes first (George, 2026-12-29)
   const out: string[] = [];
+  if (mine.length) out.push(`YOUR NOTES:\n${mine.map(n => `• ${n.day}: ${n.text}`).join('\n')}`);
   if (last) out.push(`LAST CALL (${last.day}): ${last.text}`);
   if (known.length) out.push(`WHAT WE KNOW:\n${known.map(g => `• ${g.topic}: ${g.items.map(f => f.fact).join('; ')}`).join('\n')}`);
   if (recent.length) out.push(`RECENT NOTES:\n${recent.map(l => `• ${l}`).join('\n')}`);

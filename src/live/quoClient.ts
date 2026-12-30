@@ -12,8 +12,8 @@ export async function sendQuoText(to: string, content: string, via: 'quo' | 'dis
   try {
     const r = await fetch(via === 'dispatch' ? '/api/twilio/sms' : '/api/quo/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(media && via === 'dispatch' ? { to, content, media } : { to, content }) });
-    if (r.ok) return null;
     const j = await r.json().catch(() => ({}));
+    if (r.ok) return j.duplicate ? 'This same text already went to them in the last 10 minutes, so it wasn\'t sent again.' : null;
     return j.error ?? `Could not send (${r.status})`;
   } catch (e) { return (e as Error).message; }
 }

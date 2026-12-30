@@ -2,6 +2,7 @@
 // a text goes from the number the contact last heard from, replies land on the contact's notes like Quo's, and a
 // text the carrier refused shows up for the agent. Needs Telnyx's 10DLC approval. Pure parts, tested in test/telnyxSms.test.ts.
 import { twilioE164 } from '../twilio/twilio';
+import { telnyxApi } from './server';
 
 type P = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -20,15 +21,17 @@ export function telnyxSmsProblem(code: string | number | undefined, detail = '')
   }
 }
 
-/** A text someone sent to a team number, stored like Quo's so the notes read "Text from them: …". */
-export function telnyxInboundRow(p: P, agent: string | null): Record<string, unknown> | null {
+/** A text someone sent to a team number, stored like Quo's so the notes read "Text from them: …". `sentAt` = Telnyx's own
+ *  time for it (occurred_at): texts can arrive late or out of order. */
+export function telnyxInboundRow(p: P, agent: string | null, sentAt?: string): Record<string, unknown> | null {
   const id = s(p.id); if (!id) return null;
   const media = Array.isArray(p.media) ? p.media.length : 0;
   const text = [s(p.text).trim(), media ? `[${media === 1 ? 'a picture' : `${media} pictures`}]` : ''].filter(Boolean).join(' ');
   const from = num(p.from);
   const to = Array.isArray(p.to) ? num(p.to[0]) : num(p.to);
-  return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date().toISOString(), applied: false,
-    payload: { source: 'twilio', carrier: 'telnyx', type: 'message.received', data: { object: { id, text, from, to, media: Array.isArray(p.media) ? (p.media as P[]).map(m => s(m?.url)).filter(Boolean) : [] } } } };
+  const sent = Math.min(...[sentAt, s(p.received_at)].map(t => Date.parse(t ?? '')).filter(Number.isFinite));   // Infinity: it didn't say
+  return { id: `message.received:${id}`, agent_id: agent, type: 'message.received', call_id: null, phone: from, at: new Date(Number.isFinite(sent) ? sent : Date.now()).toISOString(), applied: false,
+    payload: { source: 'twilio', carrier: 'telnyx', ...(Number.isFinite(sent) ? { timed: 'origin' } : {}), type: 'message.received', data: { object: { id, text, from, to, media: Array.isArray(p.media) ? (p.media as P[]).map(m => s(m?.url)).filter(Boolean) : [] } } } };
 }
 
 /** A text the carrier would not deliver, so the agent finds out (the screen already noted it as sent). */
@@ -41,4 +44,20 @@ export function telnyxFailedRow(p: P, agent: string | null): Record<string, unkn
   const err = (Array.isArray(p.errors) ? p.errors[0] : undefined) as P | undefined;
   return { id: `message.failed:${id}`, agent_id: agent, type: 'message.failed', call_id: null, phone: num(to0), at: new Date().toISOString(), applied: false,
     payload: { source: 'twilio', carrier: 'telnyx', type: 'message.failed', data: { object: { id, why: telnyxSmsProblem(s(err?.code), s(err?.detail) || s(err?.title)) } } } };
+}
+
+const textable = new Map<string, { at: number; ok: boolean }>();
+/** Can this Telnyx number text? True only when Telnyx says it is ASSIGNED to a texting campaign (10DLC), false when it says
+ *  it isn't, null when there is no clear answer. Null is never taken as yes. A yes is remembered 10 minutes, a no 2.
+ *  Shape: PhoneNumberCampaign in Telnyx's own SDK (GET /10dlc/phone_number_campaigns/{phoneNumber}, not wrapped in data). */
+export async function telnyxCanText(n: string, ask: (path: string) => Promise<unknown> = p => telnyxApi(p), now = Date.now()): Promise<boolean | null> {
+  const was = textable.get(n);
+  if (was && now - was.at < (was.ok ? 10 : 2) * 60_000) return was.ok;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([ask(`/10dlc/phone_number_campaigns/${encodeURIComponent(n)}`), new Promise<null>(res => { timer = setTimeout(() => res(null), 3000); })])
+    .catch(e => ((e as { status?: number }).status === 404 ? { phoneNumber: n, assignmentStatus: 'NONE' } : null)).finally(() => clearTimeout(timer)) as { phoneNumber?: string; assignmentStatus?: string } | null;
+  if (!r?.assignmentStatus || twilioE164(r.phoneNumber ?? '') !== twilioE164(n)) return null;
+  const ok = r.assignmentStatus === 'ASSIGNED';
+  textable.set(n, { at: now, ok });
+  return ok;
 }

@@ -2,11 +2,12 @@
 // when they pick up it says who, then connects the contact (bridge-twiml). Also hangs that call up from the screen.
 import { NextResponse, after } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
-import { DAILY_CAP, dialsToday, lastFromFor, publicUrl, readCell, teamTwilioNumbers, twilioApi, within } from '../../../../src/twilio/server';
+import { publicUrl, readCell, twilioApi, within } from '../../../../src/twilio/server';
 import { twilioE164 } from '../../../../src/twilio/twilio';
 import { cellReady } from '../../../../src/twilio/cell';
 import { checkCall, prepareLater, REFUSED } from '../../../../src/optout/server';
-import { pickFrom } from '../../../../src/quo/localMatch';
+import { callLine } from '../../../../src/phone/callLine';
+import { lineFor } from '../../../../src/phone/line';
 
 export async function POST(req: Request) {
   try {
@@ -29,10 +30,9 @@ export async function POST(req: Request) {
     const may = await checkCall(db, to);
     if (may === 'unknown') after(() => prepareLater(db));
     if (may !== 'ok') return NextResponse.json({ error: REFUSED[may] }, { status: may === 'blocked' ? 400 : 503 });
-    const pool = teamTwilioNumbers(team);
-    const used = await within(4000, dialsToday(db), {} as Record<string, number>);
-    const { from } = pickFrom(pool, to, await within(4000, lastFromFor(db, to), null), { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
-    if (!from) return NextResponse.json({ error: 'Add your Dispatch numbers in Settings first.' }, { status: 400 });
+    const line = await lineFor(db, to, callLine({ twilio: team }));
+    if ('held' in line) return NextResponse.json({ error: line.held }, { status: 503 });
+    const { from } = line;
     const { base } = publicUrl(req);
     const q = new URLSearchParams({ a: agent.id, p: to, f: twilioE164(from), n: String(body.name ?? '').slice(0, 60) });
     // your cell shows the contact's local Dispatch number; 18 seconds so it stops before your own voicemail answers
