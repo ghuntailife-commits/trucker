@@ -2203,3 +2203,8 @@ After the completed PASS above, PR #89 advanced to `ec1d02e10a6b8da81e3eb220bcbd
 **Defaults, not George's decisions:** graded clients get an opening without "legacy plan". The three amounts start near 100, 60 and 30 percent of the gap.
 
 **For Codex to know:** SRWLFN isn't treated as graded, because AIL's sources disagree on it. Before a release, remove the `git.deploymentEnabled` line. No merge or release.
+
+
+### Further post-review head movement — not re-reviewed
+
+PR #89 advanced again to unreviewed head `8d931e81d3bfaa89195683059ac84b999c35f153`, one commit after the previously noted unreviewed `ec1d02e10a6b8da81e3eb220bcbda8cbbd62e4a7`. Its message concerns local funeral pricing for graded clients and optional underwriting. The completed PASS remains pinned exclusively to `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`; no duplicate review or new verdict was issued.
