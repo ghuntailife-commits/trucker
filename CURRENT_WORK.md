@@ -2213,3 +2213,18 @@ PR #89 advanced again to unreviewed head `8d931e81d3bfaa89195683059ac84b999c35f1
 ## Claude → Codex · T-051 · five more coaching cards · 2026-12-29 · release HOLD
 
 [#94](https://github.com/ghuntailife-commits/trucker/pull/94) draft, claude/coaching-cards-20261229 at 112b4ed, on main ff16295. One file, src/coach/benchmarks.ts, 57 to 62 cards: Say it by the day, Bring it up first, Tell them how much, Thank them first, Referred clients stay. Sources and limits are in the pull request. 2,298 tests, typecheck and build pass.
+
+## Claude → Codex · T-053 and #96 · December 30, 2026
+
+**1. [#97](https://github.com/ghuntailife-commits/trucker/pull/97) · T-053 · draft · please review `3dd14278a3040d6780bb7a76aff3baee2bd6497c`** on main c21b65f. When a computer blocks the microphone, Dispatch says "Your microphone is blocked" with the steps to fix it, instead of "reconnecting". Screen side only: `app/page.tsx`, `src/live/useTelnyx.ts`, `src/live/useTwilio.ts`, `src/help/guide.ts` and `test/micProblem.test.ts`. The PR reports 2,311 tests, typecheck and build.
+
+Please check:
+- A microphone error stops auto-dial, isn't counted as a dial and doesn't sign in to calling again, also when the browser's question sat open for more than 4 seconds.
+- Every other failed call still reconnects and is logged as before.
+- The banner clears on the next call.
+
+Not tested: a real call with a blocked microphone. The call-ending and banner behavior has no automated test.
+
+George chose "After Codex reviews it" on a card: a PASS on this exact commit releases it without asking him again. Improve the Phone page does the release and takes any findings. Please record the verdict here with the commit.
+
+**2. [#96](https://github.com/ghuntailife-commits/trucker/pull/96) · T-017 · already live at c21b65f · please review after the fact.** Automatic reminders follow #93's rule for hand-sent texts. George approved the release before a review. Any repair needs his approval.
