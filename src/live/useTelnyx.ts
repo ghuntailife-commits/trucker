@@ -56,7 +56,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   const reconnect = useRef<() => void>(() => {});
   const ended = useRef(onEnded); ended.current = onEnded;
   const machineCb = useRef(onMachine); machineCb.current = onMachine;
-  const info = useRef({ answered: false, byMe: false, machine: false, ref: '', at: 0, rang: false });
+  const info = useRef({ answered: false, byMe: false, machine: false, ref: '', at: 0, rang: false, mic: '' });
   const level = useRef({ i: 0, o: 0 });
   // Dispatch's own ring until the contact picks up (the server turns the phone company's ring off)
   const ringStop = useRef<(() => void) | null>(null);
@@ -112,11 +112,14 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       const quick = !n.answered && !n.byMe && !n.rang && Date.now() - n.at < FAIL_MS;
       // Telnyx said why: the phone company refused this one number, so the connection is fine and reloading won't help
       // (Bradley, 2026-12-17: network_blocked on 5 of ~60 calls, from numbers that worked on other calls)
-      const blocked = quick && carrierRefused(c);
-      const failed = quick && !blocked;
+      // no microphone, no call: signing in again won't help, so the banner keeps saying what to fix. However long the
+      // browser's question was left open, the call never reached Telnyx (Tyreeque, 2026-12-30)
+      const mic = !n.answered && !n.byMe ? n.mic : '';
+      const blocked = quick && !mic && carrierRefused(c);
+      const failed = !!mic || (quick && !blocked);
       if (quick) console.info('Dispatch calling: call ended before ringing', c.cause, c.causeCode, c.sipCode, c.sipReason);
-      if (failed) { setSt(s => ({ ...s, error: 'The call didn’t go out. Reconnecting Dispatch calling: try one call in a few seconds.' })); reconnect.current(); }
-      ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, failed, blocked });
+      if (failed && !mic) { setSt(s => ({ ...s, error: 'The call didn’t go out. Reconnecting Dispatch calling: try one call in a few seconds.' })); reconnect.current(); }
+      ended.current({ answered: n.answered, byMe: n.byMe, machine: n.machine, auto: !!n.ref, failed, blocked, ...(mic ? { mic } : {}) });
       return;
     }
     if (c.state === 'active') {
@@ -151,7 +154,9 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
         c.on('telnyx.ready', () => { if (!stop) setSt(s => ({ ...s, status: 'ready', error: '' })); });
         // Telnyx wraps the real problem: { error, sessionId }. Most are a dropped connection the SDK fixes itself, so
         // say what happened and clear it once calling works again (Jovani, 2026-12-12: a stuck "had a problem" banner).
-        c.on('telnyx.error', (e) => { if (!stop) { setSt(s => ({ ...s, error: telnyxErrorText(e) })); reportTelnyx(e); } });
+        c.on('telnyx.error', (e) => { if (!stop) {
+          const mic = micProblem(e); if (mic && call.current) info.current.mic = mic.short;   // comes just before that call's end
+          setSt(s => ({ ...s, error: telnyxErrorText(e) })); reportTelnyx(e); } });
         // a dropped connection: say so and sign in again by itself, between calls
         c.on('telnyx.socket.close', () => {
           if (stop || cli.current !== c) return;
@@ -199,7 +204,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
       call.current = tc; muted.current = false;
       stopRing(); ringStop.current = startRingback(); if (audioEl.current) audioEl.current.muted = true;
       ringLimit.current = setTimeout(() => { if (call.current === tc && !info.current.answered) { stopRing(); void tc.hangup().catch(() => {}); } }, ref ? AUTO_RING_LIMIT_MS : RING_LIMIT_MS);
-      info.current = { answered: false, byMe: false, machine: false, ref, at: Date.now(), rang: false };
+      info.current = { answered: false, byMe: false, machine: false, ref, at: Date.now(), rang: false, mic: '' };
       setSt(s => ({ ...s, live: { phone: to, state: 'connecting', muted: false, incoming: false } }));
       return true;
     } catch (e) { setSt(s => ({ ...s, error: callErrorText(e) })); return false; }
@@ -228,7 +233,7 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
     }
     if (ring.current !== c) return;   // the caller gave up meanwhile
     ring.current = null; call.current = c; muted.current = false;
-    info.current = { answered: true, byMe: false, machine: false, ref: '', at: Date.now(), rang: true };
+    info.current = { answered: true, byMe: false, machine: false, ref: '', at: Date.now(), rang: true, mic: '' };
     setSt(s => ({ ...s, incoming: null, live: { phone: c.options.remoteCallerNumber ?? '', state: 'open', muted: false, incoming: true } }));
     void c.answer().catch(e => setSt(s => ({ ...s, error: callErrorText(e, 'Could not answer') })));
   }, []);
@@ -236,8 +241,20 @@ export function useTelnyx(on: boolean, onEnded: (end?: CallEnd) => void, onMachi
   return { ...st, level, ready: st.status === 'ready', onCall: () => !!call.current, start, hangup, mute, digits, answer, decline };
 }
 
+/** The computer has no usable microphone (Telnyx 42001-42003), so no call can start: what is wrong, and how to fix it.
+ *  Null for every other error. */
+export function micProblem(e: unknown, mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent)): { short: string; text: string } | null {
+  const code = Number(((e as { error?: { code?: number } } | null)?.error ?? e as { code?: number } | null)?.code);
+  if (code === 42001) return { short: 'Your microphone is blocked',
+    text: `Your microphone is blocked, so calls can't go out. Click the icon just left of the web address, set Microphone to Allow, then reload Dispatch. Still blocked? Open ${mac ? 'System Settings > Privacy & Security > Microphone and turn on your browser' : 'Windows Settings > Privacy & security > Microphone and turn on microphone access, also for desktop apps'}.` };
+  if (code === 42002) return { short: 'No microphone was found', text: "No microphone found, so calls can't go out. Plug in your headset, then reload Dispatch." };
+  if (code === 42003) return { short: "Your microphone couldn't start", text: "Your microphone couldn't start, so calls can't go out. Close other apps that use it (like Zoom), plug the headset in again, then reload Dispatch." };
+  return null;
+}
+
 /** Plain words for a Telnyx error event ({ error, sessionId }, or a bare error). */
 export function telnyxErrorText(e: unknown): string {
+  const mic = micProblem(e); if (mic) return mic.text;
   const inner = (e as { error?: unknown } | null)?.error ?? e;
   const msg = String((inner as { message?: string; description?: string } | null)?.message ?? (inner as { description?: string } | null)?.description ?? (typeof inner === 'string' ? inner : '')).trim();
   if (/websocket|socket|offline|network|connection/i.test(msg) || (typeof Event !== 'undefined' && inner instanceof Event))

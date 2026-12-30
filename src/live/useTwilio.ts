@@ -34,7 +34,9 @@ async function getToken(): Promise<string> {
  *  (George, 2026-12-14: Jovanni's auto-dial raced through his whole list marking every contact dialed). */
 export interface CallEnd { answered: boolean; byMe: boolean; machine: boolean; auto: boolean; failed?: boolean;
   /** the phone company refused this number (Telnyx network_blocked and the like): calling itself works (Bradley, 2026-12-17) */
-  blocked?: boolean }
+  blocked?: boolean;
+  /** the call never went out because the computer has no usable microphone: what is wrong, in a few words (Tyreeque, 2026-12-30) */
+  mic?: string }
 
 /** onEnded: the call hung up (either side), so the screen can stop the timer and log it. */
 /** onMachine: an auto-dial call reached a voicemail machine (Twilio's background check, a few seconds in). */

@@ -510,7 +510,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
     if (end?.failed) {
       callNow.current = null; setCall(null);
       if (autoRef.current) { autoRef.current = false; setAuto(false); setCountdown(null); }
-      d0.say(viaTelnyx ? 'That call didn’t go out, so it wasn’t counted. Auto-dial is off while Dispatch reconnects calling: try one call in a few seconds.' : 'That call didn’t go out, so it wasn’t counted. Auto-dial is off. Reload the page, then try one call.', 'warn');
+      d0.say(end.mic ? `${end.mic}, so that call didn’t go out and wasn’t counted. Auto-dial is off. The steps to fix it are at the top of the page.`
+        : viaTelnyx ? 'That call didn’t go out, so it wasn’t counted. Auto-dial is off while Dispatch reconnects calling: try one call in a few seconds.' : 'That call didn’t go out, so it wasn’t counted. Auto-dial is off. Reload the page, then try one call.', 'warn');
       return;
     }
     // the phone company refused this number: calling still works, so say so and (auto-dial) go on to the next one
