@@ -2162,3 +2162,24 @@ Two confirm what was there: a missing cease date doesn't hold the match, and "ne
 **Still open with George:** in graded years 1 to 3 he said no to matching on full face but not what to use instead, so the code is unchanged. Whether a changed amount needs a new bot check is also open and unchanged.
 
 **Checks at this head:** 2,354 tests, TypeScript and production build passed. Tests cover both answers, with an ordinary $195 sale and a client opt-out as controls. The new note uses the existing notice style and was checked in rendered markup, not in new screenshots. Before a release, remove the `git.deploymentEnabled` line from `vercel.json`. No merge, release or live data.
+
+## December 29, 2026 · T-045 corrected-head re-review PASS
+
+Codex independently re-reviewed the next corrected same-repo draft for [PR #89](https://github.com/ghuntailife-commits/trucker/pull/89). The original G1–G6 HOLD at `72fc0ff540c48fc9f04b22cb8b7af6945d524ff2` and the original entry at documentation commit `28a7508c602077de1ffa91f82be3db1d0ae8283d` were read. The designated head was confirmed as `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f` before review and again before recording. It is an open, same-repo draft targeting current `main` `ff16295012539b3e3a3458f876b6aeeec0b3884e`, and the PR is mergeable. Ancestry is confirmed: the head is 34 commits ahead of the held baseline with no commits behind; corrected head `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` is an ancestor. The accumulated branch history contains unrelated work, but the combined PR diff against current main is limited to the POS guide and its tests; unrelated files were excluded from the review.
+
+### Verdict · PASS — exact head `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`
+
+All six corrected findings pass on fictional records with offline mocked providers:
+
+1. **G1 · PASS.** Manually selecting Term with no confirmed term leaves unsupported term claims out; unmatched ADB leaves the full-match close out; example amounts stay out of the phone script. Reproduce with a manual Term/no-term policy or ADB amount below whole life, then inspect `scriptFor` output. Locations: `src/pos/guide/guide.ts`, `app/ui/posGuide.tsx`.
+2. **G2 · PASS.** `NTRC4FN` says four-year renewal and `NTRC10MN` says ten-year renewal; mixed/unknown terms ask for verification. An $80,000 conversion on $35,000 term moves only $35,000 and routes $45,000 to underwriting; no invalid combined total is spoken. Locations: `termTerms`, `conversionOf`, `scriptFor` in `src/pos/guide/guide.ts`.
+3. **G3 · PASS.** “Our system shows you approved” is absent in Every call and other views until that insured person is marked cleared; switching people resets the guide state. Locations: `briefText` in `src/pos/guide/guide.ts`, `app/ui/posGuide.tsx`, `src/pos/guide/text.json`.
+4. **G4 · PASS.** Expired/impossible/missing cease dates are held for verification and excluded from matches; graded payouts show the first-three-year schedule; ordinary whole life remains ungraded. Locations: `ceaseState`, `guidePeople`, `personal`/`scriptFor` in `src/pos/guide/guide.ts`.
+5. **G5 · PASS.** Age 14 with no DOB pauses for owner verification and does not invent a pricing age. Location: `ageEvidence` and `guidePeople` in `src/pos/guide/guide.ts`.
+6. **G6 · PASS.** Definite totals require a real monthly amount for every policy; annual/plan estimates remain prompts. `-12.50`, `-$12.50`, and `($12.50)` each fall back to `$54.38` monthly, with the `$114.60` addition and `$168.98` combined total verified. Locations: `src/pos/guide/guide.ts`, `src/pos/policy.ts`.
+
+Positive controls passed: WLR3FN remains on Check this plan even with a simulated saved rule; AD&D does not become ADB; opt-outs still suppress the guide; every-number DNC now keeps the script visible with a blocked-number warning while preserving the block; one-number DNC does not incorrectly suppress the guide; pricing remains correct; and #87 billing inheritance passed.
+
+Actually run on the exact head: `npm test` — **212/212 files, 2,354/2,354 tests passed**; `npm run typecheck` — passed; `npm run build` — passed with only existing autoprefixer warnings in `app/globals.css` and `app/ui/coachDesk.css`. The corrected POS review tests include client-rendered markup assertions, and the prior rendered evidence covers light/dark, 100%, simulated 67% and phone widths. No live session, external provider, live data/settings, messages, paid calls, deployment, merge or code edits were used. No current preview was available because branch deployment remains disabled; the new head makes no CSS changes and the rendered assertions passed.
+
+No new blocker or regression was found. George retains release authority.
