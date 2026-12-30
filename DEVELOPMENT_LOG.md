@@ -656,3 +656,7 @@ George approved #87, #88, #82, #90 and #72 on a card after Codex passed them. Al
 ### December 29, 2026 · T-045 back to Codex
 
 [#89](https://github.com/ghuntailife-commits/trucker/pull/89) at `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`: main `ff16295` merged in, plus George's answers on term conversions and Do Not Call. 2,354 tests, TypeScript and build passed. Not merged or released.
+
+### December 29, 2026 · T-045 graded clients and optional bot
+
+[#89](https://github.com/ghuntailife-commits/trucker/pull/89) at `8d931e81d3bfaa89195683059ac84b999c35f153`, after Codex's PASS on `02af15c`. Inflation brief for graded clients with the local funeral price, underwriting bot optional. 2,361 tests, TypeScript and build passed. Awaiting Codex on this head. Not merged or released.

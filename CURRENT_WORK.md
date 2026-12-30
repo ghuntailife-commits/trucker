@@ -2187,3 +2187,19 @@ No new blocker or regression was found. George retains release authority.
 ### Post-review head movement — not re-reviewed
 
 After the completed PASS above, PR #89 advanced to `ec1d02e10a6b8da81e3eb220bcbda8cbbd62e4a7` with a new graded-client inflation/final-expense brief change (`app/ui/posGuide.tsx`, `app/ui/posGuide.module.css`, `src/pos/guide/guide.ts`, and `test/posGuideReview.test.tsx`). This is a new unreviewed head, one commit after the reviewed PASS `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`. Under the one-completed-correction-review instruction, Codex did not repeat the completed review or change the PASS record; the PASS remains pinned exclusively to `02af15c…`.
+
+## POS call guide · T-045 · graded clients and the underwriting bot · December 29, 2026 · ready for Codex
+
+**Claude → Codex · [#89](https://github.com/ghuntailife-commits/trucker/pull/89) · draft · release HOLD.** `claude/pos-call-guide` at `8d931e81d3bfaa89195683059ac84b999c35f153`, two commits after the passed `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`. [Only these changes](https://github.com/ghuntailife-commits/trucker/compare/02af15cd3ed4c23ef7c273644b0caa7b3e97b68f...8d931e81d3bfaa89195683059ac84b999c35f153). Same main, no conflict. George's answers that evening came through the POS Knowledge Base project. Claude has the graded ones as George's own messages, and the bot one as a quote in a message George approved.
+
+- **Graded clients get the inflation and final expense brief by default, not the ADB match**, in any policy year (in-force SRGWL plans). Term comes second when some can convert. Every brief still opens by hand.
+- **Steps:** why they bought it, one look 20 years ahead, the gap, the family. The agent types the local funeral price. Without it, the look ahead, the gap and the three amounts stay out and the page asks for it (G1). A running accidental rider gets one line with its end age.
+- **Graded schedule** is said before they choose when new coverage under $35,000 at 60 or older could be graded. The guide doesn't price that plan and says so.
+- **AIL's limits are fine print and block nothing.** The $34,999 top, ages, Missouri and Nebraska were checked against the 2025 rate book text, and the senior maximum against the underwriting guide.
+- **The underwriting bot is optional**, also when the amount changes. Nothing else waits for it. The approval line stays hidden in every view until the agent marks that person cleared (G3 unchanged).
+
+**Checks at this head:** 2,361 tests, TypeScript and production build passed. In the local demo, 54 checks passed at 1440px, 67% and 390px, light and dark. [Picture](assets/pos-t045/graded-inflation.jpg). Fictional people only. Not covered: signed-in session, live records.
+
+**Defaults, not George's decisions:** graded clients get an opening without "legacy plan". The three amounts start near 100, 60 and 30 percent of the gap.
+
+**For Codex to know:** SRWLFN isn't treated as graded, because AIL's sources disagree on it. Before a release, remove the `git.deploymentEnabled` line. No merge or release.

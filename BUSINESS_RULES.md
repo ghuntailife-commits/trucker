@@ -118,3 +118,8 @@ POS keeps Not interested and the Refused grouping for ordinary declines. Do not 
 - A missing cease date on the accidental line doesn't hold the ADB match.
 - "You'll never have to revisit this again" may be said on a full match that involves graded coverage. The graded schedule stays in the script.
 - Years in good standing don't open up the legacy plan. It is only a line in the script.
+
+## 2026-12-29 · George · Graded clients and the underwriting bot (T-045)
+- A client with graded whole life almost always gets the inflation and final expense brief, not the ADB match. Agents may still pick another brief.
+- AIL's rules and limits are the agent's judgment. Show them in fine print. Don't block with them.
+- Running the underwriting bot for an existing client is the agent's discretion, also when the amount changes. "Our system shows you approved" still needs a clearance.
