@@ -1,5 +1,5 @@
 // A made-up Dispatch for texting tests: a database that can fail, both carriers with their own logs, the real webhooks and
-// the real send. Fictional numbers; nothing leaves the machine. Used by textChronology, carrierLog and twilioRetry tests.
+// the real send. Fictional numbers; nothing leaves the machine. Used by textChronology, lastLook and twilioRetry tests.
 export const THEM = '+18045550999', TW = '+13295550100', TX = '+18045550200';
 type Row = Record<string, unknown>;
 export type InLog = { sid: string; body: unknown; direction?: string; from?: string; date_created?: string; date_sent?: string };

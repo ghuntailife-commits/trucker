@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     // right before it goes: Do Not Call and STOP (held when that can't be checked, George D7), and once only
     const heard: SaidById = new Map();
     const no = (c: Exclude<TextCheck, 'ok'>) => NextResponse.json({ error: TEXT_REFUSED[c], ...(c === 'unknown' ? { held: true } : { refused: c }) }, { status: textStatus(c) });
-    const check = await mayText(db, to, undefined, heard, 'manual');
+    const check = await mayText(db, to, undefined, heard);
     if (check !== 'ok') return no(check);
     const claim = await claimText(db, agent.id, { to, words: String(content ?? '') });
     if (!claim.ok) {

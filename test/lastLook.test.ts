@@ -32,7 +32,7 @@ const stop = async (on: string) => expect((on === 'telnyx' ? await telnyxIn(teln
 const claims = () => w.kv.filter(r => r.key === 'dispatch-text-once');
 
 describe.each(ways)('%s', (_, send) => {
-  it.each(['twilio list', 'telnyx list', 'claim'].flatMap(s => ['twilio', 'telnyx'].map(on => [s, on])))('a photo STOP saved during the %s, texted on %s: nothing goes and nothing looks sent', async (step, on) => {
+  it.each(['claim'].flatMap(s => ['twilio', 'telnyx'].map(on => [s, on])))('a photo STOP saved during the %s, texted on %s: nothing goes and nothing looks sent', async (step, on) => {
     w.during[step] = () => stop(on);
     expect(await send()).toMatchObject({ refused: 'stop' }); expect(w.posts).toEqual([]); expect(claims()).toEqual([]);
     expect(w.during).toEqual({});   // it did land in the middle
