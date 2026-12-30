@@ -30,6 +30,11 @@ it('omits ambiguous household numbers and moved slots',()=>{
  expect(bookings([first,result],[c,{...c,id:'b'}],range,TZ).rows[0].phone).toBe('');
  expect(bookings([first,result],[{...c,notes:c.notes+' | Appointment moved to 3 PM'}],range,TZ).rows[0].start).toBeUndefined();
 });
+it('omits a number that is also saved on someone in a POS household',()=>{
+ const pos={...c,id:'p',list:'POS',phone:'2025550188',backup:'',pos:{policies:[],people:[{id:'1',name:'A',roles:[],numbers:[{id:'n',num:first.phone,label:'Mobile'}]}]}};
+ expect(bookings([first,result],[c],range,TZ).rows[0].phone).toBe(first.phone);
+ expect(bookings([first,result],[c,pos],range,TZ).rows[0].phone).toBe('');
+});
 it('links delayed transcripts by call id and limits analysis to the booking conversation',()=>{
  const a=analyze([b],[call,call,tx])[0];
  expect(a.duration).toBe(180);

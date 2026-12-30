@@ -4,6 +4,7 @@ import type {Range} from '../../src/reports/results';
 import {analyze,bookings,comparisons,textCoverage,tally,type Sample,type Evidence,type Booking} from '../../src/reports/showPatterns';
 import {LIVE} from '../../src/live/supabase';
 import {showEvidence} from '../../src/live/showEvidence';
+import { ShowInsights, exampleDialogue } from './showInsights';
 import s from './showPatterns.module.css';
 
 const percent=(n:number|null)=>n==null?'—':Math.round(n*100)+'%';
@@ -17,11 +18,11 @@ function Rate({rows}:{rows:ReturnType<typeof tally>}){
 function examples(){
   const rows:Booking[]=[],evidence:Evidence[]=[];
   for(let i=0;i<96;i++){
-    const phone=String(2025550100+i),booked=10000000,start=booked+14400000;
-    const yes=i%3===0, long=i%4===0;
-    rows.push({phone,booked,start,shown:(i*37%101)<(yes?80:48),resolved:start+600000,note:i%5?'':'Mark your calendar'});
+    const phone=String(2025550100+i),booked=10000000,start=booked+(i%7<4?4:36)*3600000;
+    const yes=i%3===0;
+    rows.push({contactId:phone,phone,booked,start,shown:(i*37%101)<(yes?80:48),resolved:start+600000,note:i%5?'':'Mark your calendar'});
     evidence.push({phone,at:booked,id:'c'+i,type:'call',seconds:[360,52,117,225][i%4],call:phone});
-    evidence.push({phone,at:booked,id:'t'+i,type:'transcript',call:phone,text:(long?'How was your day? Will kit and discount card. ':'Union benefits. ')+(i%2?'Can I count on you at 6 pm?':'Join via Zoom.')});
+    evidence.push({phone,at:booked,id:'t'+i,type:'transcript',call:phone,text:exampleDialogue(i).lines.join('\n')});
     if(i%5)evidence.push({phone,at:start-3600000,id:'o'+i,type:'out',automatic:i%2===0,text:'Appointment reminder'});
     if(yes)evidence.push({phone,at:start-3500000,id:'i'+i,type:'in',text:'Yes'});
   }
@@ -67,6 +68,7 @@ export function ShowPatterns({agent,log,contacts,range,tz}:{agent:string;log:Log
     </section>
     <div className={s.cover}>{[['Matched outcomes',total.n],['Timed calls',count(r=>r.duration!=null)],['Transcripts',count(r=>r.transcript)],['Call notes',count(r=>r.note)],['Text windows',count(r=>!!r.messages)]].map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
     {!demo&&<small>{cohort.unmatched} unmatched outcome records excluded · {cohort.ambiguous} bookings without a unique phone match excluded from phone matching.</small>}
+    <ShowInsights key={agent+":"+range.from+":"+range.to} agent={agent} samples={loaded.samples[0]} />
     <div className={s.pair}>
     <Breakdown rows={rows} label="Booking call length" bands={[
       ['Under 1 minute',r=>r.duration!=null&&r.duration<60],['1 to <3 minutes',r=>r.duration!=null&&r.duration>=60&&r.duration<180],

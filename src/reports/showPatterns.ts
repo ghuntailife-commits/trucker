@@ -1,7 +1,7 @@
 import type { Contact, LogEvent } from '../rules/types';
 import {parseState} from '../contacts/states';
 import { tagKind } from '../rules/tags';
-import { digits10 } from '../contacts/phones';
+import { digits10,phonesIn } from '../contacts/phones';
 import { apptTimesInNotes } from '../calendar/events';
 import { md, DAY_MS } from '../rules/time';
 import { realBookings, type Range } from './results';
@@ -12,31 +12,95 @@ export interface Evidence {
   automatic?:boolean; call?:string; seconds?:number; text?:string; note?:string;
 }
 export interface Booking {
-  contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
+  logIndex?:number; contactId?:string; booked:number; resolved:number; shown:boolean; phone:string; start?:number; note:string;
 }
 const minute=60000;
 export function truckerList(name:string){
   return /^truckers?$/i.test((name||'').trim())||!!parseState(name);
 }
-export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
-  const owners=new Map<string,Set<string>>(), notes=new Map<string,string>();
-  // Check ownership across all lists before narrowing the report. A shared
-  // number must never import a POS or Hardcards transcript into this cohort.
-  const excludedNumbers=new Set<string>(), excludedContacts=new Set<string>();
-  function mark(phone:string,id:string,allowed:boolean){
-    const n=digits10(phone);
+/** The numbers in one phone field, however it was typed. Falls back to the last ten digits, as the rest of the app reads it. */
+export const numbersIn=(x:string)=>{const ns=phonesIn(x),d=digits10(x);return ns.length?ns:d.length===10?[d]:[]};
+/** The same field, for someone who must stay out: also the number under an extension typed straight onto it. */
+export const keepOut=(x:string)=>[...new Set([...numbersIn(x),...phonesIn(x,true)])];
+/** Every number saved anywhere on a contact: main, backup, spouse, and for a POS household everyone on it, the numbers
+ *  on its policies and its referrals. Numbers marked wrong still count, because they still tie a call to that household. */
+export function numbersOf(c:Contact,read=numbersIn){
+  const all=[c.phone,c.backup,c.spouse?.phone,
+    ...(c.pos?.people??[]).flatMap(p=>(p.numbers??[]).map(n=>n.num)),
+    ...(c.pos?.policies??[]).flatMap(p=>[p.home,p.mobile]),
+    ...(c.pos?.service?.referrals??[]).map(r=>r.phone)];
+  return [...new Set(all.flatMap(x=>read(x??'')))];
+}
+export const truckerContact=(c:Contact)=>truckerList(c.list)&&!c.pos;
+const traces=new WeakMap<Contact,string[]>();
+// "Policy number 202-555-0114" and "policy 2025550114" are policy numbers. Broken up like a phone number, it takes the word
+// "number" to say so: "policy (202) 555-0114" may well be a phone. Labels that could mean a person ("ref", "member") don't count.
+const LABEL='\\b(?:policy|pol|certificate|cert|claim|account|acct)\\b\\.?\\s*',NUMBER='(?:(?:numbers?|num|nos?|nbr|id)\\b\\.?|#)';
+const LABELED=new RegExp(LABEL+'(?:'+NUMBER+'(?:\\s*(?:is|was))?\\s*[:#=-]*\\s*\\+?[a-z]{0,3}[\\s-]?\\(?\\d{3}\\)?[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{4}|(?:'+NUMBER+')?\\s*[:#=-]*\\s*[a-z]{0,3}\\d{8,})(?!\\d)','gi');
+const ID_FIELD=/^(?:id|assocOf|(?:policy|certificate|cert|claim|account|acct)[\s_]*(?:number|num|no|id|#)s?\.?)$/i;
+// When something happened, as a plain number. A date in seconds has ten digits too. Written with breaks it is still read.
+const WHEN=/(?:^|[a-z]_?)(?:At|_at|Time|_time|Timestamp|_timestamp|Date|_date|Until|_until)$|^(?:at|ts|time|timestamp|date|until|created|updated|modified)$/;
+/** Every phone number written anywhere in a contact's record: numbers it had before, notes, referrals, and fields added
+ *  later. Used for contacts that must stay out, where one number too many is safe and one too few is not. Record ids and
+ *  policy numbers are not phone numbers, even with ten digits. */
+export function traceNumbers(c:Contact){
+  const had=traces.get(c);
+  if(had)return had;
+  const policies=new Set((c.pos?.policies??[]).flatMap(p=>[p.policyNumber,p.assocOf]).map(x=>String(x??'').replace(/\D/g,'')).filter(x=>x.length>=10));
+  const out=new Set<string>();
+  const walk=(v:unknown,key=''):void=>{
+    if(typeof v==='string'||typeof v==='number'){
+      if(ID_FIELD.test(key)||(WHEN.test(key)&&/^\s*\d+(?:\.\d+)?\s*$/.test(String(v))))return;
+      // A policy number is saved without breaks, so "202-555-0114" still counts even if it matches one.
+      const text=String(v).replace(/\s+/g,' ').replace(LABELED,' | ').replace(/\d{10,}/g,d=>policies.has(d)?'|':d);
+      for(const n of phonesIn(text))out.add(n);
+    }else if(Array.isArray(v))for(const x of v)walk(x,key);
+    else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){walk(k);walk(x,k)}
+  };
+  walk(c);
+  const all=[...new Set([...numbersOf(c,keepOut),...out])];
+  traces.set(c,all);
+  return all;
+}
+/** Who holds each number, across every list. A number is safe only when one Truckers contact holds it.
+ *  The browser report and the AI review route both use this, so they can't drift apart. The server also passes in the
+ *  team's other contacts outside Truckers lists, and numbers once worked from one (past), which an agent's own screen
+ *  can't see. */
+export function numberScope(log:LogEvent[],contacts:Contact[],elsewhere:Contact[]=[],past:Iterable<string>=[]){
+  const owners=new Map<string,Set<string>>(),excludedNumbers=new Set<string>(past),excludedContacts=new Set<string>(),now=new Map<string,Set<string>>();
+  function mark(n:string,id:string,allowed:boolean){
     if(n.length!==10)return;
     if(!allowed)excludedNumbers.add(n);
     if(!owners.has(n))owners.set(n,new Set());
     owners.get(n)!.add(id);
   }
   for(const c of contacts){
-    const allowed=truckerList(c.list)&&!c.pos;
+    const allowed=truckerContact(c),numbers=allowed?numbersOf(c):traceNumbers(c);
     if(!allowed)excludedContacts.add(c.id);
-    mark(c.phone,c.id,allowed);mark(c.backup,c.id,allowed);
-    notes.set(c.id,c.notes||'');
+    else now.set(c.id,new Set(numbers));
+    for(const n of numbers)mark(n,c.id,allowed);
   }
-  for(const e of log) mark(e.phone,e.contactId,truckerList(e.list));
+  for(const c of elsewhere)if(!truckerContact(c))for(const n of traceNumbers(c))excludedNumbers.add(n);
+  for(const e of log){const ok=truckerList(e.list);for(const n of (ok?numbersIn:keepOut)(e.phone??''))mark(n,e.contactId,ok)}
+  return {excludedContacts,unique:(phone:string)=>phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1,
+    /** This agent still has the contact, on a Truckers list, with this number. */
+    holds:(id:string,phone:string)=>!!now.get(id)?.has(phone)};
+}
+export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:string){
+  // Check ownership across all lists before narrowing the report. A shared
+  // number must never import a POS or Hardcards transcript into this cohort.
+  const {excludedContacts,unique:uniqueNumber}=numberScope(log,contacts);
+  const notes=new Map(contacts.map(c=>[c.id,c.notes||'']));
+  // Same UTC-month partitions and order as live/parts.split. The server
+  // rechecks the actual row before sending any transcript to the model.
+  const indices=new Map<LogEvent,number>(),sizes=new Map<string,number>();
+  for(const e of log){
+    if(!Number.isFinite(e.at))continue;
+    const month=new Date(e.at).toISOString().slice(0,7);
+    const i=sizes.get(month)??0;
+    sizes.set(month,i+1);
+    if(e.kind==='Tag'&&tagKind(e.tag)==='scheduled')indices.set(e,i);
+  }
   const scheduled=realBookings(log), presented=realPresentations(log);
   const pending=new Map<string,LogEvent>(), rows:Booking[]=[];
   let unmatched=0,ambiguous=0;
@@ -56,7 +120,7 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     if(e.at<range.from || e.at>=range.to)continue;
     if(!b||e.at<=b.at||e.at-b.at>45*DAY_MS){unmatched++;continue}
     const phone=digits10(b.phone);
-    const unique=phone.length===10&&!excludedNumbers.has(phone)&&owners.get(phone)?.size===1;
+    const unique=uniqueNumber(phone);
     if(!unique)ambiguous++;
     const lines=(notes.get(id)||'').split(' | ');
     const entries=lines.filter(l=>l.startsWith(md(b.at,tz)+': Scheduled '));
@@ -66,7 +130,7 @@ export function bookings(log:LogEvent[], contacts:Contact[], range:Range, tz:str
     const moved=lines.some(l=>/appointment moved|moved in google calendar/i.test(l));
     // The one-hour early-entry bound is enforced above. Allow three days for late reporting.
     const start=!moved&&starts.length===1&&e.at-starts[0]<=3*DAY_MS?starts[0]:undefined;
-    rows.push({contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
+    rows.push({logIndex:indices.get(b),contactId:id,booked:b.at,resolved:e.at,shown,phone:unique?phone:'',start,
       note:starts.length===1?original.split(' - ').slice(1).join(' - '):''});
   }
   return {rows,unmatched,ambiguous};
@@ -88,7 +152,7 @@ const signals=[
   ['Join instructions',/zoom|google meet|click (?:on )?the link|join (?:the|our) meeting/i],
   ['Rapport question',/how (?:are you|is your|was your|long have you|long (?:did|do) you)|how.s (?:your|the)|what do you do for fun/i]
 ] as const;
-export type Sample={shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
+export type Sample={source?:{booked?:number;logIndex?:number;id:string;lines:string[];contact?:string;delay?:number};shown:boolean; transcript:boolean; note:boolean; duration?:number; topics?:number; cues:Record<string,boolean>; messages?:Record<string,boolean>};
 const reminder=/\b(remind(?:er|ing)?|appointment|meeting|zoom|google meet|checking in for|scheduled for|confirm(?:ing)? (?:your|our|the))\b/i;
 const affirmative=/^(?:y|yes|yep|yeah|confirmed|confirm|sounds good|see you then|i.ll be there|that works)(?:[.! ,👍✅]+)?$/i;
 export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=false){
@@ -112,6 +176,7 @@ export function analyze(rows:Booking[], evidence:Evidence[], transcriptOnly=fals
     const note=[b.note,tx?.note,call?.note].filter(Boolean).join(' ');
     const text=[tx?.text,transcriptOnly?'':note].filter(Boolean).join('\n').trim();
     const sample:Sample={shown:b.shown,transcript:!!tx?.text,note:!!note,cues:{}};
+    if(tx?.text)sample.source={booked:b.booked,logIndex:b.logIndex,id:tx.id,lines:tx.text.split('\n'),contact:b.contactId,delay:b.start?(b.start-b.booked)/minute:undefined};
     if(call?.seconds && call.seconds>0)sample.duration=call.seconds;
     if(text){
       sample.topics=0;
