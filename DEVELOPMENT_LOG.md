@@ -664,3 +664,7 @@ George approved #87, #88, #82, #90 and #72 on a card after Codex passed them. Al
 ## 2026-12-30 · Texting follow-up and library states · Claude
 
 #71 (d44d563), #86 (c5f6bbe) and [#93](https://github.com/ghuntailife-commits/trucker/pull/93) (ff16295) went live on December 29 through George's GitHub account. #93 lets hand-sent texts go when carrier history is incomplete. Reminders and connector sends still need it, and whether they go out is not yet confirmed. [#95](https://github.com/ghuntailife-commits/trucker/pull/95) (61fca31, T-052) limits the contact library to the picked agent's licensed states. George approved it on a card, without a Codex review.
+
+### December 30, 2026 · Automatic reminders · Claude
+
+Reminders were held from #71's release until [#96](https://github.com/ghuntailife-commits/trucker/pull/96) (c21b65f). They now follow #93's rule for hand-sent texts. George approved it on a card, before a Codex review. The cause of the failing live carrier check is still open.
