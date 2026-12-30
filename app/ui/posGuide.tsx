@@ -42,10 +42,12 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
   const fits = briefsFor(p), gap = gapOf(p);
   const [chosen, choose] = useState<BriefId | null>(null), [view, setView] = useState<'script' | 'brief' | 'every'>('script');
   const [amounts, setAmounts] = useState(['', '', '']), [tob, setTob] = useState<boolean | null>(null);
+  const [funeralText, setFuneral] = useState('');
   const [cleared, setCleared] = useState(false), [pickedAt, setPicked] = useState<number | null>(null);
   const brief = chosen ?? fits[0] ?? 'full';
+  const final = brief === 'inflation' && p.senior, funeral = final ? num(funeralText) || null : null;
   // Gold starts at the full match, and a graded client's three amounts at the shortfall. Typing over one is remembered.
-  const start = brief === 'adb' && gap ? [gap] : brief === 'inflation' ? offersFor(p) : [];
+  const start = brief === 'adb' && gap ? [gap] : brief === 'inflation' ? offersFor(p, funeral) : [];
   const adds = amounts.map((a, i) => (a ? num(a) : start[i] ?? 0));
   // A conversion can't be larger than the term that moves. The rest is new coverage, so it is never part of the price.
   const splits = adds.map(a => (brief === 'term' ? conversionOf(p, a) : { moves: a, extra: 0 }));
@@ -53,7 +55,7 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
   const good = prices.map(x => (x && 'monthly' in x ? x : null));
   const got = pickedAt == null ? null : good[pickedAt], extra = pickedAt == null ? 0 : splits[pickedAt].extra;
   const child = p.age == null && saidAge.length > 1 && Number(saidAge) < 18, noTerm = brief === 'term' && !p.converts;
-  const script = scriptFor(p, brief, agent, { cleared, picked: got && { amount: got.amount + extra, monthly: got.monthly }, prices: good.flatMap(x => (x ? [x.monthly] : [])) });
+  const script = scriptFor(p, brief, agent, { cleared, funeral, picked: got && { amount: got.amount + extra, monthly: got.monthly }, prices: good.flatMap(x => (x ? [x.monthly] : [])) });
   const pickBrief = (b: BriefId) => { choose(b); setAmounts(['', '', '']); setPicked(null); };
   const need = [age == null && 'age', !sex && 'gender', tob == null && 'tobacco use'].filter(Boolean) as string[];
   return <>
@@ -66,6 +68,7 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
     <div className={s.options}>
       <div className={s.optHead}><h4>{brief === 'term' ? 'Amount to move to whole life' : 'Whole life to add'}</h4>
         <div className={s.asks}>
+          {final && <label className={`${s.age} ${s.price}`}>Local funeral price <input inputMode="numeric" placeholder="$" value={funeralText} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setFuneral(v ? Number(v).toLocaleString('en-US') : ''); setPicked(null); }} /></label>}
           {p.age == null && <label className={s.age}>Age <input inputMode="numeric" value={saidAge} onChange={e => setSaidAge(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>}
           {!p.sex && <span className={s.seg} role="group" aria-label="Gender">{(['F', 'M'] as const).map(x => <button type="button" key={x} aria-pressed={saidSex === x} onClick={() => setSaidSex(x)}>{x === 'F' ? 'Female' : 'Male'}</button>)}</span>}
           <span className={s.seg} role="group" aria-label="Tobacco use">{[false, true].map(t => <button type="button" key={String(t)} aria-pressed={tob === t} onClick={() => setTob(t)}>{t ? 'Tobacco' : 'No tobacco'}</button>)}</span></div></div>
@@ -106,10 +109,10 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
     </> : view === 'brief' ? <>
       {showsExample(brief, p) && <p className={s.check} role="note"><b>Teaching example.</b> The amounts and coverage below aren’t {p.first}’s. Use it to study, not to read out.</p>}
       {p.graded && <p className={s.check} role="note"><b>Graded plan on file.</b> {GRADED_NOTE}</p>}
-      <Text blocks={briefText(brief, p)} />
+      <Text blocks={briefText(brief, p, cleared, funeral)} />
       {brief === 'adb' && <details className={s.more}><summary>Longer way to teach the match</summary><Text blocks={briefText('adbLong', p)} /></details>}
     </> : <><Text blocks={briefText('everyCall', p, cleared)} /><Text blocks={briefText('everyObjections', p)} /></>}
-    {brief === 'inflation' && p.senior && <p className={s.fine}>{FINE_PRINT}</p>}
+    {final && <div className={s.fine}>{FINE_PRINT.map(x => <p key={x}>{x}</p>)}</div>}
   </>;
 }
 

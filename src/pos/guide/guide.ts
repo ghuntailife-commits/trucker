@@ -20,7 +20,7 @@ export const BRIEF_NAME: Record<BriefId, string> = { term: 'Term', adb: 'ADB mat
 export const GUIDE = {
   briefOrder: ['term', 'adb', 'inflation', 'paidup'] as BriefId[],
   openingOrder: ['birthday', 'years', 'legacy', 'plain'] as const,
-  /** the funeral example for a graded client: today, and in 20 years by the Inflation brief's own table */ funeralNow: 15_000, funeralLater: 26_600,
+  /** prices 20 years ahead, from the Inflation brief: about 77 percent more */ inflation20: 1.77,
   birthdayDays: 60, yearStep: 5, inflationUnder: 30_000, nextMorningFrom: 120,
 };
 type Opening = (typeof GUIDE.openingOrder)[number];
@@ -279,30 +279,42 @@ export function priceFor(age: number, sex: Sex, tobacco: boolean, amount: number
 }
 
 // ---- The script ------------------------------------------------------------------------------------------------
-export interface ScriptState { /** the underwriting bot cleared this client */ cleared: boolean; /** price of the option they picked */ picked: { amount: number; monthly: number } | null; /** every option's price */ prices: number[] }
+export interface ScriptState { /** the underwriting bot cleared this client */ cleared: boolean; /** price of the option they picked */ picked: { amount: number; monthly: number } | null; /** every option's price */ prices: number[]; /** what a funeral costs locally, typed by the agent */ funeral?: number | null }
 export interface Script { lines: Line[]; ask: string[] }
 
 /** A brief's own steps, as script lines. */
-const steps = (id: BriefId, p?: Person): string[][] => {
-  if (id === 'inflation' && p?.senior) return finalExpense(p); const b = T[id].find(x => 'table' in x && x.table[0][0] === 'Step'); return b && 'table' in b ? b.table.slice(1) : []; };
+const steps = (id: BriefId, p?: Person, funeral?: number | null): string[][] => {
+  if (id === 'inflation' && p?.senior) return finalExpense(p, funeral);
+  const b = T[id].find(x => 'table' in x && x.table[0][0] === 'Step'); return b && 'table' in b ? b.table.slice(1) : [];
+};
 
-/** How far a graded client's whole life falls short of the funeral example in 20 years. By then a graded plan pays in full. */
-export const shortBy = (p: Person) => (p.senior && !p.check.length && p.wl < GUIDE.funeralLater ? GUIDE.funeralLater - p.wl : null);
+/** A funeral's price in 20 years, rounded the way the brief's own table is. */
+export const funeralLater = (now: number) => Math.round(now * GUIDE.inflation20 / 100) * 100;
+/** How far a graded client's whole life falls short of a local funeral in 20 years. By then a graded plan pays in full. Null until the
+ *  agent enters the local price: no example amount ever stands in for it. */
+export const shortBy = (p: Person, funeral?: number | null) => (p.senior && !p.check.length && funeral && funeralLater(funeral) > p.wl ? funeralLater(funeral) - p.wl : null);
 /** Three amounts to start from: about all of the shortfall, 60 percent and 30 percent. The agent can type over them. */
-export const offersFor = (p: Person) => { const gap = shortBy(p); return gap == null || gap < 1000 ? [] : [1, .6, .3].map(x => Math.max(1000, Math.round(Math.floor(gap / 1000) * x) * 1000)); };
+export const offersFor = (p: Person, funeral?: number | null) => { const gap = shortBy(p, funeral); return gap == null || gap < 1000 ? [] : [1, .6, .3].map(x => Math.max(1000, Math.round(Math.floor(gap / 1000) * x) * 1000)); };
 /** The inflation brief as George wants it run for a graded client: why they bought it, one look 20 years ahead, the gap, the family. */
-function finalExpense(p: Person): string[][] {
-  const gap = shortBy(p), later = cash(GUIDE.funeralLater), t = T.inflation.find(x => 'table' in x && x.table[0][0] === 'Step') as { table: string[][] };
+function finalExpense(p: Person, funeral?: number | null): string[][] {
+  const gap = shortBy(p, funeral), $ = (n: number | null | undefined) => (n ? cash(n) : '$___'), t = T.inflation.find(x => 'table' in x && x.table[0][0] === 'Step') as { table: string[][] };
   return [
     t.table.find(r => r[0] === 'Motive')!,
-    ['Look ahead', `“If prices keep rising the way they have, a funeral that costs ${cash(GUIDE.funeralNow)} today would be about ${later} in 20 years.” [An example. Use your local price if you have it.]`],
-    ...(gap == null ? [] : [['Show the gap', `“You did an amazing job getting this started. With the ${cash(p.wl)} you have now, your family would be about ${cash(gap)} short by then.”`]]),
-    ...(p.adb && !p.check.length ? [['Accidental', `“The other ${cash(p.adb)} you have is accidental. It only pays for an accident, and ${p.ceaseAge == null ? 'it doesn’t last for life' : `it ends at ${p.ceaseAge}`}.”`]] : []),
+    ['Look ahead', `“A funeral that costs ${$(funeral)} today would be about ${$(funeral && funeralLater(funeral))} in 20 years, if prices keep rising the way they have.”`],
+    ['Show the gap', `“You have ${$(p.check.length ? null : p.wl)} now, so your family would be about ${$(gap)} short.”`],
+    ...(p.adb && !p.check.length ? [['Accidental', `“You also have ${cash(p.adb)} that only pays for an accident${p.ceaseAge == null ? '' : `, and it ends at ${p.ceaseAge}`}.”`]] : []),
     ['Bring it back to family', '“This way your kids get to grieve instead of figuring out who’s paying.”'],
   ];
 }
-/** AIL's own limits for a graded client. For the agent's judgment: nothing is blocked by them. */
-export const FINE_PRINT = 'AIL’s rules, for your judgment: someone already at the maximum on a senior plan isn’t eligible for more of it. At 60 or older, new coverage under $35,000 is a senior graded plan with its own three-year schedule. Prices ahead are an estimate, not a promise.';
+/** New coverage that would itself be graded: say so before they choose. */
+const BUILDS_UP = '“This one builds up. It pays 25 percent in the first year, 50 in the second, 75 in the third, and the full amount from the fourth year on.”';
+/** AIL's own limits for a graded client (2025 rate book and underwriting guide). The agent weighs them: nothing is blocked by them. */
+export const FINE_PRINT = [
+  'AIL’s rules, for you to weigh.',
+  'AIL doesn’t accept a new senior application when the client’s senior plan is at its maximum benefit. The top amount for senior graded is $34,999.',
+  'At 60 or older, senior graded is the only whole life plan under $35,000. New graded coverage starts its own 25, 50 and 75 percent years. A current one in its first three years also pays only part today.',
+  'New graded coverage is for ages 60 to 80 without tobacco and 60 to 75 with it, and 75 at most in Missouri and Nebraska. It isn’t sold in MA, MN, NH, NJ, NC, PA, WA or WV. Approval isn’t guaranteed.',
+];
 
 /** Steps that state something about this client's policy, left out until the record supports it. */
 function needs(brief: BriefId, part: string, p: Person): boolean {
@@ -347,7 +359,7 @@ export function scriptFor(p: Person, brief: BriefId, agent: string, st: ScriptSt
     if (p.graded) ask.push(`Check the schedule in the issued graded policy${p.graded.year == null ? ', and its issue date, then tell them which year it is in' : ' before you quote what it pays now'}.`);
     if (p.maybeGraded) ask.push('Check whether the senior plan is graded before you say what it pays now. AIL’s sources disagree on it.');
     for (const x of ['401(k)', 'Paint the picture', 'What they miss']) if (x !== '401(k)' || v.whole_life) put(x, row(x)); // that line describes the whole life they have
-  } else for (const [part, say] of steps(brief, p)) if (!needs(brief, part, p)) put(part, part === 'What stays behind' ? staysBehind(accident, p.waiver) : personal(say, brief, p));
+  } else for (const [part, say] of steps(brief, p, st.funeral)) if (!needs(brief, part, p) && !(p.senior && brief === 'inflation' && say.includes('$___'))) put(part, part === 'What stays behind' ? staysBehind(accident, p.waiver) : personal(say, brief, p));
   if (brief === 'term') {
     if (!p.term) ask.push(`No term is confirmed on ${p.first}’s policies. The term lines stay out of the script. You can still read the Term brief.`);
     else if (p.mayRenew && p.renews == null) ask.push('The term lines renew at different times, or it isn’t known when. Check the policy before you say how often it renews.');
@@ -355,15 +367,20 @@ export function scriptFor(p: Person, brief: BriefId, agent: string, st: ScriptSt
     if (!p.converts) { put('Family', row('Family')); return { lines, ask }; } // nothing confirmed to move, so no options to offer
     if (p.converts < p.term) ask.push(`Only ${cash(p.converts)} of the ${cash(p.term)} looks convertible. Check page 3 or 3A for the rest.`);
   }
-  if (brief === 'inflation' && p.senior && sure && shortBy(p) == null) ask.push('Their whole life already covers the funeral example. Use your local price to see if there is still a gap.');
+  if (brief === 'inflation' && p.senior) {
+    if (!st.funeral) ask.push('Enter what a funeral costs locally to get the look ahead, the gap and three amounts.');
+    else if (sure && shortBy(p, st.funeral) == null) ask.push('Their whole life already covers that funeral in 20 years. There is no gap to show.');
+  }
   if ((brief === 'inflation' || brief === 'paidup') && !(sure && p.wl)) ask.push('Confirm the whole life amount before you talk about what they have or what they’d keep.');
   else if (brief === 'paidup' && !p.stillPaying) ask.push('This policy is already paid up. There is no payment to stop.');
   else if (brief === 'paidup' && p.endsAt65) ask.push('This plan is paid up at 65 and keeps its full amount. The lines about stopping payments stay out.');
   if (brief !== 'term') {
     put('Health', row('Health'));
-    if (st.cleared) put('After health', row('After health').replace(/^\[.*?\] /, '')); else ask.push('Run the underwriting bot after the health questions. The “approved” line shows once you mark them cleared.');
+    if (st.cleared) put('After health', row('After health').replace(/^\[.*?\] /, '')); else ask.push('The underwriting bot is optional. Consider it if their health has changed a lot. The “approved” line shows only if you ran it and it cleared them.');
   }
-  put('Options', row('Options')); put('Choose', row('Choose'));
+  put('Options', row('Options'));
+  if (brief !== 'term' && p.senior && (p.age == null || p.age >= 60) && (!st.picked || st.picked.amount < 35_000)) put('If it’s graded', BUILDS_UP);
+  put('Choose', row('Choose'));
   const extra = st.picked && brief === 'term' ? conversionOf(p, st.picked.amount).extra : 0;
   const full = brief === 'adb' && gap != null && !!st.picked && st.picked.amount >= gap;
   if (!st.picked) { if (gap != null && brief === 'adb') put('They pick the full amount', row('They pick the full amount')); put('They pick a lower option', row('They pick a lower option')); }
@@ -401,15 +418,15 @@ export function personal(s: string, brief: BriefId, p: Person): string {
 }
 export const showsExample = (brief: BriefId, p: Person) => (brief === 'adb' && gapOf(p) == null) || (brief === 'term' && !p.term);
 /** `cleared`: the underwriting bot cleared this person. Until then the spoken approval line isn't shown anywhere. */
-export function briefText(id: BriefId | 'adbLong' | 'everyCall' | 'everyObjections', p: Person, cleared = false): Block[] {
+export function briefText(id: BriefId | 'adbLong' | 'everyCall' | 'everyObjections', p: Person, cleared = false, funeral?: number | null): Block[] {
   const as: BriefId | null = id === 'adbLong' ? 'adb' : id === 'everyCall' || id === 'everyObjections' ? null : id;
   const one = (s: string) => {
     if (as) return personal(s, as, p);
-    if (!cleared && s.includes('our system shows you approved')) return `Wait for the underwriting bot. The line to say here shows once you mark ${p.first} cleared.`;
+    if (!cleared && s.includes('our system shows you approved')) return `Go on to the options. The underwriting bot is optional: consider running it if their health has changed a lot. The approval line shows here only if it cleared ${p.first} and you marked that.`;
     if (gapOf(p) == null && s.startsWith('ADB match, full amount:')) return s.slice(s.indexOf('Any other whole life sale')); // the full-match close needs a confirmed match
     if (s.startsWith('Only when the new premium is $120 a month or more:')) return `${s} A term conversion doesn’t need this call.`;
     return s.replace('You’re on the 3rd now', `You’re on the ${p.draftDay ?? '___'} now`);
   };
-  const mine = id === 'inflation' && p.senior ? T[id].map(b => ('table' in b && b.table[0][0] === 'Step' ? { table: [b.table[0], ...finalExpense(p), b.table.find(r => r[0] === 'Choose')!] } : b)) : T[id];
+  const mine = id === 'inflation' && p.senior ? T[id].map(b => ('table' in b && b.table[0][0] === 'Step' ? { table: [b.table[0], ...finalExpense(p, funeral), b.table.find(r => r[0] === 'Choose')!] } : b)) : T[id];
   return mine.map(b => ('table' in b ? { table: b.table.map(r => r.map(one)) } : 'list' in b ? { list: b.list.map(one) } : 'p' in b ? { p: one(b.p) } : b));
 }

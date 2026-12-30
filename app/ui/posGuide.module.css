@@ -64,3 +64,5 @@
 }
 .options .check{margin:12px 0 0}
 .fine{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13px;line-height:1.45;color:var(--ink)}
+.fine p{margin:0 0 4px}
+.price input{width:92px;text-align:right}
