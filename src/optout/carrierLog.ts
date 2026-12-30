@@ -1,5 +1,5 @@
-// Carrier history can catch a STOP that Dispatch could not save. Manual sends can use partial
-// records if a carrier fails. The team's own DNC and STOP checks are mandatory for every send.
+// Carrier history can catch a STOP that Dispatch could not save. Manual sends and appointment
+// reminders can use partial records if a carrier fails. The team's own DNC and STOP checks are mandatory for every send.
 import { digits10 } from '../contacts/phones';
 import { stopWord } from '../mcp/core';
 import { telnyxApi } from '../telnyx/server';

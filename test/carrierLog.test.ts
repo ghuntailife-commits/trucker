@@ -16,7 +16,7 @@ beforeEach(() => {
   for (const k of ['TELNYX_API_KEY', 'TELNYX_PUBLIC_KEY']) vi.stubEnv(k, 'k');
   vi.stubGlobal('fetch', net);
 });
-const send = (out: string) => { w.out = out; return sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'See you soon', via: 'reminder', key: `r${n++}` }); };
+const send = (out: string) => { w.out = out; return sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'See you soon', via: 'claude', key: `r${n++}` }); };
 const all = async (want: object, posts: string[] = []) => { w.posts = []; for (const out of ['twilio', 'telnyx']) expect(await send(out)).toMatchObject(want); expect(w.posts).toEqual(posts); };
 const optout = (to = THEM, from = TX, at = t(0, 5)) => ({ from, to, keyword: 'STOP', created_at: at, messaging_profile_id: 'mp' });
 /** The STOP as the carrier knows it, and one delivery to Dispatch. */
@@ -45,7 +45,7 @@ describe.each(['twilio', 'telnyx'])('a STOP on %s that could not be saved anywhe
 });
 
 const slow = () => new Promise<Response>(() => {}), page = (o: object) => () => Response.json(o);
-describe('automated sends with a carrier that can\'t be read in full: held, whichever one is sending', () => {
+describe('connector sends with a carrier that can\'t be read in full: held, whichever one is sending', () => {
   const held = { held: true, status: 503 };
   it.each([
     ['an error', () => Response.json({ message: 'suspended' }, { status: 401 })], ['no connection', () => Promise.reject(new Error('down'))], ['something else', page({})],
@@ -85,8 +85,8 @@ it('KNOWN LIMIT: a STOP not yet in the carrier\'s list and saved nowhere can\'t 
   w.optouts = [optout()]; await all({ refused: 'stop' });
 });
 
-describe('agent texts when carrier records are incomplete', () => {
-  const manual = () => sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'Hi' });
+describe.each([['an agent\'s text', {}], ['an appointment reminder', { via: 'reminder', key: 'reminder:ann:c1' }]])('%s when carrier records are incomplete', (_, how) => {
+  const manual = () => sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'Hi', ...how });
   it('a Telnyx response without a page count does not block or duplicate a manual send', async () => {
     w.telnyxList = page({ data: [] });
     expect(await manual()).toMatchObject({ ok: true });
