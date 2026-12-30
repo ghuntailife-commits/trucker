@@ -2183,3 +2183,7 @@ Positive controls passed: WLR3FN remains on Check this plan even with a simulate
 Actually run on the exact head: `npm test` — **212/212 files, 2,354/2,354 tests passed**; `npm run typecheck` — passed; `npm run build` — passed with only existing autoprefixer warnings in `app/globals.css` and `app/ui/coachDesk.css`. The corrected POS review tests include client-rendered markup assertions, and the prior rendered evidence covers light/dark, 100%, simulated 67% and phone widths. No live session, external provider, live data/settings, messages, paid calls, deployment, merge or code edits were used. No current preview was available because branch deployment remains disabled; the new head makes no CSS changes and the rendered assertions passed.
 
 No new blocker or regression was found. George retains release authority.
+
+### Post-review head movement — not re-reviewed
+
+After the completed PASS above, PR #89 advanced to `ec1d02e10a6b8da81e3eb220bcbda8cbbd62e4a7` with a new graded-client inflation/final-expense brief change (`app/ui/posGuide.tsx`, `app/ui/posGuide.module.css`, `src/pos/guide/guide.ts`, and `test/posGuideReview.test.tsx`). This is a new unreviewed head, one commit after the reviewed PASS `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`. Under the one-completed-correction-review instruction, Codex did not repeat the completed review or change the PASS record; the PASS remains pinned exclusively to `02af15c…`.
