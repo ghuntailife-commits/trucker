@@ -1,5 +1,5 @@
 // One text is one decision, and only a START known to be later lifts a STOP (George, 2026-12-29, Priority 1 items 1 to 3).
-// The carriers' own lists stay empty here, so this is Dispatch's own records doing the work (the lists: carrierLog.test.ts).
+// Dispatch's own records do the work here. The carriers' lists are not asked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inLog, net, reset, t, telnyxReq, THEM, twilioForm, twilioReq, w } from './textWorld';
 vi.mock('../src/live/server', async () => (await import('./textWorld')).live);

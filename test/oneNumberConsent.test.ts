@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (u: string, i?: { method?: string; body?: string }) => {
     if (i?.method === 'POST' && u.endsWith('/Messages.json')) { out.push(`twilio ${new URLSearchParams(i.body).get('From')}`); return Response.json({ sid: `SM${n}` }); }
     if (u.endsWith('/v2/messages')) { out.push(`telnyx ${JSON.parse(i!.body!).from}`); return Response.json({ data: { id: `tx${n}` } }); }
-    // the carriers' own records, asked before every text: null = can't be read
+    // the carriers' own records: null = can't be read. They must not be asked
     const list = u.includes('/messaging_optouts') ? h.lists.telnyx : u.includes('/Messages.json?From=') ? h.lists.twilio : undefined;
     if (list !== undefined) await h.asking?.(u.includes('/messaging_optouts') ? 'telnyx' : 'twilio');
     if (list !== undefined) return list ? Response.json({ data: list, messages: list, meta: { total_pages: 1 } }) : Response.json({ message: 'busy' }, { status: 500 });
@@ -91,32 +91,22 @@ describe.each([['twilio', 'telnyx'], ['telnyx', 'twilio'], ['twilio', 'twilio'],
   it('Twilio can\'t say when the START was written: stays blocked at :26', async () => {
     await arrive(on, 'm1', 'STOP', at(0, 5)); await arrive('twilio', 'm2', 'START', at(0), at(0, 26), false); await stopped();
   });
-  it.each([true, false])('nothing could be saved, then a send before the retry (it comes: %s): the carrier\'s own record blocks it', async retried => {
-    st.noSave = ['kv', 'quo_events']; expect(await arrive(on, 'm1', 'STOP', at(0, 5))).toBe(503); st.noSave = [];
-    h.lists[on] = on === 'twilio' ? [{ sid: 'm1', direction: 'inbound', from: THEM, body: 'STOP', date_created: new Date(at(0, 5)).toUTCString() }] : [{ from: TX[1], to: THEM, created_at: at(0, 5) }];
-    vi.setSystemTime(new Date(at(0, 6))); await stopped();
-    h.lists[on] = []; if (retried) expect(await arrive(on, 'm1', 'STOP', at(0, 5), at(0, 8))).toBe(200); await stopped();   // kept, so an empty list later changes nothing
-  });
-  it('only typed texts and reminders tolerate unavailable carrier history and still use the assigned line', async () => {
-    h.lists[on] = null;
-    const results = await sendAll(over);
-    for (const [i, k] of kinds(over).entries())
-      expect(results[i]).toMatchObject(k.via === 'claude' ? { status: 503, held: true } : { ok: true });
-    expect(out).toEqual([own(over), own(over), own(over)]);
-    out = []; await arrive(on, 'stop', 'STOP', at(10)); await stopped();
+  it('the carriers\' own lists are not asked, so a number on one, or an unreadable one, stops nothing (George, 2026-12-30)', async () => {
+    h.lists[on] = on === 'twilio' ? [{ sid: 'm1', direction: 'inbound', from: THEM, body: 'STOP', date_created: new Date(at(0)).toUTCString() }] : [{ from: TX[1], to: THEM, created_at: at(0) }];
+    let asks = 0; h.asking = () => { asks++; }; await goes(); h.lists[on] = null; await goes(); expect(asks).toBe(0);
+    await arrive(on, 'm2', 'STOP', at(10)); await stopped();   // one they really texted to us still does
   });
   // a STOP saved while a send is already under way: the last look comes after the number is chosen and the claim is made
   describe.each(['a number they know', 'a kept number', 'a number that has left'])('a STOP lands mid-send, %s', which => {
-    it.each(['the number is chosen', 'the Twilio list is read', 'the Telnyx list is read', 'the claim is made'])('while %s: nothing goes out', async when => {
+    it.each(['the number is chosen', 'the claim is made'])('while %s: nothing goes out', async when => {
       if (which !== 'a number they know') st.kv.push({ key: 'dispatch-line', part: `8045550999:${over}`, value: { n: which === 'a kept number' ? asked(over).slice(2) : '2025550111' } });
       const left = which === 'a number that has left'; h.out = over;
       for (const [i, k] of kinds(over).entries()) {
         let landed = false;
         const land = async () => { if (landed) return; landed = true; expect(await arrive(on, `mid${i}`, 'STOP', at(10 * i + 10))).toBe(200); };
         if (when === 'the number is chosen') st.on = (_t, _op, key) => (key === 'dispatch-line' ? land() : undefined);
-        if (when.endsWith('list is read')) h.asking = c => (when.toLowerCase().includes(c) ? land() : undefined);
         if (when === 'the claim is made') st.on = (_t, op, key) => (key === 'dispatch-text-once' && op === 'insert' ? land() : undefined);
-        const r = await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k }); st.on = null; h.asking = null;
+        const r = await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k }); st.on = null;
         expect(out).toEqual([]); if (left) { expect(r).toMatchObject({ status: 503, held: true }); continue; }
         expect(landed).toBe(true); expect(r).toMatchObject({ status: 403, refused: 'stop' });
         await arrive(on, `ok${i}`, 'START', at(10 * i + 12)); // allowed again, so the next kind starts clean

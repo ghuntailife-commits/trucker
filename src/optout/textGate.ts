@@ -1,12 +1,12 @@
 // Every outbound text is checked right before it goes (George, 2026-12-23, D7): a number on the team's Do Not Call list,
 // or one that texted STOP, is refused; when Dispatch can't tell, the text is HELD (not sent) and the agent is told to try
-// again. Nothing sends itself later. The same text is never delivered twice: each send claims a row first.
+// again. Only Dispatch's own records count: the carriers are not asked before a text any more (George, 2026-12-30).
+// Nothing sends itself later. The same text is never delivered twice: each send claims a row first.
 // Used by src/twilio/sendText.ts (screen, Claude connector, reminders) and app/api/quo/send. Tested in test/textGate.test.ts.
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { readCarriers } from './carrierLog';
-import { hear, holds, isStopped, keepSaid, readKept, readSaid, type SaidById } from './consent';
+import { holds, isStopped, readKept, readSaid, type SaidById } from './consent';
 import { checkCall, prepareLater } from './server';
 
 export type TextCheck = 'ok' | 'blocked' | 'stop' | 'unknown';
@@ -19,7 +19,7 @@ async function inTime<T, L>(ms: number, p: Promise<T>, late: L): Promise<T | L> 
 
 /** May this number be texted right now? 'unknown' means hold it: the list is slow, broken or not built yet. Never throws.
  *  This takes a moment, so a send asks `lastLook` too, with the same `all`. */
-export async function checkText(db: SupabaseClient, phone: string, ms = 4000, all: SaidById = new Map(), mode: 'strict' | 'manual' = 'strict'): Promise<TextCheck> {
+export async function checkText(db: SupabaseClient, phone: string, ms = 4000, all: SaidById = new Map()): Promise<TextCheck> {
   const n = digits10(phone);
   if (n.length !== 10) return 'unknown';
   const said = readSaid(db, n, all).then(async all => ({ all, stop: await isStopped(all) })).catch(() => null);
@@ -28,26 +28,10 @@ export async function checkText(db: SupabaseClient, phone: string, ms = 4000, al
   if (own?.stop) return 'stop';
   if (dnc === 'unknown') { prepareLater(db); return 'unknown'; }   // builds the list if that was why, so Try again works
   if (!own) return 'unknown';
-  // the carriers' own records (George, 2026-12-29; carrierLog.ts): the only place a STOP is when nothing could be saved
-  const partial: SaidById = new Map();
-  const complete = await inTime(ms, readCarriers(n, partial).catch(() => false), false);
-  if (!complete) {
-    console.warn('text check: incomplete carrier history', mode);
-    if (mode !== 'manual') return 'unknown';
-  }
-  // A partial log can add STOPs but must never grant permission via START.
-  const theirs = new Map([...partial].filter(([, s]) => complete || s.word === 'stop'));
-  return inTime(ms, (async () => {
-    const known = new Set(own.all.keys());
-    for (const [id, s] of theirs) hear(own.all, id, s);
-    const stop = await isStopped(own.all);
-    // a STOP only the carrier had is kept from now on
-    if (stop) await Promise.all([...theirs].filter(([id, s]) => s.word === 'stop' && !known.has(id)).map(([id, s]) => keepSaid(db, n, id, s)));
-    return stop ? 'stop' as const : 'ok' as const;
-  })().catch(e => { console.error('text check, carrier records:', (e as Error).message); return 'unknown' as const; }), 'unknown');
+  return 'ok';
 }
 
-/** The very last step before a text is handed to a carrier or Quo: a STOP or Do Not Call saved while the carriers were read
+/** The very last step before a text is handed to a carrier or Quo: a STOP or Do Not Call saved while the number was checked
  *  and the send was claimed still holds it (Codex, 2026-12-29). Only Dispatch's own records, so it is quick; `all` = what
  *  checkText learned, so a START it confirmed still counts. A STOP is saved in its small row first, so that is read last. */
 export async function lastLook(db: SupabaseClient, phone: string, all: SaidById, ms = 4000): Promise<TextCheck> {

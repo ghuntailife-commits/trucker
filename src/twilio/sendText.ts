@@ -67,8 +67,7 @@ export async function sendText(o: { agentId: string; base: string; to: string; c
     const db = adminDb();
     const heard: SaidById = new Map();
     const no = (c: Exclude<TextCheck, 'ok'>): SendResult => ({ error: TEXT_REFUSED[c], status: textStatus(c), ...(c === 'unknown' ? { held: true as const } : { refused: c }) });
-    // typed texts and appointment reminders go when a carrier's history can't be read in full; a connector's text waits for it
-    const check = await checkText(db, to, undefined, heard, o.via === undefined || o.via === 'reminder' ? 'manual' : 'strict');
+    const check = await checkText(db, to, undefined, heard);
     if (check !== 'ok') return no(check);
     const c = await claimText(db, o.agentId, { key: o.key, to, words });
     if (c.ok) {
