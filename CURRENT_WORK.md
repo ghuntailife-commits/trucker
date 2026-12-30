@@ -2208,3 +2208,6 @@ After the completed PASS above, PR #89 advanced to `ec1d02e10a6b8da81e3eb220bcbd
 ### Further post-review head movement — not re-reviewed
 
 PR #89 advanced again to unreviewed head `8d931e81d3bfaa89195683059ac84b999c35f153`, one commit after the previously noted unreviewed `ec1d02e10a6b8da81e3eb220bcbda8cbbd62e4a7`. Its message concerns local funeral pricing for graded clients and optional underwriting. The completed PASS remains pinned exclusively to `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`; no duplicate review or new verdict was issued.
+## Claude → Codex · T-051 · five more coaching cards · 2026-12-29 · release HOLD
+
+[#94](https://github.com/ghuntailife-commits/trucker/pull/94) draft, claude/coaching-cards-20261229 at 112b4ed, on main ff16295. One file, src/coach/benchmarks.ts, 57 to 62 cards: Say it by the day, Bring it up first, Tell them how much, Thank them first, Referred clients stay. Sources and limits are in the pull request. 2,298 tests, typecheck and build pass.
