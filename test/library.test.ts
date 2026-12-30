@@ -1,7 +1,7 @@
 // The contact library and sending contacts to agents. Made-up contacts only.
 import { describe, expect, it } from 'vitest';
 import { contact, et, TZ } from './helpers';
-import { applyHandout, checkOtherAgents, fromSheet, givenCounts, licensed, parseDay, planHandout, stateCounts, undoHandout, type LibraryContact, type LibraryState } from '../src/library/library';
+import { applyHandout, checkOtherAgents, fromSheet, givenCounts, licensed, licensedSet, parseDay, planHandout, stateCounts, statesFor, undoHandout, type LibraryContact, type LibraryState } from '../src/library/library';
 
 const lib = (over: Partial<LibraryContact>): LibraryContact => ({ id: 'L' + Math.random().toString(36).slice(2, 8), first: 'Avery', last: 'Test', phone: '(214) 555-0150',
   job: 'Driver', company: 'Acme Freight', city: 'Dallas', state: 'TX', linkedin: '', backup: '', notes: '', givenTo: '', givenAt: null, ...over });
@@ -28,6 +28,15 @@ describe('contact library', () => {
     const l = [lib({ state: 'TX' }), lib({ state: 'TX', givenTo: 'Sam' }), lib({ state: 'PA', givenTo: 'sam' }), lib({ state: 'PA' }), lib({ state: 'PA' })];
     expect(stateCounts(l).map(s => [s.state, s.open, s.total])).toEqual([['PA', 2, 3], ['TX', 1, 2]]);
     expect(givenCounts(l)).toEqual([{ name: 'Sam', n: 2 }]);
+  });
+
+  it('puts the picked agent\'s licensed states first, with ones the library has nobody in, and the rest apart', () => {
+    const c = stateCounts([lib({ state: 'PA' }), lib({ state: 'PA' }), lib({ state: 'TX' }), lib({ state: '' })]);
+    const g = statesFor(c, ['Texas', 'FL', 'nowhere']);
+    expect(g.theirs.map(s => [s.state, s.open])).toEqual([['TX', 1], ['FL', 0]]);
+    expect(g.others.map(s => s.state).sort()).toEqual(['?', 'PA']);
+    expect(statesFor(c, []).theirs).toEqual([]);
+    expect([...licensedSet(['Texas', 'TX'])]).toEqual(['TX']);
   });
 
   it('only sends contacts that are free, in a licensed state, and not duplicates', () => {

@@ -8,7 +8,7 @@ import { searchContacts } from '../../src/search/conditions';
 import type { AgentId } from '../../src/team/agents';
 import type { Team } from '../../src/app-store/useTeam';
 import type { Library } from '../../src/app-store/useLibrary';
-import { alreadyWorked, givenCounts, licensed, planHandout, stateCounts, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan } from '../../src/library/library';
+import { alreadyWorked, givenCounts, licensed, licensedSet, planHandout, stateCounts, statesFor, fromSheet, libraryFromTable, planLibraryAdd, checkOtherAgents, uploadedAt, type HandoutLine, type LibraryAddPlan, type StateCount } from '../../src/library/library';
 import type { Contact } from '../../src/rules/types';
 import { parseTable } from '../../src/contacts/csv';
 import { LIVE, db, signInGoogle } from '../../src/live/supabase';
@@ -40,9 +40,12 @@ const newId = () => `c-${Date.now().toString(36)}-l${(seq++).toString(36)}`;
 const hasNumber = (c: { phone?: string; backup?: string }) => !!(c.phone?.trim() || c.backup?.trim());
 const md = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' }).format(ms);
 
+const stateOptions = (list: StateCount[], theirs = false, off = false) => [...list].sort((a, b) => a.state.localeCompare(b.state)).map(s =>
+  <option key={s.state} value={s.state} disabled={off} className={theirs ? 'licd' : undefined}>{theirs ? '✓ ' : ''}{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>);
+
 export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared }: { t: Team; lib: Library; now: number; say: (s: string, k?: 'ok' | 'warn') => void; onLicenses: () => void; mine?: Contact[]; onCleared?: (nums: string[]) => void }) {
   const agents = t.team.agents.filter(a => a.active);
-  const [state, setState] = useState<string>('all');
+  const [stateAsked, setState] = useState<string>('all');
   // contacts agents sent back from their lists show up as soon as the library opens
   useEffect(() => { void lib.pullReturns().then(n => { if (n) say(`${n} contact${n === 1 ? '' : 's'} came back from agents with their notes.`); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // contacts an agent already works (brought over from a sheet or imported by the agent) leave Not given out by
@@ -119,13 +122,20 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
   const edit = (c: LibraryContact, field?: string) => { setEditFocus(field); setEditing(c); };
   const [deleting, setDeleting] = useState<LibraryContact[] | null>(null);
 
+  // While an agent is picked, only contacts in their licensed states show, on every tab (George, 2026-12-30). The checks
+  // across the library (DNC, rest ending, shared numbers) keep covering everyone.
+  const lic = useMemo(() => (agent && inventory === 'all' ? licensedSet(agent.states) : null), [agent, inventory]);
+  const state = lic && stateAsked !== 'all' && !lic.has(stateAsked) ? 'all' : stateAsked;
+  const mineToo = useMemo(() => (lic ? lib.lib.filter(c => lic.has(c.state)) : lib.lib), [lib.lib, lic]);
   const counts = useMemo(() => stateCounts(lib.lib, now), [lib.lib, now]);
+  const groups = useMemo(() => (agent ? statesFor(counts, agent.states) : null), [counts, agent]);
+  const theirOpen = groups?.theirs.reduce((n, s) => n + s.open, 0) ?? 0;
   const given = useMemo(() => givenCounts(lib.lib), [lib.lib]);
   const assignedCount=given.reduce((n,x)=>n+x.n,0);
   const open = useMemo(() => lib.lib.filter(c => !c.givenTo && !isAged(c, now)).length, [lib.lib, now]);
-  const noNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && !hasNumber(c)).length, [lib.lib]);
-  const agedNumN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c) && isAged(c, now)).length, [lib.lib, now]);
-  const numbersN = useMemo(() => lib.lib.filter(c => !c.givenTo && hasNumber(c)).length, [lib.lib]);
+  const noNumN = useMemo(() => mineToo.filter(c => !c.givenTo && !hasNumber(c)).length, [mineToo]);
+  const agedNumN = useMemo(() => mineToo.filter(c => !c.givenTo && hasNumber(c) && isAged(c, now)).length, [mineToo, now]);
+  const numbersN = useMemo(() => mineToo.filter(c => !c.givenTo && hasNumber(c)).length, [mineToo]);
   // Smart search (George, 2026-12-12: searching "local" in the library should find all the matches): any words in any
   // field incl. phone, job and notes, last 4 digits, best first; typing never waits on the list
   const qLate = useDeferredValue(q);
@@ -150,9 +160,9 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
     return {review,soon,shared};
   },[lib.lib,now,shared]);
   const rows = useMemo(() => {
-    const out = (found ? found.hits : lib.lib).filter(c => (inventory==='all' || inventorySets[inventory].has(c.id)) && (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) && (kind === 'all' || (kind === 'aged') === isAged(c, now)) : show === 'open' ? !c.givenTo && !hasNumber(c) : !!c.givenTo)));
+    const out = (found ? found.hits : lib.lib).filter(c => (!lic || lic.has(c.state)) && (inventory==='all' || inventorySets[inventory].has(c.id)) && (!hcOnly || c.hardcard || photoIds.has(c.id)) && (state === 'all' || c.state === state) && (show === 'all' || (show === 'numbers' ? !c.givenTo && hasNumber(c) && (kind === 'all' || (kind === 'aged') === isAged(c, now)) : show === 'open' ? !c.givenTo && !hasNumber(c) : !!c.givenTo)));
     return out;
-  }, [lib.lib, state, show, kind, found, now, hcOnly, photoIds, inventory, inventorySets]);
+  }, [lib.lib, lic, state, show, kind, found, now, hcOnly, photoIds, inventory, inventorySets]);
   const { sorted: sorted0, sort, th } = useSort(rows, { name: c => `${c.last} ${c.first}`, company: c => c.company, st: c => c.state, loc: c => `${c.city} ${c.state}`,
     phone: c => c.phone, kind: c => (isAged(c, now) ? 1_000_000 + (c.history?.dials ?? 0) : 0), back: c => c.history?.returnedAt ?? uploadedAt(c) ?? null, rest: c => c.restUntil ?? null, last: c => c.history?.lastDialed ?? null, given: c => c.givenTo, at: c => c.givenAt, up: c => uploadedAt(c) });
   const [sortAtSearch, setSortAtSearch] = useState<typeof sort | undefined>(undefined);
@@ -196,7 +206,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
     const h = rs.reduce((a, r) => a + r.offsetHeight, 0) / rs.length;
     if (Math.abs(h - rowH) > 1) { measured.current.n++; setRowH(h); }
   });
-  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, show, qLate, sort, inventory, kind, hcOnly]);
+  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [state, to, show, qLate, sort, inventory, kind, hcOnly]);
   const winFrom = Math.max(0, Math.floor(win.top / rowH) - 30);
   const winTo = Math.min(shownRows.length, Math.ceil((win.top + win.h) / rowH) + 30);
   const pickFirst = () => setPicked(new Set(pickable.slice(0, firstN).map(c => c.id)));
@@ -315,14 +325,15 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
           <ul className="lic agentdrop">
             {agents.map(a => <li key={a.id} className={`${over === a.id ? 'over' : ''} ${to === a.id ? 'on' : ''}`}
               onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(a.id); }} onDragLeave={() => setOver(o => (o === a.id ? null : o))}
-              onDrop={e => dropOn(a.id, e)} onClick={() => choose(a.id)}>
+              onDrop={e => dropOn(a.id, e)} onClick={() => choose(to === a.id ? '' : a.id)} title={to === a.id ? 'Click again to show every state' : `Show only contacts in ${a.name}’s licensed states`}>
               <b>{a.name}</b><span>{a.states.length ? a.states.map(s => parseState(s)?.abbr ?? s).join(', ') : 'No licensed states yet'}</span></li>)}
           </ul>
           <h3>States</h3>
           <div className="stlist">
-            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>Fresh · all states</span><em>{open}</em></button>
-            {counts.map(s => <button key={s.state} className={state === s.state ? 'on' : ''} onClick={() => setState(s.state)}>
+            <button className={state === 'all' ? 'on' : ''} onClick={() => setState('all')}><span>{agent ? `Fresh · ${agent.name}’s states` : 'Fresh · all states'}</span><em>{agent ? theirOpen : open}</em></button>
+            {(groups?.theirs ?? counts).map(s => <button key={s.state} className={`${state === s.state ? 'on' : ''}${agent ? ' licd' : ''}`} onClick={() => setState(s.state)}>
               <span>{s.name}</span><em title={`${s.open} fresh and unassigned out of ${s.total}`}>{s.open}<small>/{s.total}</small></em></button>)}
+            {!!groups?.others.length && <p className="hint">{groups.others.length} other state{groups.others.length === 1 ? '' : 's'} hidden: {agent!.name} isn’t licensed there.</p>}
           </div>
           <h3>Given out</h3>
           <ul className="lic">
@@ -357,8 +368,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
                 <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
             </div>}
             <select className="libstate" aria-label="Show one state" value={state} onChange={e => setState(e.target.value)}>
-              <option value="all">Fresh · all states</option>
-              {[...counts].sort((a, b) => a.state.localeCompare(b.state)).map(s => <option key={s.state} value={s.state}>{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>)}
+              <option value="all">{agent ? `Fresh · ${agent.name}’s states` : 'Fresh · all states'}</option>
+              {groups ? <>
+                <optgroup label={`${agent!.name} is licensed in`}>{stateOptions(groups.theirs, true)}</optgroup>
+                {groups.others.length > 0 && <optgroup label="Not licensed">{stateOptions(groups.others, false, !!lic)}</optgroup>}
+              </> : stateOptions(counts)}
             </select>
             <input className="libq" placeholder="Search name, phone, last 4, company, job, city, notes…" value={q} onChange={e => setQ(e.target.value)} />
             <label className="chk libhc" title="Only union hardcard contacts (marked hardcard, or with a photo)"><input type="checkbox" checked={hcOnly} onChange={e => setHcOnly(e.target.checked)} /> Hardcards</label>
@@ -383,7 +397,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
             <button className="btn sm" onClick={()=>setPicked(new Set(shownIds.filter(id=>picked.has(id))))}>Keep only shown</button>
             <button className="linkish" onClick={()=>setPicked(new Set())}>Clear selection</button>
           </div>}
-          {agent && <div className="libnote">{agent.name} is licensed in {agent.states.join(', ') || 'no states yet'}. Contacts in other states can&rsquo;t be picked.</div>}
+          {agent && <div className="libnote">{!agent.states.length ? `${agent.name} has no licensed states yet. Add them in Admin > People to see contacts for them.`
+            : lic ? `Showing only ${agent.name}’s licensed states: ${agent.states.join(', ')}.` : `${agent.name} is licensed in ${agent.states.join(', ')}. This check covers every state.`} {(lic || !agent.states.length) && <button className="linkish" onClick={() => choose('')}>Show every state</button>}</div>}
           <div className="tscroll tall" ref={scrollRef}>
             <table className="qt lib">
               <thead><tr>
