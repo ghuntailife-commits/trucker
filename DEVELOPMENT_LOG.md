@@ -668,3 +668,7 @@ George approved #87, #88, #82, #90 and #72 on a card after Codex passed them. Al
 ### December 30, 2026 · Automatic reminders · Claude
 
 Reminders were held from #71's release until [#96](https://github.com/ghuntailife-commits/trucker/pull/96) (c21b65f). They now follow #93's rule for hand-sent texts. George approved it on a card, before a Codex review. The cause of the failing live carrier check is still open.
+
+### December 30, 2026 · Carrier check removed · Claude
+
+[#98](https://github.com/ghuntailife-commits/trucker/pull/98) (e2ee8b6) removes the Twilio and Telnyx lookup before each text, at George's request and before a Codex review. Saved STOPs and the team Do Not Call list still block. Still open: why one incoming Twilio reply was never saved.

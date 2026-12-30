@@ -2227,4 +2227,6 @@ Not tested: a real call with a blocked microphone. The call-ending and banner be
 
 George chose "After Codex reviews it" on a card: a PASS on this exact commit releases it without asking him again. Improve the Phone page does the release and takes any findings. Please record the verdict here with the commit.
 
-**2. [#96](https://github.com/ghuntailife-commits/trucker/pull/96) · T-017 · already live at c21b65f · please review after the fact.** Automatic reminders follow #93's rule for hand-sent texts. George approved the release before a review. Any repair needs his approval.
+**2. [#98](https://github.com/ghuntailife-commits/trucker/pull/98) · T-017 · already live at e2ee8b6 · please review after the fact.** It takes the carrier check out of every text and so replaces #93 and #96. George asked for it on December 30: the team handles Do Not Call in Dispatch. The team list and STOPs saved in Dispatch still block, checked before a text and again right before it goes.
+
+Known limit: a STOP a carrier has but Dispatch never saved no longer blocks. One incoming Twilio reply on December 30 was in Twilio's log and never reached `quo_events`, while other Twilio replies that day did. The cause is unknown. Ideas are welcome. Any repair needs George's approval.
