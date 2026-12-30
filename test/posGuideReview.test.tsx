@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PosGuide } from '../app/ui/posGuide';
 import type { Decision } from '../src/pos/decisions';
-import { briefText, briefsFor, cents, conversionOf, gapOf, guideKind, guidePeople, openingFor, priceFor, scriptFor, type BriefId, type Person, type Price } from '../src/pos/guide/guide';
+import { briefText, briefsFor, cents, conversionOf, gapOf, guideKind, guidePeople, offersFor, openingFor, priceFor, scriptFor, type BriefId, type Person, type Price } from '../src/pos/guide/guide';
 import { insuredBriefs, monthlyOf, type PosPolicy } from '../src/pos/policy';
 import type { Contact } from '../src/rules/types';
 
@@ -226,6 +226,37 @@ describe('the other safeguards', () => {
     expect(line(said(term, 'term', pick(100000, 195)), 'Next-morning call')).toBeUndefined(); expect(line(said(term, 'term', { prices: [195] }), 'Next-morning call')).toBeUndefined();
     expect(line(said(dana(), 'adb', pick(80000, 195)), 'Next-morning call')).toContain('8:00'); expect(line(said(dana(), 'adb', pick(80000, 119.99)), 'Next-morning call')).toBeUndefined();
     expect(JSON.stringify(briefText('everyCall', dana()))).toContain('A term conversion doesn’t need this call.');
+  });
+  describe('a client with a graded plan (George, 2026-12-29)', () => {
+    const rae = (o: Over = {}) => dana({ dob: '02/02/1957', plans: [['SRGWLFN', 10000]], fields: { IssueDate: '06/01/2026' }, ...o });
+    it('gets the inflation brief, never the match on its own', () => {
+      for (const p of [rae(), rae({ fields: { IssueDate: '06/01/2020' } }), rae({ dob: '02/02/1963', plans: [['SRGWLFN', 10000], ['ADB', 100000, '02/33']] }), rae({ plans: [['SRGWLFN', 10000], ['ADB', 100000, '02/22']] }), rae({ plans: [['SRGWLFN', 10000], ['MWLRF', 40000]] })]) {
+        expect(briefsFor(p)).toEqual(['inflation']); expect(openingFor(p, 'A')?.say).not.toMatch(/legacy/);
+      }
+      expect(briefsFor(rae({ dob: '02/02/2012' }))).toEqual([]); // a stop still wins
+    });
+    it('says the four steps with their own amounts', () => {
+      const s = said(rae(), 'inflation');
+      expect(s.lines.map(l => l.part).slice(4, 8)).toEqual(['Motive', 'Look ahead', 'Show the gap', 'Bring it back to family']);
+      expect(line(s, 'Look ahead')).toMatch(/\$15,000 today would be about \$26,600 in 20 years/); expect(s.lines.find(l => l.part === 'Look ahead')!.notes.join()).toContain('not a promise');
+      expect(asks(s)).toMatch(/Senior graded prices aren’t in this guide/);
+      expect(line(s, 'Show the gap')).toMatch(/\$10,000 you have now.*about \$16,600 short/); expect(offersFor(rae())).toEqual([16000, 10000, 5000]);
+      expect(JSON.stringify(briefText('inflation', rae()))).toContain('$16,600 short');
+    });
+    it('mentions an accidental rider that still runs, and leaves out what isn’t known', () => {
+      expect(line(said(rae({ dob: '02/02/1963', plans: [['SRGWLFN', 10000], ['ADB', 100000, '02/33']] }), 'inflation'), 'Accidental')).toMatch(/only pays for an accident, and it ends at 70/);
+      expect(line(said(rae(), 'inflation'), 'Accidental')).toBeUndefined();
+      const odd = said(rae({ plans: [['SRGWLFN', 10000], ['WLR3FN', 5000]] }), 'inflation'); expect(line(odd, 'Show the gap')).toBeUndefined();
+      const big = rae({ plans: [['SRGWLFN', 30000]] }); expect(line(said(big, 'inflation'), 'Show the gap')).toBeUndefined(); expect(offersFor(big)).toEqual([]); expect(asks(said(big, 'inflation'))).toMatch(/already covers/);
+    });
+    it('puts AIL’s limits in fine print and the schedule beside the options', () => {
+      const h = html(client(pol({ dob: '02/02/1957', plans: [['SRGWLFN', 10000]] })));
+      expect(h).toContain('AIL’s rules, for your judgment'); expect(h).toContain('New coverage under $35,000 is graded'); expect(h.lastIndexOf('AIL’s rules')).toBeGreaterThan(h.lastIndexOf('Who in your family'));
+      expect(html(client(pol()))).not.toContain('AIL’s rules, for your judgment');
+    });
+    it('leaves the ordinary inflation brief as it was', () => {
+      const p = dana({ plans: [['MWLRF', 20000]] }); expect(said(p, 'inflation').lines.map(l => l.part)).toContain('Look back'); expect(offersFor(p)).toEqual([]);
+    });
   });
   it('prices and opens as before', () => {
     expect((priceFor(39, 'F', false, 80000) as Price).monthly).toBe(114.6); expect(openingFor(dana(), 'Alex')?.id).toBe('birthday'); expect(briefsFor(dana())).toEqual(['adb']);

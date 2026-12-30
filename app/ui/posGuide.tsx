@@ -4,7 +4,7 @@
 import { useContext, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import {
-  BRIEF_NAME, GRADED_NOTE, briefText, briefsFor, cash, cents, conversionOf, gapOf, guidePeople, notesFor, priceFor, scriptFor, showsExample,
+  BRIEF_NAME, FINE_PRINT, GRADED_NOTE, briefText, briefsFor, cash, cents, conversionOf, gapOf, guidePeople, notesFor, offersFor, priceFor, scriptFor, showsExample,
   type Block, type BriefId, type Person,
 } from '../../src/pos/guide/guide';
 import { AilReference, PlanContext } from './ailReference';
@@ -44,8 +44,9 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
   const [amounts, setAmounts] = useState(['', '', '']), [tob, setTob] = useState<boolean | null>(null);
   const [cleared, setCleared] = useState(false), [pickedAt, setPicked] = useState<number | null>(null);
   const brief = chosen ?? fits[0] ?? 'full';
-  // Gold starts at the full match. Typing over it is remembered; the other two are the agent's call.
-  const adds = amounts.map((a, i) => num(i === 0 && !a && brief === 'adb' && gap ? String(gap) : a));
+  // Gold starts at the full match, and a graded client's three amounts at the shortfall. Typing over one is remembered.
+  const start = brief === 'adb' && gap ? [gap] : brief === 'inflation' ? offersFor(p) : [];
+  const adds = amounts.map((a, i) => (a ? num(a) : start[i] ?? 0));
   // A conversion can't be larger than the term that moves. The rest is new coverage, so it is never part of the price.
   const splits = adds.map(a => (brief === 'term' ? conversionOf(p, a) : { moves: a, extra: 0 }));
   const prices = splits.map(({ moves: a }) => (a > 0 && age != null && sex && tob != null ? priceFor(age, sex, tob, a) : null));
@@ -73,8 +74,8 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
       {!noTerm && <div className={s.levels}>{LEVELS.map((name, i) => {
         const x = prices[i], ok = good[i];
         return <div key={name} className={`${s.level} ${pickedAt === i && ok ? s.on : ''}`}>
-          <label><span>{name}</span><input inputMode="numeric" placeholder="Amount" aria-label={`${name} amount`} value={amounts[i] || (i === 0 && brief === 'adb' && gap ? gap.toLocaleString('en-US') : '')}
-            onChange={e => { const v = e.target.value.replace(/[^\d]/g, '').slice(0, 7); setAmounts(a => a.map((y, j) => (j === i ? (v ? Number(v).toLocaleString('en-US') : i === 0 && brief === 'adb' ? '0' : '') : y))); if (pickedAt === i) setPicked(null); }} /></label>
+          <label><span>{name}</span><input inputMode="numeric" placeholder="Amount" aria-label={`${name} amount`} value={amounts[i] || (start[i] ? start[i].toLocaleString('en-US') : '')}
+            onChange={e => { const v = e.target.value.replace(/[^\d]/g, '').slice(0, 7); setAmounts(a => a.map((y, j) => (j === i ? (v ? Number(v).toLocaleString('en-US') : start[i] ? '0' : '') : y))); if (pickedAt === i) setPicked(null); }} /></label>
           {splits[i].extra > 0 && <p className={s.better}>Only {cash(splits[i].moves)} can move without health questions. The other {cash(splits[i].extra)} is new coverage and needs underwriting, so it isn’t in this price.</p>}
           {ok ? <>
             <strong>{cents(ok.monthly)}<small>/mo added</small></strong>
@@ -85,8 +86,9 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
               <div><dt>Plan</dt><dd>{ok.plan}</dd></div></dl>
             {ok.better && <p className={s.better}>{cash(ok.better.amount)} costs less than {cash(ok.amount)}: {cents(ok.better.monthly)} a month.</p>}
             <button type="button" className="btn sm" aria-pressed={pickedAt === i} onClick={() => setPicked(pickedAt === i ? null : i)}>{pickedAt === i ? 'Picked ✓' : 'They picked this'}</button>
-          </> : x && 'why' in x ? <p className={s.better}>{x.why}{x.graded && <> {GRADED_NOTE}</>}</p> : null}
+          </> : x && 'why' in x ? <p className={s.better}>{x.graded ? 'Senior graded plan. Not priced here.' : x.why}</p> : null}
         </div>; })}</div>}
+      {brief !== 'term' && age != null && age >= 60 && adds.some(a => a > 0 && a < 35_000) && <p className={s.check} role="note"><b>New coverage under $35,000 is graded.</b> {GRADED_NOTE}</p>}
       {good.some(Boolean) && <p className={s.hint}>2025 rate book, monthly bank draft, no riders.{brief === 'term' ? ' The term that moves comes off the old premium, so the two can’t be added together.'
         : p.payment == null && p.estimate != null ? ` The estimate uses the annual or plan premium on file. Check what ${p.first} really pays before you say a total.` : ''}</p>}
     </div>
@@ -107,6 +109,7 @@ function Guide({ p: known, agent }: { p: Person; agent: string }) {
       <Text blocks={briefText(brief, p)} />
       {brief === 'adb' && <details className={s.more}><summary>Longer way to teach the match</summary><Text blocks={briefText('adbLong', p)} /></details>}
     </> : <><Text blocks={briefText('everyCall', p, cleared)} /><Text blocks={briefText('everyObjections', p)} /></>}
+    {brief === 'inflation' && p.senior && <p className={s.fine}>{FINE_PRINT}</p>}
   </>;
 }
 

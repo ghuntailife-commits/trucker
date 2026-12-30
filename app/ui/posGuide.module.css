@@ -62,3 +62,5 @@
   .pairs tbody th{padding:10px 0 0}
   .pairs tbody td{border-top:0;padding:3px 0 8px}
 }
+.options .check{margin:12px 0 0}
+.fine{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13px;line-height:1.45;color:var(--ink)}
