@@ -28,6 +28,7 @@ export function PosGuide({ c, now, agent, main }: { c: Contact; now: number; age
     {open && <>
       {people.length > 1 && <div className={s.tabs} role="group" aria-label="Who the call is about">
         {people.map(x => <button type="button" key={x.name} aria-pressed={x === p} onClick={() => pick(x.name)}>{x.name}</button>)}</div>}
+      {p.blocked && p.stop?.why !== 'optout' && <p className={s.check} role="note"><b>{p.blocked}</b> Check why before you talk with them.</p>}
       {p.stop ? <p className={s.stop} role="note"><b>{p.stop.say}</b>{p.stop.why === 'policy' && <> {p.first}’s policy isn’t in force, or its payments look behind. Check the status and paid-to date in Impact before you talk about new coverage.</>}</p>
         : <Guide key={`${c.id}|${p.name}`} p={p} agent={agent} />}
     </>}

@@ -135,7 +135,8 @@ export interface Person {
   /** a senior plan in its first three years that AIL's sources disagree on */ maybeGraded: boolean;
   /** term that can move to whole life as far as the record shows, and how often it renews when that's the same for all of it */ converts: number; renews: number | null;
   /** any of the term renews, or might */ mayRenew: boolean; waiver: boolean; stillPaying: boolean; endsAt65: boolean; household: string[];
-  /** why there is no script or brief */ stop: { why: 'optout' | 'numbers' | 'policy' | 'minor'; say: string } | null;
+  /** why there is no script or brief */ stop: { why: 'optout' | 'policy' | 'minor'; say: string } | null;
+  /** every number is on Do Not Call. A number can be there for many reasons, so the script stays (George, 2026-12-29) */ blocked: string | null;
   /** when the oldest page behind these facts was read */ readAt: number | null;
 }
 
@@ -187,7 +188,6 @@ export function guidePeople(c: Contact, now: number, rules?: Rules): Person[] {
     const paid = paying.map(shownMonthly), known = paid.every(n => n > 0), about = paying.reduce((s, p) => s + monthlyOf(p), 0);
     const late = live.some(behind), years = issued.length && issued.every(t => t != null) ? fullYears(Math.min(...(issued as number[])), now) : null;
     const stop: Person['stop'] = optedOut(c) ? { why: 'optout', say: `This ${all.length > 1 ? 'household' : 'client'} asked not to be called.` }
-      : blocked ? { why: 'numbers', say: `${nums.length > 1 ? 'Every number on file is' : 'The only number on file is'} on Do Not Call. Don’t call ${all.length > 1 ? 'this household' : first}.` }
       : !live.length || late ? { why: 'policy', say: 'Sort out the policy first' }
       : minor != null ? { why: 'minor', say: age != null ? `${first} is ${age}. Talk with the owner of the policy.` : `The record shows ${first} as ${minor}, without a birth date that settles it. Verify the age with the owner of the policy, and talk with the owner.` } : null;
     return {
@@ -199,6 +199,7 @@ export function guidePeople(c: Contact, now: number, rules?: Rules): Person[] {
       check: [...check], verify: [...verify], graded: slow.length ? { amount: slow.reduce((s, x) => s + x.amount, 0), year: same(slow.map(x => x.year)) } : null, maybeGraded: unsure,
       converts, renews: same(renews), mayRenew, waiver, stillPaying: paying.length > 0, endsAt65: whole.some(x => x.includes('LPU')),
       household: all.filter(x => x !== b && x.active > 0).map(x => x.name.split(' ')[0]), stop,
+      blocked: blocked ? `${nums.length > 1 ? 'Every number on file is' : 'The only number on file is'} on Do Not Call and stays blocked in Dispatch.` : null,
       readAt: live.length ? Math.min(...live.map(p => p.importedAt || now)) : null,
     };
   });
@@ -349,7 +350,8 @@ export function scriptFor(p: Person, brief: BriefId, agent: string, st: ScriptSt
   else if (!p.draftDay) ask.push('Ask which day the payment comes out now.');
   else if (brief === 'term') ask.push('The part that moves comes off the old premium. Get the new total from AIL before you say one.');
   else if (p.payment != null) put('Payment date', fill(row('Payment date'), { ...v, new_total: total }), 'Pick an option above to get the payment line with the new total.');
-  if (st.picked ? st.picked.monthly >= GUIDE.nextMorningFrom : st.prices.some(x => x >= GUIDE.nextMorningFrom)) put('Next-morning call', row('Next-morning call'));
+  // a term conversion doesn't get the verification call, whatever it costs (George, 2026-12-29)
+  if (brief !== 'term' && (st.picked ? st.picked.monthly >= GUIDE.nextMorningFrom : st.prices.some(x => x >= GUIDE.nextMorningFrom))) put('Next-morning call', row('Next-morning call'));
   put('Family', row('Family'));
   for (const h of p.household) put('Household', fill(row('Household').replace(/^\[.*?\] /, ''), { household: h }));
   return { lines, ask };
@@ -380,6 +382,7 @@ export function briefText(id: BriefId | 'adbLong' | 'everyCall' | 'everyObjectio
     if (as) return personal(s, as, p);
     if (!cleared && s.includes('our system shows you approved')) return `Wait for the underwriting bot. The line to say here shows once you mark ${p.first} cleared.`;
     if (gapOf(p) == null && s.startsWith('ADB match, full amount:')) return s.slice(s.indexOf('Any other whole life sale')); // the full-match close needs a confirmed match
+    if (s.startsWith('Only when the new premium is $120 a month or more:')) return `${s} A term conversion doesn’t need this call.`;
     return s.replace('You’re on the 3rd now', `You’re on the ${p.draftDay ?? '___'} now`);
   };
   return T[id].map(b => ('table' in b ? { table: b.table.map(r => r.map(one)) } : 'list' in b ? { list: b.list.map(one) } : 'p' in b ? { p: one(b.p) } : b));

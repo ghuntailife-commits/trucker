@@ -213,9 +213,19 @@ describe('the other safeguards', () => {
     expect(guideKind('AD&D')).toBe('other'); expect(guideKind('AD&D', rule('AD&D', 'adb'))).toBe('other'); expect(guideKind('ADB')).toBe('adb');
     expect(briefsFor(dana({ plans: [['MWLRF', 20000], ['AD&D', 100000]] }))).toEqual([]);
   });
-  it('stops when every number is on Do Not Call, not when one is', () => {
-    const c = (stop: string[]) => ({ ...client({ ...pol(), home: '9045550111', mobile: '9045550122' } as PosPolicy), pos: { policies: [{ ...pol(), home: '9045550111', mobile: '9045550122' }], stop } }) as unknown as Contact;
-    expect(guidePeople(c(['9045550111', '9045550122']), NOW)[0].stop?.say).toMatch(/Do Not Call/); expect(guidePeople(c(['9045550111']), NOW)[0].stop).toBeNull();
+  it('says so when every number is on Do Not Call, and keeps the script', () => {
+    const c = (stop: string[], more = {}) => ({ ...client(), pos: { policies: [{ ...pol(), home: '9045550111', mobile: '9045550122' }], stop }, ...more }) as unknown as Contact;
+    const all = c(['9045550111', '9045550122']), p = guidePeople(all, NOW)[0];
+    expect(p.stop).toBeNull(); expect(p.blocked).toMatch(/Do Not Call and stays blocked/); expect(briefsFor(p)).toEqual(['adb']);
+    expect(html(all)).toContain('stays blocked in Dispatch'); expect(html(all)).toContain('Pen and paper');
+    expect(guidePeople(c(['9045550111']), NOW)[0].blocked).toBeNull();
+    const out = c(['9045550111', '9045550122'], { optOut: { at: 1, nums: [] } }); expect(guidePeople(out, NOW)[0].stop?.why).toBe('optout'); expect(html(out)).not.toContain('Pen and paper'); // the client's own opt-out still stops it
+  });
+  it('leaves the next-morning call out of a term conversion only', () => {
+    const term = dana({ plans: [['NTRC10MN', 100000]] });
+    expect(line(said(term, 'term', pick(100000, 195)), 'Next-morning call')).toBeUndefined(); expect(line(said(term, 'term', { prices: [195] }), 'Next-morning call')).toBeUndefined();
+    expect(line(said(dana(), 'adb', pick(80000, 195)), 'Next-morning call')).toContain('8:00'); expect(line(said(dana(), 'adb', pick(80000, 119.99)), 'Next-morning call')).toBeUndefined();
+    expect(JSON.stringify(briefText('everyCall', dana()))).toContain('A term conversion doesn’t need this call.');
   });
   it('prices and opens as before', () => {
     expect((priceFor(39, 'F', false, 80000) as Price).monthly).toBe(114.6); expect(openingFor(dana(), 'Alex')?.id).toBe('birthday'); expect(briefsFor(dana())).toEqual(['adb']);
