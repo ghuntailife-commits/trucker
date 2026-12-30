@@ -68,6 +68,11 @@ const ZIGLAR = { name: 'Zig Ziglar, Secrets of Closing the Sale (1984), traced b
 const BLS_LIFE = { name: 'Bureau of Labor Statistics: life insurance benefits at work (2010 data)', url: 'https://www.bls.gov/opub/btn/archive/program-perspectives-on-life-and-disability-insurance-benefits.pdf' };
 const LIMRA_JOB = { name: 'LIMRA: 2026 facts about life insurance, workplace benefits', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance---workplace-benefits.pdf' };
 const LIMRA_WOMEN = { name: 'LIMRA: 2026 facts about life insurance, women', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/facts-about-life-insurance---women.pdf' };
+const PENNIES = { name: 'Hershfield, Shu and Benartzi: a savings plan by the day, week or month (2018)', url: 'https://anderson-review.ucla.edu/wp-content/uploads/2021/03/Hershfield_Shu_Benartzi_2018_SSRN-id3097468.pdf' };
+const TWOSIDED = { name: 'O\'Keefe: answering the other side, 107 studies (PsyBlog summary)', url: 'https://www.spring.org.uk/2010/11/balanced-arguments-are-more-persuasive.php' };
+const THANKS = { name: 'Harvard Gazette: The power of "thanks" (Grant and Gino)', url: 'https://news.harvard.edu/gazette/story/2013/03/the-power-of-thanks/' };
+const REFERRED = { name: 'Wharton: referred customers at a German bank (10,000 customers)', url: 'https://knowledge.wharton.upenn.edu/article/turning-social-capital-into-economic-capital-straight-talk-about-word-of-mouth-marketing/' };
+const LIMRA_TOOLKIT = { name: 'LIMRA and Life Happens: 2026 Insurance Barometer (5,237 adults)', url: 'https://www.limra.com/siteassets/newsroom/liam/2026/2026-barometer-member-pr-toolkit.pdf' };
 
 export const BENCHMARKS: Benchmark[] = [
   { id: 'pace', topic: 'Talking speed', number: '130–170 words a minute',
@@ -302,6 +307,27 @@ export const BENCHMARKS: Benchmark[] = [
     what: 'LIMRA\'s 2026 facts say 49% of women have life insurance, against 55% of men. And 41% of women, about 50 million, say they need some or need more. It\'s easy to insure the driver and never ask about the other person at the table.',
     try: 'Ask both of them the same question: "If something happened to him, what would you need? And if something happened to you, what would he have to pay someone to do, or miss work to cover?"',
     sources: [LIMRA_WOMEN], group: 'call', added: '2026-12-26' },
+  // ---------------- Added 2026-12-29
+  { id: 'dailyprice', topic: 'Say it by the day', number: '$5 a day: 30%. $150 a month: 7%',
+    what: 'A savings app tested ways to offer new users the same plan. Of about 1,770 people offered $5 a day, 30% signed up. Of about 1,740 offered $150 a month, 7% did. More of the daily group quit in the first month, though, so make sure they know the full monthly amount too.',
+    try: 'Give both, and end on the day: "It\'s $60 a month, so about $2 a day. The $60 comes out once a month. Does that fit alongside everything else?"',
+    sources: [PENNIES], group: 'call', added: '2026-12-29' },
+  { id: 'raiseit', topic: 'Bring it up first', number: 'Raise it, then answer it',
+    what: 'A review of 107 studies compared giving only your side with bringing up the other side too. Raising the concern and answering it was more convincing and more believable. Raising it and leaving it there was less convincing than not raising it. In advertising it made little difference, so treat it as a guide.',
+    try: 'Say the common one before they do, then answer it right away: "A lot of drivers tell me they\'re covered at work. That\'s good to have. The question is what happens to it if you leave, so let\'s check yours."',
+    sources: [TWOSIDED], group: 'call', added: '2026-12-29' },
+  { id: 'onepick', topic: 'Tell them how much', number: '23% don\'t know what to buy',
+    what: 'In LIMRA\'s 2026 survey, 23% of people who need more life insurance said they haven\'t bought because they don\'t know how much or what type to get. That is as many as said they never got around to it. They need someone to work it out with them.',
+    try: 'Do the math out loud, then recommend one: "You\'ve got the house, two kids and the funeral. From what you told me, here\'s the amount I\'d start with, and here\'s why."',
+    sources: [LIMRA_TOOLKIT], group: 'call', added: '2026-12-29' },
+  { id: 'saythanks', topic: 'Thank them first', number: 'After a thank-you: 32% to 66%',
+    what: 'In Grant and Gino\'s experiments, people helped a student with a cover letter. When that student thanked them, 66% went on to help a second student who asked. Without the thanks, 32% did. The study was not about sales, but a referral is the same kind of favor.',
+    try: 'Thank them for something real before you ask: "Thank you for being so open about your dad tonight. It helped me get this right for you. Who else at the yard should have this conversation?"',
+    sources: [THANKS], group: 'after', added: '2026-12-29' },
+  { id: 'referredstay', topic: 'Referred clients stay', number: '18% more likely to stay',
+    what: 'Researchers followed 10,000 customers of a German bank for almost three years. Those who came from another customer\'s referral were about 18% more likely to stay, and were worth at least 16% more over time. The bank paid for referrals and your results will differ, but a referral can be worth more than one extra sale.',
+    try: 'Call referrals first, and lead with the name: "Hi Marcus, it\'s Maria with Globe Life. Denise gave me your name and thought you\'d want to hear about this too. I need two minutes to get you set up with a time."',
+    sources: [REFERRED], group: 'after', added: '2026-12-29' },
 ];
 
 /** The benchmarks as a short block for the coach's prompts. */
