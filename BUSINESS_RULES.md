@@ -111,3 +111,10 @@ George to approve permissions. Suggested flow: agents request review from the bl
 Include the in-force face amounts of these exact codes in POS whole-life totals: SRGWLFN, SRGWLFS, SRGWLMN, SRGWLMS, SRGWLUN, SRGWLUS, SRWLFN, SRWLFNWA, SRWLFS, SRWLFSWA, SRWLMN, SRWLMNWA, SRWLMS, SRWLMSWA. Preserve graded plan descriptions. A face amount does not establish the benefit payable during a graded period. No other new classification approved. SOURCE_EXACT_APPROVED stays false. Keep unknown and held Select Life codes visible for verification and out of totals.
 
 POS keeps Not interested and the Refused grouping for ordinary declines. Do not add a Do Not Call disposition button to POS. A genuine request to stop calls remains a separate opt-out via existing controls, with all blocks preserved. Impact's DO NOT CALL phone marker still means a wrong number needing replacement.
+
+## 2026-12-29 · George · POS call guide (T-045)
+- A term conversion doesn't require the next-morning verification call.
+- Don't hide the script when every number is on Do Not Call. This allows no calls to blocked numbers and doesn't change a client's own opt-out.
+- A missing cease date on the accidental line doesn't hold the ADB match.
+- "You'll never have to revisit this again" may be said on a full match that involves graded coverage. The graded schedule stays in the script.
+- Years in good standing don't open up the legacy plan. It is only a line in the script.

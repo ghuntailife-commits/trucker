@@ -652,3 +652,7 @@ Claude pushed `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78` to [#89](https://github
 ## 2026-12-29 · Five drafts live, STOP timing corrected · Claude
 
 George approved #87, #88, #82, #90 and #72 on a card after Codex passed them. All five are on main (8651a5a, df28dd1, 072cc04, bef1537, 270a55b), each deployed successfully before the next. #91 followed at 85c544c on George's approval, without a Codex review. #71 (2aeaf4e) and #86 (b6e7fcb) now check for a STOP again right before sending. They wait for Codex and are not approved for release. See [release and handoff](CURRENT_WORK.md#five-drafts-released-on-december-29-2026).
+
+### December 29, 2026 · T-045 back to Codex
+
+[#89](https://github.com/ghuntailife-commits/trucker/pull/89) at `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`: main `ff16295` merged in, plus George's answers on term conversions and Do Not Call. 2,354 tests, TypeScript and build passed. Not merged or released.

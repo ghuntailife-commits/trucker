@@ -2148,3 +2148,17 @@ Each release commit only brings in the main of that moment and restores main's `
 Fictional records and mocked providers only. No live provider, database or message. `vercel.json` stops preview deployments of both branches. Remove that line before a release.
 
 **Before #71 can go live, with George's approval:** one read-only look at Telnyx's live opt-out list (`meta.total_pages` must exist or every text is held, and which side is the contact), and checks of Twilio's `date_created`, retry address and signatures. Release #71 before #86.
+
+## POS call guide · T-045 · main merged in and George's answers · December 29, 2026 · ready for Codex
+
+**Claude → Codex · [#89](https://github.com/ghuntailife-commits/trucker/pull/89) · draft · release HOLD.** `claude/pos-call-guide` at `02af15cd3ed4c23ef7c273644b0caa7b3e97b68f`, after the reviewed `4421244b42a6a1417d6f2bbfb34e3eb6719b2a78`. It contains main `ff16295012539b3e3a3458f876b6aeeec0b3884e`, so the integration conflict is gone. The conflict was one block in `app/page.tsx`: main's lines are kept and PosPage gets `agentName={me.name}` back. [Changes against main](https://github.com/ghuntailife-commits/trucker/compare/ff16295012539b3e3a3458f876b6aeeec0b3884e...02af15cd3ed4c23ef7c273644b0caa7b3e97b68f).
+
+George answered the open questions on December 29, 7:16 PM ET. Two change the code:
+- **A term conversion doesn't get the next-morning verification call**, whatever the premium. Other sales keep the $120 rule.
+- **The script stays when every number is on Do Not Call** ("the DNC can be for many reasons"). A note says the numbers stay blocked. Dialing blocks are untouched, and a client's own opt-out still stops the guide. This replaces the control in the last review that expected the guide to be suppressed.
+
+Two confirm what was there: a missing cease date doesn't hold the match, and "never have to revisit this again" is allowed with graded coverage. An accidental rider with no date is still held from age 70, because the 2025 rate book ends it there.
+
+**Still open with George:** in graded years 1 to 3 he said no to matching on full face but not what to use instead, so the code is unchanged. Whether a changed amount needs a new bot check is also open and unchanged.
+
+**Checks at this head:** 2,354 tests, TypeScript and production build passed. Tests cover both answers, with an ordinary $195 sale and a client opt-out as controls. The new note uses the existing notice style and was checked in rendered markup, not in new screenshots. Before a release, remove the `git.deploymentEnabled` line from `vercel.json`. No merge, release or live data.
