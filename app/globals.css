@@ -1116,6 +1116,8 @@ kbd { font: 600 12px var(--mono); background: var(--panel2); border: 1px solid v
 .stlist button { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; font-size: 14px; }
 .stlist button:hover { background: var(--panel2); } .stlist button.on { background: var(--blue-bg); color: var(--blue); font-weight: 600; }
 .stlist em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; } .stlist small { color: var(--faint); font-weight: 400; }
+.stlist button.licd:not(.on) { background: var(--green-soft); } .stlist .hint { margin: 6px 10px; }
+.libstate option.licd { background: var(--green-soft); color: var(--text); font-weight: 600; }
 .lic { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .lic li { display: flex; flex-direction: column; padding: 6px 10px; background: var(--panel2); border-radius: 7px; } .lic span { color: var(--muted); }
 .libbar .libq { flex: 1; min-width: 180px; max-width: 280px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
@@ -1190,7 +1192,7 @@ kbd { font: 600 12px var(--mono); background: var(--panel2); border: 1px solid v
 /* Contact library: drag onto agents */
 .agentdrop li { cursor: pointer; border: 1px dashed transparent; border-radius: 8px; padding: 6px 8px; transition: background .12s, border-color .12s; }
 .agentdrop li:hover { background: var(--hover, rgba(127,127,127,.08)); }
-.agentdrop li.on { border-color: var(--line); }
+.agentdrop li.on { border: 1px solid var(--blue); background: var(--blue-bg); }
 .agentdrop li.over { border-color: var(--accent, #2f6fde); background: rgba(47,111,222,.12); }
 .dragtip { margin: 0 0 6px; }
 tr.draggable { cursor: grab; }

@@ -82,6 +82,16 @@ export function stateCounts(lib: LibraryContact[], now = Date.now()): StateCount
   return [...m.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
 }
 
+/** The states an agent is licensed in, as the library writes them ("TX"). */
+export const licensedSet = (states: string[]): Set<string> => new Set(states.flatMap(s => parseState(s)?.abbr ?? []));
+/** The state list for the agent being given contacts (George, 2026-12-30): their licensed states first, also ones the
+ *  library has nobody in, and every other state apart. */
+export function statesFor(counts: StateCount[], states: string[]): { theirs: StateCount[]; others: StateCount[] } {
+  const lic = licensedSet(states), have = new Set(counts.map(c => c.state));
+  const none = [...lic].filter(s => !have.has(s)).map(s => ({ state: s, name: parseState(s)?.name ?? s, total: 0, open: 0 }));
+  return { theirs: [...counts.filter(c => lic.has(c.state)), ...none.sort((a, b) => a.name.localeCompare(b.name))], others: counts.filter(c => !lic.has(c.state)) };
+}
+
 /** How many each person has been given, by the name written in Given to. */
 export function givenCounts(lib: LibraryContact[]): { name: string; n: number }[] {
   const m = new Map<string, { name: string; n: number }>();
