@@ -46,7 +46,7 @@ const arrive = async (on: string, id: string, text: string, sent: string, arrive
 const PIC = 'data:image/png;base64,iVBORw0KGgo=';
 const asked = (over: string) => (over === 'twilio' ? TW[0] : TX[1]);
 const kinds = (over: string) => [{ via: 'reminder' }, {}, { via: 'claude' }, { media: PIC }, { via: 'claude', fromWanted: asked(over) }];
-const sendAll = async (over: string) => { h.out = over; const all = []; for (const k of kinds(over)) all.push(await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k })); return all; };
+const sendAll = async (over: string) => { h.out = over; const all = []; for (const k of kinds(over)) all.push(await sendText({ agentId: 'ann', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k })); return all; };
 const own = (over: string) => `${over} ${asked(over)}`;
 
 describe.each([['twilio', 'telnyx'], ['telnyx', 'twilio'], ['twilio', 'twilio'], ['telnyx', 'telnyx']])('a reply on %s, then texts through %s', (on, over) => {
@@ -106,7 +106,7 @@ describe.each([['twilio', 'telnyx'], ['telnyx', 'twilio'], ['twilio', 'twilio'],
         const land = async () => { if (landed) return; landed = true; expect(await arrive(on, `mid${i}`, 'STOP', at(10 * i + 10))).toBe(200); };
         if (when === 'the number is chosen') st.on = (_t, _op, key) => (key === 'dispatch-line' ? land() : undefined);
         if (when === 'the claim is made') st.on = (_t, op, key) => (key === 'dispatch-text-once' && op === 'insert' ? land() : undefined);
-        const r = await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k }); st.on = null;
+        const r = await sendText({ agentId: 'ann', to: THEM, content: `Hi ${++n}`, key: `k${n}`, ...k }); st.on = null;
         expect(out).toEqual([]); if (left) { expect(r).toMatchObject({ status: 503, held: true }); continue; }
         expect(landed).toBe(true); expect(r).toMatchObject({ status: 403, refused: 'stop' });
         await arrive(on, `ok${i}`, 'START', at(10 * i + 12)); // allowed again, so the next kind starts clean

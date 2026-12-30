@@ -42,7 +42,7 @@ const texted = (text: string) => ({ type: 'message.received', at: '2026-12-20T10
 type Out = { ok?: boolean; error?: string; duplicate?: boolean; unsure?: boolean; held?: boolean; refused?: string };
 const send = async (): Promise<Out> => (st.carrier === 'quo'
   ? await (await quoSend(new Request('https://x', { method: 'POST', body: JSON.stringify({ to: THEM, content: 'Hi' }) }))).json()
-  : await sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'Hi' })) as Out;
+  : await sendText({ agentId: 'ann', to: THEM, content: 'Hi' })) as Out;
 
 const yes: Record<string, () => Response> = { twilio: () => Response.json({ sid: 'SM1' }), telnyx: () => Response.json({ data: { id: 'tx1' } }), quo: () => Response.json({ data: { id: 'q1' } }, { status: 202 }) };
 beforeEach(() => {
@@ -105,7 +105,7 @@ describe.each(['twilio', 'telnyx'])('a STOP with pictures, through %s', carrier 
     st.kv.push({ key: 'dispatch-agent-ann', part: 'c:1', value: [{ id: 'c1', first: 'Pat', phone: THEM, state: 'VA', list: 'VA', tag: TAGS.scheduled, callAt: appt }] },
       { key: 'dispatch-reminders', part: 'ann', value: { sent: {}, seen: { [`c1|${appt}`]: 0 } } });
     const db = adminDb() as unknown as Parameters<typeof runAgent>[0];
-    return runAgent(db, { id: 'ann', name: 'Ann' }, { base: 'https://x', now: NOON, on: {} });
+    return runAgent(db, { id: 'ann', name: 'Ann' }, { now: NOON, on: {} });
   };
   beforeEach(() => { st.carrier = carrier; st.answer = yes[carrier]; });
   it('blocks a typed text and a reminder', async () => {

@@ -47,7 +47,7 @@ const arrive = (carrier: string, id: string, text: string, o: { sent?: string; a
   st.twilioTime = o.sent ? new Date(o.sent).toUTCString() : '';
   return twilioIn(new Request('https://x/api/twilio/sms-in', { method: 'POST', body: new URLSearchParams({ MessageSid: id, From: THEM, To: TW, Body: text, NumMedia: String(urls.length), ...Object.fromEntries(urls.map((u, i) => [`MediaUrl${i}`, u])) }).toString() }));
 };
-const send = (out: string) => { st.out = out; return sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'See you soon', via: 'reminder', key: `reminder:ann:${n++}` }); };
+const send = (out: string) => { st.out = out; return sendText({ agentId: 'ann', to: THEM, content: 'See you soon', via: 'reminder', key: `reminder:ann:${n++}` }); };
 const blocked = async () => { for (const out of ['twilio', 'telnyx']) expect(await send(out)).toMatchObject({ refused: 'stop' }); expect(posts).toEqual([]); };
 const allowed = async () => { for (const out of ['twilio', 'telnyx']) expect(await send(out)).toMatchObject({ ok: true }); expect(posts).toHaveLength(2); };
 
@@ -144,6 +144,6 @@ it('a STOP known only from the small row does not hide a later START, or a later
 it('asks Twilio to deliver a text again when Dispatch could not save it', async () => {
   expect(SMS_IN_RETRY).toBe('#rc=5&rp=all');
   vi.resetModules(); st.out = 'twilio';
-  await (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', base: 'https://y', to: THEM, content: 'Hi' });
-  expect(hook.InboundRequestUrl).toBe('https://y/api/twilio/sms-in#rc=5&rp=all');
+  await (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', to: THEM, content: 'Hi' });
+  expect(hook.InboundRequestUrl).toBe('https://www.dispatchdialer.com/api/twilio/sms-in#rc=5&rp=all');
 });
