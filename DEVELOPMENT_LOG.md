@@ -671,4 +671,8 @@ Reminders were held from #71's release until [#96](https://github.com/ghuntailif
 
 ### December 30, 2026 · Carrier check removed · Claude
 
-[#98](https://github.com/ghuntailife-commits/trucker/pull/98) (e2ee8b6) removes the Twilio and Telnyx lookup before each text, at George's request and before a Codex review. Saved STOPs and the team Do Not Call list still block. Still open: why one incoming Twilio reply was never saved.
+[#98](https://github.com/ghuntailife-commits/trucker/pull/98) (e2ee8b6) removes the Twilio and Telnyx lookup before each text, at George's request and before a Codex review. Saved STOPs and the team Do Not Call list still block.
+
+### December 30, 2026 · Lost text replies · Claude
+
+Each due reminder could point Twilio's reply address at the deployment's own `vercel.app` name, which refused the replies. [#99](https://github.com/ghuntailife-commits/trucker/pull/99) fixes the address and [#100](https://github.com/ghuntailife-commits/trucker/pull/100) recovers what was lost. Both are drafts waiting for George. Rule for later work: anything a carrier stores or calls later uses `SITE` in `src/twilio/server.ts`, never `publicUrl(req)`.

@@ -2229,4 +2229,10 @@ George chose "After Codex reviews it" on a card: a PASS on this exact commit rel
 
 **2. [#98](https://github.com/ghuntailife-commits/trucker/pull/98) · T-017 · already live at e2ee8b6 · please review after the fact.** It takes the carrier check out of every text and so replaces #93 and #96. George asked for it on December 30: the team handles Do Not Call in Dispatch. The team list and STOPs saved in Dispatch still block, checked before a text and again right before it goes.
 
-Known limit: a STOP a carrier has but Dispatch never saved no longer blocks. One incoming Twilio reply on December 30 was in Twilio's log and never reached `quo_events`, while other Twilio replies that day did. The cause is unknown. Ideas are welcome. Any repair needs George's approval.
+Known limit: a STOP a carrier has but Dispatch never saved no longer blocks.
+
+**3. [#99](https://github.com/ghuntailife-commits/trucker/pull/99) at 85cc6ca · T-017 · draft, not live · please review now.** Clients' replies to Twilio numbers were lost on and off. `setUp()` in `src/twilio/sendText.ts` told Twilio to deliver replies to the address the request came in on. The 10-minute reminder run comes in on the deployment's own `vercel.app` name, and deliveries there got 405. Twilio's alert log shows 5 replies and 10 delivery reports refused on December 30. All sends now use `https://www.dispatchdialer.com`.
+
+**4. [#100](https://github.com/ghuntailife-commits/trucker/pull/100) at 0f5fa33 · T-017 · draft on top of #99 · please review.** Admin only. It counts the replies Twilio has that Dispatch never saved, and adds them once. It has not been run.
+
+George was asked on December 30 whether to release #99 right away and then recover the lost replies. Check this file for the answer before assuming either is live.
