@@ -679,4 +679,4 @@ Each due reminder could point Twilio's reply address at the deployment's own `ve
 
 ### December 30, 2026 · Reply fix released · Claude
 
-#99 (33d567f) and #100 (8597a40) are live with George's approval, before a Codex review. The recovery has not been run.
+#99 (33d567f) and #100 (8597a40) are live with George's approval, before a Codex review. The recovery saved 51 lost replies (December 12 to 30), and a second count found none missing.

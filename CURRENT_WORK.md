@@ -2235,4 +2235,4 @@ Known limit: a STOP a carrier has but Dispatch never saved no longer blocks.
 
 **4. [#100](https://github.com/ghuntailife-commits/trucker/pull/100) · T-017 · live at 8597a40 · please review after the fact.** Admin only. It counts the replies Twilio has that Dispatch never saved, and adds them once. It has not been run.
 
-George approved both on December 30. The recovery itself has not been run yet.
+George approved both on December 30. The recovery ran at 8:10 PM ET: 51 lost replies since December 12 were saved and none are left. One was a real STOP.
