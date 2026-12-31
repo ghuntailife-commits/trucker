@@ -676,3 +676,7 @@ Reminders were held from #71's release until [#96](https://github.com/ghuntailif
 ### December 30, 2026 · Lost text replies · Claude
 
 Each due reminder could point Twilio's reply address at the deployment's own `vercel.app` name, which refused the replies. [#99](https://github.com/ghuntailife-commits/trucker/pull/99) fixes the address and [#100](https://github.com/ghuntailife-commits/trucker/pull/100) recovers what was lost. Both are drafts waiting for George. Rule for later work: anything a carrier stores or calls later uses `SITE` in `src/twilio/server.ts`, never `publicUrl(req)`.
+
+### December 30, 2026 · Reply fix released · Claude
+
+#99 (33d567f) and #100 (8597a40) are live with George's approval, before a Codex review. The recovery has not been run.
