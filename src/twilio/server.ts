@@ -5,6 +5,10 @@ import type { TeamSettings } from '../team/agents';
 import { quoNumbers } from '../team/agents';
 import { KNOWN_TYPES, seenIn, type KnownRow, type Seen } from '../phone/oneNumber';
 
+/** Dispatch's one public address. Anything a carrier keeps or calls later must use this, never the address a request came in
+ *  on: scheduled runs come in on a deployment's own vercel.app name, which refuses the carriers (2026-12-30, lost replies). */
+export const SITE = 'https://www.dispatchdialer.com';
+
 /** The public address Twilio used to reach us (what it signed). */
 export function publicUrl(req: Request): { base: string; full: string } {
   const u = new URL(req.url);

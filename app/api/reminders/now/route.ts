@@ -2,7 +2,6 @@
 // for the 10-minute reminder run (George, 2026-12-11). Only that kind of reminder goes out from here.
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling } from '../../../../src/live/server';
-import { publicUrl } from '../../../../src/twilio/server';
 import { DEFAULT_REMINDERS } from '../../../../src/reminders/plan';
 import { runAgent } from '../../../../src/reminders/run';
 
@@ -16,6 +15,6 @@ export async function POST(req: Request) {
   const team = await teamSettings(db);
   const a = team?.agents.find(x => x.id === me.agentId);
   if (!team || !a || a.active === false || !a.autoRemind || !a.twilioText) return NextResponse.json({ ok: true, sent: 0, off: true });
-  const r = await runAgent(db, a, { base: publicUrl(req).base, now: Date.now(), on: { ...DEFAULT_REMINDERS, ...(team.autoReminders ?? {}) }, only: x => x.when.kind === 'booked' });
+  const r = await runAgent(db, a, { now: Date.now(), on: { ...DEFAULT_REMINDERS, ...(team.autoReminders ?? {}) }, only: x => x.when.kind === 'booked' });
   return NextResponse.json({ ok: true, ...r });
 }

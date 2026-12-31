@@ -30,7 +30,7 @@ const add = (type: string, payload: Row, at = '2026-12-20T10:00:00Z') => st.even
 const called = (from: string) => add('call.dialed', { source: 'twilio', ...(from === TX ? { carrier: 'telnyx' } : {}), from });
 const kept = () => st.kv.filter(r => r.key === 'dispatch-line');
 const got = (text: string, to: string, at?: string) => add('message.received', { data: { object: { text, to } } }, at);
-const send = (o: Partial<Parameters<typeof sendText>[0]> = {}) => sendText({ agentId: 'ivan', base: 'https://x', to: THEM, content: 'Hi', ...o });
+const send = (o: Partial<Parameters<typeof sendText>[0]> = {}) => sendText({ agentId: 'ivan', to: THEM, content: 'Hi', ...o });
 const kinds: [string, Partial<Parameters<typeof sendText>[0]>][] = [['typed', {}], ['a reminder', { via: 'reminder', key: 'r1' }], ['a picture', { media: PIC }], ['the connector', { via: 'claude', key: 'k1' }]];
 
 describe('Codex\'s cases', () => {

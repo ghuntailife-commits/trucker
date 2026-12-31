@@ -1,7 +1,7 @@
 // Sending one text from Dispatch's numbers, shared by the screen (/api/twilio/sms) and the Claude connector
 // (/api/mcp, George 2026-12-01). Twilio or Telnyx, whichever Settings says; from the number the contact last heard from.
 import { adminDb, teamSettings } from '../live/server';
-import { teamTwilioNumbers, twilioApi, within } from './server';
+import { SITE, teamTwilioNumbers, twilioApi, within } from './server';
 import { twilioE164, twilioEnv } from './twilio';
 import { smsProblem } from './sms';
 import { MMS_KEY, pictureId, pictureUrl, readPicture } from './mms';
@@ -17,18 +17,18 @@ import type { SaidById } from '../optout/consent';
 export type SendResult = { ok: true; from: string; id: string; duplicate?: true } | { error: string; status: number; held?: true; refused?: 'blocked' | 'stop'; unsure?: true };
 
 type Svc = { sid: string; friendly_name: string; inbound_request_url?: string | null; use_inbound_webhook_on_number?: boolean };
-let ready: { at: number; base: string; pool: string } | null = null;
+let ready: { at: number; pool: string } | null = null;
 
 /** Twilio only retries a failed connection unless told to. This asks it to deliver a text again when Dispatch couldn't save it. */
 export const SMS_IN_RETRY = '#rc=5&rp=all';
 /** Replies go to Dispatch, and every team number is in the texting service (checked at most every 10 minutes). */
-async function setUp(base: string, pool: string[]) {
+async function setUp(pool: string[]) {
   const key = pool.join(',');
-  if (ready && ready.base === base && ready.pool === key && Date.now() - ready.at < 600_000) return;
+  if (ready && ready.pool === key && Date.now() - ready.at < 600_000) return;
   const list = await twilioApi<{ services?: Svc[] }>('https://messaging.twilio.com/v1/Services?PageSize=50');
   const svc = (list.services ?? []).find(s => /dispatch/i.test(s.friendly_name));
   if (!svc) throw new Error('There is no "Dispatch" messaging service in Twilio.');
-  const hook = `${base}/api/twilio/sms-in${SMS_IN_RETRY}`;
+  const hook = `${SITE}/api/twilio/sms-in${SMS_IN_RETRY}`;
   if (svc.inbound_request_url !== hook || svc.use_inbound_webhook_on_number)
     await twilioApi(`https://messaging.twilio.com/v1/Services/${svc.sid}`, { form: { InboundRequestUrl: hook, InboundMethod: 'POST', UseInboundWebhookOnNumber: 'false' } });
   const inSvc = new Set<string>();
@@ -44,7 +44,7 @@ async function setUp(base: string, pool: string[]) {
     for (const n of owned.incoming_phone_numbers ?? []) if (missing.includes(n.phone_number))
       await twilioApi(`https://messaging.twilio.com/v1/Services/${svc.sid}/PhoneNumbers`, { form: { PhoneNumberSid: n.sid } }).catch(e => console.error('twilio sms: could not add', n.phone_number, (e as Error).message));
   }
-  ready = { at: Date.now(), base, pool: key };
+  ready = { at: Date.now(), pool: key };
 }
 
 const same = (a: string, b: string) => a.replace(/\D/g, '').slice(-10) === b.replace(/\D/g, '').slice(-10);
@@ -61,7 +61,7 @@ export async function textNumbers(): Promise<string[]> {
  *  Checked against Do Not Call and STOP right before it goes, and claimed once (src/optout/textGate.ts). `key` = one
  *  intended text (a reminder, a connector's idempotencyKey); without one, the same words to the same number within 10
  *  minutes count as the same text. */
-export async function sendText(o: { agentId: string; base: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string; key?: string }): Promise<SendResult> {
+export async function sendText(o: { agentId: string; to: string; content: string; media?: string; fromWanted?: string; /** who sent it, when not the screen ('claude') */ via?: string; key?: string }): Promise<SendResult> {
   let claim: Extract<Claim, { ok: true }> | null = null;
   const res = await sendTextInner(o, async (to, words) => {
     const db = adminDb();
@@ -111,7 +111,6 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
     if (body.length > 1600) return { error: 'That text is too long (1,600 characters at most).', status: 400 };
     // asked last, with nothing between it and the carrier: Do Not Call, STOP, once only, and Do Not Call and STOP again
     const mayGo = () => gate(to, [pic ? `pic:${pictureId(pic)}` : '', body].join('|'));
-    const base = o.base;
     // the one number this contact is texted from on that carrier, for good (George, 2026-12-29): src/phone/line.ts
     const telnyx = team?.textCarrier === 'telnyx', pool = teamTwilioNumbers(team);
     const setup = telnyx ? await within(4000, readSetup(db), undefined) : null;   // undefined: couldn't be read
@@ -132,11 +131,11 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
         const id = pictureId(pic);
         const { error } = await db.from('kv').upsert({ key: MMS_KEY, part: id, owner: me.agentId, value: pic, updated_at: new Date().toISOString() });
         if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
-        link = pictureUrl(base, env.apiSecret, id);
+        link = pictureUrl(SITE, env.apiSecret, id);
       }
-      return await viaTelnyx(mayGo, db, base, me.agentId, from, setup.msgProfileId, to, body, link, o.via);
+      return await viaTelnyx(mayGo, db, me.agentId, from, setup.msgProfileId, to, body, link, o.via);
     }
-    await setUp(base, pool);
+    await setUp(pool);
     const env = twilioEnv(); if (!env) return { error: 'Twilio is not set up on Vercel yet.', status: 500 };
     // the picture is kept where Twilio can fetch it (the same picture is stored once)
     let mediaUrl = '';
@@ -144,12 +143,12 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
       const id = pictureId(pic);
       const { error } = await db.from('kv').upsert({ key: MMS_KEY, part: id, owner: me.agentId, value: pic, updated_at: new Date().toISOString() });
       if (error) return { error: `Could not keep the picture: ${error.message}`, status: 500 };
-      mediaUrl = pictureUrl(base, env.apiSecret, id);
+      mediaUrl = pictureUrl(SITE, env.apiSecret, id);
     }
     const no = await mayGo(); if (no) return no;
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.accountSid}/Messages.json`, {
       method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${env.apiKey}:${env.apiSecret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ To: to, From: from, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}), StatusCallback: `${base}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() }).catch(e => { console.error('twilio text: no answer', (e as Error).message); return null; });
+      body: new URLSearchParams({ To: to, From: from, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}), StatusCallback: `${SITE}/api/twilio/sms-in?status=1&a=${encodeURIComponent(me.agentId)}` }).toString() }).catch(e => { console.error('twilio text: no answer', (e as Error).message); return null; });
     if (!r) return { error: UNSURE, status: 502, unsure: true };
     const j = await r.json().catch(() => ({})) as { sid?: string; code?: number; message?: string };
     if (!j.sid) return refusedStatus(r.status) ? { error: smsProblem(j.code, j.message), status: 502 } : { error: UNSURE, status: 502, unsure: true };
@@ -162,12 +161,12 @@ async function sendTextInner(o: Parameters<typeof sendText>[0], gate: Gate): Pro
 
 
 /** The same text through Telnyx (George, 2026-11-30): from the contact's own number. */
-async function viaTelnyx(mayGo: () => Promise<SendResult | null>, db: ReturnType<typeof adminDb>, base: string, agent: string, from: string, profile: string, to: string, body: string, picture: string, via?: string): Promise<SendResult> {
+async function viaTelnyx(mayGo: () => Promise<SendResult | null>, db: ReturnType<typeof adminDb>, agent: string, from: string, profile: string, to: string, body: string, picture: string, via?: string): Promise<SendResult> {
   const no = await mayGo(); if (no) return no;
   let id = '';
   try {
     const r = await telnyxApi<{ data: { id: string } }>('/messages', { body: { from, to, ...(body ? { text: body } : {}), ...(picture ? { media_urls: [picture], type: 'MMS' } : {}), messaging_profile_id: profile,
-      webhook_url: `${base}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
+      webhook_url: `${SITE}/api/telnyx/events?a=${encodeURIComponent(agent)}` } });
     id = r.data.id;
   } catch (e) {
     if (!refusedStatus((e as { status?: number }).status)) { console.error('telnyx text: no clear answer', (e as Error).message); return { error: UNSURE, status: 502, unsure: true }; }

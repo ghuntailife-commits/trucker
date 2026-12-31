@@ -19,7 +19,7 @@ beforeEach(async () => {
   ({ sendText } = await import('../src/twilio/sendText'));
 });
 const PIC = `data:image/png;base64,${Buffer.from('fictional picture').toString('base64')}`;
-const base = { agentId: 'ann', base: 'https://x', to: THEM, content: 'See you soon' };
+const base = { agentId: 'ann', to: THEM, content: 'See you soon' };
 type Out = { ok?: boolean; refused?: string; held?: boolean; duplicate?: boolean };
 const over = (out: string, more: object = {}) => async (): Promise<Out> => { w.out = out; return await sendText({ ...base, ...more }) as Out; };
 const ways: [string, () => Promise<Out>][] = [

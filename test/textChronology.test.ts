@@ -20,7 +20,7 @@ const arrive = async (on: string, id: string, text: string, o: { at?: string; ar
   if (o.at) inLog(id, text, o.at, o.arrives);
   return (await (await import('../app/api/twilio/sms-in/route')).POST(twilioReq(twilioForm(id, text, o.pics)))).status;
 };
-const both = async () => { const all = []; for (const out of ['twilio', 'telnyx']) { w.out = out; all.push(await (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'See you soon', via: 'reminder', key: `r${n++}` })); } return all; };
+const both = async () => { const all = []; for (const out of ['twilio', 'telnyx']) { w.out = out; all.push(await (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', to: THEM, content: 'See you soon', via: 'reminder', key: `r${n++}` })); } return all; };
 const blocked = async () => { w.posts = []; for (const r of await both()) expect(r).toMatchObject({ refused: 'stop' }); expect(w.posts).toEqual([]); };
 const allowed = async () => { w.posts = []; for (const r of await both()) expect(r).toMatchObject({ ok: true }); expect(w.posts).toEqual(['twilio', 'telnyx']); };
 const only = async (table: string, f: () => Promise<number>) => { w.down = [table === 'kv' ? 'quo_events' : 'kv']; const s = await f(); w.down = []; return s; };

@@ -1,17 +1,18 @@
 // Asking Twilio to deliver a text again, with the real signature check (George, 2026-12-29, Priority 1 item 5). Twilio signs
 // the address without its "#rc=5&rp=all" part. Mocked: what the live account does with it still needs an approved check.
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { inLog, net, reset, t, THEM, twilioForm, twilioReq, w } from './textWorld';
 vi.mock('../src/live/server', async () => (await import('./textWorld')).live);
 vi.mock('../src/twilio/twilio', async o => ({ ...(await o<object>()), twilioEnv: () => ({ accountSid: 'AC1', apiKey: 'k', apiSecret: 's', authToken: 'fictional-token' }) }));
 
-const HOOK = 'https://x/api/twilio/sms-in#rc=5&rp=all', CLEAN = 'https://x/api/twilio/sms-in';
+const CLEAN = 'https://www.dispatchdialer.com/api/twilio/sms-in', HOOK = `${CLEAN}#rc=5&rp=all`;
 const sign = (url: string, f: Record<string, string>, token = 'fictional-token') => createHmac('sha1', token).update(url + Object.keys(f).sort().map(k => k + f[k]).join('')).digest('base64');
 let n = 0;
 beforeEach(() => { vi.resetModules(); vi.useFakeTimers({ toFake: ['Date'], now: new Date(t(1)) }); reset(); vi.stubGlobal('fetch', net); vi.spyOn(console, 'error').mockImplementation(() => {}); });
 const post = async (f: Record<string, string>, sig: string) => (await (await import('../app/api/twilio/sms-in/route')).POST(twilioReq(f, sig))).status;
-const send = async (out = 'twilio') => { w.out = out; return (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', base: 'https://x', to: THEM, content: 'Hi', key: `k${n++}` }); };
+const send = async (out = 'twilio') => { w.out = out; return (await import('../src/twilio/sendText')).sendText({ agentId: 'ann', to: THEM, content: 'Hi', key: `k${n++}` }); };
 
 it('a signature over the address without the retry part is accepted; any other is refused and nothing is kept', async () => {
   const f = twilioForm('SM1', 'STOP', 1), before = w.kv.length;
@@ -36,5 +37,12 @@ it('Twilio refuses the setting: nothing is sent; the next try sets it, and it is
 });
 it('KNOWN LIMIT: until the first text through Twilio nothing sets it, and a Telnyx text doesn\'t', async () => {
   for (const k of ['TELNYX_API_KEY', 'TELNYX_PUBLIC_KEY']) vi.stubEnv(k, 'k');
-  expect(await send('telnyx')).toMatchObject({ ok: true }); expect(w.setups).toEqual([]); expect(w.service.inbound_request_url).toBe(CLEAN);
+  expect(await send('telnyx')).toMatchObject({ ok: true }); expect(w.setups).toEqual([]); expect(w.service.inbound_request_url).toBe('https://x/api/twilio/sms-in');
+});
+it('a text sent from a scheduled run, on the deployment\'s own address, leaves replies and reports on the public address (lost replies, 2026-12-30)', async () => {
+  w.service.inbound_request_url = 'https://dispatch-abc123-team.vercel.app/api/twilio/sms-in#rc=5&rp=all';
+  expect(await send()).toMatchObject({ ok: true });
+  expect(w.setups.map(s => s.InboundRequestUrl)).toEqual([HOOK]); expect(w.service.inbound_request_url).toBe(HOOK);
+  for (const f of ['app/api/cron/reminders/route.ts', 'app/api/reminders/now/route.ts', 'app/api/twilio/sms/route.ts', 'app/api/mcp/[key]/route.ts', 'src/reminders/run.ts', 'src/twilio/sendText.ts'])
+    expect(readFileSync(f, 'utf8'), f).not.toMatch(/publicUrl|\bo\.base\b/);
 });
