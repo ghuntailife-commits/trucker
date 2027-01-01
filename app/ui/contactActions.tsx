@@ -1,12 +1,17 @@
 'use client';
 // The agent's own say over Today (George, 2026-11-26): call next, add to Today, replace, pause, rest 75 days,
 // resume, send back to the library, and their own Today settings. Shared by Today, Contacts and anywhere a contact shows.
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
 import type { Contact } from '../../src/rules/types';
 import { holdLabel, isHeld, REST_DAYS } from '../../src/rules/hold';
 import { DEFAULT_CONFIG } from '../../src/rules/config';
 import { Dialog, TZ } from './shared';
+import { dncSince, DNC_HOLD_MS, inDncHold, mayLift } from '../../src/optout/mark';
+import { optedOut } from '../../src/optout/optOut';
+import { addFound, badDates, badToFind, doneLooking, inUse } from '../../src/contacts/badNumbers';
+import { fmtPhone } from '../../src/contacts/phones';
+import { md, mdTime } from '../../src/rules/time';
 
 type D = ReturnType<typeof useDialer>;
 export type MenuEntry = [string, () => void, string?];
@@ -122,4 +127,61 @@ export function TodaySettings({ d, onClose }: { d: D; onClose: () => void }) {
 export function HoldNote({ d, c }: { d: D; c: Contact }) {
   const l = holdLabel(c, Date.now(), TZ);
   return l ? <p className="holdnote">{l}. Off your Today list. <button className="linkish" onClick={() => d.resume(c.id)}>Resume</button></p> : null;
+}
+
+/** Who is signed in, for taking a contact off Do Not Call. `lift` saves it for the whole team; it throws with the reason when it can't. */
+export const DncContext = createContext<{ me: string; admin: boolean; lift: (c: Contact, reason: string) => Promise<void> } | null>(null);
+
+/** On a contact marked Do Not Call: what happens next, and the way back from a mistake (George, 2027-01-01). */
+export function DncNote({ c, now }: { c: Contact; now: number }) {
+  const dnc = useContext(DncContext);
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!optedOut(c)) return null;
+  const at = dncSince(c), hold = inDncHold(c, now), can = !!dnc && mayLift(c, { id: dnc.me, admin: dnc.admin }, now);
+  const until = at != null ? mdTime(at + DNC_HOLD_MS, TZ) : '', stays = c.list === 'Hardcards' || c.list === 'POS';
+  const go = async () => {
+    if (!why.trim() || busy || !dnc) return;
+    setBusy(true); setErr('');
+    try { await dnc.lift(c, why.trim()); setOpen(false); setWhy(''); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  return <div className="dncnote" role="note">
+    <b>Do Not Call{at != null ? ` since ${md(at, TZ)}` : ''}.</b> Calls and texts to every number here are blocked.
+    {hold && <> {can && !dnc!.admin ? `If it was a mistake, you can fix it until ${until}.` : ''}{stays ? '' : ` Goes to the contact library after ${until}.`}</>}
+    {!can && <> Only George can take it off.</>}
+    {can && !open && <div><button className="btn sm" onClick={() => setOpen(true)}>{dnc!.admin ? 'Clear Do Not Call' : 'Marked by mistake'}</button></div>}
+    {can && open && <div className="dncwhy">
+      <input autoFocus maxLength={200} aria-label="Why it was a mistake" placeholder="Short reason, e.g. pressed the wrong key" value={why} onChange={e => setWhy(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') void go(); if (e.key === 'Escape') setOpen(false); }} />
+      <button className="btn sm primary" disabled={!why.trim() || busy} onClick={() => void go()}>{busy ? 'Saving…' : 'Take off Do Not Call'}</button>
+      <button className="linkish" onClick={() => setOpen(false)}>Cancel</button>
+      <small>{dnc!.admin ? '' : 'George sees this. '}If they texted STOP, texts stay blocked.</small></div>}
+    {err && <div role="alert"><b>{err}</b></div>}
+  </div>;
+}
+
+/** On a contact with a number marked bad: which one, what Dispatch dials now, and a box for the right one (George, 2027-01-01). */
+export function BadNote({ c, d }: { c: Contact; d: D }) {
+  const [num, setNum] = useState('');
+  const [err, setErr] = useState('');
+  const bad = badToFind(c);
+  const dates = useMemo(() => (bad.length ? badDates(d.log) : null), [bad.length, d.log]);
+  if (!bad.length || c.pos) return null;
+  const use = inUse(c);
+  const save = () => {
+    const r = addFound(c, num, d.contacts, Date.now(), TZ);
+    if ('error' in r) { setErr(r.error); return; }
+    d.batch('new number', { changed: [r.contact] }, `${c.first} ${c.last}: new number saved${use ? `, ${use} is the backup now` : ''}.`);
+    setNum(''); setErr('');
+  };
+  return <div className="badnote">
+    <div><b>Marked bad:</b> {bad.map(n => { const at = dates?.get(`${c.id}|${n}`); return `${fmtPhone(n)}${at ? ` on ${md(at, TZ)}` : ''}`; }).join(', ')}. {use ? <>Dialing {use} for now.</> : 'No other number yet.'}
+      {/^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a></>}</div>
+    <div className="dncwhy"><input inputMode="tel" aria-label="The right number" placeholder="Found the right number? Type it here" value={num} onChange={e => { setNum(e.target.value); setErr(''); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') save(); }} />
+      <button className="btn sm primary" disabled={!num.trim()} onClick={save}>Save number</button>
+      <button className="linkish" title="Takes this contact out of Bad numbers. Nothing else changes." onClick={() => d.batch('stop looking', { changed: [doneLooking(c)] }, `${c.first} ${c.last} is out of Bad numbers.`)}>Stop looking</button></div>
+    {err && <div role="alert"><b>{err}</b></div>}
+  </div>;
 }

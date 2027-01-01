@@ -1404,6 +1404,13 @@ body.dragging, body.dragging * { user-select: none !important; cursor: grabbing 
 .qt tr.quiet td { opacity: .55; }
 .qt tr.quiet.cur td { opacity: 1; }
 .quiettag { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.dncnote, .badnote { margin: 8px 0 0; font-size: 13px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; background: var(--amber-bg); color: var(--amber); }
+.dncnote > div, .badnote > div + div { margin-top: 6px; }
+.dncwhy { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dncwhy input { flex: 1 1 190px; min-width: 0; }
+.dncscroll { overflow: auto; max-height: 50vh; }
+.dnclog { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; max-height: 30vh; overflow: auto; }
+.dncwhy small { flex-basis: 100%; }
 .quietnote { margin: 6px 0 0; font-size: 12.5px; color: var(--amber, #b26b00); }
 /* Call brief: last call's AI notes and what the calls taught us (George, 2026-11-27) */
 .brief.b-known { background: color-mix(in oklab, var(--link) 6%, var(--panel)); border-left-color: var(--link); }

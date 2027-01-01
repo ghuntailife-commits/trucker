@@ -12,7 +12,7 @@ vi.mock('../src/telnyx/server', async orig => ({ ...await orig<object>(), validT
   callAction: async (_id: string, action: string) => { s.placed.push(action); return {}; } }));
 vi.mock('../src/twilio/cell', async orig => ({ ...await orig<object>(), cellReady: () => true }));
 vi.mock('next/server', async orig => ({ ...await orig<object>(), after: (f: () => unknown) => { s.later.push(f); } }));
-vi.mock('../src/optout/server', async orig => ({ REFUSED: (await orig<typeof import('../src/optout/server')>()).REFUSED, prepareLater: async () => {}, checkCall: async () => (s.off === 'down' ? 'unknown' : s.off ? 'blocked' : 'ok'), addOptOuts: vi.fn(), recheckOptOuts: vi.fn(), blockedAmong: async (_d: unknown, n: string[]) => n.filter(x => x === '3055550101') }));
+vi.mock('../src/optout/server', async orig => ({ REFUSED: (await orig<typeof import('../src/optout/server')>()).REFUSED, prepareLater: async () => {}, checkCall: async () => (s.off === 'down' ? 'unknown' : s.off ? 'blocked' : 'ok'), addOptOuts: vi.fn(), recheckOptOuts: vi.fn(), liftOptOut: vi.fn(async () => ({ still: [] })), reviewOptOuts: vi.fn(), blockedAmong: async (_d: unknown, n: string[]) => n.filter(x => x === '3055550101') }));
 
 const dial = async () => (await (await import('../app/api/twilio/voice/route')).POST(new Request('https://x', { method: 'POST', body: 'From=client:a&To=%2B13055550101&CallSid=CA9' }))).text();
 const post = (body: object, auth = 'Bearer t') => new Request('https://x', { method: 'POST', body: JSON.stringify(body), headers: auth ? { authorization: auth } : {} });
@@ -77,4 +77,17 @@ describe('a call to a number on Do Not Call is refused on the server', () => {
     expect((await POST(post({ check: [] }, ''))).status).toBe(401);
     expect(await (await POST(post({ check: ['3055550101', '3055550102'] }))).json()).toEqual({ blocked: ['3055550101'] });
   });
+});
+
+describe('taking a contact off Do Not Call', () => {
+  const ask = async (b: object) => { const { POST } = await import('../app/api/optout/route'); return (await POST(post(b))).status; };
+  it('needs a reason, and an agent can only ask about their own list', async () => {
+    const { liftOptOut } = await import('../src/optout/server');
+    expect(await ask({ lift: { agent: 'a', contactId: 'c1', reason: '  ' } })).toBe(400);
+    expect(await ask({ lift: { agent: 'b', contactId: 'c1', reason: 'slip' } })).toBe(403);
+    expect(liftOptOut).not.toHaveBeenCalled();
+    expect(await ask({ lift: { agent: 'a', contactId: 'c1', reason: 'slip' } })).toBe(200);
+    expect(liftOptOut).toHaveBeenCalledWith(expect.anything(), { agent: 'a', contactId: 'c1', reason: 'slip' }, { by: 'a', byName: 'a', admin: false });
+  });
+  it('the list of everyone on it is George’s only', async () => expect(await ask({ review: true })).toBe(403));
 });

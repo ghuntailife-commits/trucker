@@ -1,5 +1,6 @@
 'use client';
-import { optedOut, optOutNote } from '../../src/optout/optOut';
+import { DncNote } from './contactActions';
+import { optedOut } from '../../src/optout/optOut';
 import review from './posReview.module.css';
 import {useContext} from 'react';
 import {usePlanBook} from '../../src/live/usePlanBook';
@@ -589,7 +590,7 @@ function PosLine({ c, d, api,lastNote,close }: { lastNote:string;close:()=>void;
     {deciders.length > 0 && <div className="pldeciders"><b>{(() => { const rs = deciders.map(pp => op.get(pp.id)!); const o = rs.some(r => r.owner), y = rs.some(r => r.payer); return o && y ? 'Owner & payer' : y ? 'Payer' : 'Owner'; })()}</b> {deciders.map(pp => { const r = op.get(pp.id)!; return `${pp.name} (${[r.owner && `owns ${r.owner}`, r.payer && `pays ${r.payer}`].filter(Boolean).join(', ')})`; }).join('; ')}{deciders.every(pp => !pp.numbers.some(n => n.num)) ? <span className="posbad"> · no number yet</span> : null}</div>}
     {assign && <NumberOwner key={c.id+assign} id={assign} c={c} d={d} close={()=>setAssign('')}/>}
     <div className="plnums">
-      {optedOut(c) && <p className="quietnote" role="note">{optOutNote(c)}</p>}
+      {optedOut(c) && <DncNote c={c} now={d.now} />}
       {nums.map(({ pp, n }) => <div key={n.id} onContextMenu={e=>{e.preventDefault();cancelQueued();setRound(null);setAssign(n.id)}} className={`plnum ${n.id === cur && onCall ? 'live' : ''} ${next?.n.id === n.id && !onCall ? 'next' : ''} ${n.last?.result === 'wrong' ? 'wrong' : ''}`}>
         <span className="plwho"><b>{pp.name}{(() => { const r = op.get(pp.id); return r && (r.owner || r.payer) ? <span className="plrole">{[r.owner && 'Owner', r.payer && 'Payer'].filter(Boolean).join(' · ')}</span> : null; })()}</b><small>{pp.relationship && pp.relationship+' · '}{n.label} · {phone(n.num)} <button className={w.changePerson} aria-label={'Assign '+phone(n.num)} title="Change person or relationship" onClick={()=>{cancelQueued();setRound(null);setAssign(n.id)}}>•••</button></small>
           {next?.n.id===n.id&&!api.inCall&&<em className={w.next}>Next in dial order</em>}

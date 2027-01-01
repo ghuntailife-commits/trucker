@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { keepOptOut, optedOut, optedBy, optOutNote, optOutNumbers, optOutsFrom, undone, type Row } from '../src/optout/optOut';
-import { addOptOuts, blockedAmong, checkCall, OPTOUT_KEY, prepare, rebuildOptOuts, recheckOptOuts } from '../src/optout/server';
+import { addOptOuts, blockedAmong, checkCall, OPTOUT_KEY, LIFT_KEY, liftOptOut, prepare, rebuildOptOuts, recheckOptOuts, reviewOptOuts } from '../src/optout/server';
+import { DNC_HOLD_MS, liftDnc, markDnc, mayLift, offEvent } from '../src/optout/mark';
+import { dncFromLog } from '../src/pos/policy';
+import { disposition } from '../src/rules/engine';
 import { startFresh } from '../src/library/carry';
 import { mergeReturns, type LibraryState } from '../src/library/library';
 import { restWhy } from '../src/library/resting';
@@ -222,4 +225,69 @@ describe('taking a slip back', () => {
 it('the agent is told why every number is blocked', () => {
   expect(optOutNote(dnc({ backup: B }))).toMatch(/doesn’t say which number was meant, so every number here is blocked/);
   expect(optOutNote(dnc())).not.toMatch(/every number/);
+});
+
+// George 2027-01-01: three days to fix a mistaken mark; after that, and for anyone else's mark, only George.
+describe('taking a contact off Do Not Call', () => {
+  const T = 1_800_000_000_000, TZ = 'America/New_York';
+  const booked = who({ tag: TAGS.scheduled, callAt: T + DAY, backup: B, notes: 'Wife is Ann' });
+  const marked = (by = 'a', at = T) => { const x = disposition(booked, TAGS.dnc, at).contact; return markDnc(booked, keepOptOut(booked, x, at), at, by); };
+  const world = (c: Contact, by = 'a', more: Stored[] = []) => fake([
+    { key: 'dispatch-agent-a', part: 'c:Florida', value: [c] }, { key: 'dispatch-agent-a', part: 'rest', value: {} },
+    { key: 'dispatch-agent-a', part: 'l:2027-01', value: [tagged(TAGS.dnc, T, { contactId: 'c1' })] },
+    { key: OPTOUT_KEY, part: 'built', value: { at: T } as never }, ...[A, B].map(part => ({ key: OPTOUT_KEY, part, value: { at: T, by } as never })), ...more]);
+  const o = { agent: 'a', contactId: 'c1', reason: 'Wrong key' }, me = { by: 'a', byName: 'Avery', admin: false }, boss = { by: 'george', byName: 'George', admin: true };
+
+  it('stays with the agent for 3 days, then goes to the library', () => {
+    expect(restWhy(marked(), T + DNC_HOLD_MS - 1)).toBeNull();
+    expect(restWhy({ ...marked(), lastDialed: T }, T + DNC_HOLD_MS)).toBe('dnc');
+  });
+  it('brings back the result, the appointment and every note, and says who did it', () => {
+    const c = liftDnc(marked(), { at: T + 5, tz: TZ, byName: 'Avery', reason: 'Wrong | key' });
+    expect([c.tag, c.callAt, c.phone, c.backup, optedOut(c), c.dncMark]).toEqual([TAGS.scheduled, T + DAY, A, B, false, undefined]);
+    expect(c.notes).toContain('Wife is Ann'); expect(c.notes).toContain('by Avery: Wrong / key');
+  });
+  it('the marker for 3 days, George any time, nobody else', () => {
+    expect([mayLift(marked(), { id: 'a', admin: false }, T + 1), mayLift(marked(), { id: 'a', admin: false }, T + DNC_HOLD_MS), mayLift(marked(), { id: 'b', admin: false }, T + 1), mayLift(dnc(), { id: 'a', admin: false }, T), mayLift(dnc(), { id: 'g', admin: true }, T)])
+      .toEqual([true, false, false, false, true]);
+  });
+  it('the server frees both numbers, and the nightly check does not put them back from the old saved copy', async () => {
+    const { db, rows } = world(marked());
+    expect(await liftOptOut(db, o, me, T + 60_000)).toEqual({ still: [] });
+    expect([await checkCall(db, A), await checkCall(db, B)]).toEqual(['ok', 'ok']);
+    await rebuildOptOuts(db, rows as Row[], T + DAY);
+    expect(list(rows)).toEqual(['built']);
+    expect((rows.find(r => r.key === LIFT_KEY)!.value as { reason: string }).reason).toBe('Wrong key');
+  });
+  it('marked again later: blocked again', async () => {
+    const { db, rows } = world(marked());
+    await liftOptOut(db, o, me, T + 60_000);
+    (rows[0] as { value: unknown }).value = [marked('a', T + 120_000)];
+    await rebuildOptOuts(db, rows as Row[], T + DAY);
+    expect(await checkCall(db, A)).toBe('blocked');
+  });
+  it('someone else’s mark, or one over 3 days old, is refused and nothing is freed', async () => {
+    for (const [c, at] of [[marked('b'), T + 1], [marked(), T + DNC_HOLD_MS], [dnc(), T + 1]] as const) {
+      const { db, rows } = world(c);
+      expect(await liftOptOut(db, o, me, at)).toMatchObject({ status: 403 });
+      expect([list(rows).length, rows.some(r => r.key === LIFT_KEY)]).toEqual([3, false]);
+    }
+  });
+  it('a number another contact has on Do Not Call stays blocked, for George too', async () => {
+    const { db } = world(marked(), 'a', [{ key: 'dispatch-agent-b', part: 'c:Texas', value: [dnc({ id: 'z', phone: B })] }, { key: 'dispatch-agent-b', part: 'rest', value: {} }]);
+    expect(await liftOptOut(db, o, boss, T + 60_000)).toEqual({ still: [B] });
+    expect([await checkCall(db, A), await checkCall(db, B)]).toEqual(['ok', 'blocked']);
+  });
+  it('George clears an old Hardcard mark, and sees what is held and what was lifted', async () => {
+    const { db } = world(dnc({ list: 'Hardcards' }), 'library');
+    expect((await reviewOptOuts(db, ['a', 'b'])).held.map(h => [h.agent, h.contact.id])).toEqual([['a', 'c1']]);
+    await liftOptOut(db, o, boss, T + 60_000);
+    expect(await checkCall(db, A)).toBe('ok');
+    const r = await reviewOptOuts(db, ['a', 'b']);
+    expect([r.held.length, r.lifts.map(l => [l.byName, l.reason])]).toEqual([0, [['George', 'Wrong key']]]);
+  });
+  it('an import does not read the old history line as Do Not Call', () => {
+    const log = [tagged(TAGS.dnc, T)], off = offEvent(who({ id: 'gone' }), T + 1);
+    expect([dncFromLog(log, []), dncFromLog([...log, off], [])]).toEqual([[A], []]);
+  });
 });

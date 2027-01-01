@@ -52,6 +52,9 @@ export function undone(before: Map<string, string[]>, contacts: Contact[]): stri
   return [...before].flatMap(([id, nums]) => { const c = here.get(id); return c && !optedOut(c) ? nums.filter(n => !still.has(n)) : []; });
 }
 
+/** One Do Not Call mark taken off: by whoever made it, or by George (src/optout/mark.ts). Kept for good, so a saved copy
+ *  from before it can't put the number back. */
+export interface Lift { at: number; agent: string; contactId: string; name: string; list: string; nums: string[]; markedAt: number | null; by: string; byName: string; admin: boolean; reason: string }
 export interface Row { key: string; part: string; value: unknown }
 type Lib = { phone?: string; backup?: string; dncCheck?: boolean; history?: { tag?: string; returnedAt?: number } };
 /** The saved lists an opt-out can come from: agents' lists, contacts on their way to an agent or back, and the library. */
@@ -62,7 +65,18 @@ export const clearedIn = (rows: Row[]) => new Set(rows.filter(r => r.key === 'di
 /** Every number on Do Not Call across the team, from the saved lists themselves: each agent's contacts, their Do Not Call
  *  results on contacts that have left their list, contacts being moved, and the library's DNC check. A contact George cleared in the library is
  *  off again, unless something else still holds the number. */
-export function optOutsFrom(rows: Row[]): Map<string, { by: string }> {
+export function optOutsFrom(rows: Row[], lifts: Lift[] = []): Map<string, { by: string }> {
+  const lifted = new Map([...lifts].sort((a, b) => a.at - b.at).map(l => [`${l.agent}|${l.contactId}`, l.at]));
+  // George's own Clear also covers what older history says about the number; an agent's covers only that contact
+  const clearedLog = new Map<string, number>();
+  for (const l of lifts) if (l.admin) for (const n of l.nums) clearedLog.set(n, Math.max(clearedLog.get(n) ?? 0, l.at));
+  const marked = new Map<string, number>();
+  for (const r of rows) if (lifted.size && r.key.startsWith('dispatch-agent-') && r.part.startsWith('l:') && Array.isArray(r.value))
+    for (const e of r.value as LogEvent[]) if (e.kind === 'Tag' && tagKind(e.tag) === 'dnc') {
+      const k = `${r.key.slice('dispatch-agent-'.length)}|${e.contactId}`; if (lifted.has(k)) marked.set(k, Math.max(marked.get(k) ?? 0, e.at));
+    }
+  /** Taken off after its last mark. The saved list may still show the mark until the agent's screen saves. */
+  const isLifted = (agent: string, c: Contact) => { const k = `${agent}|${c.id}`, at = lifted.get(k); return at != null && at >= (c.dncMark?.at ?? Math.max(c.optOut?.at ?? 0, marked.get(k) ?? 0)); };
   const out = new Map<string, { by: string }>();
   const put = (n: string, by: string) => { if (!out.has(n)) out.set(n, { by }); };
   const agents = new Map<string, { contacts: Contact[]; log: LogEvent[] }>(), cleared = new Map<string, number>();
@@ -70,7 +84,7 @@ export function optOutsFrom(rows: Row[]): Map<string, { by: string }> {
     const box = /^dispatch-(?:inbox|libreturn)-(.+)$/.exec(r.key)?.[1];
     if (box) {
       const v = r.value as { contacts?: Contact[]; items?: { contact: Contact }[] } | null;
-      for (const n of optOutNumbers([...(v?.contacts ?? []), ...(v?.items ?? []).map(x => x.contact)].filter(Boolean), false)) put(n, box);
+      for (const n of optOutNumbers([...(v?.contacts ?? []), ...(v?.items ?? []).map(x => x.contact)].filter(c => c && !isLifted(box, c)), false)) put(n, box);
       continue;
     }
     if (!Array.isArray(r.value)) continue;
@@ -85,10 +99,10 @@ export function optOutsFrom(rows: Row[]): Map<string, { by: string }> {
     }
   }
   for (const [id, a] of agents) {
-    for (const n of optOutNumbers(a.contacts, false)) put(n, id);
+    for (const n of optOutNumbers(a.contacts.filter(c => !isLifted(id, c)), false)) put(n, id);
     const here = new Set(a.contacts.map(c => c.id)), last = new Map<string, LogEvent>();
-    for (const e of a.log) if (!here.has(e.contactId) && (last.get(e.contactId)?.at ?? 0) <= e.at) last.set(e.contactId, e);
-    for (const e of last.values()) if (tagKind(e.tag) === 'dnc') for (const n of ten([e.phone])) if ((cleared.get(n) ?? 0) < e.at) put(n, id);
+    for (const e of a.log) if (!here.has(e.contactId) && e.at > (lifted.get(`${id}|${e.contactId}`) ?? 0) && (last.get(e.contactId)?.at ?? 0) <= e.at) last.set(e.contactId, e);
+    for (const e of last.values()) if (tagKind(e.tag) === 'dnc') for (const n of ten([e.phone])) if (Math.max(cleared.get(n) ?? 0, clearedLog.get(n) ?? 0) < e.at) put(n, id);
   }
   return out;
 }
