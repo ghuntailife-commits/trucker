@@ -29,7 +29,7 @@ type Advance = Extract<Event, { impact: number }>;
 const row = { policy, writer, person: 'EXAMPLE, ALEX', own: true as const };
 const post = (n: number, impact: number, patch: Partial<Advance> = {}): Advance =>
   ({ section: 'Submit', type: 'SUB', line: 'LIFE', run: day(n), trailer: '', alp: 80000, impact, ...patch });
-const advance = (period: string, ...events: Advance[]): WeeklyPreview =>
+const advance = (period: string, ...events: Advance[]): Extract<WeeklyPreview, { source: 'advance' }> =>
   ({ kind: 'weeklyPreview', source: 'advance', period, payee, rows: [{ ...row, events }] });
 const queue = (period: string, released = false, submitted = 16): WeeklyPreview =>
   ({ kind: 'weeklyPreview', source: 'submit', period, payee, rows: [{ ...row, events: [{ type: 'eApp', line: 'LIFE', run: day(17),
