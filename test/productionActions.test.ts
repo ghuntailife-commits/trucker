@@ -1,6 +1,7 @@
 import { buildWorklist } from '../src/productionPilot/worklist';
 import { describe, expect, it } from 'vitest';
-import { requiredActions } from '../src/productionPilot/actions';
+import { requiredActions, salesAttention } from '../src/productionPilot/actions';
+import { pipeline, tally } from '../src/productionPilot/pipeline';
 import { emptyDoc, labelOf, type Credit, type Doc, type Item, type Report } from '../src/productionPilot/doc';
 import { reviewedPolicies, withArchive, rememberReview, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
 import type { SaleFact } from '../src/productionPilot/sales';
@@ -209,6 +210,52 @@ it('keeps a second line held after a partial release and credit on the same poli
 
 
 describe('Archived weekly checks stay relevant to Dispatch',()=>{
+  function archived(d: Doc, input: WeeklyPreview) {
+    const { payee: _owner, ...report } = input;
+    d.weekly = { [report.source + '|2026|51']: report };
+    const before = structuredClone(d);
+    const checks = requiredActions(main(d), withArchive(d, {}));
+    expect(d).toEqual(before);
+    return checks.filter(a => a.source === 'Saved weekly history');
+  }
+
+  it('flags an archived withdrawal when the saved policy differs by leading zeros without linking it',()=>{
+    const d = linked();
+    d.policies.p.number = '13';
+    credit(d,16,80000);
+    const report = advance(first, post(17,-80000,{section:'Lost Business',type:'WTH'}));
+    report.rows[0].policy = '00013';
+    const losses = archived(d, report).filter(a => a.group === 'loss');
+    expect(losses).toHaveLength(1);
+    expect(losses[0].policy).toBe('00013');
+    expect(losses[0].person).toBeFalsy();
+    const sales = pipeline(main(d), '2026-12');
+    expect(tally(sales).aligned).toBe(80000);
+    expect(tally(sales, salesAttention(losses))).toMatchObject({aligned:0, different:80000});
+    expect(sales[0].net).toBe(80000);
+  });
+
+  it('keeps a withdrawal for review when two archived policies fit one sale and links neither',()=>{
+    const report = advance(first, post(17,-80000,{section:'Lost Business',type:'WTH'}));
+    report.rows.push({...row,policy:'000002',events:[post(17,80000)]});
+    const checks = archived(emptyDoc(), report);
+    expect(checks).toContainEqual(expect.objectContaining({group:'loss',policy}));
+    expect(checks.every(a => !a.person)).toBe(true);
+    expect(salesAttention(checks).get(id)?.group).toBe('loss');
+  });
+
+  it('shows an archived hold for a sale entered one day late without claiming a confirmed match',()=>{
+    const checks = archived(emptyDoc(), queue(first,false,14));
+    const held = checks.find(a => a.group === 'held');
+    expect(held).toMatchObject({policy,date:day(14)});
+    expect(held?.person).toBeNull();
+    expect(salesAttention(checks).get(id)?.group).toBe('held');
+  });
+
+  it('keeps an older hold out even if a later run, name and ALP look like the new sale',()=>{
+    expect(archived(emptyDoc(), queue(first,false,10))).toEqual([]);
+  });
+
   it('keeps 520 unrelated historical policies searchable without adding 520 alerts',()=>{
     const doc=emptyDoc(), p=main(doc);
     const previous=requiredActions(p);

@@ -12,7 +12,19 @@ export type Group = keyof typeof groups;
 export interface RequiredAction {
   key: string; group: Group; rank: number; date: string; name: string; policy?: string;
   title: string; next: string; when: string; source: string; evidence: string[];
-  person?: string | null; possible?: boolean; task?: Row; month?: string;
+  person?: string | null; possible?: boolean; reviewIds?: string[]; task?: Row; month?: string;
+}
+
+// Use unresolved report hints only to withhold an all-clear. An ambiguous
+// loss is never presented as the confirmed status of a particular sale.
+export function salesAttention(checks: RequiredAction[]) {
+  const alerts = new Map<string, RequiredAction>();
+  for (const a of checks) {
+    if (!['draft', 'loss', 'held'].includes(a.group)) continue;
+    if (a.person && !a.possible && !alerts.get(a.person)?.person) alerts.set(a.person, a);
+    for (const id of a.reviewIds ?? []) if (!alerts.has(id)) alerts.set(id, a);
+  }
+  return alerts;
 }
 
 const returns = new Map([
@@ -124,10 +136,11 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
   });
 
   const matches = matchEvidence(p, trails.map(t => ({ ...t, events: t.visits.flatMap(v => v.events) })));
-  for (const { row, match, id, policy, reason } of matches) {
-    // The archive is searchable history. Only surface its policy in today's
-    // checks when it belongs to a saved policy or has a unique sale to review.
-    if (outsideBook(row.policy) && match !== 'possible' && match !== 'policy') continue;
+  for (const result of matches) {
+    const { row, match, id, policy, reason } = result;
+    // Suppress only unrelated archive entries. Ambiguity is itself a reason
+    // to check an adverse event, though never a basis to assign it.
+    if (match === 'review' && result.unrelated && outsideBook(row.policy)) continue;
     const exact = match === 'policy' ? policy : null;
     const saved = exact ? byPolicy.get(exact) ?? [] : [];
     const tags = exact && id ? p.doc.tracks[id]?.tags : undefined;
@@ -143,6 +156,7 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
     const draft = posted.filter(e => returns.has(e.trailer) || e.section === 'Returned Initial Premium').at(-1);
     const name = exact && id ? p.people.get(id)?.name ?? row.person : row.person;
     const base = { name, policy: row.policy, person: id, possible: match === 'possible', source: origin(row.policy),
+      ...(match === 'review' && result.reviewIds.length ? { reviewIds: result.reviewIds } : {}),
       evidence: [reason, ...describe(row)] };
     const add = (group: Group, rank: number, day: string, title: string, next: string) => {
       const action = { ...base, key: group + '|' + row.policy, group, rank, date: day, when: dayTextY(day), title, next };

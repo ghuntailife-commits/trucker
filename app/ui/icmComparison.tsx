@@ -122,7 +122,7 @@ function History({ archive }: { archive: Archive }) {
     {archive.conflicts.length > 0 && <p className={c.meta}>Different names or writers prevented a combined history for {archive.conflicts.join(', ')}.</p>}
     {!shown.length && <p className={c.empty}>{query ? 'No matching policy history.' : 'Add a weekly report to trace the same policy across reports.'}</p>}
     <ul className={c.list}>{shown.map(t => <li key={t.policy}><details>
-      <summary className={c.trail}><strong>{t.person} · {t.policy}</strong><span>{t.visits.length} reports</span></summary>
+      <summary className={c.trail}><strong>{t.person} · {t.policy}</strong><span>{t.visits.length} {t.visits.length===1?'report':'reports'}</span></summary>
       <div className={c.detail}>{t.visits.map(visit => <div key={visit.period + visit.source} className={c.visit}>
         <strong>{visit.period} · {reports[visit.source]}</strong>
         {visit.events.map((e, i) => <div key={i}>

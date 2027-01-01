@@ -5,7 +5,7 @@ import { monthView } from '../../src/productionPilot/icm';
 import { tally, creditState, pipelineLabels, type PipelineRow as Sale, type PipelineStage } from '../../src/productionPilot/pipeline';
 import { submitted } from '../../src/productionPilot/sales';
 import { policiesOf, type Pilot } from '../../src/productionPilot/view';
-import type { RequiredAction } from '../../src/productionPilot/actions';
+import { salesAttention, type RequiredAction } from '../../src/productionPilot/actions';
 import { matchEvidence, reviewedPolicies, type IcmSnapshots } from '../../src/productionPilot/icmPreview';
 import { netToGross, percent } from '../../src/productionPilot/ntg';
 import { TZ } from './shared';
@@ -71,8 +71,7 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
     return new Set(matches.flatMap(row=>row.match==='policy' && row.id &&
       row.row.visits.some(v=>v.source==='advance') ? [row.id] : []));
   },[previews,p]);
-  const attention=new Map<string,RequiredAction>();
-  for(const a of checks) if(a.person && !a.possible && !attention.has(a.person) && ['draft','loss','held'].includes(a.group)) attention.set(a.person,a);
+  const attention=salesAttention(checks);
   const scoped=sales.filter(r=>all||r.month===month);
   const summary=tally(scoped,attention);
   const breakdown:[StageFilter,string,number][]=[['all','Submitted ALP',summary.original],['pending','No saved ICM row',summary.pending],
@@ -121,9 +120,11 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
       const flags=[...r.flags];
       const onlyPreview = r.id && r.net===null && previewed.has(r.id);
       if (onlyPreview) flags.push('Weekly report');
-      if(check) flags.push(check.group==='held'?'Hold queue':check.group==='draft'?'Draft check':'Loss check');
+      if(check) flags.push(!check.person?'Verify policy':check.group==='held'?'Hold queue':check.group==='draft'?'Draft check':'Loss check');
       const verified=!!r.id && !r.review && !check && creditState(r,attention)==='aligned';
-      const next=verified?'Credit matches ALP':!r.action && check?check.next:onlyPreview && !r.action?'Check report dates in sale history':r.next;
+      const next=verified?'Credit matches ALP':!r.action && check?
+        (check.person?check.next:'Review policy '+check.policy+' in Report checks'):
+        onlyPreview && !r.action?'Check report dates in sale history':r.next;
       const idle=r.age===0?'Updated today':r.age===1?'Updated yesterday':r.age+' days since update';
       return <button key={r.key} className={s.sale} onClick={()=>r.id?open(r.id,null):match()}>
         <span className={s.identity}><b>{r.name}</b><small>{dayText(r.day)} · {r.insured.spouse?'Spouse · ':''}{r.insured.type}{all?' · '+monthText(r.month):''}</small></span>

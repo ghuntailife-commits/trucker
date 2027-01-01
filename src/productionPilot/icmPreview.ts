@@ -3,6 +3,7 @@ import { weeklyReports, payee, mtd, wgb, type WeeklyPreview, type WgbPreview } f
 export { weeklyReports, type WeeklyPreview, type WgbPreview } from './icmSchemas';
 import type { Doc } from './doc';
 import { liveCredits } from './icm';
+import { daysBetween } from './basics';
 import { statusOf, type Pilot } from './view';
 
 type PolicyRows = WeeklyPreview['rows'][number];
@@ -108,10 +109,16 @@ function nameFits(raw: string, saved: string) {
 }
 
 type Evidence = Pick<PolicyRows, 'policy' | 'writer' | 'person'> & { events: Event[] };
+// Review hints can prevent a premature all-clear. They never supply a
+// linked person or policy, a credit, or an entry in a person's timeline.
+function held(reason: string, ids: (string | null)[] = [], unrelated = false) {
+  return { match: 'review' as const, reason, id: null, policy: null, unrelated,
+    reviewIds: [...new Set(ids.filter((id): id is string => !!id))] };
+}
+const numberHint = (number: string) => number.trim().toUpperCase().replace(/^0+/, '');
 function link(p: Pilot, row: Evidence) {
   const policies = Object.values(p.doc.policies);
   const exact = policies.filter(x => x.number.trim().toUpperCase() === row.policy.toUpperCase());
-  const held = (reason: string) => ({ match: 'review' as const, reason, id: null, policy: null });
   if (exact.length) {
     if (exact.length !== 1) return held('Multiple saved policies have this number.');
     const policy = exact[0];
@@ -121,15 +128,26 @@ function link(p: Pilot, row: Evidence) {
     if (!nameFits(row.person, person.name)) return held('Policy number found. Insured names differ.');
     return { match: 'policy' as const, reason: 'Policy and name match', id, policy: policy.id };
   }
-  if (policies.some(x => x.number.replace(/^0+/, '') === row.policy.replace(/^0+/, ''))) return held('Check the leading zeros in the policy number.');
+  const padded = policies.filter(x => numberHint(x.number) === numberHint(row.policy));
+  if (padded.length) return held('Check the leading zeros in the policy number.', padded.map(x => x.insuredId));
   // Compare each insured's original amount, even on a later No prod sale.
   // The amount and date must come from the same event. A later release or
   // run cannot turn an older submission into evidence for a new sale.
-  const choices = p.closes.flatMap(c => c.insureds.filter(i => nameFits(row.person, i.name) && i.original > 0 &&
-    row.events.some(e => Math.abs(e.alp) === i.original && ('submitted' in e ? e.submitted : e.run) >= c.day)));
-  if (!choices.length) return held('No matching policy or sale found.');
+  const late: (string | null)[] = [];
+  const choices = p.closes.flatMap(c => c.insureds.filter(i => {
+    if (i.original <= 0 || !nameFits(row.person, i.name)) return false;
+    const amounts = row.events.filter(e => Math.abs(e.alp) === i.original);
+    if (amounts.some(e => ('submitted' in e ? e.submitted : e.run) >= c.day)) return true;
+    // A sale logged the day after submission merits a warning only. It
+    // must not compete with a fully dated candidate or borrow a later run.
+    if (amounts.some(e => 'submitted' in e && daysBetween(e.submitted, c.day) === 1)) late.push(i.id);
+    return false;
+  }));
+  if (!choices.length) return late.length
+    ? held('ICM submission is one day before a similar Dispatch sale. Verify both dates.', late)
+    : held('No matching policy or sale found.', [], true);
   const person = choices[0];
-  if (choices.length !== 1 || !person.id || person.again || person.hold || !person.counted) return held('Confirm which sale this belongs to.');
+  if (choices.length !== 1 || !person.id || person.again || person.hold || !person.counted) return held('Confirm which sale this belongs to.', choices.map(i => i.id));
   return { match: 'possible' as const, reason: 'Possible sale by name and original ALP', id: person.id, policy: null };
 }
 
@@ -156,7 +174,7 @@ export function matchEvidence<T extends Evidence>(p: Pilot, rows: T[]) {
   const counts = new Map<string, number>();
   for (const { link: { id } } of checked) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
   return checked.map(({ row, link }) => link.match === 'possible' && link.id && counts.get(link.id)! > 1
-    ? { row, match: 'review' as const, reason: 'Several policies point to one possible sale.', id: null, policy: null }
+    ? { row, ...held('Several policies point to one possible sale.', [link.id]) }
     : { row, ...link });
 }
 
