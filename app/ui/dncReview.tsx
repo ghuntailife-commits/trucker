@@ -46,7 +46,7 @@ export function DncReview({ agents, byName, here, onHere, demo, say, onClose }: 
     {err && <p role="alert"><b>{err}</b></p>}
     {!data ? !err && <p className="muted">Loading…</p> : <>
       {!data.held.length && <p className="muted">Nobody is on Do Not Call on an agent’s list.</p>}
-      {!!data.held.length && <div className="dncscroll"><table className="tbl"><thead><tr><th>Contact</th><th>Agent</th><th>List</th><th>Marked</th><th /></tr></thead><tbody>
+      {!!data.held.length && <div className="dncscroll"><table className="dnctbl"><thead><tr><th>Contact</th><th>Agent</th><th>List</th><th>Marked</th><th /></tr></thead><tbody>
         {data.held.map(h => { const at = dncSince(h.contact); return <tr key={keyOf(h)}>
           <td className="strong">{h.contact.first} {h.contact.last}</td><td>{nameOf(h.agent)}</td><td>{h.contact.list}</td>
           <td>{at ? mdTime(at, TZ) : 'Before 1/1'}{h.contact.dncMark && h.contact.dncMark.by !== h.agent ? ` by ${nameOf(h.contact.dncMark.by)}` : ''}</td>
@@ -56,5 +56,6 @@ export function DncReview({ agents, byName, here, onHere, demo, say, onClose }: 
         </tr>; })}</tbody></table></div>}
       {!!data.lifts.length && <><h3>Taken off Do Not Call</h3><ul className="dnclog">{data.lifts.map(l => <li key={`${l.agent}|${l.contactId}|${l.at}`}><b>{l.name}</b> ({nameOf(l.agent)}) by {l.byName}, {mdTime(l.at, TZ)}: {l.reason}</li>)}</ul></>}
     </>}
+    <div style={{ marginTop: 14 }}><button className="btn" onClick={onClose}>Close</button></div>
   </Dialog>;
 }

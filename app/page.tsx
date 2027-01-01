@@ -277,9 +277,9 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
     return !why;
   };
   // taking a contact off Do Not Call: the server decides and frees the numbers first, then this screen changes
-  const dncDesk = { me: LIVE ? (t.person?.agent_id ?? '') : agent, admin: !LIVE || t.person?.role === 'admin', lift: async (c: Contact, reason: string) => {
+  const dncDesk = { me: LIVE ? (t.person?.agent_id ?? '') : agent, admin: LIVE ? t.person?.role === 'admin' : agent === 'george', lift: async (c: Contact, reason: string) => {
     const still = await optOuts.lift(c, reason);
-    d0.liftDnc(c.id, { byName: t.team.agents.find(a => a.id === (t.person?.agent_id ?? 'george'))?.name ?? 'Dispatch', reason });
+    d0.liftDnc(c.id, { byName: t.team.agents.find(a => a.id === (LIVE ? t.person?.agent_id : agent))?.name ?? 'Dispatch', reason });
     d0.say(`${c.first} ${c.last} is off Do Not Call.${still.length ? ` ${still.map(n => fmtPhone(n)).join(', ')} stays blocked: another contact has it on Do Not Call.` : ''}`, still.length ? 'warn' : 'ok');
   } };
   // plain phone links (texts with a number in them, cards without a Call button) follow the same rule

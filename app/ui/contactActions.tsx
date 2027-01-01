@@ -150,7 +150,7 @@ export function DncNote({ c, now }: { c: Contact; now: number }) {
   };
   return <div className="dncnote" role="note">
     <b>Do Not Call{at != null ? ` since ${md(at, TZ)}` : ''}.</b> Calls and texts to every number here are blocked.
-    {hold && <> {can && !dnc!.admin ? `If it was a mistake, you can fix it until ${until}.` : ''}{stays ? '' : ` Goes to the contact library after ${until}.`}</>}
+    {hold && (can && !dnc!.admin ? <> If it was a mistake, you can fix it until {until}.{stays ? '' : ' After that it goes to the contact library.'}</> : !stays && <> Goes to the contact library after {until}.</>)}
     {!can && <> Only George can take it off.</>}
     {can && !open && <div><button className="btn sm" onClick={() => setOpen(true)}>{dnc!.admin ? 'Clear Do Not Call' : 'Marked by mistake'}</button></div>}
     {can && open && <div className="dncwhy">
