@@ -18,6 +18,8 @@ import styles from './inventory.module.css';
 import { addDays, mdTime, zoned } from '../../src/rules/time';
 import { toDateInput } from '../../src/contacts/edit';
 import { Dialog, TZ, ShowCount } from './shared';
+import { DncReview } from './dncReview';
+import { optedOut } from '../../src/optout/optOut';
 import { MoveContacts } from './transfer';
 import { useRangePick } from './rangePick';
 import type { LibraryContact } from '../../src/library/library';
@@ -43,8 +45,9 @@ const md = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, mont
 const stateOptions = (list: StateCount[], theirs = false, off = false) => [...list].sort((a, b) => a.state.localeCompare(b.state)).map(s =>
   <option key={s.state} value={s.state} disabled={off} className={theirs ? 'licd' : undefined}>{theirs ? '✓ ' : ''}{s.state} ({s.open.toLocaleString('en-US')} not given out)</option>);
 
-export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared }: { t: Team; lib: Library; now: number; say: (s: string, k?: 'ok' | 'warn') => void; onLicenses: () => void; mine?: Contact[]; onCleared?: (nums: string[]) => void }) {
+export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared, here = '', onHereCleared }: { here?: string; onHereCleared?: (id: string, o: { byName: string; reason: string }) => void; t: Team; lib: Library; now: number; say: (s: string, k?: 'ok' | 'warn') => void; onLicenses: () => void; mine?: Contact[]; onCleared?: (nums: string[]) => void }) {
   const agents = t.team.agents.filter(a => a.active);
+  const [dncOpen, setDncOpen] = useState(false);
   const [stateAsked, setState] = useState<string>('all');
   // contacts agents sent back from their lists show up as soon as the library opens
   useEffect(() => { void lib.pullReturns().then(n => { if (n) say(`${n} contact${n === 1 ? '' : 's'} came back from agents with their notes.`); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -318,6 +321,8 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
       </section>
 
       {view === 'agents' && <main className="work single"><LeadOverview agents={agents} contactsOf={lib.contactsOf} now={now} onSend={id => { setView('library'); setInventory('all'); setShow('open'); setState('all'); choose(id); setFirstN(200); }} /></main>}
+      {dncOpen && <DncReview agents={t.team.agents} here={here} onHere={(id, o) => onHereCleared?.(id, o)} byName={t.team.agents.find(a => a.id === (t.person?.agent_id ?? 'george'))?.name ?? 'George'}
+        demo={mine.filter(optedOut).map(contact => ({ agent: here, contact }))} say={say} onClose={() => setDncOpen(false)} />}
       {view === 'library' && <main className="work single libwork">
         <section className="panel libside">
           <h3>Agents <button className="linkish" onClick={onLicenses}>My states</button></h3>
@@ -351,6 +356,7 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
                   setInventory(key);setShow('all');setKind('all');setState('all');setQ('');setHcOnly(false);
                   setLimit(Number.MAX_SAFE_INTEGER);
                 }}><span>{label}</span><strong>{inventorySets[key].size.toLocaleString()}</strong></button>)}
+              <button aria-haspopup="dialog" onClick={() => setDncOpen(true)}><span>Do Not Call on agents’ lists</span><strong aria-hidden>›</strong></button>
             </div>
             {inventory!=='all' && <div className={styles.scope}>
               <span>{rows.length.toLocaleString()} matching · {inventory==='shared' ? 'Same phone or backup on multiple records. Check households before editing.' : inventory==='soon' ? 'Rest dates exclude DNC review. Assignment checks still apply.' : 'Check each contact before clearing a restriction.'}</span>

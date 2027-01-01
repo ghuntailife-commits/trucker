@@ -22,6 +22,7 @@ import { useGoogleCalendar } from '../src/live/useGoogleCalendar';
 import { NeedsPage } from './ui/needs';
 import { PosPage, PosOnLine } from './ui/pos';
 import { allNumbers, callable, dialBlock, startNumber } from '../src/pos/policy';
+import { DncContext, DncNote } from './ui/contactActions';
 import { optedOut, optOutNote, optOutNumbers } from '../src/optout/optOut';
 import { useOptOuts } from '../src/optout/useOptOuts';
 import { callGate, type Ask } from '../src/optout/gate';
@@ -275,6 +276,12 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
     if (why) d0.say(`That number ${why}. Not dialed.`, 'warn');
     return !why;
   };
+  // taking a contact off Do Not Call: the server decides and frees the numbers first, then this screen changes
+  const dncDesk = { me: LIVE ? (t.person?.agent_id ?? '') : agent, admin: LIVE ? t.person?.role === 'admin' : agent === 'george', lift: async (c: Contact, reason: string) => {
+    const still = await optOuts.lift(c, reason);
+    d0.liftDnc(c.id, { byName: t.team.agents.find(a => a.id === (LIVE ? t.person?.agent_id : agent))?.name ?? 'Dispatch', reason });
+    d0.say(`${c.first} ${c.last} is off Do Not Call.${still.length ? ` ${still.map(n => fmtPhone(n)).join(', ')} stays blocked: another contact has it on Do Not Call.` : ''}`, still.length ? 'warn' : 'ok');
+  } };
   // plain phone links (texts with a number in them, cards without a Call button) follow the same rule
   const mayRef = useRef(mayCall); mayRef.current = mayCall;
   // the server is asked again right before each call. No clear yes: nothing is dialed, auto-dial stops, and only the
@@ -1110,6 +1117,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
     apptsTomorrow: d.contacts.filter(c => tagKind(c.tag) === 'scheduled' && c.callAt != null && sameDay(c.callAt, d.now + 86_400_000, TZ)).length,
     waiting, callFirst: first ? { name: `${first.contact.first} ${first.contact.last}`, why: first.why.split(' · ')[0], at: first.contact.callAt } : undefined });
   return (
+    <DncContext.Provider value={dncDesk}>
     <div className="shell">
       <div className={`frame ${sb.wide ? 'swide' : 'snarrow'}`}>
       <Sidebar sb={sb} page={page} go={p => setPage(p)} night={{ on: theme === 'dark', toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark') }} help={{ open: () => setSupOpen(true), unread: support.unread }} who={`${myName} · ${me.team}`} items={pages.filter(p => !MENU_PAGES.includes(p)).map(p => ({ page: p, label: PAGE_LABEL[p],
@@ -1231,7 +1239,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
-      {page === 'library' && <LibraryPage onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
+      {page === 'library' && <LibraryPage here={agent} onHereCleared={d0.liftDnc} onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}
       {(page === 'settings' || page === 'status' || page === 'admin') && <AdminPage t={t} lib={lib} say={d.say} now={d.now} start={page === 'settings' ? 'people' : page === 'status' ? 'status' : null} />}
       {page === 'production' && pilot.open && <PilotPage desk={pilot} say={d.say} />}
       {page === 'results' && <ResultsHub homeReport={homeReport} t={t} d={d} agent={agent} self={selfId} onViewAs={canViewAs ? id => t.setViewer(id as ViewerId) : undefined} onOpenSales={canViewAs ? id => { PENDING.results = id; t.setViewer(id as ViewerId); } : undefined} onDial={id => { setPicked(id); setPage('today'); }} onResult={(kind, id, extra) => setModal({ kind, id, ...extra })} onText={textContact} onMail={(c, k) => mailFor(c, k)} />}
@@ -1501,7 +1509,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
                 <Ico d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2M7 9h10M7 13h6" size={19}/>{textBtn}
               </button>}
               </div>
-              {dialNum && noCall(dialNum, current) === 'is on Do Not Call' && <p className="quietnote" role="note">{optedOut(current) ? optOutNote(current)
+              {optedOut(current) && <DncNote c={current} now={d.now} />}
+              {dialNum && !optedOut(current) && noCall(dialNum, current) === 'is on Do Not Call' && <p className="quietnote" role="note">{optedOut(current) ? optOutNote(current)
                 : 'This number was marked Do Not Call on another contact or in the library, so it can’t be called from here either.'}</p>}
               {otherNum && <div className="numline">
                 <span className="othernum">
@@ -1828,5 +1837,6 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
         <button className="btn primary sm" onClick={() => { setQuo({ id: textIn.id, apptAt: null, first: 'reply' }); setTextIn(null); }}>Reply</button>
         <button className="linkish" onClick={() => setTextIn(null)} aria-label="Dismiss">✕</button></SwipeAway>}
     </div>
+    </DncContext.Provider>
   );
 }

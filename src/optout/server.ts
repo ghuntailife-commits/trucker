@@ -3,20 +3,25 @@
 // it, are readable by the server and George alone, and are rebuilt from the saved lists every night. No new table.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { digits10 } from '../contacts/phones';
-import { clearedIn, isSource, optOutsFrom, type Row } from './optOut';
+import type { Contact } from '../rules/types';
+import { clearedIn, isSource, optedOut, optOutNumbers, optOutsFrom, type Lift, type Row } from './optOut';
+import { dncSince, mayLift } from './mark';
 
 /** Starts with dispatch-library so the database keeps it from managers too (supabase/live-manager.sql). */
 export const OPTOUT_KEY = 'dispatch-library-dnc';
+export const LIFT_KEY = 'dispatch-library-dnclift';
 const META = 'built', BUSY = 'building', OWNER = 'george';
 type Saved = { part: string; value: { at?: number; by?: string } };
 
 const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
-async function saved(db: SupabaseClient): Promise<Saved[]> {
-  const out: Saved[] = [];
+const saved = (db: SupabaseClient) => all<Saved>(db, OPTOUT_KEY);
+const readLifts = async (db: SupabaseClient) => (await all<{ value: Lift }>(db, LIFT_KEY)).map(r => r.value);
+async function all<T>(db: SupabaseClient, key: string): Promise<T[]> {
+  const out: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('kv').select('part,value').eq('key', OPTOUT_KEY).order('part').range(from, from + 999);
+    const { data, error } = await db.from('kv').select('part,value').eq('key', key).order('part').range(from, from + 999);
     fail(error);
-    out.push(...((data ?? []) as Saved[]));
+    out.push(...((data ?? []) as T[]));
     if (!data || data.length < 1000) return out;
   }
 }
@@ -98,21 +103,64 @@ export const addOptOuts = (db: SupabaseClient, nums: string[], by: string, now =
 export async function rebuildOptOuts(db: SupabaseClient, rows: Row[], now = Date.now()) {
   const from = rows.filter(r => isSource(r.key) && r.part !== 'rest');
   if (!from.some(r => r.key.startsWith('dispatch-agent-'))) throw new Error('No saved lists to read Do Not Call from');
-  const want = optOutsFrom(from), cleared = clearedIn(from), have = await saved(db), known = new Set(have.map(r => r.part));
+  const lifts = await readLifts(db), want = optOutsFrom(from, lifts), cleared = clearedIn(from), have = await saved(db), known = new Set(have.map(r => r.part));
   await add(db, [...want].filter(([n]) => !known.has(n)), now);
   const complete = await sawAll(db, from);
   if (!complete) return { numbers: want.size, dropped: 0, complete };
-  const old = have.filter(r => cleared.has(r.part) && !want.has(r.part) && (r.value?.at ?? 0) < now - 3_600_000).map(r => r.part);
+  const old = have.filter(r => !want.has(r.part) && ((cleared.has(r.part) && (r.value?.at ?? 0) < now - 3_600_000) || lifts.some(l => covers(l, r)))).map(r => r.part);
   await drop(db, old);
   fail((await db.from('kv').upsert({ key: OPTOUT_KEY, part: META, owner: OWNER, value: { at: now }, updated_at: new Date(now).toISOString() }, { onConflict: 'key,part' })).error);
   return { numbers: want.size, dropped: old.length, complete };
+}
+/** This lift is about this row: it came after the mark, and an agent's own lift never reaches someone else's. */
+const covers = (l: Lift, r: Saved) => l.nums.includes(r.part) && (r.value?.at ?? 0) <= l.at && (l.admin || r.value?.by === l.by);
+async function parts(db: SupabaseClient, key: string): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += 50) {
+    const { data, error } = await db.from('kv').select('key,part,value').eq('key', key).neq('part', 'rest').order('part').range(from, from + 49);
+    fail(error);
+    out.push(...((data ?? []) as Row[]));
+    if (!data || data.length < 50) return out;
+  }
+}
+const contactsIn = (rows: Row[]) => rows.filter(r => r.part.startsWith('c:') && Array.isArray(r.value)).flatMap(r => r.value as Contact[]);
+export type LiftAnswer = { still: string[] } | { error: string; status: number };
+/** Takes a contact's Do Not Call mark off for the whole team. Decided on the saved list, not on what the screen says, and
+ *  written down before any number is freed. `still` = numbers something else keeps on Do Not Call. A STOP text is apart
+ *  from this and keeps blocking texts. */
+export async function liftOptOut(db: SupabaseClient, o: { agent: string; contactId: string; reason: string }, who: { by: string; byName: string; admin: boolean }, now = Date.now()): Promise<LiftAnswer> {
+  const c = contactsIn(await parts(db, `dispatch-agent-${o.agent}`)).find(x => x.id === o.contactId);
+  if (!c) return { error: 'That contact is no longer on this list.', status: 404 };
+  if (!optedOut(c)) return { error: 'The Do Not Call mark isn’t saved yet. Try again in a few seconds.', status: 409 };
+  if (!mayLift(c, { id: who.by, admin: who.admin }, now)) return { error: 'Only George can take this one off Do Not Call.', status: 403 };
+  const nums = [...optOutNumbers([c], false)], at = Math.max(now, dncSince(c) ?? 0);
+  const value: Lift = { at, agent: o.agent, contactId: c.id, name: `${c.first} ${c.last}`.trim(), list: c.list, nums, markedAt: dncSince(c), ...who, reason: o.reason };
+  fail((await db.from('kv').upsert({ key: LIFT_KEY, part: `${o.agent}|${c.id}|${at}`, owner: OWNER, value, updated_at: new Date(now).toISOString() }, { onConflict: 'key,part' })).error);
+  for (let k = 0; k < 3; k++) {
+    const rows = await readSources(db);
+    if (!await sawAll(db, rows)) continue;
+    const want = optOutsFrom(rows, await readLifts(db)), have = (await saved(db)).filter(r => nums.includes(r.part));
+    const free = have.filter(r => !want.has(r.part) && covers(value, r)).map(r => r.part);
+    await drop(db, free);
+    return { still: have.map(r => r.part).filter(n => !free.includes(n)) };
+  }
+  return { still: nums };   // lists kept changing: blocked until tonight's check
+}
+export interface HeldDnc { agent: string; contact: Contact }
+/** For George: who is on Do Not Call on an agent's list right now, and the latest marks taken off, newest first. */
+export async function reviewOptOuts(db: SupabaseClient, agents: string[]): Promise<{ held: HeldDnc[]; lifts: Lift[] }> {
+  const lifts = (await readLifts(db)).sort((a, b) => a.at - b.at), at = new Map(lifts.map(l => [`${l.agent}|${l.contactId}`, l.at]));
+  const held: HeldDnc[] = [];
+  for (const agent of agents) for (const c of contactsIn(await parts(db, `dispatch-agent-${agent}`)))
+    if (optedOut(c) && (at.get(`${agent}|${c.id}`) ?? -1) < (dncSince(c) ?? 0)) held.push({ agent, contact: c });
+  return { held: held.sort((a, b) => (dncSince(b.contact) ?? 0) - (dncSince(a.contact) ?? 0)), lifts: lifts.reverse().slice(0, 100) };
 }
 /** An Undo, or George's Clear in the library, may have freed these numbers: look at the lists again. A number anything
  *  still holds stays on, whoever asks, and an agent can only take back their own mark from the last day. */
 export async function recheckOptOuts(db: SupabaseClient, nums: string[], who: { by: string; admin?: boolean }, now = Date.now()): Promise<string[]> {
   const list = nums.map(digits10).filter(n => n.length === 10), rows = await readSources(db);
   if (!list.length || !await sawAll(db, rows)) return list;
-  const want = optOutsFrom(rows), have = new Map((await saved(db)).map(r => [r.part, r.value]));
+  const want = optOutsFrom(rows, await readLifts(db)), have = new Map((await saved(db)).map(r => [r.part, r.value]));
   const free = list.filter(n => !want.has(n) && (who.admin || (have.get(n)?.by === who.by && (have.get(n)?.at ?? 0) > now - 86_400_000)));
   await drop(db, free);
   return list.filter(n => have.has(n) && !free.includes(n));
