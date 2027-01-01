@@ -4,7 +4,7 @@ export const GUIDE = `
 # Dispatch how-to guide
 
 ## Getting around
-- The menu on the left opens each page: Home, Today, Phone, Appointments, Contacts, Needs Number, Results, Coaching, Ask Spotter, and (admin only) Contact library and Admin. "Fold to icons" at the bottom makes the menu narrow.
+- The menu on the left opens each page: Home, Today, Phone, Appointments, Contacts, Needs Number, Results, Coaching, eApp Practice, Ask Spotter, and (admin only) Contact library and Admin. "Fold to icons" at the bottom makes the menu narrow.
 - Your picture in the top right corner opens the profile menu: My profile (photo and name), My texts, My reminders, My headset, My voicemail greeting, My email signature, My business card, Incoming call ring, Cash value calculator, night mode, and Sign out.
 - The search box at the top finds any contact by name, phone, company or plain English (for example "Texas no-shows over 50").
 - Help & ideas (the navy ? at the bottom of the menu) answers questions about Dispatch and sends problems or ideas to the admin as a ticket.
@@ -68,6 +68,11 @@ export const GUIDE = `
 - Library has three parts: What top sellers do (research and team cards), Slide by slide, and the Team Playbook. Objections and what to say are in Ask Spotter > Rebuttals (Library has an Open Rebuttals button).
 - Questions about a client ("What's Maria's draft date?") are answered in Ask Spotter, from Coach chat or the transcript search.
 - Numbers has Presentations, Calls (every transcribed call, from Dispatch or Quo) and Monday notes, your weekly coaching note.
+
+## eApp Practice
+- A practice copy of the eApp: fill out a whole sale, answer health questions, validate, sign and finish with a pretend DocuSign. Nothing is sent, and nothing touches contacts, sales or results.
+- Use made-up people only. It works best on a computer; Full screen makes it bigger. Leaving the page keeps the practice sale open; reloading Dispatch goes back to its Welcome screen.
+- Nothing on its first screen is required. The real eApp still requires it.
 
 ## Ask Spotter
 - Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.
