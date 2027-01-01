@@ -162,8 +162,8 @@
 @container (max-width:480px) {
  .queue .head {display:grid;grid-template-columns:minmax(0,1fr) auto}
  .queue .head h2 {font-size:20px}
- .queue .head button {font-size:12px;padding-inline:7px}
- .queue .head .muted {font-size:11.5px}
+ .queue .head button {font-size:13px;min-height:40px;padding-inline:8px}
+ .queue .head .muted {font-size:13px}
  .legend em {font-size:12px}
 }
 

@@ -86,6 +86,28 @@ describe('Personal MTD historical catch-up', () => {
     expect((await f.sync([report('2025-03-21', 12, 20000, 10000)])).body).toMatchObject({ state: 'unchanged', conflicts: 2, skipped: 2 });
     expect(f.save).toHaveBeenCalledTimes(2);
   });
+  it('keeps verified net above gross in a mixed archive without relaxing ordinary sync or date checks', async () => {
+    const f = fake();
+    const reversal = report('2026-12-17', 51, -100, -75), adjustment = report('2026-12-24', 52, 0, 50);
+    for (const r of [reversal, adjustment]) {
+      const normal = await importMTD({ action: 'icmMTD', expected: 0, report: r }, f.store, now, payee);
+      expect(normal.body.state).toBe('review');
+    }
+    const early = { ...adjustment, asOf: '2026-11-02' };
+    expect((await f.sync([early, reversal])).body.state).toBe('review');
+    const badTotal = structuredClone(adjustment);
+    badTotal.months[0].total.net++;
+    expect((await f.sync([reversal, badTotal])).body.state).toBe('invalid');
+    expect(f.save).not.toHaveBeenCalled();
+    const mixed = [report('2026-12-10', 50), reversal, adjustment, report('2026-12-31', 53)];
+    expect((await f.sync(mixed)).body).toMatchObject({ state: 'saved', added: 8, skipped: 0, conflicts: 0 });
+    expect(f.save).toHaveBeenCalledTimes(1);
+    for (const month of ['2026-11', '2026-12']) {
+      const { reports } = monthView(f.doc, month);
+      expect(reports[1]).toMatchObject({ asOf: adjustment.asOf, gross: 0, net: 50 });
+      expect(reports[2]).toMatchObject({ asOf: reversal.asOf, gross: -100, net: -75 });
+    }
+  });
   it('skips a superseded edit with an explicit review count, preserving that row and the latest signed totals', async () => {
     const f = fake();
     f.manual('2025-03-14');

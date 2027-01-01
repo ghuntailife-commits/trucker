@@ -112,15 +112,15 @@ function Weekly({ pilot, report, open, disabled, archive }: Actions & { report: 
 
 function History({ archive }: { archive: Archive }) {
   const [query, search] = useState('');
-  const recurring = archive.trails.filter(t => t.visits.length > 1);
+  const recurring = archive.trails;
   const shown = recurring.filter(t => fits(query, t.person, t.policy));
   return <>
     <div className={c.tools}>
-      <span>Policies appearing on multiple reports · {shown.length} of {recurring.length}</span>
+      <span>Policies in reviewed weeks · {shown.length} of {recurring.length}</span>
       <input aria-label="Search policy history" type="search" placeholder="Name or policy" value={query} onChange={e => search(e.target.value)} />
     </div>
     {archive.conflicts.length > 0 && <p className={c.meta}>Different names or writers prevented a combined history for {archive.conflicts.join(', ')}.</p>}
-    {!shown.length && <p className={c.empty}>{query ? 'No matching policy history.' : 'Preview another week in the ICM archive to trace the same policy across reports.'}</p>}
+    {!shown.length && <p className={c.empty}>{query ? 'No matching policy history.' : 'Add a weekly report to trace the same policy across reports.'}</p>}
     <ul className={c.list}>{shown.map(t => <li key={t.policy}><details>
       <summary className={c.trail}><strong>{t.person} · {t.policy}</strong><span>{t.visits.length} reports</span></summary>
       <div className={c.detail}>{t.visits.map(visit => <div key={visit.period + visit.source} className={c.visit}>

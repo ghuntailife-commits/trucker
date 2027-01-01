@@ -113,14 +113,21 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
   const reviewedThrough = new Map<string, string>();
   const provisional = new Map<string, RequiredAction>();
   const { trails, conflicts } = reviewedPolicies(data);
-  for (const number of conflicts) out.push({
+  const linkedNumbers = new Set(Object.values(p.doc.policies).map(row => row.number.toUpperCase()));
+  const outsideBook = (number: string) => data.archiveOnly?.has(number.toUpperCase()) && !linkedNumbers.has(number.toUpperCase());
+  const origin = (number: string) => data.archiveOnly?.has(number.toUpperCase()) ? 'Saved weekly history' :
+    data.mixed?.has(number.toUpperCase()) ? 'Weekly history and temporary preview' : 'ICM review';
+  for (const number of conflicts) if (!outsideBook(number)) out.push({
     key: 'conflict|' + number, group: 'credit', name: 'Policy ' + number, title: 'Conflicting report details',
-    rank: 3, date: '', when: 'Verify identity', source: 'ICM review', next: 'Check the writer and insured in the original statements.',
+    rank: 3, date: '', when: 'Verify identity', source: origin(number), next: 'Check the writer and insured in the original statements.',
     evidence: ['These entries were kept separate. No sale was selected.'],
   });
 
   const matches = matchEvidence(p, trails.map(t => ({ ...t, events: t.visits.flatMap(v => v.events) })));
   for (const { row, match, id, policy, reason } of matches) {
+    // The archive is searchable history. Only surface its policy in today's
+    // checks when it belongs to a saved policy or has a unique sale to review.
+    if (outsideBook(row.policy) && match !== 'possible' && match !== 'policy') continue;
     const exact = match === 'policy' ? policy : null;
     const saved = exact ? byPolicy.get(exact) ?? [] : [];
     const tags = exact && id ? p.doc.tracks[id]?.tags : undefined;
@@ -135,7 +142,7 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
     const end = posted.filter(e => terminal.has(e.type) || e.section === 'Lost Business').at(-1);
     const draft = posted.filter(e => returns.has(e.trailer) || e.section === 'Returned Initial Premium').at(-1);
     const name = exact && id ? p.people.get(id)?.name ?? row.person : row.person;
-    const base = { name, policy: row.policy, person: id, possible: match === 'possible', source: 'ICM review',
+    const base = { name, policy: row.policy, person: id, possible: match === 'possible', source: origin(row.policy),
       evidence: [reason, ...describe(row)] };
     const add = (group: Group, rank: number, day: string, title: string, next: string) => {
       const action = { ...base, key: group + '|' + row.policy, group, rank, date: day, when: dayTextY(day), title, next };

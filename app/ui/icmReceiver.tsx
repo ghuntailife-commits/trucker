@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { monthText } from '../../src/productionPilot/basics';
+import { dayTextY, isDay, isMonth, monthText } from '../../src/productionPilot/basics';
 import { PILOT_AGENT } from '../../src/productionPilot/access';
 import { pilotSend } from '../../src/productionPilot/client';
 import { rememberReview, type IcmSnapshots } from '../../src/productionPilot/icmPreview';
@@ -113,7 +113,12 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
           receiptText='Archive · '+kind+' · '+added+' added · '+skipped+' skipped.'+
             (conflicts?' '+conflicts+' protected entries need review in History.':'')+
             (added?' Undo is available in History.':'');
-        } else if (state==='review') receiptText='Archive needs review. Check the saved reports in History before retrying. No changes made.';
+        } else if (state==='review') {
+          const {month,asOf}=x.body;
+          const detail=typeof month==='string' && isMonth(month) && typeof asOf==='string' && isDay(asOf)
+            ? ' · '+monthText(month)+' report dated '+dayTextY(asOf) : '';
+          receiptText='Archive needs review'+detail+'. Nothing saved. Check History and uncheck the conflicting week before retrying. To restore an undone import, undo its reversal in History.';
+        }
       }
       if (state === 'ready') {
         expires.current = Date.now() + 60 * 60 * 1000;

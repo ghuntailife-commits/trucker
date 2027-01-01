@@ -142,8 +142,9 @@ export async function importArchive(raw: unknown, store: Pick<Store, 'backup' | 
     }
     const next = { do: 'report' as const, month, asOf, ...m.total, note: 'Dispatch Assistant · Personal MTD · Week ' + r.week };
     const checked = checkReport(staged, next, today);
-    // A decrease can be a genuine reversal. Keep the signed printed figures.
-    if (!checked.ok || checked.warnings.some(w => !['older', 'grossDown', 'netDown'].includes(w.code))) return review(month, asOf);
+    // Reversals and adjustments can lower totals or put net above gross.
+    // Only the archive accepts these after both printed totals reconcile.
+    if (!checked.ok || checked.warnings.some(w => !['older', 'grossDown', 'netDown', 'netOverGross'].includes(w.code))) return review(month, asOf);
     const newId = 'icm-mtd-' + asOf + '-' + r.months[0].month + '-' + month;
     if (Object.hasOwn(staged.reports, newId)) return review(month, asOf);
     const change = run(staged, next, { now, today, people: new Map(), held: new Map(), newId });

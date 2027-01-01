@@ -7,7 +7,7 @@ import { statusOf, type Pilot } from './view';
 
 type PolicyRows = WeeklyPreview['rows'][number];
 type Event = PolicyRows['events'][number];
-export type IcmSnapshots = Partial<Record<'submit' | 'advance', WeeklyPreview>> & { wgb?: WgbPreview; history?: WeeklyPreview[] };
+export type IcmSnapshots = Partial<Record<'submit' | 'advance', WeeklyPreview>> & { wgb?: WgbPreview; history?: WeeklyPreview[]; archiveOnly?: Set<string>; mixed?: Set<string> };
 
 // Session only. Revisiting an archive week replaces that report. Keep the
 // statement year and week together across the December / January boundary.
@@ -34,10 +34,26 @@ export function withArchive(doc:Doc, preview:IcmSnapshots):IcmSnapshots {
   if (!saved.length) return preview;
   const rows=new Map<string,WeeklyPreview>();
   const put=(w:WeeklyPreview)=>rows.set(w.source+'|'+statement(w),{...w,payee:'owner'});
-  for (const w of saved) put({...w,payee:'owner'});
-  for (const w of (preview.history ?? [preview.submit,preview.advance])) if(w) put(w);
+  // Track the origin of evidence separately. An explicit preview can ask
+  // for review of unmatched rows, a historical import cannot do so by itself.
+  const archiveOnly=new Set<string>(), mixed=new Set<string>();
+  const live=preview.history ?? [preview.submit,preview.advance].filter((w):w is WeeklyPreview=>!!w);
+  const overlay=new Set(live.map(w=>w.source+'|'+statement(w)));
+  for (const w of saved) {
+    const report={...w,payee:'owner'};
+    if (overlay.has(w.source+'|'+statement(report))) continue;
+    put(report);
+    for(const row of w.rows)archiveOnly.add(row.policy.toUpperCase());
+  }
+  for(const w of live) {
+    put(w);
+    for(const row of w.rows) {
+      const key=row.policy.toUpperCase();
+      if(archiveOnly.delete(key))mixed.add(key);
+    }
+  }
   const history=[...rows.values()].sort((a,b)=>statement(a)-statement(b));
-  return {history, wgb:preview.wgb, submit:history.filter(w=>w.source==='submit').at(-1),
+  return {history, archiveOnly, mixed, wgb:preview.wgb, submit:history.filter(w=>w.source==='submit').at(-1),
     advance:history.filter(w=>w.source==='advance').at(-1)};
 }
 
@@ -106,10 +122,11 @@ function link(p: Pilot, row: Evidence) {
     return { match: 'policy' as const, reason: 'Policy and name match', id, policy: policy.id };
   }
   if (policies.some(x => x.number.replace(/^0+/, '') === row.policy.replace(/^0+/, ''))) return held('Check the leading zeros in the policy number.');
-  // A household can have several insureds. Look at each original sale amount
-  // individually, including a sale later marked No prod. Never use a net amount.
-  const choices = p.closes.flatMap(c => c.insureds).filter(i => nameFits(row.person, i.name) && i.original > 0 &&
-    row.events.some(e => Math.abs(e.alp) === i.original));
+  // Compare each insured's original amount, even on a later No prod sale.
+  // The amount and date must come from the same event. A later release or
+  // run cannot turn an older submission into evidence for a new sale.
+  const choices = p.closes.flatMap(c => c.insureds.filter(i => nameFits(row.person, i.name) && i.original > 0 &&
+    row.events.some(e => Math.abs(e.alp) === i.original && ('submitted' in e ? e.submitted : e.run) >= c.day)));
   if (!choices.length) return held('No matching policy or sale found.');
   const person = choices[0];
   if (choices.length !== 1 || !person.id || person.again || person.hold || !person.counted) return held('Confirm which sale this belongs to.');

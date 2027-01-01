@@ -2,7 +2,7 @@ import { buildWorklist } from '../src/productionPilot/worklist';
 import { describe, expect, it } from 'vitest';
 import { requiredActions } from '../src/productionPilot/actions';
 import { emptyDoc, labelOf, type Credit, type Doc, type Item, type Report } from '../src/productionPilot/doc';
-import { rememberReview, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
+import { reviewedPolicies, withArchive, rememberReview, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
 import type { SaleFact } from '../src/productionPilot/sales';
 import { buildPilot } from '../src/productionPilot/view';
 
@@ -205,4 +205,37 @@ it('keeps a second line held after a partial release and credit on the same poli
   expect(review(d,held,partial,paidLife,complete).some(a=>a.group==='held')).toBe(false);
   const paidHealth=advance(last,post(29,16000,{line:'A&H',alp:16000}));
   expect(review(d,held,partial,paidLife,paidHealth).some(a=>a.group==='held')).toBe(false);
+});
+
+
+describe('Archived weekly checks stay relevant to Dispatch',()=>{
+  it('keeps 520 unrelated historical policies searchable without adding 520 alerts',()=>{
+    const doc=emptyDoc(), p=main(doc);
+    const previous=requiredActions(p);
+    doc.weekly={};
+    for(let i=0;i<104;i++){
+      const year=2024+Math.floor(i/52), week=String(i%52+1).padStart(2,'0');
+      const run=new Date(Date.UTC(year,0,5+(i%52)*7)).toISOString().slice(0,10);
+      const md=new Date(run+'T12:00Z').toLocaleString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+      doc.weekly['advance|'+year+'|'+week]={kind:'weeklyPreview',source:'advance',period:year+', Week '+week+', '+md,
+        rows:Array.from({length:5},(_,j)=>({...row,policy:'OLD'+i+'P'+j,person:'EARLY, EXAMPLE',events:[
+          post(20,-80000,{run,section:'Lost Business',type:'CAN'})]}))};
+    }
+    const data=withArchive(doc,{});
+    expect(reviewedPolicies(data).trails).toHaveLength(520);
+    expect(requiredActions(p,data)).toEqual(previous);
+  });
+
+  it('includes linked and uniquely possible archive checks and marks saved vs temporary evidence',()=>{
+    const { payee: _id, ...held } = queue(first);
+    const doc=linked();
+    doc.weekly={'submit|2026|51':held};
+    const saved=requiredActions(main(doc),withArchive(doc,{}));
+    expect(saved).toContainEqual(expect.objectContaining({group:'held',person:id,source:'Saved weekly history'}));
+    const current=requiredActions(main(doc),withArchive(doc,snapshots(queue(first))));
+    expect(current).toContainEqual(expect.objectContaining({group:'held',source:'ICM review'}));
+    const other=emptyDoc();other.weekly=doc.weekly;
+    expect(requiredActions(main(other),withArchive(other,{}))).toContainEqual(
+      expect.objectContaining({group:'held',possible:true,person:id,source:'Saved weekly history'}));
+  });
 });

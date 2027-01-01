@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionFor, comparePolicies, decodeIcmInput, policyTrails, rememberReview, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
+import { actionFor, comparePolicies, decodeIcmInput, matchEvidence, policyTrails, rememberReview, reviewedPolicies, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
 import { buildPilot } from '../src/productionPilot/view';
 import { emptyDoc } from '../src/productionPilot/doc';
 import type { SaleFact } from '../src/productionPilot/sales';
@@ -45,7 +45,7 @@ describe('Private comparisons over the ICM connection', () => {
   });
 });
 
-const sale: SaleFact = { name: 'Pat Example', contactId: 'a', at: now, type: 'Standard', from: 'Sample', spouse: false, original: 90000, countable: 0, noProdAt: now, month: null, countsAt: null };
+const sale: SaleFact = { name: 'Pat Example', contactId: 'a', at: Date.parse('2026-12-22T17:00Z'), type: 'Standard', from: 'Sample', spouse: false, original: 90000, countable: 0, noProdAt: now, month: null, countsAt: null };
 function pilot(facts = [sale]) {
   return buildPilot({ facts, now, doc: emptyDoc(), tz: 'America/New_York', unreadable: 0 });
 }
@@ -86,6 +86,35 @@ describe('Read-only deal comparisons', () => {
     const results = comparePolicies(p, { ...advance, source: 'advance', rows: [row, { ...row, policy: '12345678' }] });
     expect(results.every(x => x.match === 'review' && !x.saved)).toBe(true);
     expect(p.doc).toEqual(emptyDoc());
+  });
+  it('does not let an old policy for the same name and $800 ALP suggest or hide a December sale', () => {
+    const p = pilot([{...sale, original:80000}]);
+    const report = (policy:string, period:string, run:string): WeeklyPreview => ({
+      kind:'weeklyPreview', source:'advance', payee, period,
+      rows:[{...row,policy,events:[{...returned,section:'Submit',type:'SUB',trailer:'',alp:80000,impact:80000,run}]}],
+    });
+    const old = report('OLD1','2025, Week 13, Mar 28','2025-03-28');
+    const recent = report('NEW2',period,'2026-12-30');
+    expect(comparePolicies(p,old)[0]).toMatchObject({match:'review',saved:null});
+    const {trails} = reviewedPolicies({history:[recent,old]});
+    const result=matchEvidence(p,trails.map(t=>({...t,events:t.visits.flatMap(v=>v.events)})));
+    expect(result.map(r=>[r.row.policy,r.match])).toEqual([['OLD1','review'],['NEW2','possible']]);
+    expect(result[1].id).toBe([...p.people.keys()][0]);
+  });
+  it('checks amount and date together, using submission day on Submit and run day on Advance', () => {
+    // The late evening sale still belongs to Dec 22 in Dispatch.
+    const p=pilot([{...sale,at:Date.parse('2026-12-23T02:00Z')}]);
+    const release={...submitted,section:'Released from Hold Queue' as const,run:'2026-12-29'};
+    const possibleSubmit=(events:Extract<WeeklyPreview,{source:'submit'}>['rows'][number]['events'])=>
+      comparePolicies(p,{...submit,source:'submit',rows:[{...row,events}]})[0].match;
+    expect(possibleSubmit([release])).toBe('review');
+    expect(possibleSubmit([release,{...release,submitted:'2026-12-24',alp:70000}])).toBe('review');
+    expect(possibleSubmit([{...release,submitted:'2026-12-22',run:''}])).toBe('possible');
+    const prior={...returned,run:'2026-12-21'};
+    const result=comparePolicies(p,{...advance,source:'advance',rows:[{...row,events:[prior,{...returned,alp:70000}]}]});
+    expect(result[0].match).toBe('review');
+    expect(comparePolicies(p,{...advance,source:'advance',rows:[{...row,events:[prior,returned]}]})[0].match).toBe('possible');
+    expect(comparePolicies(linked(),submit)[0].match).toBe('policy');
   });
   it('keeps conflicting insureds, leading zeros, writer differences and detached links for review', () => {
     for (const patch of [{ number: '123456' }, { writer: 'other' }, { insuredId: null }, { insuredId: 'unknown' }]) {
