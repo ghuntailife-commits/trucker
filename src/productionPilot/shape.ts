@@ -2,6 +2,7 @@
 // to add up to its document, before anything is offered for restoring. A damaged or edited file changes nothing.
 import { z } from 'zod';
 import { isDay, isMonth, mark, MAX_CENTS, same } from './basics';
+import { releaseSchema } from './bridge';
 import { changesBetween, replay, type Change } from './commands';
 import { KINDS, PARTS, STAGES, TAGS, type Doc, type Kind } from './doc';
 import { NEEDS, type Need } from './mod';
@@ -26,7 +27,9 @@ const Mod = z.strictObject({
 /** At most one step in doubt, a confirmed COD always has its number, and nothing is from a later round. */
 const modWhole = (m: z.infer<typeof Mod>) => m.sent.filter(s => s.state === 'unsure').length < 2 && m.sent.every(s => s.round <= m.round && (s.step !== 'arc' || s.state !== 'sure' || !!s.ref)) && new Set(m.sent.map(s => s.id)).size === m.sent.length;
 
+const release = releaseSchema.refine(x => x.status === 'matched' && !!x.ledger);
 const Shape = z.strictObject({
+  releases: z.record(month, release).refine(x => Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => k === v.month)).optional(),
   reports: map(z.strictObject({ id, month, asOf: day, gross: cents.nullable(), net: cents.nullable(), note: text, seq, at, voided })),
   credits: map(z.strictObject({ id, month, run: day, ref: text, gross: cents, net: cents, policyId: id.nullable(), maybe: z.array(id), note: text, seq, at, voided, was: z.array(z.strictObject({ gross: cents, net: cents, at, why: text })), separateFrom: z.array(id).optional() })),
   policies: map(z.strictObject({ id, number: text.min(1), app: text, writer: text, insuredId: id.nullable(), at })),
@@ -60,6 +63,17 @@ export const addsUp = (x: { revision: number; doc: Doc; history: Pick<Line, 'rev
 export function readBackup(x: unknown): { ok: true; backup: Backup } | { ok: false; error: string } {
   const r = File.safeParse(x);
   if (!r.success) return { ok: false, error: 'That file is not a Production backup, or part of it is missing. Nothing was changed.' };
+  // An undone month may appear only in the history. Check both sides before
+  // accepting the file, even if replay eventually removes that month.
+  for (const h of r.data.history) for (const c of h.changes) if (c.part === 'releases') {
+    const valid = (value: unknown) => {
+      if (value === null) return true;
+      const v = release.safeParse(value);
+      return v.success && v.data.month === c.id;
+    };
+    if (!isMonth(c.id) || !valid(c.before) || !valid(c.after) || same(c.before, c.after))
+      return { ok: false, error: 'A Backend history entry is invalid. Nothing was changed.' };
+  }
   const doc = readDoc(r.data.doc), b = { ...r.data, doc } as unknown as Backup;
   if (!doc || mark(doc) !== b.print || !addsUp(b)) return { ok: false, error: 'That backup is damaged or was edited. Nothing was changed.' };
   return { ok: true, backup: b };
@@ -69,6 +83,6 @@ export function readBackup(x: unknown): { ok: true; backup: Backup } | { ok: fal
 export interface RestoreView { holds: { label: string; count: number }[]; back: number; changed: number; removed: number; /** Confirmed matches between a sale and its record that would change. */ matches: number }
 export function describeRestore(now: Doc, b: Pick<Backup, 'doc'>): RestoreView {
   const n = (x: object) => Object.keys(x).length, d = b.doc, all = changesBetween(now, d), ch = all.filter(c => c.part !== 'labels' && c.part !== 'links');
-  return { holds: [{ label: 'ICM reports', count: n(d.reports) }, { label: 'ICM rows', count: n(d.credits) }, { label: 'policies', count: n(d.policies) }, { label: 'tracked items', count: n(d.items) }, { label: 'people with marks or dates', count: n(d.tracks) }],
+  return { holds: [...(d.releases ? [{ label: 'Backend months', count: n(d.releases) }] : []), { label: 'ICM reports', count: n(d.reports) }, { label: 'ICM rows', count: n(d.credits) }, { label: 'policies', count: n(d.policies) }, { label: 'tracked items', count: n(d.items) }, { label: 'people with marks or dates', count: n(d.tracks) }],
     back: ch.filter(c => c.before == null).length, changed: ch.filter(c => c.before != null && c.after != null).length, removed: ch.filter(c => c.after == null).length, matches: new Set(all.filter(c => c.part === 'links' || (c.part === 'labels' && c.before != null && c.after != null)).map(c => c.id)).size };   // a name written down with new work is not a match
 }

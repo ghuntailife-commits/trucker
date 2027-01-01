@@ -271,3 +271,15 @@
   .sales td:nth-child(5) { font-weight: 600; }
   .sales td:nth-child(7) { grid-column: 1 / -1; }
 }
+
+.icmReceive {
+  margin: 10px 28px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 12px;
+  font-size: 13px;
+}
+.icmReceive span { flex: 1 1 280px; }
+
+@media (max-width: 620px) { .icmReceive { margin-inline: 12px; } }

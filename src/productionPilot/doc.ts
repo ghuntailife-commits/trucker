@@ -1,6 +1,7 @@
-// What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Four things stay
-// separate on purpose: ICM report totals, ICM rows matched to a policy, George's own marks, and open work. None of them
+// What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Five things stay
+// separate on purpose: ICM report totals, ICM rows matched to a policy, Backend releases, George's own marks, and open work. None of them
 // can change another, and none of them can change a sale.
+import type { ReleaseMonth } from './bridge';
 import type { ModWork } from './mod';
 import type { Close, Insured } from './sales';
 
@@ -50,10 +51,12 @@ export interface Item {
 export interface Label { name: string; soldAt: number; contactId: string; spouse: boolean; original: number }
 
 export interface Doc {
+  /** Monthly account summaries, keyed by release month. Omit entirely until the first save. */
+  releases?: Record<string, ReleaseMonth>;
   reports: Record<string, Report>; credits: Record<string, Credit>; policies: Record<string, Policy>;
   tracks: Record<string, Track>; items: Record<string, Item>; links: Record<string, string>; labels: Record<string, Label>;
 }
-export const PARTS = ['reports', 'credits', 'policies', 'tracks', 'items', 'links', 'labels'] as const;
+export const PARTS = ['reports', 'credits', 'policies', 'tracks', 'items', 'links', 'labels', 'releases'] as const;
 export type Part = (typeof PARTS)[number];
 export const emptyDoc = (): Doc => ({ reports: {}, credits: {}, policies: {}, tracks: {}, items: {}, links: {}, labels: {} });
 
