@@ -12,7 +12,7 @@ export const REM_KEY = 'dispatch-reminders';
 /** No agent sends more than this many reminders in one run, whatever happens. */
 const RUN_CAP = 40;
 
-export async function runAgent(db: SupabaseClient, a: { id: string; name: string }, o: { base: string; now: number; on: Partial<RemSettings>; only?: (r: RemRule) => boolean }) {
+export async function runAgent(db: SupabaseClient, a: { id: string; name: string }, o: { now: number; on: Partial<RemSettings>; only?: (r: RemRule) => boolean }) {
   const { now } = o;
   const [cRows, tRows, sRow, outRows] = await Promise.all([
     db.from('kv').select('value').eq('key', `dispatch-agent-${a.id}`).like('part', 'c:%'),
@@ -33,12 +33,14 @@ export async function runAgent(db: SupabaseClient, a: { id: string; name: string
   const state: RemState = { sent: {}, seen: {}, ...((sRow.data?.value ?? {}) as Partial<RemState>) };
   const rules = rulesFor(mine, o.on as RemSettings, a.id).filter(r => !o.only || o.only(r));
   const due = dueReminders({ contacts, now, rules, state, agentName: a.name, firstRun, lastOut }).slice(0, RUN_CAP);
-  const r = { sent: 0, failed: [] as string[] };
+  const r = { sent: 0, held: 0, failed: [] as string[] };
   for (const x of due) {
-    const res = await sendText({ agentId: a.id, base: o.base, to: x.to, content: x.body, via: 'reminder' });
+    const res = await sendText({ agentId: a.id, to: x.to, content: x.body, via: 'reminder', key: `reminder:${a.id}:${x.key}` });
+    // held (Do Not Call couldn't be checked, George D7): nothing went out and nothing is marked, so the next run checks again
+    if ('held' in res && res.held) { r.held++; continue; }
     // a failure is marked too (negative), so a bad number or an opted-out contact isn't retried every 10 minutes
     state.sent[x.key] = 'ok' in res ? now : -now;
-    if ('ok' in res) r.sent++; else r.failed.push(`${x.c.id}: ${res.error}`);
+    if ('ok' in res) { if (!res.duplicate) r.sent++; } else r.failed.push(`${x.c.id}: ${res.error}`);
   }
   const { error } = await db.from('kv').upsert({ key: REM_KEY, part: a.id, owner: a.id, value: pruneState(state, now), updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);

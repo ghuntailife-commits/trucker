@@ -3,10 +3,11 @@
 // Calling & texting > Claude connector; only its fingerprint is stored. Texts go out as the agent the key belongs to.
 import { NextResponse } from 'next/server';
 import { adminDb } from '../../../../src/live/server';
-import { phoneForms, publicUrl } from '../../../../src/twilio/server';
+import { phoneForms } from '../../../../src/twilio/server';
 import { sendText, textNumbers } from '../../../../src/twilio/sendText';
+import { textedStop } from '../../../../src/optout/consent';
 import { KEYS, fingerprint } from '../../../../src/mcp/keys';
-import { d10, fail, handleRpc, ok, optedOut, threadLines, type Rpc, type Tool } from '../../../../src/mcp/core';
+import { d10, fail, handleRpc, ok, threadLines, type Rpc, type Tool } from '../../../../src/mcp/core';
 
 export const maxDuration = 30;
 
@@ -20,7 +21,7 @@ async function thread(phone: string, limit: number) {
   return threadLines((data ?? []) as { type: string; at: string; payload: Record<string, unknown> }[], limit);
 }
 
-function tools(agent: string, base: string): Tool[] {
+function tools(agent: string): Tool[] {
   return [
     { name: 'list_numbers', description: 'The phone numbers Dispatch texts from. A text goes from the number the contact last heard from unless send_text names one of these.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -30,7 +31,7 @@ function tools(agent: string, base: string): Tool[] {
       run: async a => {
         const p = d10(a.phone); if (p.length !== 10) return fail('phone must be a 10-digit US number.');
         const lines = await thread(p, Math.max(1, Math.min(100, Number(a.limit) || 20)));
-        const stop = optedOut(lines);
+        const stop = await textedStop(adminDb(), p);
         return ok((lines.length ? lines.map(l => `${l.direction} | ${l.at} | ${l.text}`).join('\n') : 'No texts with this number yet.') + (stop ? '\n(This person texted STOP: do not text them.)' : ''),
           { phone: `+1${p}`, optedOut: stop, messages: lines });
       } },
@@ -48,9 +49,9 @@ function tools(agent: string, base: string): Tool[] {
           const was = data?.value as { id: string; from: string; to: string } | undefined;
           if (was) return ok(`Already sent with this idempotencyKey (message ${was.id}). Not sent again.`, { id: was.id, from: was.from, to: was.to, duplicate: true });
         }
-        if (optedOut(await thread(to, 50))) return fail('This person texted STOP. Not sent.');
-        const r = await sendText({ agentId: agent, base, to, content, fromWanted: a.from ? String(a.from) : undefined, via: 'claude' });
+        const r = await sendText({ agentId: agent, to, content, fromWanted: a.from ? String(a.from) : undefined, via: 'claude', ...(idem ? { key: `mcp:${idem}` } : {}) });
         if ('error' in r) return fail(r.error);
+        if (r.duplicate) return ok(`This same text already went to +1${to} a moment ago${r.id ? ` (message ${r.id})` : ''}. Not sent again.`, { id: r.id, to: `+1${to}`, duplicate: true });
         if (part) await db.from('kv').upsert({ key: 'dispatch-mcp-sent', part, owner: agent, value: { id: r.id, from: r.from, to: `+1${to}`, at: Date.now() }, updated_at: new Date().toISOString() });
         return ok(`Sent to +1${to} from ${r.from}. Message ${r.id}.`, { id: r.id, from: r.from, to: `+1${to}` });
       } },
@@ -75,7 +76,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ key: string }>
   if (!agent) return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'This Dispatch connector link is off or wrong. Make a new one in Dispatch Settings.' } }, { status: 401 });
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400 }); }
-  const t = tools(agent, publicUrl(req).base);
+  const t = tools(agent);
   const many = Array.isArray(body);
   const out = (await Promise.all((many ? body as Rpc[] : [body as Rpc]).map(m => handleRpc(m, t, INSTRUCTIONS)))).filter(Boolean);
   if (!out.length) return new Response(null, { status: 202 });

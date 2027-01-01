@@ -16,6 +16,10 @@ import { HardcardPhotos, HardcardPhotoUpload } from './hcPhotos';
 import { IMPORT_COLUMNS, WORKED_COLUMNS, planImport, dropHeader, type ImportLine, type OtherHolder } from '../../src/contacts/importer';
 import { loadAllContacts } from '../../src/live/allContacts';
 import { useRangePick } from './rangePick';
+import { badDates, badToFind, inUse } from '../../src/contacts/badNumbers';
+import { dncSince, DNC_HOLD_MS, inDncHold } from '../../src/optout/mark';
+import { optedOut } from '../../src/optout/optOut';
+import { fmtPhone } from '../../src/contacts/phones';
 import { needsGroup } from '../../src/contacts/needs';
 import { EDIT_LABELS, STATUS_PICK, editFieldsOf, planEdit, type EditFields } from '../../src/contacts/edit';
 import { TZ, ZONE_NAME, Dialog, saveText, NoteText, ShowCount, Reach, SpouseLine } from './shared';
@@ -25,7 +29,7 @@ import { isHeld, holdLabel } from '../../src/rules/hold';
 import { useSort } from './sort';
 import { DialListBuilder, useSavedFilters, MultiPick } from './dialList';
 import { bestTime, goodNow, lastReached, pickupByLocalHour, dialable } from '../../src/contacts/dialList';
-import { Board, boardOrder, RecordPanel, VIEWS, VIEW_COLOR, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
+import { Board, boardOrder, RecordPanel, VIEWS, REVIEW_VIEWS, ALL_VIEWS, VIEW_COLOR, inView, lostDeals, nextStep, type Layout, type View } from './contactsNext';
 
 type D = ReturnType<typeof useDialer>;
 type Group = 'all' | 'working' | 'callback' | 'appt' | 'notint' | 'bad' | 'needs' | 'dnc' | 'sold' | 'held';
@@ -184,8 +188,8 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
     for (const c of d.contacts) if (inDeck(c) && inList(c)) { m.all++; m[groupOf(c)]++; }
     return m;
   }, [d.contacts, list, inDeck]);
-  const vcount = useMemo(() => { const m = {} as Record<View, number>; for (const [v] of VIEWS) m[v] = 0;
-    for (const c of d.contacts) if (inDeck(c) && inList(c)) for (const [v] of VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
+  const vcount = useMemo(() => { const m = {} as Record<View, number>; for (const [v] of ALL_VIEWS) m[v] = 0;
+    for (const c of d.contacts) if (inDeck(c) && inList(c)) for (const [v] of ALL_VIEWS) if (inView(v, c, vctx)) m[v]++; return m; }, [d.contacts, list, vctx, inDeck]);
   // Smart search (George, 2026-12-12): any words in any field, last 4 digits, best matches first; typing never waits on the list
   const qLate = useDeferredValue(q);
   // plain English too: "under 30", "callbacks in central", "5+ dials" (George, 2026-12-18)
@@ -248,9 +252,10 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
       c.lastDialed ? mdTime(c.lastDialed, TZ) : '', c.callAt ? mdTime(c.callAt, TZ) : '', c.status, c.linkedin, (c.quals ?? []).join('; '), c.notes]),
   ]));
 
+  const badAt = useMemo(() => (view === 'bad' ? badDates(d.log) : null), [view, d.log]);
   const rowActs = (x: Contact) => (
     <td className="ract" onClick={e => e.stopPropagation()}>
-      {isHeld(x,d.now) || tagKind(x.tag) === 'bad' ? <button className="btn sm" onClick={()=>setSel(x.id)}>Review</button> : <>
+      {view === 'bad' && !x.pos ? <button className="btn sm" onClick={()=>setSel(x.id)}>Add number</button> : isHeld(x,d.now) || tagKind(x.tag) === 'bad' || optedOut(x) ? <button className="btn sm" onClick={()=>setSel(x.id)}>Review</button> : <>
       {x.phone || x.backup ? <button className="btn sm callgo" onClick={() => (onCall ? onCall(x.id) : onDial(x.id))}>Call</button>
         : <button className="btn sm" onClick={() => setSel(x.id)}>Add number</button>}
       {!onToday.has(x.id) && <button className="btn sm" onClick={() => d.pin(x.id)} title="Add to today's list">+ Today</button>}</>}
@@ -305,7 +310,7 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
         <th className="ctName" aria-sort={sortState('name')}>{/* pinned identity */}<button className="linkish" onClick={() => setSort({key:'name',dir:sort?.key==='name'&&sort.dir===1?-1:1})}>Contact {sort?.key==='name'?(sort.dir===1?'↑':'↓'):''}</button></th>
         {display.columns.map(k => {
           const title = k === 'next' && view === 'missed' ? 'Missed meeting' : display.fields[k];
-          const sortable = !['step','reason','local','confirm','tries','at','signals','best','age'].includes(k);
+          const sortable = !['step','reason','local','confirm','tries','at','signals','best','age','badnum','badat','using','linkedin','dncat','dncfix'].includes(k);
           const width = display.widths?.[k];
           return <th key={k} aria-sort={sortState(k)} style={width ? {minWidth:width,width,maxWidth:width} : undefined}>
             {sortable ? <button className="linkish" onClick={()=>setSort(sort?.key===k ? (sort.dir===1?{key:k,dir:-1}:null) : {key:k,dir:1})}>{title}{sort?.key===k?(sort.dir===1?' ↑':' ↓'):''}</button> : title}
@@ -343,6 +348,12 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
                 const note=(k === "note" ? notesNewestFirst(x.notes)[0] : "") ?? '';
                 const value = () => {
                   switch(k){
+                    case 'badnum': return badToFind(x).map(n => fmtPhone(n)).join(', ');
+                    case 'badat': {const at=Math.max(0,...badToFind(x).map(n=>badAt?.get(`${x.id}|${n}`)??0));return at?md(at,TZ):null;}
+                    case 'using': return inUse(x);
+                    case 'linkedin': return /^https:\/\//.test(x.linkedin) ? <a href={x.linkedin} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>Open</a> : null;
+                    case 'dncat': {const at=dncSince(x);return at?mdTime(at,TZ):null;}
+                    case 'dncfix': return inDncHold(x,d.now) ? mdTime(x.dncMark!.at+DNC_HOLD_MS,TZ) : 'Only George';
                     case 'best': {const best=bestOf(x);return best?<span title={best.why}>{best.label}</span>:'Insufficient data';}
                     case 'age': return x.addedAt ? Math.max(0,Math.floor((d.now-x.addedAt)/86400000))+'d' : null;
                     case 'signals': return (flags.get(x.id)??[]).map(f=>signals[f]).join(' · ');
@@ -401,6 +412,7 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
                   onDrop: (e: React.DragEvent) => { const ids = e.dataTransfer.getData(DRAG).split(',').filter(id => d.byId.has(id)); if (ids.length) { e.preventDefault(); setHoldAsk(ids); } } } : {})}>
                 {label} <b> {vcount[v].toLocaleString('en-US')}</b></button></Fragment>)}
               <span className="eyebrow">Review</span>
+              {REVIEW_VIEWS.map(([v, label]) => <button key={v} data-extra="true" className={!signal && view === v ? 'on' : ''} style={{ '--c': VIEW_COLOR[v] } as React.CSSProperties} aria-pressed={!signal && view === v} onClick={() => chooseView(v)}>{label} <b>{vcount[v].toLocaleString('en-US')}</b></button>)}
               {(Object.keys(signals) as Signal[]).map(f=><button data-extra="true" key={f} className={signal===f?'on':''} aria-pressed={signal===f} onClick={()=>chooseView('all',f)}>{signals[f]} <b>{signalCounts[f]}</b></button>)}
               {layout === 'record' && <span className="seg bsw"><button className={!board ? 'on' : ''} onClick={() => setBoard(false)}>List</button><button className={board ? 'on' : ''} onClick={() => {chooseView('all');setBoard(true);}}>Board</button></span>}
             </nav></div>
@@ -441,7 +453,7 @@ function ContactsWorkspace({ addRequested, onRequested, d, onDial, onCall, onTex
               </div>
               {saved.all.length > 0 && <div className="savedf"><span className="muted">Saved filters:</span>{saved.all.map(f =>
                 <span key={f.name} className="chip"><button className="linkish" onClick={() => { const review = 'review' in f && typeof f.review === 'string' && Object.hasOwn(signals, f.review) ? f.review as Signal : null;
-                  if (next) chooseView(VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all', review);
+                  if (next) chooseView(ALL_VIEWS.some(([v]) => v === f.view) ? f.view as View : 'all', review);
                   else setGroup(f.view as Group);
                   setList(f.list); setQ(f.q); setSt(f.state); setStat(f.status ?? '');
                   if (f.deck === 'truckers' || f.deck === 'hardcards' || f.deck === 'pos' || f.deck === 'all') setDeck0(f.deck); }}>{f.name}</button>

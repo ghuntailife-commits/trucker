@@ -17,13 +17,15 @@ import { needsGroup } from '../../src/contacts/needs';
 import { isHeld } from '../../src/rules/hold';
 import { factsByTopic, lastCallNotes } from '../../src/brief/profile';
 import { HardcardPhotos } from './hcPhotos';
-import { HoldNote } from './contactActions';
+import { BadNote, DncNote, HoldNote } from './contactActions';
+import { optedOut } from '../../src/optout/optOut';
+import { badToFind } from '../../src/contacts/badNumbers';
 import { TZ, ZONE_NAME, NoteText, SpouseLine, localTime } from './shared';
 import { PeoplePanel } from './pos';
 
 type D = ReturnType<typeof useDialer>;
 export type Layout = 'current' | 'refined' | 'record';
-export type View = 'active' | 'fresh' | 'working' | 'missed' | 'past' | 'now' | 'good' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc';
+export type View = 'active' | 'fresh' | 'working' | 'missed' | 'past' | 'now' | 'good' | 'all' | 'callback' | 'follow' | 'appt' | 'lost' | 'needs' | 'hard' | 'sold' | 'notint' | 'held' | 'dnc' | 'bad';
 const DAY = 86_400_000;
 /** How long a lost deal rests before it comes back (George to confirm; 90 days in the mockup). */
 export const LOST_WAKE_DAYS = 90;
@@ -55,9 +57,13 @@ export function lostDeals(d: D): Map<string, Lost> {
 export const VIEWS: [View, string][] = [['active', 'All active'], ['fresh', 'Fresh'], ['working', 'Working'], ['now', 'Call now'], ['good', 'Good time now'], ['callback', 'Callbacks'], ['follow', 'Follow-ups'], ['appt', 'Appointments'], ['missed', 'No-shows'], ['lost', 'Lost deals'],
   ['needs', 'Needs number'], ['hard', 'Hardcards'], ['sold', 'Clients'], ['past', 'Past presentations'], ['held', 'Paused'], ['all', 'All records']];
 
+/** Shown under Review in the sidebar (George, 2027-01-01). */
+export const REVIEW_VIEWS: [View, string][] = [['bad', 'Bad numbers'], ['dnc', 'Do Not Call']];
+export const ALL_VIEWS = [...VIEWS, ...REVIEW_VIEWS];
+
 /** Each view's own color on the Contacts buttons (George, 2026-12-20: option B, color-coded). */
 export const VIEW_COLOR: Record<View, string> = { active: '#2c4a86', fresh: '#087869', working: '#3e689a', past: '#52627f', missed: '#ad4350', now: '#1f9d55', good: '#0d9488', callback: '#d97706', follow: '#ca8a04', appt: '#7c3aed', lost: '#db2777',
-  needs: '#64748b', hard: '#0369a1', sold: '#16a34a', notint: '#9f1239', held: '#6366f1', dnc: '#b91c1c', all: '#2c4a86' };
+  needs: '#64748b', hard: '#0369a1', sold: '#16a34a', notint: '#9f1239', held: '#6366f1', dnc: '#b91c1c', bad: '#9a3412', all: '#2c4a86' };
 
 export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: Map<string, Lost>; now: number; good?: Set<string>; clients?: Set<string>; past?: Set<string> }): boolean {
   const k = tagKind(c.tag), held = isHeld(c, ctx.now);
@@ -79,7 +85,8 @@ export function inView(v: View, c: Contact, ctx: { onToday: Set<string>; lost: M
     case 'sold': return k === 'sold' || !!ctx.clients?.has(c.id);
     case 'notint': return saidNotInterested(c.tag);
     case 'held': return held;
-    case 'dnc': return k === 'dnc' || k === 'bad' || k === 'given';
+    case 'dnc': return optedOut(c);
+    case 'bad': return badToFind(c).length > 0;
   }
 }
 
@@ -150,6 +157,8 @@ export function RecordPanel({ c, d, pill, lost, onDial, onCall, onText, onMail, 
       <div className="rpill"><span className={`pill ${pill[1]}`}>{pill[0]}</span> <span className="muted">{nextStep(c, lost, d.now)}</span></div>
       {best && <div className="besttime"><b>Best time to call:</b> {best.label} <span className="muted">({best.why})</span>{goodNow(c, best, d.now) && <span className="pill good">Good time now</span>}</div>}
       <HoldNote d={d} c={c} />
+      <DncNote c={c} now={d.now} />
+      <BadNote c={c} d={d} />
       {!phone ? <div className="nonum"><b>{c.status === 'Cannot Find' ? 'Marked cannot find.' : 'No number yet.'}</b> Add one with Edit details below, or find it on the Needs number tab.</div>
         : <div className="dact">
           <button className="callbtn sm" onClick={() => (onCall ? onCall(c.id) : onDial(c.id))}>Call {phone}</button>

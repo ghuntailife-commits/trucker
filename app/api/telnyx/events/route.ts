@@ -10,13 +10,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import { transcriptText } from '../../../../src/quo/events';
 import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { publicUrl, within, lastAgentFor, lastFromFor, dialsToday, DAILY_CAP, readGreeting } from '../../../../src/twilio/server';
-import { pickFrom } from '../../../../src/quo/localMatch';
+import { publicUrl, within, lastAgentFor, readGreeting } from '../../../../src/twilio/server';
+import { callLine } from '../../../../src/phone/callLine';
+import { lineFor } from '../../../../src/phone/line';
 import { quoNumbers } from '../../../../src/team/agents';
 import { notAnOutage } from '../../../../src/twilio/badNumber';
 import { STANDARD_GREETING, GREETING_MAX_CHARS, greetingKey } from '../../../../src/twilio/greeting';
 import { twilioEnv, AUTO_RING_SECS } from '../../../../src/twilio/twilio';
 import { agentForSip, callAction, readSetup, readCred, validTelnyx } from '../../../../src/telnyx/server';
+import { keepConsent, keepText } from '../../../../src/optout/consent';
 import { telnyxFailedRow, telnyxInboundRow } from '../../../../src/telnyx/sms';
 import { dialogueFromText, recordBody, amdRow, badNumberCause, completedRow, e164, missedRow, packState, readState, recordingRow, sipFor, telnyxEnv, type CallState } from '../../../../src/telnyx/telnyx';
 import { aiClient } from '../../../../src/ai/spend';
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
   const st = readState(str(p.client_state));
   const { base } = publicUrl(req);
   try {
-    if (type === 'message.received' || type === 'message.finalized') { await textEvent(type, p, new URL(req.url).searchParams.get('a')); return NextResponse.json({ ok: true }); }
+    if (type === 'message.received' || type === 'message.finalized') { await textEvent(type, p, new URL(req.url).searchParams.get('a'), ev.data?.occurred_at); return NextResponse.json({ ok: true }); }
     if (type === 'call.initiated') await initiated(p, st, id);
     else if (type === 'call.answered') await answered(st, id, leg, at);
     else if (type === 'call.hangup') await hungUp(p, st, leg, session, at);
@@ -72,6 +74,8 @@ export async function POST(req: Request) {
   } catch (e) {
     console.error('telnyx', type, (e as Error).message);
     await noteEvent({ type, error: (e as Error).message, from: str(p.from), to: str(p.to) });
+    // a text that wasn't saved was not received: Telnyx delivers it again
+    if (type.startsWith('message.')) return new Response('not saved, please retry', { status: 503 });
   }
   return NextResponse.json({ ok: true });
 }
@@ -95,15 +99,19 @@ async function initiated(p: Record<string, unknown>, st: CallState | null, id: s
     if (!e164(str(p.to))) throw new Error(`can't read the number dialed (${str(p.to)})`);
     const to = e164(str(p.to));
     if (!agent || !to) { await callAction(id, 'hangup', {}); return; }
-    const [may, used, lastFrom] = await Promise.all([checkCall(db, to), within(4000, dialsToday(db), {} as Record<string, number>), within(4000, lastFromFor(db, to), null)]);
+    const [may, line] = await Promise.all([checkCall(db, to), lineFor(db, to, callLine({ telnyx: setup, team }))]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed (George, 2026-12-22)
       if (may === 'unknown') after(() => prepareLater(db));
       await callAction(id, 'hangup', {}).catch(() => null);
       await noteEvent({ type: may === 'blocked' ? 'not dialed: Do Not Call' : 'not dialed: Do Not Call could not be checked', k: 'oa' });
       return;
     }
-    const { from } = pickFrom(setup.numbers, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
-    if (!from) { await callAction(id, 'hangup', {}); throw new Error('no Telnyx numbers: press Set up Telnyx again'); }
+    if ('held' in line) {   // the contact's one number can't be used here: nothing is dialed
+      await callAction(id, 'hangup', {}).catch(() => null);
+      await noteEvent({ type: `not dialed: ${line.held}`, k: 'oa' });
+      return;
+    }
+    const from = e164(line.from) || line.from;
     const ref = st?.r && /^[\w-]{6,64}$/.test(st.r) ? st.r : undefined;
     const mine: CallState = { k: 'oa', a: agent, p: to, ...(ref ? { r: ref } : {}) };
     await callAction(id, 'transfer', {
@@ -275,17 +283,17 @@ async function saveTranscript(text: string, st: CallState, tid: string, callId: 
 
 /** Texts (George, 2026-11-30): a reply goes to the agent who last called or texted that person; a text the carrier
  * refused is noted for the agent who sent it. */
-async function textEvent(type: string, p: Record<string, unknown>, sender: string | null) {
+async function textEvent(type: string, p: Record<string, unknown>, sender: string | null, sentAt?: string) {
   const db = adminDb();
   let row: Record<string, unknown> | null;
   if (type === 'message.received') {
-    const team = await within(5000, teamSettings(db), null);
-    const from = (row = telnyxInboundRow(p, null))?.phone as string | undefined;
+    const from = (row = telnyxInboundRow(p, null, sentAt))?.phone as string | undefined;
     if (!row || !from) return;
+    await keepConsent(db, row);
+    const team = await within(5000, teamSettings(db), null);
     row.agent_id = await within(5000, lastAgentFor(db, team, from), null) ?? team?.agents.find(a => a.role === 'admin' && a.twilio)?.id ?? null;
   } else row = telnyxFailedRow(p, sender);
   if (!row) return;
-  const { error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
-  if (error) console.error('telnyx text:', error.message);
+  await keepText(db, row);
   await noteEvent({ type, from: String(row.phone ?? '') });
 }

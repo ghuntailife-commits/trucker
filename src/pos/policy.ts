@@ -2,6 +2,7 @@
 // pages on Impact. The page is plain text, laid out in labelled blocks (insured, phones, billing grid, plan table).
 // This reads that text, pasted or scraped, into a policy record, and turns it into a Dispatch contact on the "POS"
 // list so the dialer can call them. Pure; tested in test/pos.test.ts.
+import { OFF_DNC } from '../optout/mark';
 import { numbersOn, optedOut, optOutNumbers } from '../optout/optOut';
 import type { Contact } from '../rules/types';
 import ail from './ailIndex.json';
@@ -507,7 +508,9 @@ function dncOwners(contacts: Contact[], more: string[] = []) {
 /** Do Not Call results in the agent's history for contacts no longer on their lists (they went back to the library). */
 export function dncFromLog(log: LogEvent[], contacts: Contact[]): string[] {
   const here = new Set(contacts.map(c => c.id));
-  return [...new Set(log.filter(e => e.kind === 'Tag' && tagKind(e.tag) === 'dnc' && !here.has(e.contactId)).map(e => digits10(e.phone)).filter(x => x.length === 10))];
+  const off = new Map<string, number>();   // marks taken off again (src/optout/mark.ts)
+  for (const e of log) if (e.kind === 'Note' && e.tag === OFF_DNC) off.set(e.contactId, Math.max(off.get(e.contactId) ?? 0, e.at));
+  return [...new Set(log.filter(e => e.kind === 'Tag' && tagKind(e.tag) === 'dnc' && !here.has(e.contactId) && !((off.get(e.contactId) ?? -1) >= e.at)).map(e => digits10(e.phone)).filter(x => x.length === 10))];
 }
 /** Same street address and zip = same household. */
 const addrKey = (p: PosPolicy) => (p.street && p.zip ? `${p.street.toUpperCase().replace(/\s+/g, ' ')}|${p.zip}` : '');

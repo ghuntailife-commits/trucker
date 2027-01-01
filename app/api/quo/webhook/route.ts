@@ -11,6 +11,7 @@ import { quoParts, quoNumberId, transcriptText } from '../../../../src/quo/event
 import { type CallTags } from '../../../../src/quo/coach';
 import { tagTranscript, worthNotes } from '../../../../src/quo/tagCall';
 import { quoWorkspaces, type QuoWorkspace } from '../../../../src/quo/keys';
+import { keepConsent } from '../../../../src/optout/consent';
 import { aiClient } from '../../../../src/ai/spend';
 
 /** The agent's Quo number from Quo's id for it (PN...), asked from Quo once per server start. */
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
   }
 
   const row: Record<string, unknown> = { id: `${ev.type}:${ev.id}`, agent_id: agentId, type: ev.type, call_id: ev.callId, phone, at: new Date(ev.at).toISOString(), payload: body, ai_note: ai };
+  await keepConsent(db, row);   // a STOP is kept twice; when the event itself can't be saved Quo is told, and sends it again
   let { error } = await db.from('quo_events').upsert(tags ? { ...row, ai_tags: tags } : row, { onConflict: 'id', ignoreDuplicates: true });
   // before the ai_tags column is added (supabase/live-quo.sql), keep the event and its notes without the tags
   if (error && tags && /ai_tags/.test(error.message)) ({ error } = await db.from('quo_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true }));

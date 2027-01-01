@@ -4,6 +4,8 @@
 // each change is also sent to the server in the background.
 import { addApptNote, changeNote as changeNoteLine } from '../calendar/apptNotes';
 import { keepOptOut } from '../optout/optOut';
+import { DNC_DAYS, liftDnc as lifted, markDnc, offEvent } from '../optout/mark';
+import { withNewNumber } from '../contacts/badNumbers';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Contact, LogEvent } from '../rules/types';
 import { DEFAULT_CONFIG, type Config } from '../rules/config';
@@ -111,6 +113,9 @@ const listWhy = (c: Contact, now: number, cfg: Config) => {
   if (k === 'none' && !c.dials) return 'Fresh';
   return whyLabel(c, now, cfg) || 'Retry';
 };
+/** What every change to a contact goes through: an opt-out stays, a new one is dated, and a new number settles the bad ones. */
+const settleMarks = (was: Contact | undefined, now: Contact, at: number, agent: string) =>
+  withNewNumber(was, markDnc(was, keepOptOut(was, now, at), at, signedInAs() ?? agent));
 /** What is waiting for this agent, laid on their newest data. The same inbox is never taken in twice. */
 export const takeIn = (s: Saved, w: Waiting): Saved => {
   const stamp = onceStamp(w.stamp), again = !!stamp && s.inboxAt === stamp;
@@ -335,7 +340,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
       const c = prev.contacts.find(x => x.id === id);
       if (!c) { say('That contact is gone. The list was refreshed.', 'warn'); return prev; }
       const t = Date.now();
-      const r0 = fn(c, t), r = { ...r0, contact: keepOptOut(c, r0.contact, t) };
+      const r0 = fn(c, t), r = { ...r0, contact: settleMarks(c, r0.contact, t, agent) };
       if (r.refused) { say(r.refused, 'warn'); return prev; }
       if (r.ignored) { if (r.message) say(r.message, 'warn'); return r.contact !== c ? { ...prev, contacts: prev.contacts.map(x => (x.id === id ? r.contact : x)) } : prev; }
       say(r.message);
@@ -353,11 +358,19 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const press = useCallback((id: string, key: DialerKey, opts: DialerOpts = {}) => {
     commit(id, key, (c, t) => {
       const r = dialerAction(c, key, t, CFG, { ...opts, lastBackupTryAt: s?.lastBackupTry[id] ?? null });
+      if (key === 'dnc' && !r.refused) r.message += ` Calls and texts are blocked. A mistake? Fix it in Contacts > Do Not Call within ${DNC_DAYS} days.`;
       // POS households (George, 2026-12-21): the result is about the number just called; the next number moves up
       return isPos(c) && !r.refused ? { ...r, contact: posAfterPress(c, r.contact, key, t) } : r;
     }, opts.backupMode && (key === 'noanswer' || key === 'voicemail' || key === 'bad')
       ? st => ({ lastBackupTry: { ...st.lastBackupTry, [id]: Date.now() } }) : undefined);
   }, [commit, s?.lastBackupTry]);
+
+  /** Takes a Do Not Call mark off once the server has (George, 2027-01-01). Older Undo steps could put the mark back, so they go. */
+  const liftDnc = useCallback((id: string, o: { byName: string; reason: string }) => {
+    const at = Date.now();
+    setS(prev => { const c = prev?.contacts.find(x => x.id === id); return prev && c ? { ...prev, undo: [], log: [...prev.log, offEvent(c, at)], contacts: prev.contacts.map(x => (x === c ? lifted(c, { ...o, at, tz: CFG.tz }) : x)) } : prev; });
+    setNow(Date.now());
+  }, [CFG.tz]);
 
   const note = useCallback((id: string, text: string) => commit(id, 'note', (c, t) => quickNote(c, text, t, CFG)), [commit]);
   /** Notes typed on the calendar (George, 2026-12-29): saved word for word, edited or deleted one line at a time, each one Undo step. */
@@ -559,7 +572,7 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
     setS(prev => {
       if (!prev) return prev;
       const was = new Map(prev.contacts.map(c => [c.id, c]));
-      const changed = new Map((change.changed ?? []).map(c => [c.id, keepOptOut(was.get(c.id), c, Date.now())]));
+      const changed = new Map((change.changed ?? []).map(c => [c.id, settleMarks(was.get(c.id), c, Date.now(), agent)]));
       const removed = new Set(change.removed ?? []);
       const before = prev.contacts.filter(c => changed.has(c.id) || removed.has(c.id));
       const snap: Snapshot = { label, before, added: (change.added ?? []).map(c => c.id), logLen: prev.log.length,
@@ -683,5 +696,5 @@ export function useDialer(agent: AgentId = 'george', CFG: Config = DEFAULT_CONFI
   const dialList = s?.dialList && s.dialList.day === startOfDay(now, CFG.tz) ? s.dialList : null;
   const listLeft = dialList ? dialList.ids.filter(id => { const c = byId.get(id); return c && !isHeld(c, now) && !(c.lastDialed != null && c.lastDialed >= dialList.at); }).length : 0;
   return { ready: !!s, now, today, dialList, startList, endList, switchList, listLeft, lists: s?.lists ?? NO_LISTS, saveList, deleteList, appts, queue, stats, toast, clearToast, byId, recent, noteFacts, learnFacts, moveFacts, dropFact, log: s?.log ?? [], canUndo: !!s?.undo.length, batch, book, addOutsideSale, setNoProd, setDeclined, confirm, qual, remindersOff, scorer, cfg: CFG, say: say2, contacts: s?.contacts ?? [], pass: s?.pass ?? 1, noSales: s?.noSales ?? [],
-    undoLabel: s?.undo.at(-1)?.label, rebook, press, note, apptNote, changeNote, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
+    undoLabel: s?.undo.at(-1)?.label, liftDnc, rebook, press, note, apptNote, changeNote, quoDialed, outcome, amend, skip, replace, pin, unpin, hold, holdMany, resume, prefs: s?.prefs ?? {}, setPrefs, setDeck, deck: s?.prefs?.deck ?? 'truckers', removeToLibrary, restSweep, pins: s?.pins ?? [], logCall, undo, reSort, resetDemo, find, sales: s?.sales ?? [], goal: s?.goal ?? 25000, agent, setGoal, calls: s?.calls ?? [] };
 }

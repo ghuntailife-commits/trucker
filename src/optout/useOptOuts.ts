@@ -4,18 +4,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { digits10 } from '../contacts/phones';
 import type { Contact } from '../rules/types';
 import { LIVE, db } from '../live/supabase';
+import type { HeldDnc } from './server';
+import type { Lift } from './optOut';
 import { numbersOn, optedBy, optedOut, optOutNumbers, undone } from './optOut';
 
 const SETTLE_MS = 10_000;          // long enough to Undo a slip before it goes to the team
 const RETRY_MS = 2 * 60_000;
 const AGAIN_MS = 30 * 60_000;
-const CALL_MS = 7_000;
+const CALL_MS = 12_000;
 const NONE: ReadonlySet<string> = new Set();
 
-async function ask<T>(body: { call?: string; check?: string[]; add?: string[]; recheck?: string[] }, ms = 60_000): Promise<T> {
+async function ask<T>(body: { call?: string; via?: 'twilio' | 'telnyx'; check?: string[]; add?: string[]; recheck?: string[]; lift?: { agent: string; contactId: string; reason: string }; review?: true }, ms = 60_000): Promise<T> {
   const { data } = await db().auth.getSession();
   const r = await fetch('/api/optout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
-  if (!r.ok) throw new Error('Could not check Do Not Call.');
+  if (!r.ok) throw new Error(body.lift ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not reach Dispatch. Nothing changed.' : 'Could not check Do Not Call.');
   return await r.json() as T;
 }
 async function blockedOf(body: Parameters<typeof ask>[0]): Promise<string[]> {
@@ -24,12 +26,18 @@ async function blockedOf(body: Parameters<typeof ask>[0]): Promise<string[]> {
   return blocked;
 }
 
+/** George's list: who is on Do Not Call on the agents' lists, and the marks taken off lately. */
+export const reviewDnc = () => ask<{ held: HeldDnc[]; lifts: Lift[] }>({ review: true });
+/** Takes the mark off for the whole team; says which numbers something else still blocks. Throws with the reason when it can't. */
+export const liftOnServer = (agent: string, contactId: string, reason: string) => (LIVE ? ask<{ still: string[] }>({ lift: { agent, contactId, reason } }) : Promise.resolve({ still: [] as string[] }));
+
 export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const [elsewhere, setElsewhere] = useState<ReadonlySet<string>>(NONE);
   const now = useRef(contacts); now.current = contacts;
   const sent = useRef<Map<string, string[]> | null>(null);
   const askedTwice = useRef(new Set<string>());
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const why = useRef('');
   const on = LIVE && ready;
 
   const sync = useCallback(async () => {
@@ -68,10 +76,12 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   }, [on, count, sync]);
 
   /** Before every call: may this number be called right now? Anything but a clear yes means it is not dialed. */
-  const mayPlace = useCallback(async (num: string): Promise<'ok' | 'blocked' | 'unknown'> => {
+  const mayPlace = useCallback(async (num: string, via?: 'twilio' | 'telnyx'): Promise<'ok' | 'blocked' | 'unknown'> => {
+    why.current = '';
     if (!LIVE) return 'ok';
     try {
-      const { call } = await ask<{ call?: string }>({ call: num }, CALL_MS);
+      const { call, why: held } = await ask<{ call?: string; why?: string }>({ call: num, ...(via ? { via } : {}) }, CALL_MS);
+      why.current = held ?? '';
       if (call === 'blocked') setElsewhere(s => new Set([...s, digits10(num)]));
       return call === 'ok' || call === 'blocked' ? call : 'unknown';
     } catch { return 'unknown'; }
@@ -80,5 +90,14 @@ export function useOptOuts(agent: string, contacts: Contact[], ready: boolean) {
   const check = useCallback(async (nums: string[]) => (LIVE && nums.length ? blockedOf({ check: nums }) : []), []);
   /** George's Clear in the library: the server looks at the saved lists again, once the change has been saved. */
   const recheck = useCallback((nums: string[]) => { if (LIVE && nums.length) setTimeout(() => void ask({ recheck: nums }).catch(() => {}), 6_000); }, []);
-  return { elsewhere, check, recheck, mayPlace };
+  const lift = useCallback(async (c: Contact, reason: string) => {
+    const { still } = await liftOnServer(agent, c.id, reason);
+    sent.current?.delete(c.id);   // the server already freed them
+    const nums = optOutNumbers([c], false);
+    setElsewhere(s => new Set([...[...s].filter(n => !nums.has(n)), ...still]));
+    return still;
+  }, [agent]);
+  /** Why the last call was held, when it was the contact's own number and not Do Not Call (George, 2026-12-29). */
+  const whyHeld = useCallback(() => why.current, []);
+  return { elsewhere, check, recheck, mayPlace, whyHeld, lift };
 }

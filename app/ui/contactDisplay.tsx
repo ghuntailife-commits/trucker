@@ -4,13 +4,14 @@ import { Dialog } from './shared';
 import type { View } from './contactsNext';
 
 const fields = { best:'Best time', signals:'Review', age:'Contact age', st:'State', status:'Status', step:'Next step', last:'Last call', dials:'Dials', added:'Assigned', note:'Latest note',
-  phone:'Phone', list:'List', company:'Company', next:'Scheduled', local:'Contact time', confirm:'Confirmation', tries:'Attempts', at:'Presented', reason:'Objection / reason' };
+  phone:'Phone', list:'List', company:'Company', next:'Scheduled', local:'Contact time', confirm:'Confirmation', tries:'Attempts', at:'Presented', reason:'Objection / reason', badnum:'Bad number', badat:'Marked bad', using:'Number in use', linkedin:'LinkedIn', dncat:'Marked', dncfix:'Can be fixed until' };
 type Field = keyof typeof fields;
 const presets: Partial<Record<View, Field[]>> = {
   appt:['next','local','confirm','phone','note'], callback:['next','local','phone','last','note'],
   follow:['step','tries','last','phone','note'], missed:['next','tries','last','phone','note'],
   lost:['at','reason','last','note'], sold:['company','phone','last','note'], past:['status','last','note'],
-  working:['st','dials','last','best','note'], fresh:['st','list','phone','age','note'], needs:['status','list','company','note']
+  working:['st','dials','last','best','note'], fresh:['st','list','phone','age','note'], needs:['status','list','company','note'],
+  bad:['badnum','badat','using','linkedin','note'], dnc:['dncat','dncfix','phone','list','note']
 };
 type Display = { size?: string; columns?: Partial<Record<View, Field[]>>; widths?: Partial<Record<Field,number>> };
 export function useContactDisplay(agent: string, view: View) {
@@ -20,7 +21,7 @@ export function useContactDisplay(agent: string, view: View) {
   useEffect(()=>{ try { set(JSON.parse(localStorage.getItem(key) || '{}') || {}); } catch { set({}); } },[key]);
   const update = (p: Display) => { set(p); try { localStorage.setItem(key,JSON.stringify(p)); } catch { /* session only */ } };
   const defaults: Field[] = presets[view] ?? ['st','status','step','last','dials','added','note'];
-  const all = (Object.keys(fields) as Field[]).filter(f=>!['at','reason','tries','confirm'].includes(f)||defaults.includes(f));
+  const all = (Object.keys(fields) as Field[]).filter(f=>!['at','reason','tries','confirm','badnum','badat','using','linkedin','dncat','dncfix'].includes(f)||defaults.includes(f));
   const columns = (prefs.columns?.[view] ?? defaults).filter(f=>all.includes(f));
   const save = (v: Field[]) => update({...prefs, columns:{...prefs.columns,[view]:v}});
   const shift = (i:number, n:number) => { const a=columns.slice(); a.splice(i+n,0,...a.splice(i,1)); save(a); };
@@ -42,6 +43,8 @@ export function ContactGuide({close}:{close:()=>void}) {
       ['Overview','Choose a card to open its work view. The seven-day chart follows your selected deck and lists.'],
       ['Work views','Find appointments, callbacks, no-shows, follow-ups, lost deals and clients. All records includes contacts outside the active view.'],
       ['Review flags','Select a flag to filter the table. A shared number can belong to a household. Check the record before making changes.'],
+      ['Bad numbers','Every contact with a number you marked bad and have not replaced, even when the backup took over. Open one and type the right number when you find it.'],
+      ['Do Not Call','Contacts you marked stay here for 3 days. Marked by mistake? Open the contact and take it off with a short reason. After that only George can.'],
       ['Display','Choose columns, change their order and adjust row density for the current view.'],
       ['Saved filters','Save searches you use often and reopen them from the toolbar.'],
       ['Record panel','Select a contact to review notes and history. Expand the panel for more room.']

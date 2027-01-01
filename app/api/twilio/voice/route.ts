@@ -2,10 +2,11 @@
 // calling one of the team's numbers (George, 2026-11-27). Set as the TwiML App's Voice URL and each number's Voice URL.
 import { after } from 'next/server';
 import { adminDb, teamSettings } from '../../../../src/live/server';
-import { readGreeting, readTwilio, teamTwilioNumbers, lastAgentFor, xml, dialsToday, DAILY_CAP, readCell, contactName, within } from '../../../../src/twilio/server';
+import { readGreeting, readTwilio, lastAgentFor, xml, readCell, contactName, within } from '../../../../src/twilio/server';
 import { cellReady } from '../../../../src/twilio/cell';
 import { inboundTwiml, outboundTwiml, twilioE164, voicemailTwiml, twilioEnv } from '../../../../src/twilio/twilio';
-import { pickFrom } from '../../../../src/quo/localMatch';
+import { callLine } from '../../../../src/phone/callLine';
+import { lineFor } from '../../../../src/phone/line';
 import { missedRow } from '../../../../src/phone/inbox';
 import { checkCall, prepareLater, REFUSED } from '../../../../src/optout/server';
 import { greetingTwiml } from '../../../../src/twilio/greeting';
@@ -19,29 +20,22 @@ export async function POST(req: Request) {
   const { p, base } = tw;
   const db = adminDb();
   const team = await within(5000, teamSettings(db), null);
-  const pool = teamTwilioNumbers(team);
   if ((p.From ?? '').startsWith('client:')) {
     const agent = p.From.slice(7);
     const to = twilioE164(p.To ?? '');
     if (!to || !team?.agents.some(a => a.id === agent && a.twilio)) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>This number cannot be called.</Say></Response>');
-    // Twilio gives up after 15 seconds, so these lookups get 4 seconds together; a slow database just means the
-    // usual local-number pick (George, 2026-11-28: calls failed with 11200 while the database was busy)
-    const [may, used, lastFrom] = await Promise.all([
+    // Twilio gives up after 15 seconds, so these lookups get 6 seconds together (George, 2026-11-28: calls
+    // failed with 11200 while the database was busy). Too slow to tell which number they know: not dialed, and it says so
+    const [may, line] = await Promise.all([
       checkCall(db, to),   // Do Not Call for anyone on the team (George, 2026-12-22)
-      within(4000, dialsToday(db), {} as Record<string, number>),
-      // the number this contact already knows us by (a past Dispatch call or text), unless it is resting for the day
-      within(4000, (async () => {
-        const { data: last } = await db.from('quo_events').select('payload').in('type', ['call.dialed', 'message.sent']).eq('phone', to)
-          .gte('at', new Date(Date.now() - 120 * 86_400_000).toISOString()).order('at', { ascending: false }).limit(1);
-        return (last?.[0] as { payload?: { from?: string } } | undefined)?.payload?.from ?? null;
-      })(), null),
+      lineFor(db, to, callLine({ twilio: team })),   // the one Twilio number this contact is called and texted from, for good
     ]);
     if (may !== 'ok') {   // on Do Not Call, or it could not be checked: nothing is dialed
       if (may === 'unknown') { console.error('optout: could not check, call not placed', p.CallSid); after(() => prepareLater(db)); }
       return xml(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${REFUSED[may]}</Say></Response>`);
     }
-    const { from } = pickFrom(pool, to, lastFrom, { used, cap: team?.twilioDailyCap ?? DAILY_CAP });
-    if (!from) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Add a Twilio number in Dispatch settings first.</Say></Response>');
+    if ('held' in line) return xml(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${line.held}</Say></Response>`);
+    const { from } = line;
     // counted for the spam watch (applied: the screen's pull skips it)
     await within(3000, db.from('quo_events').upsert({ id: `call.dialed:${p.CallSid}`, agent_id: agent, type: 'call.dialed', call_id: p.CallSid, phone: to, at: new Date().toISOString(),
       applied: true, payload: { source: 'twilio', from: twilioE164(from) } }, { onConflict: 'id', ignoreDuplicates: true }).then(() => null), null);
