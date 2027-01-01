@@ -1,7 +1,8 @@
-// What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Five things stay
-// separate on purpose: ICM report totals, ICM rows matched to a policy, Backend releases, George's own marks, and open work. None of them
+// What the pilot saves (T-030). One private document for George, kept apart from Dispatch's own data. Six things stay
+// separate on purpose: weekly evidence, ICM report totals, ICM rows matched to a policy, Backend releases, George's own marks, and open work. None of them
 // can change another, and none of them can change a sale.
 import type { ReleaseMonth } from './bridge';
+import type { WeeklyPreview } from './icmSchemas';
 import type { ModWork } from './mod';
 import type { Close, Insured } from './sales';
 
@@ -50,13 +51,32 @@ export interface Item {
 /** What Dispatch said about a person when the pilot first kept something on them. It spots a sale that moved or changed name. */
 export interface Label { name: string; soldAt: number; contactId: string; spouse: boolean; original: number }
 
+/** Weekly evidence has no payee field. Preserve each report family's own event type. */
+type WithoutPayee<T> = T extends WeeklyPreview ? Omit<T, 'payee'> : never;
+export type ArchivedWeek = WithoutPayee<WeeklyPreview>;
+export const archiveTooLarge = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).byteLength > 1_500_000;
+const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/** Use the statement year, even for Week 01 printed in December. A different
+ * printed date for the same week is a conflict, never a second statement.
+ * The calendar day is only for future-date validation, never production credit. */
+export function archiveLabel(r: Pick<ArchivedWeek, 'source' | 'period'>) {
+  const m = /^(20\d\d), Week (\d{1,2}), ([a-z]{3}) (\d{1,2})$/i.exec(r.period);
+  if (!m) return null;
+  const week = m[2].padStart(2, '0'), month = m[3][0].toUpperCase() + m[3].slice(1).toLowerCase();
+  const calendarYear = Number(m[1]) + (week === '01' && month === 'Dec' ? -1 : week >= '52' && month === 'Jan' ? 1 : 0);
+  const day = [calendarYear, String(shortMonths.indexOf(month) + 1).padStart(2, '0'), m[4].padStart(2, '0')].join('-');
+  return { key: [r.source, m[1], week].join('|'), period: m[1] + ', Week ' + week + ', ' + month + ' ' + Number(m[4]), day };
+}
+
 export interface Doc {
+  /** Only explicitly archived Personal statements. No credits or policy links are created. */
+  weekly?: Record<string, ArchivedWeek>;
   /** Monthly account summaries, keyed by release month. Omit entirely until the first save. */
   releases?: Record<string, ReleaseMonth>;
   reports: Record<string, Report>; credits: Record<string, Credit>; policies: Record<string, Policy>;
   tracks: Record<string, Track>; items: Record<string, Item>; links: Record<string, string>; labels: Record<string, Label>;
 }
-export const PARTS = ['reports', 'credits', 'policies', 'tracks', 'items', 'links', 'labels', 'releases'] as const;
+export const PARTS = ['reports', 'credits', 'policies', 'tracks', 'items', 'links', 'labels', 'releases', 'weekly'] as const;
 export type Part = (typeof PARTS)[number];
 export const emptyDoc = (): Doc => ({ reports: {}, credits: {}, policies: {}, tracks: {}, items: {}, links: {}, labels: {} });
 

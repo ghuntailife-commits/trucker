@@ -69,7 +69,9 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
     if (tags?.showing || tags?.netted) stage = 'uploaded';
     if (matched.length) {
       stage = 'posted';
-      dates.posted = matched[0].run;
+      // liveCredits sorts by run, then sequence. The displayed net includes
+      // every saved adjustment, so date it to the latest included run.
+      dates.posted = matched[matched.length - 1].run;
     }
     const last = [
       ...Object.values(dates), ...(tags ? Object.values(tags).map(t => t.day) : []),
@@ -82,6 +84,10 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
     if (otherMonths.length) {
       flags.push('Other ICM month');
       next = 'Compare credits by report month';
+    }
+    if (matched.some(x => x.net < 0 || x.gross < 0)) {
+      flags.push('Negative adjustment');
+      next = 'Verify the reversal and any correction in ICM';
     }
     if (matched.length && (net !== i.countable || gross !== i.countable)) {
       flags.push('ALP differs');
@@ -104,7 +110,11 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
       next = 'Check the draft in Impact';
     }
     if (open.some(x => x.kind === 'mod')) flags.push('MOD');
-    if (open.some(isNote)) flags.push('Sales note');
+    if (open.some(isNote)) {
+      flags.push('Sales note');
+      // Retain the earlier clearance stamp even after new work reopens AWS review.
+      if (stage === 'cleared') stage = dates.submitted ? 'submitted' : dates.sent ? 'sent' : 'sold';
+    }
     if (action) next = action.warn ?? action.next;
     if (!id || i.hold || i.again) {
       flags.push(!id ? 'Unmatched' : i.again ? 'Possible duplicate' : 'Check sale');
@@ -122,16 +132,23 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
 
 /** Compare a sale only to its own linked rows. Do not use the full MTD
  * figure here. It can include other production months and unrelated reversals. */
-export function creditState(r: PipelineRow) {
+const creditConcerns = new Set(['Withdrawn', 'Canceled', 'NSF', 'Negative adjustment', 'Missing policy row']);
+type Attention = { has(id:string): boolean };
+
+export function creditState(r: PipelineRow, attention?: Attention) {
   if (r.submitted === null) return 'excluded';
+  // A reversal can be followed by a replacement of the same value. Matching
+  // arithmetic alone cannot clear an unresolved policy status or another month.
+  if (r.otherMonths.length || r.flags.some(flag => creditConcerns.has(flag)) ||
+      (r.id && attention?.has(r.id))) return 'different';
   if (r.net === null) return 'pending';
-  return r.submitted === r.insured.original && r.net === r.submitted && r.gross === r.submitted && !r.flags.includes('Missing policy row') ? 'aligned' : 'different';
+  return r.submitted === r.insured.original && r.net === r.submitted && r.gross === r.submitted ? 'aligned' : 'different';
 }
 
-export function tally(sales: PipelineRow[]) {
+export function tally(sales: PipelineRow[], attention?: Attention) {
   return sales.reduce((t,r)=>{
     if (r.submitted == null) {t.excluded++;return t;}
-    const state = creditState(r);
+    const state = creditState(r,attention);
     t.original += r.insured.original;
     if (state !== 'excluded') t[state] += r.insured.original;
     return t;

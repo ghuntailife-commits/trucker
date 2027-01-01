@@ -135,7 +135,7 @@ function History({ archive }: { archive: Archive }) {
   </>;
 }
 
-export function IcmComparison({ data, clear, ...actions }: Actions & { data: IcmSnapshots; clear: () => void }) {
+export function IcmComparison({ data, temporary, clear, ...actions }: Actions & { data: IcmSnapshots; temporary: IcmSnapshots; clear: () => void }) {
   const [choice, setChoice] = useState<Source | null>(null), [period, setPeriod] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
   const archive = useMemo(() => reviewedPolicies(data), [data]);
@@ -146,6 +146,9 @@ export function IcmComparison({ data, clear, ...actions }: Actions & { data: Icm
   const available = weeks.filter(r => r.source === source).sort((a, b) => week(b) - week(a));
   const selected = available.find(x => week(x) === period) ?? available[0];
   const paired = selected && weeks.find(other => other.source !== selected.source && week(other) === week(selected));
+  const temp = temporary.history ?? [];
+  const saved = Object.keys(actions.pilot.doc.weekly ?? {}).length;
+  const isPreview = !!selected && temp.some(w => week(w)===week(selected) && w.source===selected.source);
   const counterpart = selected?.source === 'submit' ? 'advance' : 'submit';
   return <section className={'panel ' + c.panel} aria-label="Private weekly reports">
     <div className={c.top}>
@@ -159,9 +162,10 @@ export function IcmComparison({ data, clear, ...actions }: Actions & { data: Icm
     </div>
     {!source && <div className={c.empty}>
       <strong>No weekly reports in this session</strong>
-      <p>Connect Dispatch Assistant, then preview Weekly Submit or Weekly Advance Details in ICM. Add a prior week from the archive to follow a policy from hold to release.</p>
+      <p>Connect Dispatch Assistant. Open Weekly Submit or Weekly Advance Details in ICM and run the archive catch-up to save past weeks, or preview one report.</p>
     </div>}
     {selected && <div className={c.coverage}>
+      <strong>{isPreview ? 'Temporary preview' : 'Saved in Dispatch'}</strong>
       {paired ? <button className="linkish" onClick={() => { setPeriod(week(selected)); setChoice(counterpart); }}>
         See {reports[counterpart]} for the same week →</button> :
         <span>{reports[counterpart]} is missing for this week. Preview it in the assistant to compare.</span>}
@@ -170,13 +174,14 @@ export function IcmComparison({ data, clear, ...actions }: Actions & { data: Icm
     {selected && <Weekly key={selected.source + selected.period} report={selected} archive={archive} {...actions} />}
     {source === 'wgb' && data.wgb && <Bonus report={data.wgb} />}
     {source === 'history' && <History archive={archive} />}
-    {source && <div className={c.foot}>
+    {saved>0 && <div className={c.foot}>{saved} saved weekly {saved===1?'report':'reports'} · Matches use your current sales. A match never posts a credit.</div>}
+    {source && (!!temp.length || !!temporary.wgb) && <div className={c.foot}>
       {confirm ? <>
         <span>Clear all temporary ICM and Impact comparisons? Saved records will stay.</span>
         <button className="btn sm" onClick={() => setConfirm(false)}>Cancel</button>
         <button className="btn sm danger" disabled={actions.disabled} onClick={() => { setConfirm(false); clear(); }}>Clear previews</button>
       </> : <>
-        <span>Session only · Up to six weeks per report and the latest WGB. Saved production stays unchanged.</span>
+        <span>Temporary previews clear on disconnect. Saved weeks remain in Dispatch.</span>
         <button className="linkish" disabled={actions.disabled} onClick={() => setConfirm(true)}>Clear comparisons</button>
       </>}
     </div>}

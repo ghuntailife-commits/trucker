@@ -54,10 +54,11 @@
 .u_soon { background: var(--blue-bg); color: var(--blue); }
 .closed { background: var(--green-soft); color: var(--green-ink); }
 .kind { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--violet-bg); color: var(--violet); }
-.k_note, .k_form { background: var(--blue-bg); color: var(--blue); }
-.k_mod, .k_conservation { background: var(--amber-bg); color: var(--amber); }
+.k_note, .k_form, .k_underwriter { background: var(--blue-bg); color: var(--blue); }
+.k_mod { background: var(--violet-bg); color: var(--violet); }
+.k_conservation { background: var(--amber-bg); color: var(--amber); }
 .k_icm, .k_manual { background: var(--done-bg); color: var(--done); }
-.k_underwriter, .k_eapp { background: var(--teal-bg); color: var(--teal); }
+.k_eapp { background: var(--teal-bg); color: var(--teal); }
 .status { display: inline-block; font-size: 12.5px; line-height: 1.35; font-weight: 500; padding: 2px 9px; border-radius: 11px; }
 .t_bad { background: var(--red-bg); color: var(--red); }
 .t_warn { background: var(--amber-bg); color: var(--amber); }

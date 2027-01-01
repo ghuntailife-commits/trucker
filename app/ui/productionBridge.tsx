@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { same } from '../../src/productionPilot/basics';
 import type { BridgeReview } from '../../src/productionPilot/bridge';
 import c from './productionBridge.module.css';
@@ -93,19 +93,26 @@ function Monthly({ months, saved, save, disabled, historyOnly }: Pick<BridgeRevi
   const [month, setMonth] = useState('');
   const sorted = [...months].sort((a, b) => b.month.localeCompare(a.month));
   const m = sorted.find(r => r.month === month) ?? sorted[0];
-  if (!m) return <p>Read the Monthly Renewal Commission Report in the assistant. Add the prior month’s ledger and the payment month’s summary, then send the updated review.</p>;
-  const prior = saved?.[m.month];
+  const prior = m && saved?.[m.month];
   const identical = prior && same(prior, m);
+  const requested = useRef<Month | null>(null);
+  const receipt = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!requested.current) return;
+    if (requested.current === m && identical) receipt.current?.focus();
+    if (requested.current !== m || prior) requested.current = null;
+  }, [m, prior, identical]);
+  if (!m) return <p>Read the Monthly Renewal Commission Report in the assistant. Add the prior month’s ledger and the payment month’s summary, then send the updated review.</p>;
   return <>
     <div className={c.monthBar}>
     <label className={c.choose}>Release month
       <select value={m.month} onChange={e => setMonth(e.target.value)}>{sorted.map(x => <option key={x.month} value={x.month}>{date(x.month)}</option>)}</select>
     </label>
     {!historyOnly && save && m.status === 'matched' && m.ledger && <div className={c.save}>
-      {prior && <span role="status" className={identical ? c.positive : c.warning}>
+      {prior && <span ref={receipt} role="status" tabIndex={-1} className={identical ? c.positive : c.warning}>
         {identical ? 'Saved in History' : 'Different figures saved. Check History and undo before replacing.'}
       </span>}
-      <button type="button" className="btn sm" disabled={disabled || !!prior} onClick={() => save(m)}>Save month</button>
+      <button type="button" className="btn sm" disabled={disabled || !!prior} onClick={() => { requested.current = m; save(m); }}>Save month</button>
     </div>}
     </div>
     <Release key={m.month} m={m} />
@@ -129,7 +136,7 @@ function Reports({ reports }: Pick<BridgeReview, 'reports'>) {
   </>;
 }
 
-const results = { review: 'Needs review', unmatched: 'No ICM match', exact: 'Exact match' };
+const results = { review: 'Needs review', unmatched: 'No ICM match', exact: 'Assistant match · verify full policy' };
 const pageSize = 6;
 function Policies({ cases, sources }: Pick<BridgeReview, 'cases' | 'sources'>) {
   const [filter, setFilter] = useState<Check['match'] | 'all'>('all');
@@ -152,12 +159,12 @@ function Policies({ cases, sources }: Pick<BridgeReview, 'cases' | 'sources'>) {
     <div className={c.sources}>{sources.map(x => <span key={x.source} className={x.partial || x.skipped ? c.warning : undefined}>
       {x.source} · {x.count} read{x.partial && ' · partial list'}{x.skipped > 0 && ' · ' + x.skipped + ' skipped'}
     </span>)}</div>
-    <p>Only reviewed weeks and visible rows are compared. An exact match confirms identity. Check the latest status in Impact before changing a sale.</p>
+    <p>Only visible rows and reviewed weeks are compared. Masked numbers can repeat. Check the full policy, insured and writer in Impact and ICM before changing a sale.</p>
     <ul className={c.cases}>{filtered.slice(0, limit).map((x, i) => <li key={i}>
       <div><strong>{x.source} · {x.tail ? '••••' + x.tail : 'No policy number'}</strong>
-        <span className={x.match === 'exact' ? c.positive : c.warning}>{results[x.match]}</span></div>
+        <span className={c.warning}>{results[x.match]}</span></div>
       <div><strong>Impact · {x.status || 'Check source'}</strong><span>ICM · {x.icmStatus || 'Status unverified'}</span></div>
-      <div><strong>{x.reason}</strong><span>{x.followUp}</span></div>
+      <div><strong>{x.match === 'exact' ? 'Verify against the original reports.' : x.reason}</strong><span>{x.followUp}</span></div>
     </li>)}</ul>
     <div className={c.filters}><span role="status">{cases.length ? filtered.length ? Math.min(limit, filtered.length) + ' of ' + filtered.length + ' visible' :
       'No matches for this filter.' : 'No comparison available. Check the ICM weeks in your review.'}</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDoc, type Credit, type Doc } from '../src/productionPilot/doc';
-import { pipeline, tally } from '../src/productionPilot/pipeline';
+import { pipeline, tally, creditState } from '../src/productionPilot/pipeline';
 import { submitted, type SaleFact } from '../src/productionPilot/sales';
 import { buildPilot } from '../src/productionPilot/view';
 
@@ -92,11 +92,48 @@ it('reconciles original ALP by insured without treating absent, zero or other-mo
   const facts=[sale, {...sale,name:'Kris Doe',contactId:'kris',original:70000,countable:70000}];
   const summary=()=>tally(pipeline(make(d,facts),jan,tz));
   add(d,{month:dec,net:90000});
-  expect(summary()).toMatchObject({original:160000,pending:160000,aligned:0,different:0});
+  expect(summary()).toMatchObject({original:160000,pending:70000,aligned:0,different:90000});
   add(d,{gross:0,net:0});
   expect(summary()).toMatchObject({pending:70000,aligned:0,different:90000});
   add(d);
+  expect(summary()).toMatchObject({pending:70000,aligned:0,different:90000});
+  d.credits.credit1.voided={at:now,why:'Wrong report month'};
   expect(summary()).toMatchObject({pending:70000,aligned:90000,different:0});
   const conflict=pipeline(make(linked(),[sale,{...sale,countable:1000}]),jan);
   expect(tally(conflict)).toMatchObject({original:0,excluded:1});
+});
+
+it('requires review for adverse policy evidence even when saved amounts agree', () => {
+  for (const tag of ['withdrawn','canceled','nsf'] as const) {
+    const d=linked();
+    add(d);
+    d.tracks[id].tags[tag]=stamp('2027-01-01');
+    const rows=pipeline(make(d),jan);
+    expect(creditState(rows[0])).toBe('different');
+    expect(tally(rows)).toMatchObject({different:90000,aligned:0});
+  }
+  const d=linked();
+  add(d);
+  const rows=pipeline(make(d),jan), attention=new Set([id]);
+  expect(creditState(rows[0],attention)).toBe('different');
+  expect(tally(rows,attention)).toMatchObject({different:90000,aligned:0});
+  expect(tally(rows)).toMatchObject({different:0,aligned:90000});
+});
+it('uses the last live saved run and preserves reversal evidence after an offset', () => {
+  const d=linked();
+  add(d);
+  add(d,{run:'2027-01-01',gross:0,net:40000});
+  add(d,{run:'2026-12-31',gross:0,net:-40000});
+  add(d,{run:'2027-01-02',voided:{at:now,why:'Invalid'}});
+  const [r]=pipeline(make(d),jan);
+  expect(r).toMatchObject({gross:90000,net:90000,dates:{posted:'2027-01-01'}});
+  expect(creditState(r)).toBe('different');
+  expect(r.flags).toContain('Negative adjustment');
+});
+it('shows new AWS work while preserving the earlier clearance date',()=>{
+  const d=linked();
+  d.tracks[id].stages={submitted:stamp('2026-12-21'),cleared:stamp('2026-12-22')};
+  d.items.n={id:'n',who:'',insuredId:id,policyId:'p',kind:'note',text:'New requirement',ref:'',
+    at:now,opened:'2027-01-01',due:null,state:'open',listed:null,answer:null,reply:null,past:[]};
+  expect(pipeline(make(d),jan)[0]).toMatchObject({stage:'submitted',dates:{cleared:'2026-12-22'},flags:['Sales note']});
 });

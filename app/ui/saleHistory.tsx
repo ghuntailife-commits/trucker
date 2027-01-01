@@ -40,7 +40,7 @@ export function SaleHistory({p,id,data,expand}:{p:Pilot; id:string; data:IcmSnap
     <ol>{history.map((e,i)=><li key={i}><time dateTime={e.date}>{dayTextY(e.date)}</time>
       <div><b>{e.label}</b>{e.detail && <small>{e.detail}</small>}</div></li>)}</ol>
     {reports.length>0 && <div className={s.preview}>
-      <b>Weekly reports · Session only</b>
+      <b>Weekly reports · Evidence only</b>
       {reports.map(({row})=><div key={row.policy}>{row.visits.map(v=><div key={v.source+v.period}>
         <small>{v.period} · {v.source==='submit'?'Weekly Submit':'Advance Details'} · {row.policy}</small>
         {v.events.map((e,i)=><div key={i}>{[e.section,e.trailer].filter(Boolean).join(' · ')} · {'impact' in e ?

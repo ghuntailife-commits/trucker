@@ -1,48 +1,12 @@
-// The private browser may show these statements next to Dispatch. They never
-// enter the Production document, the history, a task or an API request.
-import { z } from 'zod';
-import { isDay, isMonth, MAX_CENTS } from './basics';
+// Session previews remain separate from explicitly saved archive rows.
+import { weeklyReports, payee, mtd, wgb, type WeeklyPreview, type WgbPreview } from './icmSchemas';
+export { weeklyReports, type WeeklyPreview, type WgbPreview } from './icmSchemas';
+import type { Doc } from './doc';
 import { liveCredits } from './icm';
 import { statusOf, type Pilot } from './view';
 
-const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}$/);
-const payee = identifier.min(2);
-const word = z.string().trim().min(1).max(40);
-const amount = z.number().int().min(-MAX_CENTS).max(MAX_CENTS);
-const date = z.string().refine(isDay);
-const monthName = z.enum(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
-// A reporting week can cross New Year. Its label remains verbatim and never
-// assigns a production month or an accounting date.
-const period = z.string().max(48).refine(s => {
-  const m = /^(20\d\d), Week (0?[1-9]|[1-4]\d|5[0-3]), ([a-z]{3}) (\d{1,2})$/i.exec(s);
-  if (!m) return false;
-  const month = monthName.options.findIndex(x => x.slice(0, 3).toLowerCase() === m[3].toLowerCase()) + 1;
-  return month > 0 && isDay(m[1] + '-' + String(month).padStart(2, '0') + '-' + m[4].padStart(2, '0'));
-});
-const common = { type: word, line: word, trailer: z.string().max(80), alp: amount };
-const advance = z.strictObject({
-  ...common, section: z.enum(['Submit', 'Adjustment', 'Returned Initial Premium', 'Decline Counter', 'Decline Counter Offer', 'Lost Business']),
-  run: date, plan: z.string().max(40).optional(), impact: amount,
-});
-const submit = z.strictObject({
-  ...common, section: z.enum(['Immediate Release', 'Released from Hold Queue', 'Business in Hold Queue']),
-  run: z.union([date, z.literal('')]), submitted: date,
-});
-const personal = { policy: identifier, writer: identifier, person: z.string().trim().min(1).max(80).regex(/^[^\d@\x00-\x1f\x7f]+$/), own: z.literal(true) };
-const weekly = { kind: z.literal('weeklyPreview'), payee, period };
-const weeklyReports = z.discriminatedUnion('source', [
-  z.strictObject({ ...weekly, source: z.literal('advance'), rows: z.array(z.strictObject({ ...personal, events: z.array(advance).min(1) })).max(500) }),
-  z.strictObject({ ...weekly, source: z.literal('submit'), rows: z.array(z.strictObject({ ...personal, events: z.array(submit).min(1) })).max(500) }),
-]).refine(x => new Set(x.rows.map(r => r.policy.toUpperCase())).size === x.rows.length);
-const bps = z.number().int().min(-100_000).max(100_000);
-const wgb = z.strictObject({
-  kind: z.literal('wgbPreview'), payee, period, month: monthName, net: amount, benchmark: amount, eligible: amount, weekly: amount,
-  qualityType: z.enum(['NTG', 'Retention']), qualityBps: bps, adjustmentBps: bps, paid: amount,
-});
-export type WeeklyPreview = z.infer<typeof weeklyReports>;
 type PolicyRows = WeeklyPreview['rows'][number];
 type Event = PolicyRows['events'][number];
-export type WgbPreview = z.infer<typeof wgb>;
 export type IcmSnapshots = Partial<Record<'submit' | 'advance', WeeklyPreview>> & { wgb?: WgbPreview; history?: WeeklyPreview[] };
 
 // Session only. Revisiting an archive week replaces that report. Keep the
@@ -60,6 +24,21 @@ export function rememberReview(data: IcmSnapshots, item: WeeklyPreview | WgbPrev
     (r.source !== item.source || statement(r) !== statement(item)));
   const history = [...all.filter(r => r.source !== item.source), ...all.filter(r => r.source === item.source).slice(-5), item];
   return { ...data, [item.source]: item, history };
+}
+
+// Saved weeks never contain the payee. Both sources passed the same server
+// identity gate. A temporary look at the same period replaces it on screen
+// only. Disconnecting restores the untouched saved version.
+export function withArchive(doc:Doc, preview:IcmSnapshots):IcmSnapshots {
+  const saved=Object.values(doc.weekly ?? {});
+  if (!saved.length) return preview;
+  const rows=new Map<string,WeeklyPreview>();
+  const put=(w:WeeklyPreview)=>rows.set(w.source+'|'+statement(w),{...w,payee:'owner'});
+  for (const w of saved) put({...w,payee:'owner'});
+  for (const w of (preview.history ?? [preview.submit,preview.advance])) if(w) put(w);
+  const history=[...rows.values()].sort((a,b)=>statement(a)-statement(b));
+  return {history, wgb:preview.wgb, submit:history.filter(w=>w.source==='submit').at(-1),
+    advance:history.filter(w=>w.source==='advance').at(-1)};
 }
 
 export function reviewedPolicies(data: IcmSnapshots) {
@@ -88,13 +67,6 @@ export function policyTrails(data: IcmSnapshots) {
 
 // Keep the pre-existing automatic MTD transfer small and separate. An invalid
 // preview must never fall through to a server write, even if its kind is missing.
-const pair = z.strictObject({ gross: amount, net: amount });
-const month = z.strictObject({ month: z.string().refine(isMonth), life: pair, health: pair, total: pair });
-const week = z.number().int().min(1).max(53);
-const mtd = z.strictObject({
-  payee, selectedPayee: payee, scope: z.literal('Personal'), week, selectedWeek: week, asOf: date, months: z.tuple([month, month]),
-});
-
 export function decodeIcmInput(value: string, expected: number) {
   if (!value || value.length > 131072 || new TextEncoder().encode(value).length > 131072) return null;
   let x: unknown;

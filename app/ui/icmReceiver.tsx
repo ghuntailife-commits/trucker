@@ -1,5 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { monthText } from '../../src/productionPilot/basics';
 import { PILOT_AGENT } from '../../src/productionPilot/access';
 import { pilotSend } from '../../src/productionPilot/client';
 import { rememberReview, type IcmSnapshots } from '../../src/productionPilot/icmPreview';
@@ -11,8 +12,8 @@ import type { PilotDesk } from './pilotState';
 const emptySnapshots: IcmSnapshots = {};
 const states: Record<string, string> = {
   matched: 'ICM payee verified. Checking the report…',
-  ready: 'In Dispatch Assistant choose Preview in Production. You can save a reconciled month here after checking the figures.',
-  previewed: 'Preview received. Disconnect clears temporary comparisons. Saved months stay in your private history.',
+  ready: 'Choose Preview in Production in Dispatch Assistant. Weekly reports are temporary. Personal MTD and confirmed archive sync save immediately. Undo in History.',
+  previewed: 'Preview received. Saved months stay in History.',
   setup: 'The server still needs your ICM payee ID. Use the ID printed beside your name on the MTD report.',
   saved: 'Personal ICM totals updated. You can undo the change in History.',
   unchanged: 'These personal totals are already in Production.',
@@ -31,6 +32,7 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
   const [review, setReview] = useState<BridgeReview | null>(null);
   const [version, setVersion] = useState(0);
   const saved=desk.data?.doc.releases;
+  const savedNotice = useRef<{ month: string; revision: number } | null>(null);
   const clearReview=()=>{ setSnapshots({}); setReview(null); setVersion(n=>n+1); };
   const expires = useRef(0);
   const receipt = useRef<HTMLInputElement>(null), pending = useRef<AbortController | null>(null);
@@ -39,7 +41,17 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
   const revision = desk.data?.revision;
   const latest = useRef({ revision, blocked, ticket });
   useLayoutEffect(() => { latest.current = { revision, blocked, ticket }; });
+  // A receipt describes a particular save. Don't leave it visible after Undo or restore.
+  useLayoutEffect(() => {
+    const notice = savedNotice.current;
+    if (!notice || revision == null || revision <= notice.revision) return;
+    if (!saved?.[notice.month]) {
+      savedNotice.current = null;
+      setMessage('');
+    }
+  }, [revision, saved]);
   const stop = () => {
+    savedNotice.current = null;
     pending.current?.abort();
     pending.current = null;
     expires.current = 0; clearReview(); setTicket(''); setBusy(false); setMessage('');
@@ -69,7 +81,8 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
     pending.current=null;
     setBusy(false);
     if(['identity','setup'].includes(result)) stop();
-    setMessage(result==='saved' ? month.month+' saved privately. Undo is available in History.' :
+    savedNotice.current = result==='saved' ? {month:month.month, revision} : null;
+    setMessage(result==='saved' ? monthText(month.month)+' saved privately. Undo is available in History.' :
       result==='unchanged' ? 'This month is already saved.' :
       result==='review' ? 'Check the saved month in History before making a correction.' : states[result]);
     void desk.refresh();
@@ -80,8 +93,10 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
     const controller = pending.current = new AbortController();
     const node = receipt.current;
     setBusy(true);
+    savedNotice.current = null;
     const body = input?.body ?? { action: 'icmReady' };
-    let state = 'unavailable';
+    let state = 'unavailable', receiptText = '';
+    const archive = body.action === 'icmArchive' || body.action === 'icmArchiveWeekly';
     try {
       // The request for a weekly or WGB preview contains only the payee ID.
       const x = await pilotSend('POST', PILOT_AGENT, body, controller.signal);
@@ -90,6 +105,15 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
       if (typeof value === 'string' && Object.hasOwn(states, value) && value !== 'previewed') {
         const ok = body.action === 'icmReady' ? ['ready'] : body.action === 'icmIdentity' ? ['matched'] : ['saved', 'unchanged'];
         if ((x.status === 200 && ok.includes(value)) || ['setup', 'review', 'invalid', 'stale', 'identity'].includes(value)) state = value;
+      }
+      if (archive) {
+        if (state === 'saved' || state === 'unchanged') {
+          const added=Number(x.body.added)||0, skipped=Number(x.body.skipped)||0, conflicts=Number(x.body.conflicts)||0;
+          const kind=body.action==='icmArchiveWeekly'?'weekly reports':'MTD snapshots';
+          receiptText='Archive · '+kind+' · '+added+' added · '+skipped+' skipped.'+
+            (conflicts?' '+conflicts+' protected entries need review in History.':'')+
+            (added?' Undo is available in History.':'');
+        } else if (state==='review') receiptText='Archive needs review. Check the saved reports in History before retrying. No changes made.';
       }
       if (state === 'ready') {
         expires.current = Date.now() + 60 * 60 * 1000;
@@ -117,9 +141,9 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
     pending.current = null;
     setBusy(false);
     if (!['ready', 'matched', 'saved', 'unchanged', 'previewed'].includes(state)) stop();
-    setMessage(states[state]);
+    setMessage(receiptText || states[state]);
     if (node) node.dispatchEvent(new CustomEvent('dispatch-icm-result', { detail: state }));
-    if (body.action === 'icmMTD' || state === 'unavailable') void desk.refresh();
+    if (archive || body.action === 'icmMTD' || state === 'unavailable') void desk.refresh();
   }
 
   useLayoutEffect(() => {
@@ -144,7 +168,7 @@ export function useIcmReceiver(desk: PilotDesk, editing: boolean) {
   const connected = enabled && !!ticket;
   const disabled = blocked || busy;
   return {
-    connected, enabled, disabled, busy, version, stop, clearReview, message: enabled ? message : '',
+    connected, enabled, disabled, busy, version, stop, clearReview, previewed: connected && message === states.previewed, message: enabled ? message : '',
     connect: () => { if (enabled && !ticket) void send(); },
     snapshots: connected ? snapshots : emptySnapshots, review: connected ? review : null,
     save: connected && review ? saveMonth : undefined, saved: enabled ? saved : undefined,

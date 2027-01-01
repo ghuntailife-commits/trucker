@@ -47,3 +47,10 @@ describe('Private Production intake',()=>{
     expect(held[0].title).toMatch(/disagree/);
   });
 });
+
+it('treats a masked exact claim as an assistant suggestion without assigning a sale',()=>{
+  const claims=impactChecks(reviewSchema.parse({...review,cases:[{...policy,match:'exact',reason:'Exact match confirms identity.'}]}));
+  expect(claims[0].person).toBeUndefined();
+  expect(claims[0].evidence).toContain('Assistant match · verify full policy');
+  expect(claims[0].evidence.join(' ')).not.toContain('confirms identity');
+});

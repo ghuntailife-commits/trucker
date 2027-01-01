@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { isDay, isMonth, mark, MAX_CENTS, same } from './basics';
 import { releaseSchema } from './bridge';
 import { changesBetween, replay, type Change } from './commands';
-import { KINDS, PARTS, STAGES, TAGS, type Doc, type Kind } from './doc';
+import { archiveLabel, archiveTooLarge, KINDS, PARTS, STAGES, TAGS, type ArchivedWeek, type Doc, type Kind } from './doc';
+import { weeklyReports } from './icmSchemas';
 import { NEEDS, type Need } from './mod';
 
 const day = z.string().refine(isDay), month = z.string().refine(isMonth), cents = z.number().int().min(-MAX_CENTS).max(MAX_CENTS), text = z.string().max(400), id = z.string().min(1).max(200).refine(k => k !== '__proto__');
@@ -28,7 +29,16 @@ const Mod = z.strictObject({
 const modWhole = (m: z.infer<typeof Mod>) => m.sent.filter(s => s.state === 'unsure').length < 2 && m.sent.every(s => s.round <= m.round && (s.step !== 'arc' || s.state !== 'sure' || !!s.ref)) && new Set(m.sent.map(s => s.id)).size === m.sent.length;
 
 const release = releaseSchema.refine(x => x.status === 'matched' && !!x.ledger);
+// Keep the same strict event and personal ownership checks on restore.
+const week = z.discriminatedUnion('source', [
+  weeklyReports.options[0].omit({ payee: true }), weeklyReports.options[1].omit({ payee: true }),
+]).refine(x => new Set(x.rows.map(r => r.policy.toUpperCase())).size === x.rows.length);
+const namedWeek = (key: string, value: ArchivedWeek) => {
+  const label = archiveLabel(value);
+  return label?.key === key && value.period === label.period;
+};
 const Shape = z.strictObject({
+  weekly: map(week).refine(x => Object.keys(x).length > 0 && !archiveTooLarge(x) && Object.entries(x).every(([k, v]) => namedWeek(k, v))).optional(),
   releases: z.record(month, release).refine(x => Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => k === v.month)).optional(),
   reports: map(z.strictObject({ id, month, asOf: day, gross: cents.nullable(), net: cents.nullable(), note: text, seq, at, voided })),
   credits: map(z.strictObject({ id, month, run: day, ref: text, gross: cents, net: cents, policyId: id.nullable(), maybe: z.array(id), note: text, seq, at, voided, was: z.array(z.strictObject({ gross: cents, net: cents, at, why: text })), separateFrom: z.array(id).optional() })),
@@ -63,9 +73,17 @@ export const addsUp = (x: { revision: number; doc: Doc; history: Pick<Line, 'rev
 export function readBackup(x: unknown): { ok: true; backup: Backup } | { ok: false; error: string } {
   const r = File.safeParse(x);
   if (!r.success) return { ok: false, error: 'That file is not a Production backup, or part of it is missing. Nothing was changed.' };
-  // An undone month may appear only in the history. Check both sides before
-  // accepting the file, even if replay eventually removes that month.
-  for (const h of r.data.history) for (const c of h.changes) if (c.part === 'releases') {
+  // An undone statement may appear only in the history. Check both sides
+  // before accepting the file, even if replay eventually removes it.
+  for (const h of r.data.history) for (const c of h.changes) if (c.part === 'weekly') {
+    const valid = (value: unknown) => {
+      if (value === null) return true;
+      const v = week.safeParse(value);
+      return v.success && namedWeek(c.id, v.data) && same(v.data, value);
+    };
+    if (!valid(c.before) || !valid(c.after) || same(c.before, c.after))
+      return { ok: false, error: 'A weekly ICM history entry is invalid. Nothing was changed.' };
+  } else if (c.part === 'releases') {
     const valid = (value: unknown) => {
       if (value === null) return true;
       const v = release.safeParse(value);
@@ -83,6 +101,6 @@ export function readBackup(x: unknown): { ok: true; backup: Backup } | { ok: fal
 export interface RestoreView { holds: { label: string; count: number }[]; back: number; changed: number; removed: number; /** Confirmed matches between a sale and its record that would change. */ matches: number }
 export function describeRestore(now: Doc, b: Pick<Backup, 'doc'>): RestoreView {
   const n = (x: object) => Object.keys(x).length, d = b.doc, all = changesBetween(now, d), ch = all.filter(c => c.part !== 'labels' && c.part !== 'links');
-  return { holds: [...(d.releases ? [{ label: 'Backend months', count: n(d.releases) }] : []), { label: 'ICM reports', count: n(d.reports) }, { label: 'ICM rows', count: n(d.credits) }, { label: 'policies', count: n(d.policies) }, { label: 'tracked items', count: n(d.items) }, { label: 'people with marks or dates', count: n(d.tracks) }],
+  return { holds: [...(d.weekly ? [{ label: 'Weekly ICM statements', count: n(d.weekly) }] : []), ...(d.releases ? [{ label: 'Backend months', count: n(d.releases) }] : []), { label: 'ICM reports', count: n(d.reports) }, { label: 'ICM rows', count: n(d.credits) }, { label: 'policies', count: n(d.policies) }, { label: 'tracked items', count: n(d.items) }, { label: 'people with marks or dates', count: n(d.tracks) }],
     back: ch.filter(c => c.before == null).length, changed: ch.filter(c => c.before != null && c.after != null).length, removed: ch.filter(c => c.after == null).length, matches: new Set(all.filter(c => c.part === 'links' || (c.part === 'labels' && c.before != null && c.after != null)).map(c => c.id)).size };   // a name written down with new work is not a match
 }

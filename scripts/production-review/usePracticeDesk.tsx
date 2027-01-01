@@ -11,6 +11,8 @@ import { saleFacts } from '../../src/productionPilot/sales';
 import { changesBetween } from '../../src/productionPilot/commands';
 import { readDoc, type Line } from '../../src/productionPilot/shape';
 import { Ask, handle, loadAll, type Entry, type Store } from '../../src/productionPilot/service';
+import { importArchive } from '../../src/productionPilot/importMTD';
+import { importArchiveWeekly } from '../../src/productionPilot/weekArchive';
 import { saveRelease } from '../../src/productionPilot/saveRelease';
 import type { WeeklyPreview, IcmSnapshots, WgbPreview } from '../../src/productionPilot/icmPreview';
 import type { BridgeReview, PolicyCheck, ReleaseMonth } from '../../src/productionPilot/bridge';
@@ -214,6 +216,8 @@ export const practiceSend:Send=async(method,agent,body,signal)=>{
   if(agent!==PILOT_AGENT) return {status:403,body:{}};
   if(method==='GET')return {status:200,body:{...await loadAll(store,agent,now)}};
   const req=body as {action?:string;payee?:string}|undefined;
+  if(req?.action==='icmArchive')return importArchive(body,store,now,payee);
+  if(req?.action==='icmArchiveWeekly')return importArchiveWeekly(body,store,now,payee);
   if(req?.action==='saveRelease')return saveRelease(body,store,now,payee);
   if(req?.action==='icmReady')return {status:200,body:{state:'ready'}};
   if(req?.action==='icmIdentity')return req.payee===payee?{status:200,body:{state:'matched'}}:{status:403,body:{state:'identity'}};

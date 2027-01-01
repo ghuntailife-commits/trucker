@@ -63,7 +63,7 @@ function savedMovements(rows: Credit[]) {
 
 function describe(t: Trail) {
   return t.visits.flatMap(v => v.events.map(e => [
-    v.period, e.section, e.type, e.trailer,
+    v.period, e.section, e.line, e.type, e.trailer,
     'impact' in e ? 'Run ' + dayTextY(e.run) + ' · ' + usd(e.impact, true) + ' production'
       : 'Submitted ' + dayTextY(e.submitted) + ' · ' + usd(e.alp) + ' annualized',
   ].filter(Boolean).join(' · ')));
@@ -87,7 +87,7 @@ export function impactChecks(review?:BridgeReview|null):RequiredAction[]{
       next:mod?'Open the original MOD and confirm the insured, requirement and due date.':
         loss?'Check the effective date and signed ICM changes before counting a loss.':
         issue?'Check the draft and any later correction in Impact.':'Check current requirements and sales notes in AWS.',
-      source:'Impact review',evidence:[row.status,row.reason,row.icmStatus,
+      source:'Impact review',evidence:[row.status,row.match==='exact' ? 'Assistant match · verify full policy' : row.reason,row.icmStatus,
         partial?'Only part of the list was reviewed.':'', 'Check the full policy number. This entry has no automatic link to a sale.'].filter(Boolean)});
   }
   for(const m of review.months){
@@ -145,20 +145,33 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
 
     // Archive visits have already been sorted by reporting year and week.
     // A production date printed on a held application does not release it.
+    // Keep each reported line of business separate. A LIFE release cannot
+    // remove an A&H hold from the same submission. Saved credit has no line,
+    // so it cannot settle one of several lines by itself.
+    const lineOf = (e: Queue | Posted) => e.line.trim().toUpperCase();
+    const submission = (e: Queue) => JSON.stringify([e.submitted, lineOf(e)]);
+    const multipleLines = new Set(row.events.map(lineOf)).size > 1;
     const held = new Map<string, Queue>();
     let released: Queue | undefined;
     for (const v of row.visits) {
       const queue = v.events.filter((e): e is Queue => 'submitted' in e);
-      for (const e of queue) if (e.section === 'Business in Hold Queue') held.set(e.submitted, e);
+      for (const e of queue) if (e.section === 'Business in Hold Queue') held.set(submission(e), e);
       for (const e of queue) if (e.section !== 'Business in Hold Queue') {
-        if (e.section === 'Released from Hold Queue') held.delete(e.submitted);
+        if (e.section === 'Released from Hold Queue') held.delete(submission(e));
         if (!released || e.submitted >= released.submitted) released = e;
       }
     }
-    const hold = [...held.values()].filter(e => e.submitted > credit && e.submitted > (end?.run ?? '')).sort((a, b) => a.submitted.localeCompare(b.submitted))[0];
+    const outstanding = [...held.values()].filter(e => {
+      if (!multipleLines) return e.submitted > credit && e.submitted > (end?.run ?? '');
+      const sameLine = posted.filter(x => lineOf(x) === lineOf(e) && x.run >= e.submitted);
+      return !sameLine.some(x => terminal.has(x.type) || x.section === 'Lost Business') &&
+        !movements(sameLine).some(([, n]) => n > 0);
+    }).sort((a, b) => a.submitted.localeCompare(b.submitted));
+    const hold = outstanding[0];
     const terminalDay = [tags?.withdrawn?.day, tags?.canceled?.day].filter((d): d is string => !!d).sort().at(-1) ?? '';
     if (hold && terminalDay < hold.submitted) {
-      add('held', 3, hold.submitted, 'Held at submission · ' + usd(hold.alp) + ' ALP',
+      const detail = outstanding.map(e => e.line + ' ' + usd(e.alp)).join(' · ');
+      add('held', 3, hold.submitted, 'Held at submission · ' + detail + ' ALP',
         'Check later Weekly Submit reports for a release. Confirm credit in Advance Details.');
     }
 

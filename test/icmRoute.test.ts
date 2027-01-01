@@ -16,7 +16,7 @@ describe('real Production route and mocked owner authentication',()=>{
     expect((await send('george',{action:'icmReady'})).status).toBe(404);
     expect(auth.who).not.toHaveBeenCalled();
     vi.stubEnv('PRODUCTION_PILOT','on');
-    for (const action of ['icmReady','icmIdentity','icmMTD','saveRelease']) {
+    for (const action of ['icmReady','icmIdentity','icmMTD','icmArchive','icmArchiveWeekly','saveRelease']) {
       auth.who.mockResolvedValue({error:'missing'});
       expect((await send('george',{action})).status).toBe(401);
       auth.who.mockResolvedValue({role:'admin',agentId:'other-admin'});

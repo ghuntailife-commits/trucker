@@ -406,13 +406,14 @@ function faults(d: Doc, was: Doc) {
   twins(Object.values(d.credits).filter(r => !r.voided), r => JSON.stringify([r.run, r.gross, r.net]), r => `An ICM row for ${usd(r.gross)} gross, ${usd(r.net)} net on ${dayText(r.run)} was saved again since. Undo the newer one first. If the report really shows two, add it as a separate row instead.`, areTwo);
   return out;
 }
-// A pre-release document and a document with the last release removed must
-// have exactly the same keys, including during backup replay and restore.
+// Removing the last row of an optional section restores the original keys
+// exactly, including during backup replay and restore.
 type Parts = Partial<Record<Change['part'], Record<string, unknown>>>;
 function applyValue(d: Parts, c: Change, value: unknown) {
   if (value == null) {
     delete d[c.part]?.[c.id];
-    if (c.part === 'releases' && d.releases && !Object.keys(d.releases).length) delete d.releases;
+    const part = d[c.part];
+    if ((c.part === 'releases' || c.part === 'weekly') && part && !Object.keys(part).length) delete d[c.part];
   } else {
     const part = d[c.part] ??= {};
     part[c.id] = value;

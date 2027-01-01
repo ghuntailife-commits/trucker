@@ -15,7 +15,9 @@ import { IcmComparison } from './icmComparison';
 import { ProductionBridge } from './productionBridge';
 import { Worklist, type Bucket } from './productionQueue';
 import { ReportChecks } from './pilotActions';
+import { NtgTrend } from './ntgTrend';
 import { Tracker, Progress, type StageFilter } from './salesTracker';
+import { withArchive } from '../../src/productionPilot/icmPreview';
 import { pipeline } from '../../src/productionPilot/pipeline';
 import { requiredActions } from '../../src/productionPilot/actions';
 import { buildWorklist } from '../../src/productionPilot/worklist';
@@ -49,9 +51,22 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
   const sync = useIcmReceiver(desk, !!open || !!desk.look.person);
   const [info, toggle] = useState(false);
   const [hiddenMessage, hide] = useState('');
+  const connectionButton = useRef<HTMLButtonElement>(null);
+  const [more, showMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const current = nav.current?.querySelector<HTMLElement>('[aria-current=page]');
+    if (current && nav.current && nav.current.scrollWidth > nav.current.clientWidth)
+      nav.current.scrollLeft = Math.max(0, current.offsetLeft - nav.current.offsetLeft - 10);
+  }, [tab]);
+  useEffect(() => {
+    if (sync.previewed || !sync.connected && !sync.busy) toggle(false);
+  }, [sync.previewed, sync.connected, sync.busy]);
   useEffect(()=>{hide('');},[sync.message]);
   useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[tab]);
-  const work = useMemo(() => p && buildWorklist(p,requiredActions(p,sync.snapshots,sync.review)),[p,sync.snapshots,sync.review]);
+  const reports = useMemo(()=>p ? withArchive(p.doc,sync.snapshots) : sync.snapshots,[p,sync.snapshots]);
+  const work = useMemo(() => p && buildWorklist(p,requiredActions(p,reports,sync.review)),[p,reports,sync.review]);
   const sales = useMemo(() => p ? pipeline(p,null,TZ) : [], [p]);
   const { setLook } = desk, side = open?.what === 'history' || open?.what === 'reports';
   useEffect(() => { setLook({ side }); }, [setLook, side]);
@@ -64,11 +79,16 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
   const reconcile = () => go('checks');
   const subset = sales.filter(r=>r.month===month);
   const view = {p,month,months:all,change:setMonth,jump};
-  const tracker = { ...view,sales,previews:sync.snapshots,open:openPerson,checks:work.checks,match:reconcile };
+  const tracker = { ...view,sales,previews:reports,open:openPerson,checks:work.checks,match:reconcile };
   const visibleRows = liveCredits(p.doc).filter(x=>x.month===icm).reverse();
   const receiver = { disabled:sync.disabled, review:sync.review, saved:sync.saved, save:sync.save };
   const status = desk.busy ? 'Saving…' : desk.note || (last ? 'Saved '+at(last.at,p.today) : 'No saved changes yet');
-  const summaries = (sync.snapshots.history?.length ?? 0);
+  const summaries = sync.snapshots.history?.length ?? 0;
+  const connectionOpen = info || sync.busy || (!!sync.message && !sync.previewed && hiddenMessage !== sync.message) || !!desk.note;
+  const closeConnection = () => {
+    hide(sync.message); toggle(false);
+    connectionButton.current?.focus();
+  };
   const close = () => setOpen(null), show = (r: Row) => (r.insuredId ? desk.setLook({ person: r.insuredId, item: r.item?.id ?? null }) : setOpen({ what: 'editItem', id: r.item!.id }));
   const quick = async (x: Command) => { const r = await desk.save(x); if (r.ok) say(r.says); else if (!r.gone) say(r.error, 'warn'); };
   return <div className={`respage ${c.page}`}>
@@ -76,26 +96,33 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
     <div className={s.wrap}>
       {desk.from && <button className={'linkish '+c.back} onClick={desk.back}>‹ Back to {desk.from==='home'?'Home':'Today'}</button>}
       <div className={s.toolbar}>
-        <nav aria-label="Production views" className={'subtabs '+s.nav}>{sections.map(([id,name])=>
+        <nav ref={nav} aria-label="Production views" className={'subtabs '+s.nav}>{sections.map(([id,name])=>
           <button key={id} aria-current={tab===id?'page':undefined} className={tab===id?'on':''}
-            onClick={()=>{ if(id==='sales')setStage('all');go(id); }}>{name}{id==='checks' && p.checks.length>0?' · '+p.checks.length:''}</button>)}
+            onClick={()=>{ if(id==='sales')setStage('all');go(id); }}>{name}{id==='checks' && p.checks.length>0?' · '+p.checks.length+' to confirm':''}</button>)}
         </nav>
-        <div className={s.tools}>
+        <div className={s.tools} onKeyDown={e=>{if(more && e.key==='Escape'){showMore(false);moreButton.current?.focus();}}}>
+          <button className={'btn sm '+s.moreTools} ref={moreButton} aria-expanded={more}
+            onClick={()=>showMore(!more)}>Tools {more?'⌃':'⌄'}</button>
+          <div className={s.extraTools} data-open={more}>
           <button className="btn sm" title={status} onClick={()=>setOpen({what:'history'})}>History</button>
           <button className="btn sm" onClick={()=>void desk.refresh()} disabled={desk.busy} aria-label="Refresh saved work" title="Refresh saved work">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
           </button>
-          {sync.enabled && <button className={'btn sm '+(sync.connected?s.connected:'primary')} onClick={()=>{
-            if(sync.connected){hide(sync.message);toggle(!info);}else {toggle(true);sync.connect();}
-          }} disabled={!sync.connected && sync.disabled} aria-expanded={info}>
-            {sync.connected?<><i/> Assistant {info?'⌃':'⌄'}</>:sync.busy?'Connecting…':'Connect Dispatch Assistant'}</button>}
+          </div>
+          {sync.enabled && <button ref={connectionButton} className={'btn sm '+(sync.connected?s.connected:s.connect)} onClick={()=>{
+            if(sync.connected){hide(sync.message);toggle(!connectionOpen);}else {toggle(true);sync.connect();}
+          }} disabled={!sync.connected && sync.disabled} aria-expanded={connectionOpen}>
+            {sync.connected?<><i/> Assistant{sync.previewed?' · Preview':''} {connectionOpen?'⌃':'⌄'}</>:sync.busy?'Connecting…':'Connect Dispatch Assistant'}</button>}
         </div>
       </div>
-      {(info || sync.busy || sync.message && hiddenMessage!==sync.message && !sync.busy || desk.note) &&
+      {sync.previewed && !connectionOpen && <div className={s.previewSummary} role="status">
+        {summaries ? plural(summaries,'weekly report') : 'Report preview'} · Temporary · Up to 1 hour
+      </div>}
+      {connectionOpen &&
         <div className={s.connection} role="status"><span>{desk.note || (sync.busy?'Checking ICM…':sync.message || status)}
-          {sync.connected && <small>{summaries} weekly reports · Temporary comparisons clear on disconnect or after one hour.</small>}</span>
-          {sync.connected && <button className="btn sm" onClick={()=>{sync.stop();toggle(false);}}>Disconnect</button>}
-          {!desk.note && !sync.busy && <button className="linkish" onClick={()=>{toggle(false);hide(sync.message);}}>Hide</button>}</div>}
+          {sync.connected && (summaries>0 || sync.review) && <small>{summaries>0 && plural(summaries,'weekly report')+' · '}Previews clear on disconnect or after one hour.</small>}</span>
+          {sync.connected && <button className="btn sm" onClick={()=>{sync.stop();closeConnection();}}>Disconnect</button>}
+          {!desk.note && !sync.busy && <button className="linkish" onClick={closeConnection}>Hide</button>}</div>}
       {tab==='overview' && <>
         <div className={s.overview}>
           <Worklist p={p} {...work} bucket={bucket} choose={choose} onTask={show} onClosed={i=>i.insuredId&&openPerson(i.insuredId,i.id)}
@@ -106,13 +133,14 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
       </>}
       {tab==='sales' && <Tracker {...tracker} filter={stage}/>}
     </div>
-    {tab==='weekly' && <IcmComparison data={sync.snapshots} pilot={p} disabled={sync.disabled} open={openPerson} clear={sync.clearReview} />}
+    {tab==='weekly' && <IcmComparison data={reports} temporary={sync.snapshots} pilot={p} disabled={sync.disabled} open={openPerson} clear={sync.clearReview} />}
     {tab==='mtd' && <>
       <div className={c.money}>
         <Submitted p={p} month={month} months={all} onMonth={setMonth}/>
         <Icm p={p} month={icm} onMonth={setIcm} onRow={()=>setOpen({what:'row'})} onReports={()=>setOpen({what:'reports'})} onUpdate={()=>setOpen({what:'icm'})}/>
       </div>
       <p className={c.clocks}>Dispatch groups sales by assigned production month. ICM uses the month printed on the report. Check policy rows before comparing the totals.</p>
+      <NtgTrend doc={p.doc} month={icm} choose={setIcm}/>
       {icm && <section className={'panel '+s.ledger}>
         <div className={s.head}><div><h2>ICM production rows</h2><div className={s.muted}>{monthText(icm)} · Saved signed rows by run date</div></div>
           <button className="btn sm" onClick={()=>setOpen({what:'reports'})}>Report history</button></div>
@@ -141,7 +169,7 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
       <ProductionBridge {...receiver} key={'matches'+sync.version} policies/>
     </>}
     {tab==='statements' && <ProductionBridge {...receiver} key={'pay'+sync.version}/>}
-    {desk.look.person && <CasePanel data={sync.snapshots} key={desk.look.person} desk={desk} id={desk.look.person} say={say} />}
+    {desk.look.person && <CasePanel data={reports} key={desk.look.person} desk={desk} id={desk.look.person} say={say} />}
     {open?.what === 'icm' && <UpdateIcm desk={desk} month={icm} onClose={close} say={say} />}
     {open?.what === 'row' && <AddRow desk={desk} month={icm} onClose={close} say={say} />}
     {open?.what === 'item' && <AddItem kind={open.kind} desk={desk} onClose={close} say={say} />}
@@ -180,7 +208,7 @@ function Icm({ p, month, onMonth, onRow, onReports, onUpdate }: { p: Pilot; mont
     <p className={c.scope}>{v.asOf ? `ICM month to date, as of the ${dayTextY(v.asOf)} report. ${v.reports[0]?.id.startsWith('icm-mtd-') ? 'Synced with Dispatch Assistant.' : 'Entered manually.'}` : 'No MTD report entered for this month.'}</p>
     <dl className={c.figures}>{cell('Gross', v.gross)}{cell('Net', v.net)}</dl>
     <p className={c.foot}>{e && e.rows > 0 ? <>Net by row · {usd(e.matched)} on policies{e.held !== 0 && <>, <b className={c.amber}>{usd(e.held)} held</b></>}, {usd(e.rest)} with no row{e.later > 0 && `. ${plural(e.later, 'row')} dated after this report`}</> : 'No ICM rows saved for this report yet.'}</p>
-    <div className={c.links}><button className="linkish" onClick={onRow}>Add an ICM row</button><button className="linkish" onClick={onReports}>All reports for {monthText(month)} ({v.reports.length})</button></div>
+    <div className={c.links}><button className="btn primary sm" onClick={onUpdate}>{v.asOf ? 'Update ICM' : p.months.length ? 'Enter ICM report' : 'Enter the first ICM report'}</button><button className="linkish" onClick={onRow}>Add an ICM row</button><button className="linkish" onClick={onReports}>All reports for {monthText(month)} ({v.reports.length})</button></div>
   </section>;
 }
 

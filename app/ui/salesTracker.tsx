@@ -7,7 +7,9 @@ import { submitted } from '../../src/productionPilot/sales';
 import { policiesOf, type Pilot } from '../../src/productionPilot/view';
 import type { RequiredAction } from '../../src/productionPilot/actions';
 import { matchEvidence, reviewedPolicies, type IcmSnapshots } from '../../src/productionPilot/icmPreview';
+import { netToGross, percent } from '../../src/productionPilot/ntg';
 import { TZ } from './shared';
+import reviewStyles from './productionBridge.module.css';
 import s from './productionDesk.module.css';
 
 const groups = [
@@ -24,7 +26,7 @@ const Month = ({month,months,change}:Pick<Props,'month'|'months'|'change'>)=>
   </select>;
 
 export function Progress({p,month,months,change,sales,jump,mtd,dates}:Props & {jump:Jump; mtd:()=>void; dates:string}) {
-  const t=submitted(p.closes,month,TZ), net=monthView(p.doc,month).net;
+  const t=submitted(p.closes,month,TZ), v=monthView(p.doc,month), net=v.net, ntg=netToGross(v.reports[0]);
   const summary=groups.map(([id,name])=>{
     const selected=sales.filter(r=>stageOf(r)===id);
     return {id,name,n:selected.length,amount:tally(selected).original};
@@ -33,7 +35,7 @@ export function Progress({p,month,months,change,sales,jump,mtd,dates}:Props & {j
     <div className={s.head}><h2>Month to date</h2><Month month={month} months={months} change={change}/></div>
     <div className={s.numbers}>
       <button onClick={()=>jump('all')}><span>Submitted ALP</span><strong>{usd(t.original)}</strong><small>{t.closes} {t.closes===1?'close':'closes'} · {dates.replace(' to ','–')}</small></button>
-      <button onClick={mtd}><span>ICM net ALP</span><strong>{net?usd(net.value):'—'}</strong><small>{net?'As of '+dayText(net.asOf):'No report for month'}</small></button>
+      <button onClick={mtd}><span>ICM net ALP</span><strong>{net?usd(net.value):'—'}</strong><small>{net?'As of '+dayText(net.asOf):'No report for month'}{ntg!==null && ' · NTG '+percent(ntg)}</small></button>
     </div>
     <div className={s.barHead}><b>Latest recorded stage</b><span>ALP · {sales.length} insured</span></div>
     <div className={s.bar} aria-hidden>{summary.map(x=>x.n>0 && <i key={x.id} className={s[x.id]} style={{flex:x.n}}/>)}</div>
@@ -46,6 +48,12 @@ export function Progress({p,month,months,change,sales,jump,mtd,dates}:Props & {j
 
 function Mark({r,stage}:{r:Sale;stage:PipelineStage}) {
   const date=r.dates[stage];
+  if (stage==='cleared' && r.flags.includes('Sales note')) return (
+    <span data-stage="note" className={reviewStyles.noteOpen} title={date?'Sales note open · Earlier clearance '+date:'Sales note open'}>
+      <span className={s.phone}>Sales note</span>
+      Open{date && <small>Prior {dayText(date)}</small>}
+    </span>
+  );
   return <span className={s.mark} title={pipelineLabels[stage]+(date?' · '+date:' · Date unrecorded')}>
     <span className={s.phone}>{pipelineLabels[stage]}</span>
     {date ? <><i aria-hidden>✓</i> {dayText(date)}</>: <span className={s.muted}>—</span>}
@@ -66,11 +74,11 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
   const attention=new Map<string,RequiredAction>();
   for(const a of checks) if(a.person && !a.possible && !attention.has(a.person) && ['draft','loss','held'].includes(a.group)) attention.set(a.person,a);
   const scoped=sales.filter(r=>all||r.month===month);
-  const summary=tally(scoped);
+  const summary=tally(scoped,attention);
   const breakdown:[StageFilter,string,number][]=[['all','Submitted ALP',summary.original],['pending','No saved ICM row',summary.pending],
     ['different','Check amount or policy',summary.different],['aligned','Amounts agree',summary.aligned]];
   const filtered=sales.filter(r=>(all||r.month===month) &&
-    (filter==='all' || (filter==='issues' ? r.review||attention.has(r.id||'') : creditState(r)===filter || stageOf(r)===filter)) &&
+    (filter==='all' || (filter==='issues' ? r.review||attention.has(r.id||'') : creditState(r,attention)===filter || stageOf(r)===filter)) &&
     (!q || [r.name,r.insured.type,r.label,r.insured.from,...r.flags].some(v=>v?.toLowerCase().includes(q)) ||
       (!!r.id && policiesOf(p.doc,r.id).some(x=>[x.number,x.app].some(y=>y.toLowerCase().includes(q))))));
   filtered.sort((a,b)=>sort==='idle'?b.age-a.age:sort==='amount'?b.insured.original-a.insured.original:sort==='name'?a.name.localeCompare(b.name):b.insured.at-a.insured.at);
@@ -101,26 +109,27 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
           {title}<strong>{usd(amount)}</strong>
         </button>)}
       </div>
-      <div className={s.explain}>Original ALP for {all?'all months':monthText(month)} before search and filters. Compare each sale with the saved gross and net rows for its month.
+      <div className={s.explain}>Original ALP for {all?'all months':monthText(month)} before search and filters. Check includes adjustments, other months and policy issues, even when amounts agree.
         {summary.excluded>0 && ' Unconfirmed amounts excluded · '+summary.excluded}</div>
     </>}
     <div className={s.columnHead}>
-      <span>Insured / sold</span><span>ALP</span><span>AWS filed</span><span>Notes clear</span><span>SGA</span>
-      <span>ICM upload</span><span>Matched net</span><span>Next step</span><span/>
+      <span>Insured / sold</span><span>ALP</span><span>AWS filed</span><span>Sales notes</span><span>SGA</span>
+      <span>ICM upload</span><span>ICM net</span><span>Next step</span><span/>
     </div>
     {shown.map(r=>{
       const check=r.id && attention.get(r.id);
       const flags=[...r.flags];
       const onlyPreview = r.id && r.net===null && previewed.has(r.id);
-      if (onlyPreview) flags.push('Weekly preview');
+      if (onlyPreview) flags.push('Weekly report');
       if(check) flags.push(check.group==='held'?'Hold queue':check.group==='draft'?'Draft check':'Loss check');
-      const verified=!!r.id && !r.review && !check && creditState(r)==='aligned';
+      const verified=!!r.id && !r.review && !check && creditState(r,attention)==='aligned';
       const next=verified?'Credit matches ALP':!r.action && check?check.next:onlyPreview && !r.action?'Check report dates in sale history':r.next;
       const idle=r.age===0?'Updated today':r.age===1?'Updated yesterday':r.age+' days since update';
       return <button key={r.key} className={s.sale} onClick={()=>r.id?open(r.id,null):match()}>
         <span className={s.identity}><b>{r.name}</b><small>{dayText(r.day)} · {r.insured.spouse?'Spouse · ':''}{r.insured.type}{all?' · '+monthText(r.month):''}</small></span>
         <span className={s.amount}><span className={s.phone}>ALP </span>{r.submitted===null?'Held':usd(r.insured.original)}
           {r.submitted!==null && r.submitted!==r.insured.original && <small>Counts {usd(r.submitted)}</small>}</span>
+        <span className={s.mobileStage}>{r.flags.includes('Sales note') ? 'Sales note open' : r.label}{r.dates[r.stage] && ' · '+dayText(r.dates[r.stage]!)}</span>
         <Mark r={r} stage="submitted"/><Mark r={r} stage="cleared"/><Mark r={r} stage="sga"/><Mark r={r} stage="uploaded"/>
         <span className={s.net+' '+(verified?s.green:r.net!==null && r.net<0?s.red:'')}><span className={s.phone}>ICM net </span>
           {r.net!==null ? <>{usd(r.net)}<small>{r.dates.posted && dayText(r.dates.posted)}</small></> : <span className={s.muted}>—</span>}</span>
@@ -132,6 +141,6 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
       </button>;
     })}
     {!filtered.length && <div className={s.empty}>No sales in this view. {!compact && <button className="linkish" onClick={()=>{setQuery('');wide(true);jump('all');}}>Show all months and stages</button>}</div>}
-    <div className={s.note}>Matched net includes saved policy rows for the same ICM month. A dash means no matching record. Dates can be missing between confirmed stages.</div>
+    <div className={s.note}>ICM net includes saved policy rows for the same ICM month. A dash means no matching record. Dates can be missing between confirmed stages.</div>
   </section>;
 }

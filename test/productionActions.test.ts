@@ -186,3 +186,23 @@ describe('Production worklist', () => {
     expect(w.checks.some(a=>a.key==='impact|1')).toBe(false);
   });
 });
+
+it('keeps a second line held after a partial release and credit on the same policy and date',()=>{
+  const d=linked();
+  const submit=(period:string,events:Extract<Event,{submitted:string}>[]):WeeklyPreview=>
+    ({kind:'weeklyPreview',source:'submit',period,payee,rows:[{...row,events}]});
+  const life={type:'eApp',line:'LIFE',alp:64000,submitted:day(16),run:day(17),trailer:'',section:'Business in Hold Queue' as const};
+  const health={...life,line:'A&H',alp:16000};
+  const held=submit(first,[life,health]);
+  const partial=submit(later,[{...life,section:'Released from Hold Queue'}]);
+  const complete=submit(last,[{...health,section:'Released from Hold Queue'}]);
+  const paidLife=advance(later,post(21,64000,{alp:64000}));
+  credit(d,21,64000);
+  const [open]=review(d,partial,paidLife,held);
+  expect(open.group).toBe('held');
+  expect(open.title).toContain('A&H $160');
+  expect(open.title).not.toContain('LIFE');
+  expect(review(d,held,partial,paidLife,complete).some(a=>a.group==='held')).toBe(false);
+  const paidHealth=advance(last,post(29,16000,{line:'A&H',alp:16000}));
+  expect(review(d,held,partial,paidLife,paidHealth).some(a=>a.group==='held')).toBe(false);
+});

@@ -4,7 +4,8 @@ import { adminDb, whoIsCalling } from '../../../src/live/server';
 import { mayUsePilot, PILOT_AGENT, pilotOn } from '../../../src/productionPilot/access';
 import { supabaseStore } from '../../../src/productionPilot/server';
 import { saveRelease } from '../../../src/productionPilot/saveRelease';
-import { importMTD } from '../../../src/productionPilot/importMTD';
+import { importArchive, importMTD } from '../../../src/productionPilot/importMTD';
+import { importArchiveWeekly } from '../../../src/productionPilot/weekArchive';
 import { Ask, handle, loadAll } from '../../../src/productionPilot/service';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,13 @@ export const POST = guarded(async req => {
   if (text.length > MAX_BYTES) return reply(413, { error: 'That is too large.' });
   let body: unknown;
   try { body = JSON.parse(text); } catch { return reply(400, { error: 'That request could not be read.' }); }
+  if (body && typeof body === 'object' && 'action' in body && (body.action === 'icmArchive' || body.action === 'icmArchiveWeekly')) {
+    const weekly = body.action === 'icmArchiveWeekly';
+    if (new TextEncoder().encode(text).byteLength > (weekly ? 1_500_000 : 131_072)) return reply(413, { state: 'invalid' });
+    const ingest = weekly ? importArchiveWeekly : importArchive;
+    const checked = await ingest(body, g.store!, Date.now(), process.env.PRODUCTION_ICM_PAYEE_ID);
+    return reply(checked.status, checked.body);
+  }
   if (body && typeof body === 'object' && 'action' in body && body.action === 'saveRelease') {
     if (text.length > 4096) return reply(413, { state: 'invalid' });
     const r = await saveRelease(body, g.store!, Date.now(), process.env.PRODUCTION_ICM_PAYEE_ID);
