@@ -17,7 +17,9 @@ import { Toggle } from './settings';
 import { priorityScorer, mixOrder, type Priority } from '../../src/contacts/priority';
 import { useSort } from './sort';
 import { useRangePick } from './rangePick';
+import ui from './needs.module.css';
 
+const sorts = [['best', 'Priority'], ['name', 'Last name'], ['company', 'Company'], ['loc', 'State'], ['dials', 'Dials'], ['added', 'Assigned'], ['note', 'Notes']] as const;
 type D = ReturnType<typeof useDialer>;
 type Tab = NeedsGroup | 'sheet' | 'today';
 const TABS: [Tab, string, string][] = [
@@ -38,11 +40,12 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
   const [findToday, setFindToday0] = useState<string[]>([]);
   useEffect(() => { let live = true; loadState<string[]>(ftKey).then(v => { if (live && Array.isArray(v)) setFindToday0(v); }).catch(() => {}); return () => { live = false; }; }, [ftKey]);
   const setFindToday = (f: (x: string[]) => string[]) => setFindToday0(x => { const n = f(x); saveState(ftKey, n); return n; });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [selection, setPicked] = useState<Set<string>>(new Set());
   const [sendPlan, setSendPlan] = useState<SendPlan | null>(null);
   const sheetRows = ns.sheet?.rows ?? [];
   const onSheet = useMemo(() => new Set(sheetRows.filter(r => !isDone(r)).map(r => r.id)), [sheetRows]);
   const waiting = sheetRows.filter(isOpen).length, look = sheetRows.filter(needsLook).length;
+  const [confirmClear, setConfirmClear] = useState(false);
   const [draft, setDraft] = useState<Record<string, NeedsEntry>>({});
   const [review, setReview] = useState<NeedsPlanLine[] | null>(null);
   const [confirmReturn, setConfirmReturn] = useState<Contact[] | null>(null);
@@ -66,6 +69,12 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
     return m;
   }, [d.contacts, d.byId, score, findToday]);
   const inToday = useMemo(() => new Set(findToday), [findToday]);
+  // Keep selections across searches, but ignore contacts no longer eligible for this tab.
+  const picked = useMemo(() => {
+    if (tab === 'sheet' || !selection.size) return new Set<string>();
+    const eligible = new Set(groups[tab].map(c => c.id));
+    return new Set([...selection].filter(id => eligible.has(id) && !onSheet.has(id)));
+  }, [selection, tab, groups, onSheet]);
   const addIds = (all: string[]) => { const ids = [...new Set(all)].filter(id => !inToday.has(id)); setFindToday(x => [...x, ...ids]); setPicked(new Set()); d.say(ids.length ? `Added ${ids.length} to Find today (${findToday.length + ids.length} on the list).` : 'Those are already on Find today.', ids.length ? 'ok' : 'warn'); };
   const addToday = () => addIds([...picked]);
   // Drag and drop (George, 2026-12-01): tick a group, then drag any ticked row onto the Find today tab.
@@ -102,13 +111,23 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
   };
   const [limit, setLimit] = useState(100);
   const [q, setQ] = useState('');
+  const switchTab = (next: Tab) => {
+    if (next === tab) return;
+    setTab(next); setQ(''); setPicked(new Set());
+  };
   const found = useMemo(() => (tab === 'sheet' ? [] : q.trim() ? groups[tab].filter(c => needsSearch(c, q)) : groups[tab]), [tab, groups, q]);
-  const { sorted: rows, th } = useSort<Contact>(found, {
+  const { sorted: rows, th, sort, setSort } = useSort<Contact>(found, {
     best: c => score(c).score, name: c => `${c.last} ${c.first}`, company: c => c.company, loc: c => `${c.state} ${c.city}`, dials: c => c.dials, added: c => c.addedAt ?? null,
     note: c => notesNewestFirst(c.notes)[0] ?? '' });
   useEffect(() => setLimit(100), [tab, q]);
+  const hidden = picked.size - rows.slice(0, limit).filter(c => picked.has(c.id)).length;
   const exportCsv = () => {
+    if (tab === 'sheet') return;
     const out = rows.filter(c => picked.has(c.id));
+    if (out.length < picked.size) {
+      const shown = new Set(out.map(c => c.id));
+      out.push(...groups[tab].filter(c => picked.has(c.id) && !shown.has(c.id)));
+    }
     const list = out.length ? out : rows;
     saveText(`needs-number-${list.length}.csv`, toCsv(needsCsvRows(list)));
     d.say(`Exported ${list.length.toLocaleString('en-US')} contact${list.length === 1 ? '' : 's'}${out.length ? ' (the ticked ones)' : q ? ' (this search)' : ''}. Fill in Phone, Backup and Note, then use Import numbers.`);
@@ -126,13 +145,13 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
 
   return (
     <>
-      <section className="hero">
+      <section className={ui.header}>
         <div className="title">
-          <div className="eyebrow">Find numbers here or on your number sheet</div>
+          <div className="eyebrow">Contact research</div>
           <h1>Needs Number</h1>
-          <div className="passbar"><span>{TABS.find(t => t[0] === tab)![2]}</span></div>
+          <div className={ui.hint}><span>{TABS.find(t => t[0] === tab)![2]}</span></div>
         </div>
-        <div className="strip s4">
+        <div className={ui.stats}>
           {([['Needs a number', groups.needs.length, 'blue'], ['Needs a new number', groups.newNumber.length, 'amber'],
             ['On number sheet', waiting, 'green'], ['Needs a look', look, look ? 'red' : '']] as [string, number, string][])
             .map(([l, v, tone]) => <div className="cell" key={l}><span>{l}</span><b className={tone}>{v}</b></div>)}
@@ -140,77 +159,93 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
       </section>
 
       <main className="work single">
-        <section className="panel queue">
-          <div className="toolbar">
-            <div className="tabs" role="tablist">
-              {TABS.map(([g, label]) => <button key={g} role="tab" aria-selected={tab === g} className={[tab === g ? 'on' : '', g === 'today' && dragN ? 'droptarget' : '', g === 'today' && dropOver ? 'dropover' : ''].join(' ').trim()} onClick={() => setTab(g)}
+        <section className={`panel queue ${ui.workspace}`}>
+          <div className={ui.controls}>
+            <div className="tabs" role="tablist" aria-label="Number lists">
+              {TABS.map(([g, label]) => <button key={g} role="tab" aria-selected={tab === g} className={[tab === g ? 'on' : '', g === 'today' && dragN ? 'droptarget' : '', g === 'today' && dropOver ? 'dropover' : ''].join(' ').trim()} onClick={() => switchTab(g)}
                 {...(g === 'today' ? { onDragOver: (ev: DragEvent) => { if (ev.dataTransfer.types.includes('application/x-dispatch-ids')) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; setDropOver(true); } }, onDragLeave: () => setDropOver(false), onDrop: dropToday } : {})}>{label} <span className={g === 'sheet' && look ? 'warnct' : ''}>{g === 'sheet' ? (look ? `${look} to look at` : waiting) : groups[g].length}</span></button>)}
             </div>
-            <div className="tbtns">
+            <div className={ui.actions}>
               {tab === 'sheet' ? <SheetTools ns={ns} />
                 : tab === 'cannotFind'
                 ? <button className="btn" disabled={!rows.length} onClick={() => setConfirmReturn(rows)}>Return all to Needs Number</button>
                 : <>
-                  <input className="libq" type="search" placeholder="Search name, company, city, state" value={q} onChange={e => setQ(e.target.value)} aria-label="Search Needs Number" />
-                  <button className="btn" disabled={!rows.length} onClick={exportCsv} title="Ticked contacts, or everyone shown if none are ticked">Export CSV{picked.size ? ` (${picked.size})` : ''}</button>
-                  <label className="btn" title="A CSV or Excel file with numbers filled in. They go into the boxes below for you to review and save.">Import numbers<input type="file" accept={TABLE_FILES} hidden onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
-                  {tab === 'today' ? <>
-                    <button className="btn" disabled={!picked.size} onClick={removeToday}>Take {picked.size || ''} off the list</button>
-                    <button className="btn" disabled={!rows.some(c => !onSheet.has(c.id))} onClick={() => setSendPlan(planSend(rows.filter(c => !onSheet.has(c.id)).map(c => c.id), d.contacts, sheetRows, d.now, TZ))}>Send the whole list to number sheet</button>
-                  </> : <button className="btn" disabled={!picked.size} onClick={addToday}>Add {picked.size || ''} to Find today</button>}
-                  <button className="btn" disabled={!picked.size} onClick={() => setSendPlan(planSend([...picked], d.contacts, sheetRows, d.now, TZ))}>Send {picked.size || ''} to number sheet</button>
-                  <button className="btn" disabled={!entries.length} onClick={() => setDraft({})}>Clear typed</button>
-                  <button className="btn primary" disabled={!entries.length} onClick={openReview}>Review and save {entries.length || ''}</button>
+                  <input className="libq" type="search" placeholder="Search contacts" value={q} onChange={e => setQ(e.target.value)} aria-label="Search Needs Number" />
+                  <select className="btn" aria-label="Sort contacts" value={sort ? sort.key + ':' + sort.dir : ''}
+                    onChange={e => { const [key, dir] = e.target.value.split(':'); setSort(key ? { key, dir: dir === '1' ? 1 : -1 } : null); }}>
+                    <option value="">{tab === 'today' ? 'List order' : 'Best first'}</option>
+                    {sorts.map(([key, label]) => <optgroup key={key} label={label}>
+                      <option value={key + ':1'}>{label} ↑</option><option value={key + ':-1'}>{label} ↓</option>
+                    </optgroup>)}
+                  </select>
+                  <button className="btn" disabled={!rows.length && !picked.size} onClick={exportCsv} title="Selected contacts including hidden selections, otherwise all matching contacts">Export CSV{picked.size ? ` (${picked.size})` : ''}</button>
+                  <label className={`btn ${ui.upload}`} title="A CSV or Excel file with numbers filled in. They go into the boxes below for you to review and save.">Import numbers<input type="file" accept={TABLE_FILES} aria-label="Import numbers" onChange={e => { const f = e.target.files?.[0]; if (f) importCsv(f); e.target.value = ''; }} /></label>
+                  {entries.length > 0 && <button className="btn" onClick={() => setConfirmClear(true)}>Clear drafts</button>}
+                  <button className="btn primary" disabled={!entries.length} onClick={openReview}>Review and save{entries.length ? ' (' + entries.length + ')' : ''}</button>
                 </>}
             </div>
+            {tab !== 'sheet' && tab !== 'cannotFind' && (picked.size > 0 || tab === 'today') &&
+              <div className={ui.batch}>
+                {picked.size > 0 && <><span role="status"><b>{picked.size} selected</b>{hidden > 0 && ` · ${hidden} hidden`}</span>
+                  <button className="linkish" onClick={() => setPicked(new Set())}>Clear selection</button></>}
+                  {tab === 'today' ? <>
+                    <button className="btn" disabled={!picked.size} onClick={removeToday}>Take {picked.size || ''} off the list</button>
+                    <button className="btn" disabled={!rows.some(c => !onSheet.has(c.id))} onClick={() => setSendPlan(planSend(rows.filter(c => !onSheet.has(c.id)).map(c => c.id), d.contacts, sheetRows, d.now, TZ))}>{q.trim() ? 'Send all matches' : 'Send whole list'} to number sheet</button>
+                  </> : <button className="btn" disabled={!picked.size} onClick={addToday}>Add {picked.size || ''} to Find today</button>}
+                  <button className="btn" disabled={!picked.size} onClick={() => setSendPlan(planSend([...picked], d.contacts, sheetRows, d.now, TZ))}>Send {picked.size || ''} to number sheet</button>
+              </div>}
+
           </div>
           {tab === 'sheet' ? <SheetGrid ns={ns} /> : <div className="tscroll tall">
-            <table className="qt needs">
+            <table className={`qt needs ${ui.grid}`}>
               <thead><tr>
-                {tab !== 'cannotFind' && <th className="pickc"><input type="checkbox" aria-label="Pick all for the number sheet" checked={!!pickable.length && pickable.every(c => picked.has(c.id))}
+                {tab !== 'cannotFind' && <th className="pickc"><input type="checkbox" aria-label="Select visible contacts" checked={!!pickable.length && pickable.every(c => picked.has(c.id))}
                   onChange={e => setPicked(x => { const n = new Set(x); for (const c of pickable) { if (e.target.checked) n.add(c.id); else n.delete(c.id); } return n; })} /></th>}
-                {th('best', 'Priority', 'num')}{th('name', 'Contact')}<th>Why</th>{th('company', 'Company — Role')}{th('loc', 'Location')}{th('dials', 'Dials', 'num')}{th('added', 'Assigned', 'num')}{th('note', 'Notes (newest)')}
-                {tab === 'cannotFind' ? <th /> : <><th>{tab === 'newNumber' ? 'New number' : 'Phone'}</th>{(tab === 'needs' || tab === 'today') && <th>Backup</th>}<th>Note</th><th>Cannot find</th></>}
+                {th('name', 'Contact')}{th('company', 'Company / Role')}{th('best', 'Priority')}{th('note', 'Latest note')}
+                {tab === 'cannotFind' ? <th>Action</th> : <><th>Phone</th><th>Source note</th><th>Cannot find</th></>}
               </tr></thead>
               <tbody>
                 {rows.slice(0, limit).map(c => {
                   const e = draft[c.id] ?? blank(c.id), p = score(c);
+                  const latest = (notesNewestFirst(c.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ') || (c.tag ? `Bad: ${c.phone}` : '');
                   return (
-                    <tr key={c.id} className={[typed(e) ? 'typed' : '', canDrag ? 'dragrow' : '', dragN && picked.has(c.id) ? 'dragging' : ''].join(' ').trim()}>
+                    <tr key={c.id} data-selected={picked.has(c.id)} className={[typed(e) ? 'typed' : '', canDrag ? 'dragrow' : '', dragN && picked.has(c.id) ? 'dragging' : ''].join(' ').trim()}>
                       {tab !== 'cannotFind' && <td className="pickc">{onSheet.has(c.id) ? <span className="onsheet" title="Waiting on the number sheet">✓</span>
-                        : <input type="checkbox" aria-label={`Send ${c.first} ${c.last} to the number sheet`} checked={picked.has(c.id)} onChange={ev => pick(c.id, ev.target.checked, ev)} />}</td>}
-                      <td className="num score" title={p.why.join(' · ')} {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd } : {})}>{p.score}</td>
-                      <td className="strong" {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd, title: 'Drag onto Find today' } : {})}>{c.first} {c.last}{onSheet.has(c.id) && <span className="spill green mini">On sheet</span>}{tab !== 'today' && inToday.has(c.id) && <span className="spill blue mini">Find today</span>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}</td>
-                      <td><div className="why" title={p.why.join(' · ')}>{p.why.filter(w => w !== 'LinkedIn').slice(0, 2).map(w => <span key={w} className={/^Not licensed|^Missing|^No state/.test(w) ? 'bad' : ''}>{w}</span>)}</div></td>
-                      <td>{c.company}{c.job ? ` — ${c.job}` : ''}</td>
-                      <td>{c.city}{c.city ? ', ' : ''}{c.state}</td>
-                      <td className="num">{c.dials}</td>
-                      <td className="num muted">{c.addedAt ? md(c.addedAt, TZ) : '—'}</td>
-                      <td className="note muted" title={c.notes}>{(notesNewestFirst(c.notes)[0] ?? '').replace(/^(\d{1,2}\/\d{1,2}):\s*/, '$1 ') || (c.tag ? `Bad: ${c.phone}` : '')}</td>
+                        : <input type="checkbox" aria-label={`Select ${c.first} ${c.last}`} checked={picked.has(c.id)} onChange={ev => pick(c.id, ev.target.checked, ev)} />}</td>}
+
+                      <td className="strong" {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd, title: 'Drag onto Find today' } : {})}>{c.first} {c.last}{onSheet.has(c.id) && <span className="spill green mini">On sheet</span>}{tab !== 'today' && inToday.has(c.id) && <span className="spill blue mini">Find today</span>}{c.linkedin && /^https:\/\//.test(c.linkedin) && <> <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="li">in</a></>}<small>{[c.city, c.state].filter(Boolean).join(', ')}</small></td>
+                      <td className={ui.job}>{c.company || '—'}<small>{c.job}</small></td>
+                      <td className={ui.rank} title={p.why.join(' · ')} {...(canDrag && !onSheet.has(c.id) ? { draggable: true, onDragStart: dragStart(c.id), onDragEnd: dragEnd } : {})}><b>{p.score}</b><div className="why" title={p.why.join(' · ')}>{p.why.filter(w => w !== 'LinkedIn').slice(0, 2).map(w => <span key={w} className={/^Not licensed|^Missing|^No state/.test(w) ? 'bad' : ''}>{w}</span>)}</div></td>
+
+                      <td className={ui.history} title={c.notes}>{latest}<small className={latest ? undefined : ui.alone}>{c.dials} {c.dials === 1 ? 'dial' : 'dials'}{c.addedAt ? ' · Assigned ' + md(c.addedAt, TZ) : ''}</small></td>
                       {tab === 'cannotFind'
                         ? <td className="num"><button className="btn sm" onClick={() => setConfirmReturn([c])}>Return</button></td>
-                        : <>
-                          <td className="in"><input inputMode="tel" placeholder="Number" disabled={e.cannotFind} value={e.phone} onChange={ev => set(c.id, { phone: ev.target.value })} /></td>
-                          {(tab === 'needs' || tab === 'today') && <td className="in"><input inputMode="tel" placeholder="Backup" disabled={e.cannotFind} value={e.backup} onChange={ev => set(c.id, { backup: ev.target.value })} /></td>}
-                          <td className="in wide"><input placeholder="Where you found it" value={e.note} onChange={ev => set(c.id, { note: ev.target.value })} /></td>
-                          <td className="in"><label className="check"><input type="checkbox" aria-label={`No number found for ${c.first} ${c.last}`} checked={e.cannotFind} onChange={ev => set(c.id, { cannotFind: ev.target.checked, phone: '', backup: '' })} /></label></td>
+                        : <><td className={ui.numbers}>
+                          <input aria-label={`Phone for ${c.first} ${c.last}`} inputMode="tel" placeholder="Number" disabled={e.cannotFind} value={e.phone} onChange={ev => set(c.id, { phone: ev.target.value })} />
+                          {(tab === 'needs' || tab === 'today') && <input aria-label={`Backup for ${c.first} ${c.last}`} inputMode="tel" placeholder="Backup" disabled={e.cannotFind} value={e.backup} onChange={ev => set(c.id, { backup: ev.target.value })} />}</td>
+                          <td className={ui.source}><input aria-label={`Source note for ${c.first} ${c.last}`} placeholder="Where you found it" value={e.note} onChange={ev => set(c.id, { note: ev.target.value })} /></td>
+                          <td className={ui.missing}><label className="check"><input type="checkbox" aria-label={`No number found for ${c.first} ${c.last}`} checked={e.cannotFind} onChange={ev => set(c.id, { cannotFind: ev.target.checked, phone: '', backup: '' })} /><span>Cannot find</span></label></td>
                         </>}
                     </tr>
                   );
                 })}
-                {rows.length > limit && <tr><td colSpan={12} className="emptyrow"><button className="btn sm" onClick={() => setLimit(l => l + 500)}>Show 500 more ({(rows.length - limit).toLocaleString('en-US')} not shown)</button> <button className="btn sm" onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}>Show all</button></td></tr>}
-                {!rows.length && <tr><td colSpan={12} className="emptyrow">{tab === 'today' ? 'Nothing on Find today yet. Tick contacts on Needs a number or Needs a new number, then Add to Find today (or drag them onto this tab).' : tab === 'needs' ? 'Every contact has a number.' : tab === 'newNumber' ? 'No bad numbers waiting.' : 'Nobody is on the Cannot Find list.'}</td></tr>}
+                {rows.length > limit && <tr><td colSpan={tab === 'cannotFind' ? 5 : 8} className="emptyrow"><button className="btn sm" onClick={() => setLimit(l => l + 500)}>Show 500 more ({(rows.length - limit).toLocaleString('en-US')} not shown)</button> <button className="btn sm" onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}>Show all</button></td></tr>}
+                {!rows.length && <tr><td colSpan={tab === 'cannotFind' ? 5 : 8} className="emptyrow">{q.trim() ? <>No matches for “{q}”. <button className="linkish" onClick={() => setQ('')}>Clear search</button></> : tab === 'today' ? 'Nothing on Find today yet. Tick contacts on Needs a number or Needs a new number, then add them to Find today (or drag them onto this tab).' : tab === 'needs' ? 'Every contact has a number.' : tab === 'newNumber' ? 'No bad numbers waiting.' : 'Nobody is on the Cannot Find list.'}</td></tr>}
               </tbody>
             </table>
           </div>}
           <div className="tfoot">{tab === 'sheet'
             ? <><span>{sheetRows.length} row{sheetRows.length === 1 ? '' : 's'} · checked every {CHECK_EVERY_MIN} minutes{ns.sheet?.lastCheck ? ` · last checked ${mdTime(ns.sheet.lastCheck, TZ)}` : ''}</span>
-              <span>Demo: a pretend sheet in this browser. At go-live it is a real Google Sheet only you (and your number finder) can open.</span></>
+              <span>Review flagged rows before sending more contacts.</span></>
             : <><span>{rows.length > 100 && <ShowCount value={limit} total={rows.length} onChange={setLimit} />} {Math.min(limit, rows.length).toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')}{q ? ` matching "${q}"` : ''}{tab !== 'cannotFind' ? ' · tick to send to your number sheet or export' : ''}</span>
-              <span>Best first: licensed states, people you talked to, companies that buy, easy to find, mixed so no one company fills the top. Click any column to sort.</span></>}</div>
+              <span>Best first: licensed states, people you talked to, companies that buy, easy to find, mixed so no one company fills the top. Use the sort menu for more options.</span></>}</div>
         </section>
       </main>
-
+      {confirmClear && <Dialog title="Clear all drafts?" onClose={() => setConfirmClear(false)}>
+        <p>This removes unsaved entries across all lists, including any hidden by a search. Saved contacts stay unchanged.</p>
+        <div className="bar"><button className="btn" onClick={() => setConfirmClear(false)}>Keep drafts</button>
+          <button className="btn primary" onClick={() => { setDraft({}); setConfirmClear(false); }}>Clear {entries.length} {entries.length === 1 ? 'draft' : 'drafts'}</button></div>
+      </Dialog>}
       {review && (
         <Dialog title="Review before saving" onClose={() => setReview(null)} wide>
           <p><b>{review.filter(x => x.ok).length}</b> will be saved{review.some(x => !x.ok) ? <>, <b>{review.filter(x => !x.ok).length}</b> will not</> : ''}.</p>
@@ -252,7 +287,6 @@ export function NeedsPage({ d, ns, states = [], agent = 'george' }: { d: D; ns: 
     </>
   );
 }
-
 
 function SheetTools({ ns }: { ns: NumberSheet }) {
   const last = ns.sheet?.uploads.at(-1);

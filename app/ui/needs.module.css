@@ -1,0 +1,99 @@
+.header,.controls,.batch,.actions,.stats { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.header { justify-content:space-between; padding:22px 28px 18px; gap:16px }
+.header>div:first-child { flex:1 1 300px }
+.header h1 { font:600 32px/1.15 var(--serif); margin:4px 0 }
+.hint,.stats span { font-size:13px; color:color-mix(in srgb,var(--muted),var(--text) 20%) }
+.stats { background:linear-gradient(115deg,var(--panel),var(--panel2)); border:1px solid var(--line); border-radius:12px; gap:0; box-shadow:var(--shadow) }
+.stats>div {padding:14px 18px}
+.stats>div+div {border-left:1px solid var(--line)}
+.stats b {display:block;font:600 23px/1.2 var(--serif);font-variant-numeric:tabular-nums;margin-top:4px}
+.workspace { container-type:inline-size; width:100%; min-width:0 }
+.controls {display:block;padding:14px 16px;border-bottom:1px solid var(--line)}
+.controls :global(.tabs) {flex-wrap:wrap;gap:4px;overflow:visible}
+.controls :global(.tabs) button {padding:8px 10px; font-weight:500}
+.controls :global(.tabs) button:global(.on) {background:var(--cur);color:var(--link);box-shadow:inset 0 0 0 1px var(--line)}
+.actions,.batch {margin-top:12px;gap:8px}
+.actions input[type=search] {flex:1 1 225px;min-width:0;max-width:none;margin:0}
+.actions select {text-align:left;max-width:155px}
+.upload {position:relative;overflow:hidden}
+.upload input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.upload:focus-within {outline:2px solid var(--link)}
+.batch {background:var(--cur);padding:8px 12px;border-radius:8px;font-size:13px}
+.batch button:first-of-type {margin-right:auto}
+.workspace .grid {table-layout:fixed;width:100%;min-width:0;font-size:13px}
+.workspace .grid th {padding:10px 7px;background:var(--panel2);font-size:11px;letter-spacing:.05em}
+.workspace .grid th:first-child:global(.pickc){width:40px}
+.workspace .grid th:nth-child(4):not(:last-child){width:11%}
+.workspace .grid th:nth-last-child(3):nth-child(6){width:25%}
+.workspace .grid th:last-child{width:100px}
+.workspace .grid tbody tr td {white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:none;padding:10px 7px;line-height:1.35}
+.grid small {display:block;font-weight:400;color:color-mix(in srgb,var(--muted),var(--text) 20%);font-size:12px;margin-top:3px}
+.grid .rank b {display:inline-block;padding:2px 8px;color:var(--blue);background:var(--blue-bg);border-radius:6px;font-variant-numeric:tabular-nums}
+.grid .rank :global(.why) {white-space:normal;flex-wrap:wrap;max-width:none}
+.grid .rank :global(.why):empty {display:none}
+.grid tr[data-selected=true] td {background:var(--cur)}
+.grid tr:focus-within td {background:color-mix(in srgb,var(--cur) 60%,var(--panel))}
+.numbers input,.source input {min-width:0;width:100%;padding:8px;font:inherit;font-variant-numeric:tabular-nums;background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--text)}
+.numbers input:focus,.source input:focus {outline:2px solid var(--link);background:var(--panel)}
+.numbers input:not(:only-child) {width:calc(50% - 3px)}
+.numbers input+input {margin-left:6px}
+.missing label {display:flex;justify-content:center;min-height:34px;align-items:center}
+.missing span {display:none}
+@container (max-width: 1050px) {
+  .workspace .grid,.grid tbody {display:block}
+  .workspace .grid thead {display:block}
+  .workspace .grid thead tr {display:flex;background:var(--panel2)}
+  .workspace .grid thead th {display:none}
+  .workspace .grid thead th:first-child:global(.pickc){display:flex;gap:9px;width:100%;align-items:center;padding:10px 15px}
+  .workspace .grid thead th:first-child:global(.pickc)::after {content:"Select visible"}
+  .grid tbody tr {display:grid;grid-template-columns:28px 1fr 1fr 1fr auto;align-items:center;padding:12px;gap:7px;border-bottom:1px solid var(--line)}
+  .workspace .grid tbody tr td {display:block;padding:0;width:auto;border:0;background:transparent;text-align:left}
+  .grid tbody tr[data-selected=true],.grid tbody tr:focus-within {background:var(--cur)}
+  .grid tbody tr:global(.typed){background:var(--done-row)}
+  .grid .rank {grid-column:5;grid-row:1}
+  .grid .numbers {grid-column:1/4}
+  .grid .missing label {gap:6px}
+  .missing span {display:inline;font-size:12px}
+  .grid td:global(.emptyrow) {grid-column:1/-1}
+  .grid tr:not(:has(.numbers)) td:global(.strong){grid-column:1/3}
+  .grid tr:not(:has(.numbers)) td:last-child:not(:only-child){grid-column:1/-1}
+}
+@container (max-width: 670px) {
+  .controls {padding:10px}
+  .controls :global(.tabs) button {font-size:13px;padding:7px}
+  .actions {display:grid;grid-template-columns:1fr 1fr}
+  .actions>* {min-width:0;width:100%;font-size:13px;white-space:normal}
+  .actions select {max-width:none}
+  .actions>*:last-child:nth-child(odd) {grid-column:1/-1}
+  .grid tbody tr {grid-template-columns:24px minmax(0,1fr) fit-content(110px);gap:8px}
+  .grid .rank {grid-column:3;grid-row:1;max-width:110px}
+  /* 49-A at 320 px: globals.css gives .qt.needs td.strong a 150px minimum for the wide table. In the phone card that
+     minimum pushed the name over the priority column, so the name cell here may shrink and wraps long names instead. */
+  .workspace .grid tbody tr td:global(.strong) {min-width:0;overflow-wrap:anywhere}
+  .grid .job,.grid .history {grid-column:1/-1}
+  .grid .job small,.grid .history small {display:inline;margin-left:6px}
+  .grid .history small.alone {margin-left:0}
+  .grid .numbers {grid-column:1/-1}
+  .grid .source {grid-column:1/3}
+  .grid input:not([type=checkbox]) {font-size:16px}
+  .grid .missing {grid-column:3}
+  .workspace :global(.tscroll):has(.grid) {max-height:none}
+}
+@media(max-width:760px){
+  .header {gap:10px;padding:14px 16px 12px}
+  .header h1 {font-size:26px}
+  .stats {display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .stats>div {display:flex;align-items:center;justify-content:space-between;padding:6px 9px}
+  .stats b {font-size:18px;margin:0}
+  .stats span {font-size:11px}
+}
+.stats b:global(.blue) {color:var(--blue)}
+.stats b:global(.amber) {color:var(--amber)}
+.stats b:global(.green) {color:var(--green-ink)}
+.stats b:global(.red) {color:var(--red)}
+.grid .rank :global(.why) span {margin-top:3px;max-width:100%;white-space:normal;background:none;padding:0;line-height:1.3}
+@media (min-width:761px) and (max-width:900px) {
+  .stats {display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .stats>div {display:flex;align-items:center;justify-content:space-between;padding:9px 12px}
+  .stats b {font-size:20px;margin:0}
+}
