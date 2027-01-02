@@ -15,6 +15,9 @@ export interface RequiredAction {
   person?: string | null; possible?: boolean; reviewIds?: string[]; task?: Row; month?: string;
 }
 
+/** Evidence from a report preview that clears within the hour. Saved weeks and saved rows are not temporary. */
+export const isTemporary = (a: Pick<RequiredAction, 'source'>) => /(review|temporary preview)$/.test(a.source);
+
 // Use unresolved report hints only to withhold an all-clear. An ambiguous
 // loss is never presented as the confirmed status of a particular sale.
 export function salesAttention(checks: RequiredAction[]) {

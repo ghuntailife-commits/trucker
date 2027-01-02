@@ -1,6 +1,6 @@
 import { buildWorklist } from '../src/productionPilot/worklist';
 import { describe, expect, it } from 'vitest';
-import { requiredActions, salesAttention } from '../src/productionPilot/actions';
+import { isTemporary, requiredActions, salesAttention } from '../src/productionPilot/actions';
 import { pipeline, tally } from '../src/productionPilot/pipeline';
 import { emptyDoc, labelOf, type Credit, type Doc, type Item, type Report } from '../src/productionPilot/doc';
 import { reviewedPolicies, withArchive, rememberReview, type IcmSnapshots, type WeeklyPreview } from '../src/productionPilot/icmPreview';
@@ -279,8 +279,11 @@ describe('Archived weekly checks stay relevant to Dispatch',()=>{
     doc.weekly={'submit|2026|51':held};
     const saved=requiredActions(main(doc),withArchive(doc,{}));
     expect(saved).toContainEqual(expect.objectContaining({group:'held',person:id,source:'Saved weekly history'}));
+    expect(saved.some(isTemporary)).toBe(false);
     const current=requiredActions(main(doc),withArchive(doc,snapshots(queue(first))));
     expect(current).toContainEqual(expect.objectContaining({group:'held',source:'ICM review'}));
+    expect(current.some(isTemporary)).toBe(true);
+    expect(isTemporary({source:'Weekly history and temporary preview'})).toBe(true);
     const other=emptyDoc();other.weekly=doc.weekly;
     expect(requiredActions(main(other),withArchive(other,{}))).toContainEqual(
       expect.objectContaining({group:'held',possible:true,person:id,source:'Saved weekly history'}));

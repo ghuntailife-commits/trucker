@@ -1,6 +1,7 @@
 /* Production, George's private pilot (T-030). Only the app's own colour tokens, so day and night both work.
    Sized by the panel, not the window, so 67% zoom, an open sidebar and a phone all get the right shape. */
 .page { padding-bottom: 40px; }
+.page :global(.linkish) { font-size: 13px; }
 .quiet { color: var(--muted); }
 .amber { color: var(--amber); }
 .down { color: var(--red); }
@@ -44,22 +45,22 @@
 .row { width: 100%; display: grid; grid-template-columns: 96px minmax(170px, 1.1fr) minmax(220px, 2fr) 126px 12px; gap: 14px; align-items: center; padding: 11px 18px; background: none; border: 0; text-align: left; }
 .row:hover { background: var(--panel2); }
 .who b { display: block; font-weight: 600; }
-.who small, .what small { display: block; color: var(--muted); font-size: 12.5px; }
+.who small, .what small { display: block; color: var(--muted); font-size: 13px; }
 .what { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
 .due { font-weight: 600; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .chev { color: var(--faint); font-size: 20px; }
-.pill { display: inline-block; justify-self: start; text-align: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--done-bg); color: var(--done); }
+.pill { display: inline-block; justify-self: start; text-align: center; padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--done-bg); color: var(--done); }
 .u_overdue { background: var(--red-bg); color: var(--red); }
 .u_today { background: var(--amber-bg); color: var(--amber); }
 .u_soon { background: var(--blue-bg); color: var(--blue); }
 .closed { background: var(--green-soft); color: var(--green-ink); }
-.kind { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--violet-bg); color: var(--violet); }
+.kind { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--violet-bg); color: var(--violet); }
 .k_note, .k_form, .k_underwriter { background: var(--blue-bg); color: var(--blue); }
 .k_mod { background: var(--violet-bg); color: var(--violet); }
 .k_conservation { background: var(--amber-bg); color: var(--amber); }
 .k_icm, .k_manual { background: var(--done-bg); color: var(--done); }
 .k_eapp { background: var(--teal-bg); color: var(--teal); }
-.status { display: inline-block; font-size: 12.5px; line-height: 1.35; font-weight: 500; padding: 2px 9px; border-radius: 11px; }
+.status { display: inline-block; font-size: 13px; line-height: 1.35; font-weight: 500; padding: 2px 9px; border-radius: 11px; }
 .t_bad { background: var(--red-bg); color: var(--red); }
 .t_warn { background: var(--amber-bg); color: var(--amber); }
 .t_good { background: var(--green-soft); color: var(--green-ink); }
@@ -79,10 +80,10 @@
 .ph input[type=search] { width: 230px; padding: 7px 11px; }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.table th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 600; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .table th.n { text-align: right; }
 .table td { padding: 9px 12px 9px 0; vertical-align: top; }
-.table td small { display: block; color: var(--muted); font-size: 12.5px; }
+.table td small { display: block; color: var(--muted); font-size: 13px; }
 .sales tbody { border-bottom: 1px solid var(--line2); }
 .sales tbody tr + tr td { padding-top: 0; }
 .sales tr > :first-child { padding-left: 18px; }
@@ -99,7 +100,8 @@
 .db { overflow-y: auto; padding: 6px 22px 28px; }
 .db h3 { font: 600 17px/1.2 var(--serif); margin: 24px 0 8px; display: flex; align-items: center; gap: 8px; }
 .db h3 :global(.linkish) { margin-left: auto; font: 500 13.5px/1.2 Inter, system-ui, sans-serif; }
-.count { font: 600 12px/1 Inter, system-ui, sans-serif; background: var(--red-bg); color: var(--red); border-radius: 999px; padding: 3px 7px; }
+@media (max-width: 620px) { .db h3 :global(.linkish) { min-height: 40px; padding-left: 12px; } }
+.count { font: 600 13px/1 Inter, system-ui, sans-serif; background: var(--red-bg); color: var(--red); border-radius: 999px; padding: 3px 7px; }
 .top { margin: 12px 0 4px; }
 .mini { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; margin: 10px 0 0; }
 .mini > div + div { padding-left: 14px; }
@@ -109,8 +111,9 @@
 .item.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .closedItem { background: var(--panel2); }
 .item p { margin: 7px 0 3px; }
-.item small { display: block; color: var(--muted); font-size: 12.5px; }
+.item small { display: block; color: var(--muted); font-size: 13px; }
 .itop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.itop small { font-size: 13px; }
 .idue { margin-left: auto; font-weight: 600; }
 .item .wait { padding: 8px 11px; border-radius: 7px; background: var(--panel2); font-size: 13.5px; }
 .item .ok { color: var(--green-ink); font-size: 13.5px; }
@@ -121,7 +124,7 @@
 .marks button { padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); text-align: left; }
 .marks button:hover { border-color: var(--faint); }
 .marks button.on { background: var(--cur); border-color: var(--accent); font-weight: 600; }
-.marks small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.marks small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 .pol { border: 1px solid var(--line); border-radius: 9px; padding: 11px 14px; margin-bottom: 10px; }
 .pol small { color: var(--muted); }
 .pol .table { margin: 8px 0; }
@@ -131,13 +134,13 @@
 .steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 54px; gap: 10px; align-items: baseline; padding: 8px 0; font-size: 13.5px; }
 .steps li + li { border-top: 1px solid var(--line2); }
 .steps b { font-weight: 500; }
-.steps small { display: block; color: var(--muted); font-size: 12.5px; }
+.steps small { display: block; color: var(--muted); font-size: 13px; }
 .dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--faint); align-self: start; margin-top: 4px; }
 .steps li.on .dot { border-color: var(--green-ink); background: var(--green-ink); }
 .log { list-style: none; margin: 8px 0 0; padding: 0; }
 .log li { padding: 9px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 13.5px; }
 .log li + li { border-top: 1px solid var(--line2); }
-.log small { grid-column: 1; color: var(--muted); font-size: 12.5px; }
+.log small { grid-column: 1; color: var(--muted); font-size: 13px; }
 .log :global(.linkish) { grid-column: 2; grid-row: 1; }
 .log .fix { grid-column: 1 / -1; }
 .log .fix :global(.linkish) { grid-column: auto; }
@@ -181,10 +184,10 @@
 .compare { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .compare caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
 .compare th { text-align: left; font-weight: 500; padding: 7px 10px 7px 0; }
-.compare thead th { font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.compare thead th { font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .compare td { padding: 9px 10px 9px 0; vertical-align: top; border-bottom: 1px solid var(--line2); }
 .compare tbody th { border-bottom: 1px solid var(--line2); vertical-align: top; padding-top: 9px; }
-.compare td small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.compare td small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 .compare b { font: 600 20px/1.2 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
 .warnbox { padding: 11px 14px; border-radius: 8px; background: var(--amber-bg); color: var(--amber); }
 .warnbox ul { margin: 0 0 9px; padding-left: 18px; }
@@ -203,7 +206,7 @@
 .s_today { background: var(--amber-bg); border-color: color-mix(in srgb, var(--amber) 35%, var(--line)); }
 .s_clear { color: var(--muted); }
 .nt { flex: 1 1 220px; min-width: 0; }
-.nt small { display: block; font-size: 12.5px; opacity: .85; }
+.nt small { display: block; font-size: 13px; opacity: .85; }
 .next { display: flex; gap: 2px 8px; align-items: baseline; flex-wrap: wrap; text-align: left; background: none; border: 0; padding: 2px 0; font-size: 13.5px; }
 .next:hover b { text-decoration: underline; }
 .home header { display: flex; align-items: baseline; gap: 10px; font-size: 13px; }
@@ -213,7 +216,7 @@
 .cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.7fr); margin: 12px 0 10px; row-gap: 12px; }
 .cells button { text-align: left; background: none; border: 0; border-left: 1px solid var(--line); padding: 2px 14px; min-width: 0; }
 .cells button:first-child { border-left: 0; padding-left: 0; }
-.cells small { display: block; color: var(--muted); font-size: 12.5px; }
+.cells small { display: block; color: var(--muted); font-size: 13px; }
 .cells b { font: 600 24px/1.2 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
 .cells button:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .red b { color: var(--red); }
@@ -266,7 +269,7 @@
   .sales tfoot td { border: 0; padding: 4px 0; }
   .sales tfoot td:empty { display: none; }
   .sales td, .sales tr > :first-child { padding: 0; }
-  .sales .sold { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+  .sales .sold { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
   .sales .sold small { display: inline; margin-left: 6px; }
   .sales td:nth-child(4) { display: none; }
   .sales td:nth-child(5) { font-weight: 600; }

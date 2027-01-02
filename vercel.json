@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "feat/production-polish": false } },
   "crons": [
     {
       "path": "/api/coach/learn",

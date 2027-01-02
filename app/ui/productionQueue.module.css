@@ -1,5 +1,5 @@
 .types,.status {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 18px 7px}
-.types>span,.status>span {min-width:55px;text-transform:uppercase;letter-spacing:.045em;font-size:12px;font-weight:600;color:var(--muted)}
+.types>span,.status>span {min-width:55px;text-transform:uppercase;letter-spacing:.045em;font-size:13px;font-weight:600;color:var(--muted)}
 .types button,.status button,.row {background:transparent;color:inherit;font-size:13px;border:none}
 .types button,.status button {font-weight:500;padding:6px 10px;min-height:33px}
 .types button {border:1px solid var(--line);border-radius:16px}

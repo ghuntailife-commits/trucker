@@ -130,7 +130,9 @@ export function Tracker({p,month,months,change,sales,compact,filter,jump,open,ch
         <span className={s.identity}><b>{r.name}</b><small>{dayText(r.day)} · {r.insured.spouse?'Spouse · ':''}{r.insured.type}{all?' · '+monthText(r.month):''}</small></span>
         <span className={s.amount}><span className={s.phone}>ALP </span>{r.submitted===null?'Held':usd(r.insured.original)}
           {r.submitted!==null && r.submitted!==r.insured.original && <small>Counts {usd(r.submitted)}</small>}</span>
-        <span className={s.mobileStage}>{r.flags.includes('Sales note') ? 'Sales note open' : r.label}{r.dates[r.stage] && ' · '+dayText(r.dates[r.stage]!)}</span>
+        <span className={s.mobileStage}>{r.flags.includes('Sales note')
+          ? 'Sales note open'+(r.noteOpened ? ' since '+dayText(r.noteOpened) : '')
+          : r.label+(r.dates[r.stage] ? ' · '+dayText(r.dates[r.stage]!) : '')}</span>
         <Mark r={r} stage="submitted"/><Mark r={r} stage="cleared"/><Mark r={r} stage="sga"/><Mark r={r} stage="uploaded"/>
         <span className={s.net+' '+(verified?s.green:r.net!==null && r.net<0?s.red:'')}><span className={s.phone}>ICM net </span>
           {r.net!==null ? <>{usd(r.net)}<small>{r.dates.posted && dayText(r.dates.posted)}</small></> : <span className={s.muted}>—</span>}</span>

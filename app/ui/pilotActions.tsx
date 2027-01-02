@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { groups, type Group, type RequiredAction } from '../../src/productionPilot/actions';
+import { groups, isTemporary, type Group, type RequiredAction } from '../../src/productionPilot/actions';
 import type { Row } from '../../src/productionPilot/view';
 import c from './pilotActions.module.css';
 
@@ -58,13 +58,14 @@ export function ReportChecks(props: Props) {
   const [limit, setLimit] = useState(pageSize);
   const q = search.toLowerCase().trim();
   const found = q ? all.filter(a => [a.name, a.policy, a.title, a.next, ...a.evidence].some(s => s?.toLowerCase().includes(q))) : all;
+  const temporary = all.some(isTemporary);
   const rows = group === 'all' ? found : found.filter(r => r.group === group);
   const reset = () => { pick('all'); setSearch(''); setLimit(pageSize); };
   return <section className={'panel ' + c.section} aria-label="Report checks">
     <div className={c.top}>
       <div>
         <h2>Report checks <span>{all.length}</span></h2>
-        <p>All months · Includes temporary report previews. Verify each change before updating a sale.</p>
+        <p>All months · {temporary ? 'Includes temporary report previews' : 'From saved records'}. Verify each change before updating a sale.</p>
       </div>
       <input type="search" value={search} placeholder="Find a name, policy or code" aria-label="Search report checks"
         onChange={e => { setSearch(e.target.value); setLimit(pageSize); }} />

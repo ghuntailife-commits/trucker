@@ -19,6 +19,8 @@ export interface PipelineRow {
   /** Countable Dispatch ALP and linked ICM rows for the same printed month, in cents. */
   submitted: number | null; gross: number | null; net: number | null; otherMonths: string[];
   flags: string[]; next: string; action: Row | null; review: boolean;
+  /** The day the oldest open note was opened. Null when any open note has no date. */
+  noteOpened: string | null;
 }
 
 const follow: Record<PipelineStage, string> = {
@@ -110,7 +112,8 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
       next = 'Check the draft in Impact';
     }
     if (open.some(x => x.kind === 'mod')) flags.push('MOD');
-    if (open.some(isNote)) {
+    const notes = open.filter(isNote);
+    if (notes.length) {
       flags.push('Sales note');
       // Retain the earlier clearance stamp even after new work reopens AWS review.
       if (stage === 'cleared') stage = dates.submitted ? 'submitted' : dates.sent ? 'sent' : 'sold';
@@ -124,6 +127,7 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
       key: i.spot, id, name: i.name, insured: i, day: c.day, stage, label: pipelineLabels[stage],
       dates, age: Math.max(0, daysBetween(last, p.today)), submitted: i.counted ? i.countable : null,
       month, gross, net, otherMonths,
+      noteOpened: notes.length && notes.every(x => x.opened) ? notes.map(x => x.opened!).sort()[0] : null,
       flags, next, action, review: !!action || !!flags.length,
     });
   }
