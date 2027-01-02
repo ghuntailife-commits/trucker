@@ -54,12 +54,14 @@ const RunOut = z.object({
 });
 
 export class NoAnswer extends Error {}
-/** One graded answer in a fixed shape. cost runs before the answer is used, so a bad answer is still counted. */
+/** One graded answer in a fixed shape. cost runs before the answer is read, so one that was cut off or odd still counts. */
 async function grade<T extends z.ZodType>(ai: Anthropic, shape: T, system: string, content: string, max: number, cost: (usd: number) => Promise<void>): Promise<z.infer<T>> {
-  const res = await ai.messages.parse({ model: MODEL, max_tokens: max, output_config: { effort: 'low', format: zodOutputFormat(shape) }, system: `${system}\n\n${HOUSE}`, messages: [{ role: 'user', content }] });
+  const format = zodOutputFormat(shape);
+  const res = await ai.messages.create({ model: MODEL, max_tokens: max, output_config: { effort: 'low', format }, system: `${system}\n\n${HOUSE}`, messages: [{ role: 'user', content }] });
   await cost(costOf(res.model, res.usage));
-  if (res.stop_reason === 'refusal' || !res.parsed_output) throw new NoAnswer('The grade didn’t come back. Try again, or practice it once more.');
-  return res.parsed_output as z.infer<T>;
+  const none = () => new NoAnswer('The grade didn’t come back. Try again, or practice it once more.');
+  if (res.stop_reason !== 'end_turn') throw none();
+  try { return format.parse(res.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')); } catch { throw none(); }
 }
 
 /** The trucker's next line. No thinking first, so the answer comes back at the speed of a phone call. */

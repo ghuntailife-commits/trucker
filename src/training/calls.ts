@@ -59,9 +59,11 @@ export function readClientLine(raw: string): { text: string; over: boolean } {
 }
 
 export interface Turn { who: 'agent' | 'client'; text: string }
-export const MAX_TURNS = 40;
+/** A very long call keeps how it opened and what came last, so the trucker remembers and the opening still gets graded. */
+export const MAX_TURNS = 120, KEEP_FIRST = 6;
 export function cleanTurns(x: unknown): Turn[] {
-  return (Array.isArray(x) ? x : []).slice(-MAX_TURNS).map(t => ({ who: (t as Turn)?.who === 'client' ? 'client' as const : 'agent' as const, text: String((t as Turn)?.text ?? '').slice(0, 1200).trim() })).filter(t => t.text);
+  const a = Array.isArray(x) ? x : [];
+  return (a.length > MAX_TURNS ? [...a.slice(0, KEEP_FIRST), ...a.slice(KEEP_FIRST - MAX_TURNS)] : a).map(t => ({ who: (t as Turn)?.who === 'client' ? 'client' as const : 'agent' as const, text: String((t as Turn)?.text ?? '').slice(0, 1200).trim() })).filter(t => t.text);
 }
 
 export interface CallCard { score: number; reached: boolean; worked: string; fix: string; line: string; parts: { opening: number; listening: number; objections: number; nextStep: number } }

@@ -7,13 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { loadEapp } from '../../src/live/eappClient';
 import { saveLog } from '../../src/live/trainingClient';
 import { EXERCISES, QUESTIONNAIRES, TIERS, clientCard, coverText, emptyPlans, familyPicks, firstMiss, gradePlans, gradeSize, gradeWritten, money, type Cover, type Exercise, type Key, type Plans, type Price, type QId, type StepGrade, type Tier, type Written } from '../../src/training/eapp';
-import type { Log } from '../../src/training/record';
+import { newId, type Log } from '../../src/training/record';
 import { DrillTop, Score, tone } from './trainingParts';
 import s from './training.module.css';
 
 const MIN_W = 1160, MIN_H = 640;   // it is built for a computer screen; a smaller spot shrinks it to fit
 interface Engine { price(people: unknown[], state: string): Price; start(client: unknown, onDone: (w: Written) => void): void; stop(): void }
 export interface Sim { html: string; err: string; ready: boolean; load(): void; engine(): Engine | null; attach(w: HTMLIFrameElement | null): void; onLoad(): void }
+/** load never changes, so an effect can wait on it alone. Waiting on the whole thing would load again after every failure. */
 export function useSim(): Sim {
   const [html, setHtml] = useState(''), [err, setErr] = useState(''), [ready, setReady] = useState(false);
   const frame = useRef<HTMLIFrameElement | null>(null), asked = useRef(false);
@@ -27,13 +28,13 @@ export function useSim(): Sim {
 
 /** The practice eApp's frame. Off screen it keeps a full size, because a frame with no size can't lay itself out. */
 export function SimFrame({ sim, show, bar }: { sim: Sim; show: boolean; bar?: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: MIN_W, h: MIN_H });
+  const { load } = sim, box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: MIN_W, h: MIN_H });
   useEffect(() => {
     const el = box.current; if (!el) return;
     const ro = new ResizeObserver(() => { if (el.clientWidth) setSize({ w: el.clientWidth, h: el.clientHeight }); });   // a hidden page measures 0: keep the last size
     ro.observe(el); return () => ro.disconnect();
   }, []);
-  useEffect(() => { if (show) sim.load(); }, [show, sim]);
+  useEffect(() => { if (show) load(); }, [show, load]);
   const k = Math.min(1, size.w / MIN_W, size.h / MIN_H);
   return <div className={show ? s.sim : s.simOff} aria-hidden={!show} inert={!show}>
     <div className={s.simBar}>{bar ?? <span className="hint">Practice only. Nothing here is sent or saved to Dispatch. Use made-up people.</span>}
@@ -59,8 +60,8 @@ export function EappExercise({ agent, mine, logs, sim, onWrite, onBack, onSaved 
   const [cls, setCls] = useState<'S' | 'T' | null>(null), [forms, setForms] = useState<QId[]>([]), [size, setSize] = useState<StepGrade | null>(null);
   const [plans, setPlans] = useState<Plans>(emptyPlans), [prices, setPrices] = useState(noPrices), [plan, setPlan] = useState<StepGrade | null>(null), [look, setLook] = useState<StepGrade | null>(null);
   const [pick, setPick] = useState<Tier>('Silver'), [wrote, setWrote] = useState<StepGrade | null>(null), [err, setErr] = useState('');
-  const from = useRef(0);
-  useEffect(() => { sim.load(); }, [sim]);
+  const from = useRef(0), log = useRef<Partial<Log> | null>(null), { load } = sim;
+  useEffect(() => { load(); }, [load]);
   useEffect(() => () => { sim.engine()?.stop(); onWrite(null); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // the practice eApp itself works out every price
@@ -69,12 +70,17 @@ export function EappExercise({ agent, mine, logs, sim, onWrite, onBack, onSaved 
     setPrices(Object.fromEntries(TIERS.map(t => [t, x.price(e.people.filter(m => Object.values(plans[t][m.key] ?? ZERO).some(Boolean)).map(m => ({ ...m, ...plans[t][m.key] })), e.state)])) as Record<Tier, Price>);
   }, [e, plans, sim, sim.ready, step]);
 
-  const open = (x: Exercise) => { setE(x); setStep('size'); setCls(null); setForms([]); setSize(null); setPlans(emptyPlans()); setPrices(noPrices()); setPlan(null); setLook(null); setWrote(null); setErr(''); from.current = Date.now(); };
+  const open = (x: Exercise) => { setE(x); setStep('size'); setCls(null); setForms([]); setSize(null); setPlans(emptyPlans()); setPrices(noPrices()); setPlan(null); setLook(null); setWrote(null); setErr(''); from.current = Date.now(); log.current = null; };
   const finish = async (w: StepGrade | null) => {
     setWrote(w); setStep('done'); onWrite(null);
     if (!mine || !e || !size || !plan) return;
     const pts = size.points + plan.points + (w?.points ?? 0), of = w ? 10 : 6;
-    const r = await saveLog(agent, { kind: 'eapp', label: e.title, score: Math.round((pts / of) * 100) / 10, fix: firstMiss(size, plan, w), secs: Math.round((Date.now() - from.current) / 1000), ...(w ? {} : { part: true as const }) });
+    log.current = { id: newId(), kind: 'eapp', label: e.title, score: Math.round((pts / of) * 100) / 10, fix: firstMiss(size, plan, w), secs: Math.round((Date.now() - from.current) / 1000), ...(w ? {} : { part: true as const }) };
+    await save();
+  };
+  const save = async () => {
+    if (!log.current) return; setErr('');
+    const r = await saveLog(agent, log.current);
     if (r.error !== undefined) setErr(`Your score was not saved: ${r.error}`); else onSaved();
   };
   const write = () => {
@@ -130,7 +136,7 @@ export function EappExercise({ agent, mine, logs, sim, onWrite, onBack, onSaved 
 
   const parts: [string, StepGrade | null][] = [['Sizing them up', size], ['Building the plans', plan], ['Writing it', wrote]], pts = parts.reduce((a, [, g]) => a + (g?.points ?? 0), 0);
   return <div className={s.drill}>{top(wrote ? 'Graded' : 'Quick round')}
-    {err && <p className="warnline" role="alert">{err}</p>}
+    {err && <p className="warnline" role="alert">{err} <button className="linkish" onClick={() => void save()}>Save it again</button></p>}
     <div className={s.card}><Score n={Math.round((pts / (wrote ? 10 : 6)) * 100) / 10} /></div>
     {parts.map(([l, g]) => g && <section key={l} className={s.part}><h3>{l} <span className={tone((g.points / g.of) * 10)}>{g.points} of {g.of}</span></h3><Checks g={g} /></section>)}
     <div className={s.acts}><button className="btn primary" onClick={() => setE(null)}>Another family</button><button className="btn" onClick={() => open(e)}>Same family again</button></div>

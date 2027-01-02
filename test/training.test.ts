@@ -119,7 +119,9 @@ describe('phone roleplay', () => {
   });
   it('limits what can be sent', () => {
     expect(cleanTurns('x')).toEqual([]);
-    expect(cleanTurns(Array.from({ length: 90 }, () => ({ who: 'agent', text: 'a'.repeat(5000) })))).toHaveLength(40);
+    const long = cleanTurns(Array.from({ length: 300 }, (_, i) => ({ who: 'agent', text: `${i} ${'a'.repeat(5000)}` })));
+    expect(long).toHaveLength(120); expect(long[7].text.length).toBe(1200);
+    expect(long.map(t => parseInt(t.text))).toEqual([0, 1, 2, 3, 4, 5, ...Array.from({ length: 114 }, (_, i) => 186 + i)]);   // how it opened, and what came last
     expect(cleanTurns([{ who: 'system', text: 'hi' }, { who: 'client', text: '  ' }])).toEqual([{ who: 'agent', text: 'hi' }]);
   });
 });

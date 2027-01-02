@@ -78,22 +78,23 @@ export async function askClient(agent: string, c: CallSetup, turns: Turn[]): Pro
   if (LIVE) return post('/api/training/ai', { action: 'talk', agent, ...c, turns });
   await wait(700); return readClientLine(DEMO_LINES[Math.min(DEMO_LINES.length, turns.filter(t => t.who === 'agent').length) - 1] ?? DEMO_LINES[0]);
 }
-export async function scoreMyCall(agent: string, c: CallSetup, label: string, turns: Turn[], secs: number): Promise<Got<{ card: CallCard; unsaved?: string }>> {
-  if (LIVE) return post('/api/training/ai', { action: 'score-call', agent, ...c, turns, secs });
-  await wait(900); demoSave(agent, { kind: 'call', label, score: DEMO_CARD.score, fix: DEMO_CARD.fix, secs }); return { card: DEMO_CARD };
+/** id: one per practice, so scoring the same one again never counts it twice. */
+export async function scoreMyCall(agent: string, id: string, c: CallSetup, label: string, turns: Turn[], secs: number): Promise<Got<{ card: CallCard; unsaved?: string }>> {
+  if (LIVE) return post('/api/training/ai', { action: 'score-call', agent, id, ...c, turns, secs });
+  await wait(900); demoSave(agent, { id, kind: 'call', label, score: DEMO_CARD.score, fix: DEMO_CARD.fix, secs }); return { card: DEMO_CARD };
 }
-export async function scoreMySprint(agent: string, said: Said[], secs: number, warmup = false): Promise<Got<{ cards: Graded[]; score: number; fix: string; unsaved?: string }>> {
-  if (LIVE) return post('/api/training/ai', { action: 'score-sprint', agent, said, secs, warmup });
+export async function scoreMySprint(agent: string, id: string, said: Said[], secs: number, warmup = false): Promise<Got<{ cards: Graded[]; score: number; fix: string; unsaved?: string }>> {
+  if (LIVE) return post('/api/training/ai', { action: 'score-sprint', agent, id, said, secs, warmup });
   await wait(900);
   const cards = said.map((s, i): Graded => ({ ...s, score: s.said ? 6 + (i % 3) : 0, note: s.said ? 'You answered it. Now ask a question back.' : 'No answer this time.', better: objectionById(s.id)?.responses[0]?.say ?? '' }));
   const score = Math.round((cards.reduce((a, c) => a + c.score, 0) / cards.length) * 10) / 10, fix = 'End each answer with a question.';
-  if (!warmup) demoSave(agent, { kind: 'sprint', label: `${said.filter(s => s.said).length} answered`, score, fix, secs });
+  if (!warmup) demoSave(agent, { id, kind: 'sprint', label: `${said.filter(s => s.said).length} answered`, score, fix, secs });
   return { cards, score, fix };
 }
-export async function scoreMyRun(agent: string, parts: Part[], mode: RunMode, secs: number): Promise<Got<{ card: RunCard; unsaved?: string }>> {
-  if (LIVE) return post('/api/training/ai', { action: 'score-run', agent, parts, mode, secs });
+export async function scoreMyRun(agent: string, id: string, parts: Part[], mode: RunMode, secs: number): Promise<Got<{ card: RunCard; unsaved?: string }>> {
+  if (LIVE) return post('/api/training/ai', { action: 'score-run', agent, id, parts, mode, secs });
   await wait(1100);
   const card: RunCard = { score: 7, worked: 'You tied the no-cost benefit to their family.', fix: 'Ask one question in every part. Three parts went by without one.', line: 'Who in your family would this go to?', parts: parts.map((p, i) => ({ stage: p.stage, score: p.said ? 6 + (i % 4) : 0, note: p.said ? 'Clear. Add a question.' : 'Nothing said here.' })) };
-  demoSave(agent, { kind: 'run', label: mode === 'one' ? parts[0].stage : mode === 'quick' ? 'Quick, all 12 parts' : 'Full presentation', score: card.score, fix: card.fix, secs, ...(mode === 'one' ? { part: true as const } : {}) });
+  demoSave(agent, { id, kind: 'run', label: mode === 'one' ? parts[0].stage : mode === 'quick' ? 'Quick, all 12 parts' : 'Full presentation', score: card.score, fix: card.fix, secs, ...(mode === 'one' ? { part: true as const } : {}) });
   return { card };
 }

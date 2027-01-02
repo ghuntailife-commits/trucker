@@ -19,7 +19,7 @@ export interface Ear { /** this browser can listen */ can: boolean; on: boolean;
 /** Listens until told to stop. onPause runs when the person has said something and then gone quiet for pauseMs. */
 export function useEar(onPause?: (text: string) => void, pauseMs = 1700): Ear {
   const [can, setCan] = useState(false), [on, setOn] = useState(false), [text, setText] = useState(''), [err, setErr] = useState('');
-  const me = useRef({ rec: null as Rec | null, want: false, kept: '', live: '', quiet: 0 as unknown as ReturnType<typeof setTimeout>, began: 0, quick: 0 });
+  const me = useRef({ rec: null as Rec | null, want: false, kept: '', live: '', quiet: 0 as unknown as ReturnType<typeof setTimeout>, began: 0, quick: 0, gone: false });
   const pause = useRef(onPause); pause.current = onPause;
   useEffect(() => { setCan(!!recClass()); }, []);
   const all = () => `${me.current.kept} ${me.current.live}`.replace(/\s+/g, ' ').trim();
@@ -47,14 +47,15 @@ export function useEar(onPause?: (text: string) => void, pauseMs = 1700): Ear {
     try { r.start(); } catch { m.rec = null; m.want = false; setOn(false); setErr('The microphone did not start. Try again, or type instead.'); }
   }, [pauseMs]);
   const drop = useCallback(() => { const m = me.current, r = m.rec; clearTimeout(m.quiet); m.rec = null; try { r?.abort(); } catch { /* already stopped */ } }, []);
-  const start = useCallback(() => { const m = me.current; if (m.want || !recClass()) return; m.want = true; m.quick = 0; setErr(''); setOn(true); open(); }, [open]);
+  const start = useCallback(() => { const m = me.current; if (m.want || m.gone || !recClass()) return; m.want = true; m.quick = 0; setErr(''); setOn(true); open(); }, [open]);
   const stop = useCallback(() => { const m = me.current; m.want = false; m.kept = all(); m.live = ''; drop(); setOn(false); }, [drop]);
   const take = useCallback(() => {
     const m = me.current, t = all(); m.kept = ''; m.live = ''; setText('');
     if (m.rec) { drop(); if (m.want) setTimeout(() => { if (m.want) open(); }, 60); }
     return t;
   }, [drop, open]);
-  useEffect(() => () => { me.current.want = false; drop(); }, [drop]);
+  // once its screen is gone it never opens the microphone again, whatever was still on its way
+  useEffect(() => { const m = me.current; m.gone = false; return () => { m.gone = true; m.want = false; drop(); }; }, [drop]);
   return { can, on, text, err, start, stop, take };
 }
 

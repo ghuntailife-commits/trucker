@@ -3,6 +3,7 @@
 // One turn: the trucker speaks (microphone off, so it never hears itself), then the agent talks, and a short silence sends it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CALL_TYPES, CARD_PARTS, MOODS, moodOf, personaFor, typeOf, type CallCard, type Turn } from '../../src/training/calls';
+import { newId } from '../../src/training/record';
 import { askClient, scoreMyCall, type CallSetup } from '../../src/live/trainingClient';
 import { Busy, DrillTop, FixCard, Hearing, Meter, MicNote, Score, TypeBox, mmss } from './trainingParts';
 import { hush, speak, useClock, useEar } from './trainingVoice';
@@ -20,8 +21,9 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
   const [phase, setPhase] = useState<Phase>('pick');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [card, setCard] = useState<CallCard | null>(null);
-  const [err, setErr] = useState(''), [aloud, setAloud] = useState(true);
-  const all = useRef<Turn[]>([]), step = useRef(0);   // step: anything still on its way from an older step is ignored
+  const [err, setErr] = useState(''), [aloud, setAloud] = useState(true), [unsaved, setUnsaved] = useState(false);
+  const [down, setDown] = useState(false);   // the AI failed them, so the warm-up can still be finished
+  const all = useRef<Turn[]>([]), step = useRef(0), id = useRef('');   // step: anything still on its way from an older step is ignored
   const clock = useClock(IN_CALL.includes(phase) && phase !== 'paused');
   const secs = useRef(0); secs.current = Math.round(clock.secs);   // a call can end long after the line that ends it was asked for
   const sendRef = useRef<(t: string) => void>(() => {});
@@ -32,12 +34,12 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
   const listen = useCallback(() => { setPhase('listening'); ear.take(); ear.start(); }, [ear]);
   const score = useCallback(async (c: CallSetup) => {
     step.current++; hush(); ear.stop(); ear.take(); setErr('');
-    if (all.current.filter(t => t.who === 'agent').length < 2) { setPhase('pick'); setErr('That call was too short to score. Say at least a couple of things, then end it.'); return; }
+    if (all.current.filter(t => t.who === 'agent').length < 2) { setPhase('pick'); setErr(down && onFinish ? 'The practice AI couldn’t take this call, so there’s no score. You can still finish your warm-up.' : 'That call was too short to score. Say at least a couple of things, then end it.'); return; }
     setPhase('scoring');
-    const r = await scoreMyCall(agent, c, `${typeOf(c.type)!.label}, ${moodOf(c.mood)!.label.toLowerCase()}`, all.current, secs.current);
-    if (r.error !== undefined) { setErr(r.error); setPhase('done'); return; }
-    setCard(r.card); setPhase('done'); if (r.unsaved) setErr(`Scored, but it was not saved: ${r.unsaved}`); onSaved();
-  }, [agent, ear, onSaved]);
+    const r = await scoreMyCall(agent, id.current, c, `${typeOf(c.type)!.label}, ${moodOf(c.mood)!.label.toLowerCase()}`, all.current, secs.current);
+    if (r.error !== undefined) { setErr(r.error); setDown(true); setPhase('done'); return; }
+    setCard(r.card); setPhase('done'); setUnsaved(!!r.unsaved); if (r.unsaved) setErr(`Scored, but it was not saved: ${r.unsaved}`); onSaved();
+  }, [agent, ear, onSaved, down, onFinish]);
 
   const hear = async (c: CallSetup, text: string, over: boolean) => {
     const mine = ++step.current;
@@ -51,7 +53,7 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
     setErr(''); setPhase('thinking');
     const r = await askClient(agent, c, all.current);
     if (step.current !== mine) return;
-    if (r.error !== undefined) { setErr(r.error); setPhase('stuck'); return; }
+    if (r.error !== undefined) { setErr(r.error); setDown(true); setPhase('stuck'); return; }
     if (r.text) put([...all.current, { who: 'client', text: r.text }]);
     void hear(c, r.text, r.over);
   };
@@ -60,7 +62,7 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
   const begin = (again?: CallSetup) => {
     const m = mood === 'any' ? MOODS[Math.floor(Math.random() * MOODS.length)].id : mood;
     const c = again ?? { type, mood: m, seed: Math.floor(Math.random() * 1e9) };
-    setSetup(c); setCard(null); setErr(''); clock.reset();
+    id.current = newId(); setSetup(c); setCard(null); setUnsaved(false); setErr(''); clock.reset();
     const open = typeOf(c.type)!.opens; put([{ who: 'client', text: open }]); void hear(c, open, false);
   };
   // another page, or a real call: stop talking and listening at once
@@ -70,8 +72,9 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
   }, [live, inCall, phase, ear]);
   useEffect(() => () => { step.current++; hush(); }, []);
 
+  const over = onFinish && down && !card && <button className="btn" onClick={() => onFinish(Math.round(clock.secs))}>Finish without a score</button>;
   if (phase === 'pick') return <div className={s.drill}>
-    <DrillTop title={preset ? 'Your call' : 'Phone roleplay'} back={preset ? 'Warm-up' : undefined} onBack={onBack} note="You dial. A made-up trucker picks up and talks back. End it when you have your next step, and you get a score." />
+    <DrillTop title={preset ? 'Your call' : 'Phone roleplay'} onBack={onBack} note="You dial. A made-up trucker picks up and talks back. End it when you have your next step, and you get a score." />
     {err && <p className="warnline" role="alert">{err}</p>}
     {!preset && <>
       <fieldset className={s.pick}><legend>Which call?</legend>
@@ -83,21 +86,21 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
     </>}
     {preset && <p className={s.brief}><b>{typeOf(type)!.label}.</b> {typeOf(type)!.know}</p>}
     <p className={s.goal}><b>Your goal:</b> {typeOf(type)!.goal}</p>
-    <div className={s.acts}><button className="btn primary" onClick={() => begin()}>Dial</button>
+    <div className={s.acts}><button className="btn primary" disabled={!live} onClick={() => begin()}>Dial</button>{over}
       <label className={s.check}><input type="checkbox" checked={aloud} onChange={e => setAloud(e.target.checked)} /> Hear the client out loud</label></div>
     <MicNote can={ear.can} err={ear.err} />
   </div>;
 
   if (phase === 'scoring') return <div className={s.drill}><DrillTop title="Call over" onBack={onBack} /><Busy>Listening back to your call…</Busy></div>;
   if (phase === 'done') return <div className={s.drill}>
-    <DrillTop title={card ? (card.reached ? 'You got the next step' : 'No next step this time') : 'Call over'} onBack={onBack} back={preset ? 'Warm-up' : undefined} note={`${typeOf(setup!.type)!.label}, ${moodOf(setup!.mood)!.label.toLowerCase()}. ${mmss(clock.secs)} with ${who!.name}.`} />
+    <DrillTop title={card ? (card.reached ? 'You got the next step' : 'No next step this time') : 'Call over'} onBack={onFinish && card ? () => onFinish(Math.round(clock.secs)) : onBack} note={`${typeOf(setup!.type)!.label}, ${moodOf(setup!.mood)!.label.toLowerCase()}. ${mmss(clock.secs)} with ${who!.name}.`} />
     {err && <p className="warnline" role="alert">{err}</p>}
     {card && <div className={s.result}>
       <div className={s.card}><Score n={card.score} />{CARD_PARTS.map(([k, l]) => <Meter key={k} label={l} n={card.parts[k]} />)}</div>
       <FixCard worked={card.worked} fix={card.fix} line={card.line} />
     </div>}
     <div className={s.acts}>
-      {!card && <button className="btn primary" onClick={() => void score(setup!)}>Score it again</button>}
+      {(!card || unsaved) && <button className="btn primary" onClick={() => void score(setup!)}>Score it again</button>}{over}
       {onFinish ? card && <button className="btn primary" onClick={() => onFinish(Math.round(clock.secs))}>Finish warm-up</button>
         : <><button className={card ? 'btn primary' : 'btn'} onClick={() => begin(setup!)}>Same call again</button><button className="btn" onClick={() => setPhase('pick')}>Pick another call</button></>}
     </div>
@@ -125,7 +128,7 @@ export function CallPractice({ agent, live, preset, onBack, onSaved, onFinish }:
       </div>
     </div>
     <p className={s.goal}><b>Your goal:</b> {typeOf(setup!.type)!.goal} {typeOf(setup!.type)!.know}</p>
-    <MicNote can={ear.can} err={ear.err} />
+    <MicNote can={ear.can} err={ear.err} onRetry={phase === 'listening' ? ear.start : undefined} />
     {phase === 'listening' && <TypeBox label="Or type what you say" button="Say it" autoFocus={!ear.can} onSend={t => sendRef.current(t)} />}
     <Words turns={turns} name={who!.name} />
   </div>;

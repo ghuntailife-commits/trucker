@@ -50,6 +50,8 @@ function Training({ on, me, selfId, role, agents, inCall, now, team, drill, onDr
         {([['practice', 'Practice'], ['eapp', 'eApp'], ...(showTeam ? [['team', 'Team']] : [])] as ['practice' | 'eapp' | 'team', string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}
       </div></section>
     <div className={s.body}>
+      {/* a call made on the phone app only ends here when its result is marked, so say that */}
+      {inCall && shown === 'practice' && <p className={`warnline ${s.held}`} role="status">Talking is on hold while you’re on a real call. Already hung up? Mark how it went on Today, and practice opens back up.</p>}
       <div hidden={shown !== 'practice' || writing}><Practice key={me.id} agent={me.id} mine={mine} live={on && shown === 'practice' && !inCall} now={now} sim={sim} onWrite={setBar} drill={drill} onDrill={onDrill} nameOf={nameOf} /></div>
       <SimFrame sim={sim} show={shown === 'eapp' || writing} bar={writing ? bar : undefined} />
       {shown === 'team' && on && <TeamView me={selfId} agents={team} admin={role === 'admin'} nameOf={nameOf} now={now} />}

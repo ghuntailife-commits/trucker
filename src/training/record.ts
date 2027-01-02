@@ -10,7 +10,7 @@ export const KIND_LABEL: Record<Kind, string> = {
 
 /** One finished practice. score null = practiced, not graded. part = only a piece of it (one part of the presentation,
  *  an eApp that was planned but not written), so it never counts toward the new agent path. */
-export interface Log { at: number; kind: Kind; label: string; score: number | null; fix: string; secs: number; part?: true }
+export interface Log { at: number; kind: Kind; label: string; score: number | null; fix: string; secs: number; part?: true; /** made once per practice, so saving it twice keeps one */ id?: string }
 export interface Tick { at: number; by: string }
 export interface PathState { startedAt: number; by: string; done: Record<string, Tick>; signoff: (Tick & { note: string }) | null }
 export interface TrainRecord { v: 1; logs: Log[]; path: PathState | null }
@@ -27,9 +27,11 @@ export function cleanLog(x: unknown, now: number): Log | null {
   const o = (x ?? {}) as Record<string, unknown>;
   if (!(KINDS as readonly string[]).includes(String(o.kind))) return null;
   const secs = Number(o.secs);
-  return { at: now, kind: o.kind as Kind, label: txt(o.label, 80), score: clampScore(o.score), fix: txt(o.fix, 300), secs: Number.isFinite(secs) ? Math.round(Math.min(7200, Math.max(0, secs))) : 0, ...(o.part ? { part: true as const } : {}) };
+  return { at: now, kind: o.kind as Kind, label: txt(o.label, 80), score: clampScore(o.score), fix: txt(o.fix, 300), secs: Number.isFinite(secs) ? Math.round(Math.min(7200, Math.max(0, secs))) : 0, ...(o.part ? { part: true as const } : {}), ...(/^[\w-]{8,40}$/.test(String(o.id ?? '')) ? { id: String(o.id) } : {}) };
 }
-export const addLog = (r: TrainRecord, l: Log): TrainRecord => ({ ...r, logs: [...r.logs, l].slice(-MAX_LOGS) });
+/** Adds it once: a double click, or a second try after the internet dropped, never counts twice. */
+export const addLog = (r: TrainRecord, l: Log): TrainRecord => (l.id && r.logs.some(x => x.id === l.id) ? r : { ...r, logs: [...r.logs, l].slice(-MAX_LOGS) });
+export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 // ---------- progress ----------
 export interface KindSum { kind: Kind; n: number; avg: number | null; /** last 5 scores against the 5 before them */ trend: number | null; last: number | null }

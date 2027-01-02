@@ -35,14 +35,15 @@ vi.mock('../src/live/server', () => ({
     { id: 'george', role: 'admin', active: true }, { id: 'lee', role: 'lead', active: true }, { id: 'kyle', role: 'agent', active: true, leadId: 'lee' },
     { id: 'sam', role: 'agent', active: true, leadId: 'kyle' }, { id: 'ana', role: 'agent', active: true }, { id: 'gone', role: 'agent', active: false }] }),
 }));
-vi.mock('../src/ai/spend', async orig => ({ ...(await orig<typeof import('../src/ai/spend')>()), aiClient: () => ({ messages: { create: s.create, parse: s.parse } }) }));
+vi.mock('../src/ai/spend', async orig => ({ ...(await orig<typeof import('../src/ai/spend')>()), // one call either way: a grade asks for a fixed shape, the trucker's line doesn't
+  aiClient: () => ({ messages: { create: (b: { output_config?: { format?: unknown } }) => (b.output_config?.format ? s.parse(b) : s.create(b)) } }) }));
 
 const ask = async (fn: (r: Request) => Promise<Response>, body: unknown) => { const r = await fn(new NextRequest('https://x.invalid', { method: 'POST', body: JSON.stringify(body) })); return { status: r.status, j: await r.json() }; };
 const as = (agentId: string, role: string) => { s.me = { agentId, role }; };
 const record = (a: string) => s.rows.find(r => r.key === 'dispatch-training' && r.part === a)?.value as TrainRecord | undefined;
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const spoken = (text: string, stop_reason = 'end_turn') => ({ model: 'claude-sonnet-5-5', usage, stop_reason, content: [{ type: 'text', text }] });
-const graded = (parsed_output: unknown, stop_reason = 'end_turn') => ({ model: 'claude-sonnet-5-5', usage, stop_reason, parsed_output });
+const graded = (x: unknown, stop_reason = 'end_turn') => spoken(JSON.stringify(x), stop_reason);
 const CALL = { type: 'book', mood: 'busy', seed: 12, turns: [{ who: 'client', text: 'Hello?' }, { who: 'agent', text: 'Hi, this is Kyle.' }, { who: 'client', text: 'Busy.' }, { who: 'agent', text: 'Six or seven tonight?' }] };
 const CARD = { score: 8, reached: true, opening: 7, listening: 8, objections: 8, next_step: 9, worked: 'w', fix: 'Slow down.', line: 'l' };
 
@@ -95,6 +96,29 @@ describe('saving practice', () => {
     await ask(POST, { action: 'log', log: { kind: 'eapp', score: 9, secs: 5 } });
     expect(record('kyle')!.logs.map(l => l.score)).toEqual([null, 9]);
     expect(s.rows.every(r => r.owner === 'george')).toBe(true);   // so an agent's own sign-in can't edit them
+  });
+  it('the same practice sent twice is kept once', async () => {
+    const log = { kind: 'warmup', id: 'abc-12345678' };
+    await ask(POST, { action: 'log', log }); await ask(POST, { action: 'log', log });
+    await ask(POST, { action: 'log', log: { ...log, id: 'abc-87654321' } });
+    expect(record('kyle')!.logs).toHaveLength(2);
+  });
+  it('a record, settings or limit someone added under their own name is ignored, then replaced', async () => {
+    const own = (key: string, part: string, value: unknown) => s.rows.push({ key, part, owner: 'kyle', updated_at: '1', value });
+    own('dispatch-training', 'kyle', { v: 1, logs: [], path: { startedAt: 1, by: 'george', done: {}, signoff: { at: 1, by: 'george', note: '' } } });
+    own('dispatch-training-settings', 'all', { ...defaultSettings(), agentDaily: 1000, teamUsd: 200 });
+    own('dispatch-training-use', '_team', { day: etDay(), n: 0, usd: -500 });
+    const seen = (await ask(POST, { action: 'me' })).j;
+    expect(seen.record.path).toBeNull(); expect(seen.settings.agentDaily).toBe(defaultSettings().agentDaily);
+    as('george', 'admin');
+    const all = (await ask(POST, { action: 'team' })).j;
+    expect(all.team.find((t: { row: { agent: string } }) => t.row.agent === 'kyle').signoff).toBeFalsy(); expect(all.used.usd).toBe(0);
+    await ask(POST, { action: 'settings', settings: defaultSettings() });
+    as('kyle', 'agent'); s.create.mockResolvedValue(spoken('Yeah?'));
+    await ask(POST, { action: 'log', log: { kind: 'warmup' } }); await ask(AI, { action: 'talk', ...CALL });
+    expect(s.rows.every(r => r.owner === 'george')).toBe(true);
+    expect(record('kyle')).toMatchObject({ path: null, logs: [{ kind: 'warmup' }] });
+    expect(s.rows.find(r => r.part === '_team')!.value).toMatchObject({ usd: 0.003 });
   });
   it('two saves at once both land', async () => {
     await ask(POST, { action: 'log', log: { kind: 'warmup' } });
@@ -172,5 +196,19 @@ describe('the AI', () => {
     expect((await ask(AI, { action: 'score-call', ...CALL })).j.error).toMatch(/didn’t come back/);
     expect((await ask(AI, { action: 'score-call', ...CALL })).j.error).toBe('The practice AI didn’t answer. Try again in a minute.');
     expect(record('kyle')).toBeUndefined(); quiet.mockRestore();
+  });
+  it('an answer that never came gives the turn back, and one that was cut off still counts its cost', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {}), use = (p: string) => s.rows.find(r => r.key === 'dispatch-training-use' && r.part === p)?.value as { n: number; usd: number } | undefined;
+    s.create.mockRejectedValue(new Error('down'));
+    for (let i = 0; i < 3; i++) expect((await ask(AI, { action: 'talk', ...CALL })).status).toBe(502);
+    expect(use('kyle')!.n).toBe(0); expect(use('_team')).toBeUndefined();
+    s.parse.mockResolvedValue({ ...spoken('{"score": 8, "rea', 'max_tokens') });
+    expect((await ask(AI, { action: 'score-call', ...CALL })).j.error).toMatch(/didn’t come back/);
+    expect(use('kyle')!.n).toBe(0); expect(use('_team')!.usd).toBeGreaterThan(0); quiet.mockRestore();
+  });
+  it('scoring the same call again never counts it twice', async () => {
+    s.parse.mockResolvedValue(graded(CARD));
+    for (let i = 0; i < 2; i++) await ask(AI, { action: 'score-call', id: 'call-12345678', ...CALL });
+    expect(record('kyle')!.logs).toHaveLength(1);
   });
 });

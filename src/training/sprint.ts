@@ -56,5 +56,7 @@ export function cleanSaid(x: unknown): Said[] {
   return (Array.isArray(x) ? x : []).slice(0, 20).map(s => ({ id: String((s as Said)?.id ?? ''), says: String((s as Said)?.says ?? '').slice(0, 200), said: String((s as Said)?.said ?? '').replace(/\s+/g, ' ').trim().slice(0, 700) }))
     .filter(s => objectionById(s.id));
 }
-/** The sprint's score: the average answer. A card that was reached but not answered counts as 0. */
+/** The least time worth asking another one with, and how long a card has to be up before silence counts as a miss. */
+export const LAST_CARD_SECS = 4, FAIR_SECS = 8;
+/** The sprint's score: the average answer. A skipped card counts as 0; one that time ran out on is left out of the list. */
 export const sprintScore = (g: { score: number }[]) => (g.length ? Math.round((g.reduce((a, x) => a + x.score, 0) / g.length) * 10) / 10 : 0);

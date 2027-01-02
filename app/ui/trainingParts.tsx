@@ -52,8 +52,8 @@ export function TypeBox({ label, button, onSend, autoFocus, disabled }: { label:
 export function Hearing({ text, on, hint }: { text: string; on: boolean; hint: string }) {
   return <p className={s.hearing} aria-live="off">{text || <span className={on ? '' : 'muted'}>{hint}</span>}</p>;
 }
-export function MicNote({ can, err }: { can: boolean; err: string }) {
-  if (err) return <p className="warnline" role="alert">{err}</p>;
+export function MicNote({ can, err, onRetry }: { can: boolean; err: string; onRetry?: () => void }) {
+  if (err) return <p className="warnline" role="alert">{err}{can && onRetry && <> <button className="linkish" onClick={onRetry}>Turn the microphone back on</button></>}</p>;
   return can ? null : <p className={s.note}>This browser can’t listen. Use Chrome or Edge to talk out loud, or type your answers here.</p>;
 }
 export const Busy = ({ children }: { children: ReactNode }) => <div className={s.busy} role="status"><i aria-hidden="true" />{children}</div>;

@@ -86,6 +86,7 @@
 .field textarea,.settings textarea{resize:vertical}
 .typebox{display:flex;gap:8px}
 .typebox :global(.btn){flex:none}
+.body .held{margin:0 0 14px}
 .soft{background:var(--panel2);border-radius:10px;padding:14px 16px}
 .busy{display:flex;align-items:center;gap:12px;padding:26px 0;color:var(--muted)}
 .busy i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--link);animation:turn .8s linear infinite}
