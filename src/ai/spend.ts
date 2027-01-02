@@ -5,7 +5,7 @@
 // costOf and addUsage are pure, tested in test/aiSpend.test.ts.
 import Anthropic from '@anthropic-ai/sdk';
 
-export type Feature = 'Call notes' | 'Call brief' | 'Email openings' | 'Coaching' | 'Team Playbook' | 'Meet summaries' | 'ARC' | 'Other';
+export type Feature = 'Call notes' | 'Call brief' | 'Email openings' | 'Coaching' | 'Team Playbook' | 'Meet summaries' | 'ARC' | 'Training' | 'Other';
 
 /** US dollars per million tokens: input, output, cache read, cache write (5 minutes). */
 const PRICES: Record<string, [number, number, number, number]> = {

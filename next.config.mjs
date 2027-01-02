@@ -9,7 +9,7 @@ export default {
   reactStrictMode: true,
   ...(process.env.VERCEL_ENV ? { env: { NEXT_PUBLIC_PRODUCTION_PILOT: pilot ? 'on' : 'off', PRODUCTION_PILOT: pilot ? 'on' : 'off' } } : {}),
   // the follow-up emails' PDFs and signature logo are read by the send route on the server (never public)
-  outputFileTracingIncludes: { '/api/email/send': ['./assets/email/**'], '/api/arc/video': ['./node_modules/ffmpeg-static/ffmpeg'], '/api/arc/video/step': ['./node_modules/ffmpeg-static/ffmpeg'] },
+  outputFileTracingIncludes: { '/api/eapp': ['./assets/eapp/**'], '/api/email/send': ['./assets/email/**'], '/api/arc/video': ['./node_modules/ffmpeg-static/ffmpeg'], '/api/arc/video/step': ['./node_modules/ffmpeg-static/ffmpeg'] },
   // Spotter's training videos run ffmpeg on the server (src/arc/videoServer.ts)
   serverExternalPackages: ['ffmpeg-static'],
 };

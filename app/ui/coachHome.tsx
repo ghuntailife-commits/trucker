@@ -1,4 +1,5 @@
 'use client';
+import type { Drill } from './trainingParts';
 import {Assignment} from './assignment';
 // Coaching > My Coach (George, 2026-12-02 overhaul): the page an agent opens every day. Ask anything about a contact or
 // call; the brief for the next appointment; one thing to work on this week (from their presentations); this week's
@@ -26,8 +27,9 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', mo
 const hourET = (t: number) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }).format(t)) % 24;
 type Row = PresRow & { agentId: string };
 
-export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpotter }: {
+export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpotter, onPractice }: {
   me: AgentSetting; who: string; agents: AgentSetting[]; contacts: Contact[]; now: number; onFilm: (id: string) => void; onTab: (t: 'chat' | 'library' | 'numbers') => void; onSpotter?: (q: string) => void;
+  /** opens the matching drill in Training; only on your own page */ onPractice?: (d: Drill) => void;
 }) {
   const agentId = who === 'all' ? me.id : who;
   const agent = agents.find(a => a.id === agentId) ?? me;
@@ -87,7 +89,8 @@ export function CoachHome({ me, who, agents, contacts, now, onFilm, onTab, onSpo
             <span className="sourceLabel">{focusHits} scored 4+ this week · goal 3</span></div>
           <div className="chbar"><i style={{ width: Math.min(100, focusHits / 3 * 100) + '%' }} /></div>
           <div className="deskButtons">
-            {example && <button className="btn primary" onClick={() => onFilm(example.id)}>Review film · {md.format(example.at)}</button>}
+            {onPractice && <button className="btn primary" onClick={() => onPractice({ tool: 'run', stage: focus.stage })}>Practice this in Training</button>}
+            {example && <button className={onPractice ? 'btn' : 'btn primary'} onClick={() => onFilm(example.id)}>Review film · {md.format(example.at)}</button>}
             <button className="btn" onClick={() => onTab('chat')}>Open Coach chat</button>
           </div>
         </> : <p>{rows ? 'Once enough stages are scored, a practice suggestion will appear here.' : 'Loading your scorecards…'}</p>}

@@ -1,6 +1,7 @@
 'use client';
 // Coaching (George, 2026-11-26): what each agent's Quo calls say, from Claude's notes and tags. Agents see only
 // their own calls (the database enforces it); George sees everyone and can pick an agent.
+import type { Drill } from './trainingParts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
 import type { AgentSetting } from '../../src/team/agents';
@@ -31,7 +32,7 @@ const md = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', da
 const DAY = 86_400_000;
 const phoneTxt = (p: string) => { const d = p.replace(/\D/g, '').slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p; };
 
-export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter, onRebuttals, everyone = admin }: { me: AgentSetting; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
+export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour = 7, onSpotter, onRebuttals, everyone = admin, onPractice }: { me: AgentSetting; /** opens the matching drill in Training */ onPractice?: (d: Drill) => void; admin: boolean; agents: AgentSetting[]; contacts: Contact[]; now: number; cal?: GoogleCal; coachingHour?: number;
   /** client questions are answered in Spotter now (George, 2026-12-23) */ onSpotter?: (q: string) => void;
   /** opens Spotter on Rebuttals (Library, 2026-12-24) */ onRebuttals?: () => void;
   /** Spotter may search other agents' clients for this person (admin, or a manager's tree; the server decides whose) */ everyone?: boolean }) {
@@ -128,7 +129,7 @@ export function CoachPage({ me, admin, agents, contacts, now, cal, coachingHour 
       {main === 'numbers' && sub !== 'notes' && <TranscriptSearch me={me} who={who} agents={agents} contacts={contacts} onSpotter={onSpotter} />}
       {!LIVE && main === 'numbers' && sub === 'calls' && <p className="hint coachdemo">Demo: made-up calls, to show what the Coaching tab looks like once Quo calls come in.</p>}
       {err && <p className="warnline coachdemo">{err}</p>}
-      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onSpotter={onSpotter} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} />
+      {tab === 'team' && admin ? <ManagerCoach agents={agents} now={now} open={(agent,id)=>{setWho(agent);setFilmPick(id);setMain('film');}} /> : tab === 'home' ? <CoachHome me={me} who={who} agents={agents} contacts={contacts} now={now} onSpotter={onSpotter} onFilm={id => { setFilmPick(id); setMain('film'); }} onTab={t => setMain(t)} onPractice={who === me.id ? onPractice : undefined} />
         : tab === 'chat' ? <CoachChat me={me} who={who} contacts={contacts} everyone={everyone} onSpotter={onSpotter} />
         : tab === 'book' ? <LibraryView agent={me.id} admin={admin} now={now} onRebuttals={onRebuttals} />
         : tab === 'notes' ? <MondayNotes me={me} agents={admin ? agents.filter(a => a.active !== false) : [me]} now={now} coachingHour={coachingHour} />
