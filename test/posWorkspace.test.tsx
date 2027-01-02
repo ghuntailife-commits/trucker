@@ -130,8 +130,16 @@ it('uses exact AIL proposals without enabling the unreviewed classification swit
   expect(ail.term).toHaveLength(290);
   expect(ail.senior).toHaveLength(14);
 });
+it('sends B2000 to Review codes until it is confirmed',()=>{
+  const p={plans:[{plan:'B2000'},{plan:'ADB'}]} as PosPolicy;
+  expect(coverageKind('ADB')).toBe('acc');
+  expect(unclassifiedPlans([p])).toEqual(['B2000']);
+});
 it('holds Select Life and ambiguous WLS entries independently of older whole life',()=>{
   for(const code of ['WLSMS','RWLSMN',...ail.hold])expect(coverageKind(code)).toBeNull();
+  // Impact prints numbered Select Life codes that AIL's list does not carry
+  for(const code of ['WLS3FN','WLS3MN','WLS4FN','WLS4FS','WLS4MN','WLS7FN'])expect(coverageKind(code)).toBeNull();
+  for(const code of ['WLR3FN','WLP3MN','WLEX4FN'])expect(coverageKind(code)).toBe('wl');
   expect(coverageKind('WLS18M')).toBe('wl');
   expect(coverageKind('STRC10FN')).toBe('term');
 });
