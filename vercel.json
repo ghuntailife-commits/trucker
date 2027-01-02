@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "claude/pos-call-guide": false } },
   "crons": [
     {
       "path": "/api/coach/learn",

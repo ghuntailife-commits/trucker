@@ -17,6 +17,7 @@ import { AilReference, PlanContext } from './ailReference';
 import list from './posList.module.css';
 import w from './posWorkspace.module.css';
 import { Navigation, PolicyFlags, jump } from './posWorkspace';
+import { PosGuide } from './posGuide';
 import { usePosBrief } from '../../src/live/usePosBrief';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { useDialer } from '../../src/app-store/useDialer';
@@ -72,7 +73,8 @@ function rank(c: Contact, now: number) {
 const RES_LABEL: Record<PosNumResult, string> = { noanswer: 'No answer', vm: 'Left message', wrong: 'Wrong number', reached: 'Reached' };
 const lastActivity = (c: Contact) => (c.tag ? tagShort(c.tag) : c.dials ? 'No answer' : '');
 
-export function PosPage({ d, api, onDialDeck, canReview, canImport, openFirst, onOpened, dnc, checkDnc }: {
+export function PosPage({ d, api, onDialDeck, canReview, canImport, openFirst, onOpened, dnc, checkDnc, agentName = '' }: {
+  /** said in the phone script */ agentName?: string;
   /** numbers on Do Not Call in the contact library, when this person can see it */ dnc?: string[];
   /** asks the server which of these numbers are on Do Not Call for anyone on the team; throws when it can't tell */ checkDnc?: (nums: string[]) => Promise<string[]>;
   d: D; api: PosCallApi; onDialDeck: () => void; canImport: boolean; canReview?:boolean;
@@ -139,7 +141,7 @@ export function PosPage({ d, api, onDialDeck, canReview, canImport, openFirst, o
     const i = order.indexOf(cur.id);
     return <PlanContext.Provider value={rules}>{warning}
       <section className={`hero poshero2 ${w.strip}`}>{strip}</section>
-      <Household key={cur.id} c={cur} d={d} pos={i} total={order.length} api={api}
+      <Household key={cur.id} agentName={agentName} c={cur} d={d} pos={i} total={order.length} api={api}
         onBack={() => { setView('list'); setOpenId(null); }} onGo={step => { const id = order[i + step]; if (id) setOpenId(id); }}
         extra={canImport ? <button className="btn" onClick={() => setImporting(true)}>Import policies</button> : null} />
       {importing && <PosImport d={d} dnc={dnc} check={checkDnc} onClose={() => setImporting(false)} />}
@@ -280,8 +282,8 @@ const pct = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits
 
 /** One household on its own page, worked the Dispatch way (George, 2026-12-21): the household and its policies on the
  *  left, a dialer for every number in the household on the right, with Today's result keys plus Sold. */
-function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
-  c: Contact; d: D; pos: number; total: number; api: PosCallApi; onBack: () => void; onGo: (step: number) => void; extra?: ReactNode;
+function Household({ c, d, pos, total, api, onBack, onGo, extra, agentName }: {
+  agentName: string; c: Contact; d: D; pos: number; total: number; api: PosCallApi; onBack: () => void; onGo: (step: number) => void; extra?: ReactNode;
 }) {
   const rules=useContext(PlanContext);
   const pols = c.pos?.policies ?? [];
@@ -377,7 +379,7 @@ function Household({ c, d, pos, total, api, onBack, onGo, extra }: {
 
         </section>
 
-
+        <PosGuide c={c} now={d.now} agent={agentName} main={briefs[0]?.name} />
 
         <section className="panel" tabIndex={-1} id="pos-Policies">
           <div className="phead"><h3>Policies</h3><small className="muted">{displayed.length} of {ordered.length} · Select a heading to fold or expand.</small></div>
