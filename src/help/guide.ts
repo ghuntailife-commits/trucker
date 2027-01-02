@@ -81,6 +81,7 @@ export const GUIDE = `
 - Profile menu > My headset picks your speaker and microphone. If callers can't hear you, check the microphone there and allow the microphone in the browser (the lock icon in the address bar).
 - Profile menu > Incoming call ring picks the ring sound and lets you preview it.
 - If calls show "Dispatch calling isn't connected", reload the page (Ctrl+R) and allow the microphone.
+- "Your microphone is blocked": click the icon just left of the web address, set Microphone to Allow, then reload. Still blocked on Windows: Settings > Privacy & security > Microphone, turn on microphone access, also for desktop apps. On a Mac: System Settings > Privacy & Security > Microphone, turn on the browser. Calls that didn't go out are not counted.
 
 ## Sign-in
 - Sign in with your Google account, or with an email link for other email addresses. If Google says the app is unverified, choose Advanced > Go to Dispatch.
