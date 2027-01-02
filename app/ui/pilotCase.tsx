@@ -8,6 +8,8 @@ import { personCredit } from '../../src/productionPilot/icm';
 import { assignedMonth, offWhy } from '../../src/productionPilot/sales';
 import { dueText, policiesOf, urgency } from '../../src/productionPilot/view';
 import { AddItem, AddPolicy, AddRow, CloseItem, DateNote, EditItem, IcmChange, LinkPolicy, ReopenItem, ReplyItem, type Say } from './pilotForms';
+import type { IcmSnapshots } from '../../src/productionPilot/icmPreview';
+import { SaleHistory } from './saleHistory';
 import { Pill, Status } from './pilotDesk';
 import { ModSteps, modLead } from './pilotMod';
 import { Drawer } from './productionParts';
@@ -17,7 +19,7 @@ import c from './pilot.module.css';
 
 type Open = null | { what: 'item' | 'policy' } | { what: 'row' | 'link' | 'fixRow' | 'moveRow' | 'voidRow'; id: string } | { what: 'edit' | 'reply' | 'close' | 'reopen'; item: Item } | { what: 'tag'; tag: Tag } | { what: 'stage'; stage: Stage };
 
-export function CasePanel({ desk, id, say }: { desk: PilotDesk; id: string; say: Say }) {
+export function CasePanel({ desk, id, say, data }: { data: IcmSnapshots; desk: PilotDesk; id: string; say: Say }) {
   const p = desk.pilot!, i = p.people.get(id), was = p.doc.labels[id], [open, setOpen] = useState<Open>(null), focus = useRef<HTMLDivElement>(null);
   const leave = () => desk.setLook({ person: null, item: null }), done = () => setOpen(null), form = { desk, say, onClose: done };
   useEffect(() => { if (desk.look.item) focus.current?.scrollIntoView({ block: 'nearest' }); }, [desk.look.item]);
@@ -35,7 +37,8 @@ export function CasePanel({ desk, id, say }: { desk: PilotDesk; id: string; say:
       {i && <dl className={`${c.figures} ${c.mini}`}><div><dt>Original ALP</dt><dd>{usd(i.original)}</dd><dd className={c.small}>{i.type}</dd></div><div><dt>Counts in Dispatch</dt><dd>{usd(i.countable)}</dd><dd className={c.small}>{offWhy(i) ? `Marked ${offWhy(i)} in Results` : 'as submitted'}</dd></div>
         <div><dt>ICM net by row</dt><dd>{months.length ? usd(months[0].net) : <span className={c.missing}>No row</span>}</dd><dd className={c.small}>{months.length ? monthText(months[0].month) : 'nothing matched yet'}</dd></div></dl>}
 
-      <h3>Open work {openN > 0 && <span className={c.count}>{openN}</span>}<button className="linkish" disabled={!i} onClick={() => setOpen({ what: 'item' })}>Track something</button></h3>
+      <SaleHistory p={p} id={id} data={data} expand={!desk.look.item} />
+      <h3>Open work {openN > 0 && <span className={c.count}>{openN}</span>}<button className="linkish" disabled={!i} onClick={() => setOpen({ what: 'item' })}>Add note or MOD</button></h3>
       {!list.length && <p className={c.quiet}>Nothing tracked for {i?.name ?? 'this person'}.</p>}
       {list.map(x => <div key={x.id} ref={desk.look.item === x.id ? focus : undefined} className={`${c.item} ${desk.look.item === x.id ? c.picked : ''} ${x.state === 'done' ? c.closedItem : ''}`}>
         <div className={c.itop}><span className={`${c.kind} ${c[`k_${x.kind}`] ?? ''}`}>{KINDS[x.kind].label}{x.ref && ` ${x.ref}`}</span>{x.state === 'done' ? <span className={`${c.pill} ${c.closed}`}>Closed</span> : <Pill u={urgency(x.due, p.today)} waiting={x.state === 'waiting'} />}<span className={c.idue}>{x.state !== 'done' && dueText(x.due, p.today)}</span></div>

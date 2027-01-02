@@ -2,7 +2,7 @@
 // document or says why not. It never touches a sale, a contact, Today, or anything outside the pilot's own document.
 import { z } from 'zod';
 import { dayText, isDay, isMonth, MAX_CENTS, monthText, same, tidy, usd } from './basics';
-import { KINDS, labelOf, orphans, PARTS, STAGES, TAGS, hasData, type Credit, type Doc, type Item, type Kind, type Policy, type Report, type Stage, type Tag, type Track } from './doc';
+import { emptyDoc, KINDS, labelOf, orphans, PARTS, STAGES, TAGS, hasData, type Credit, type Doc, type Item, type Kind, type Policy, type Report, type Stage, type Tag, type Track } from './doc';
 import { checkReport, lookalikes, monthView, type MonthView, type Warning } from './icm';
 import { amountDue, amountMoved, astray, codNow, coversOf, draftStale, isRef, letterHolds, missingFor, nameOn, NEEDS, newWork, noteDone, ownerOf, ownerText, owns, refKey, sharedProof, stepped, unsettled, type ModWork, type Need, type Sent } from './mod';
 import type { Insured } from './sales';
@@ -370,7 +370,7 @@ export function preview(doc: Doc, x: Command, c: Ctx): { ok: true; preview: Prev
 
 export interface Change { part: (typeof PARTS)[number]; id: string; before: unknown; after: unknown }
 export function changesBetween(a: Doc, b: Doc): Change[] {
-  return PARTS.flatMap(part => [...new Set([...Object.keys(a[part]), ...Object.keys(b[part])])].sort().filter(k => !same(a[part][k], b[part][k])).map(k => ({ part, id: k, before: a[part][k] ?? null, after: b[part][k] ?? null })));
+  return PARTS.flatMap(part => [...new Set([...Object.keys(a[part] ?? {}), ...Object.keys(b[part] ?? {})])].sort().filter(k => !same(a[part]?.[k], b[part]?.[k])).map(k => ({ part, id: k, before: a[part]?.[k] ?? null, after: b[part]?.[k] ?? null })));
 }
 /** Both show a row number, or George said they are two rows. */
 const areTwo = (a: Credit, b: Credit) => (!!a.ref.trim() && !!b.ref.trim()) || !!a.separateFrom?.includes(b.id) || !!b.separateFrom?.includes(a.id);
@@ -406,12 +406,25 @@ function faults(d: Doc, was: Doc) {
   twins(Object.values(d.credits).filter(r => !r.voided), r => JSON.stringify([r.run, r.gross, r.net]), r => `An ICM row for ${usd(r.gross)} gross, ${usd(r.net)} net on ${dayText(r.run)} was saved again since. Undo the newer one first. If the report really shows two, add it as a separate row instead.`, areTwo);
   return out;
 }
+// Removing the last row of an optional section restores the original keys
+// exactly, including during backup replay and restore.
+type Parts = Partial<Record<Change['part'], Record<string, unknown>>>;
+function applyValue(d: Parts, c: Change, value: unknown) {
+  if (value == null) {
+    delete d[c.part]?.[c.id];
+    const part = d[c.part];
+    if ((c.part === 'releases' || c.part === 'weekly') && part && !Object.keys(part).length) delete d[c.part];
+  } else {
+    const part = d[c.part] ??= {};
+    part[c.id] = value;
+  }
+}
 /** Put back what one change replaced. Refused when any of it has changed since, so newer work is never lost, or when it would leave something no other command allows. */
 export function takeBack(doc: Doc, changes: Change[]): { ok: true; doc: Doc } | { ok: false; error: string } {
   const d = structuredClone(doc) as unknown as Record<string, Record<string, unknown>>;
   for (const c of changes) {
     if (!same(d[c.part]?.[c.id] ?? null, c.after)) return { ok: false, error: 'Something here changed after that. Undo the newer change first, or edit it by hand.' };
-    if (c.before == null) delete d[c.part][c.id]; else d[c.part][c.id] = c.before;
+    applyValue(d, c, c.before);
   }
   const after = d as unknown as Doc, before = new Set(faults(doc, doc).map(x => x.key));   // one left over from an earlier undo doesn't block other undos
   for (const [a, b] of pairs(changes.filter(c => c.before != null), c => c.part)) before.add(pairKey(a, b));   // nor do two that this same change found side by side
@@ -421,11 +434,10 @@ export function takeBack(doc: Doc, changes: Change[]): { ok: true; doc: Doc } | 
 }
 /** Run every saved change again from nothing. It must give the current document exactly. */
 export function replay(history: { changes: Change[] }[]): Doc | null {
-  let d = { ok: true as boolean, doc: Object.fromEntries(PARTS.map(p => [p, {}])) as unknown as Doc };
-  for (const h of history) {
-    const x = structuredClone(d.doc) as unknown as Record<string, Record<string, unknown>>;
-    for (const c of h.changes) { if (!same(x[c.part][c.id] ?? null, c.before)) return null; if (c.after == null) delete x[c.part][c.id]; else x[c.part][c.id] = c.after; }
-    d = { ok: true, doc: x as unknown as Doc };
+  const d = emptyDoc() as unknown as Parts;
+  for (const h of history) for (const c of h.changes) {
+    if (!PARTS.includes(c.part) || c.id === '__proto__' || !same(d[c.part]?.[c.id] ?? null, c.before)) return null;
+    applyValue(d, c, c.after);
   }
-  return d.doc;
+  return d as unknown as Doc;
 }

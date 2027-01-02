@@ -1,15 +1,27 @@
 'use client';
 // Production, George's private pilot (T-030). Submitted comes from his saved Dispatch sales. ICM comes from the reports he
-// types in. Each keeps its own month and date on it. The rules live in src/productionPilot/.
-import { useEffect, useRef, useState } from 'react';
+// types in or syncs through the private assistant. Each keeps its own month and date on it. The rules live in src/productionPilot/.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayOf, dayText, dayTextY, monthText, usd } from '../../src/productionPilot/basics';
 import type { Command } from '../../src/productionPilot/commands';
-import { KINDS, type Report } from '../../src/productionPilot/doc';
-import { icmPanel, statusOf, dueText, policiesOf, type Check, type Pilot, type Row, type Urgency } from '../../src/productionPilot/view';
+import { type Kind, type Report } from '../../src/productionPilot/doc';
+import { icmPanel, statusOf, type Check, type Pilot, type Row, type Urgency } from '../../src/productionPilot/view';
 import { describeRestore, readBackup, type Backup } from '../../src/productionPilot/shape';
-import { assignedMonth, offWhy, salesIn, submitted, type Close, type Insured } from '../../src/productionPilot/sales';
-import { personCredit, type Figure } from '../../src/productionPilot/icm';
+import { assignedMonth, submitted } from '../../src/productionPilot/sales';
+import { liveCredits, type Figure } from '../../src/productionPilot/icm';
 import { prodMonth, prodStart } from '../../src/rules/prodMonth';
+import { useIcmReceiver } from './icmReceiver';
+import { IcmComparison } from './icmComparison';
+import { ProductionBridge } from './productionBridge';
+import { Worklist, type Bucket } from './productionQueue';
+import { ReportChecks } from './pilotActions';
+import { NtgTrend } from './ntgTrend';
+import { Tracker, Progress, type StageFilter } from './salesTracker';
+import { withArchive } from '../../src/productionPilot/icmPreview';
+import { pipeline } from '../../src/productionPilot/pipeline';
+import { requiredActions } from '../../src/productionPilot/actions';
+import { buildWorklist } from '../../src/productionPilot/worklist';
+import s from './productionDesk.module.css';
 import { CasePanel } from './pilotCase';
 import { AddItem, AddPolicy, AddRow, EditItem, IcmChange, LinkPolicy, UpdateIcm, type Say } from './pilotForms';
 import { Drawer } from './productionParts';
@@ -26,50 +38,141 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** The days a Dispatch production month covers, so January 2027 reads Dec 21 to Jan 31. */
 function monthDays(m: string) { const [y, n] = m.split('-').map(Number); return `${dayText(dayOf(prodStart(y, n, TZ), TZ))} to ${dayText(dayOf(prodStart(y, n + 1, TZ) - 43_200_000, TZ))}`; }
 
-type Open = null | { what: 'icm' | 'row' | 'item' | 'policy' | 'history' | 'reports' } | { what: 'link' | 'moveRow' | 'editItem'; id: string };
+const sections = [['overview','Overview'],['sales','Sales tracker'],['weekly','Weekly reports'],['mtd','MTD production'],['checks','Reconcile'],['statements','Statements']] as const;
+type Section = (typeof sections)[number][0];
+type Open = null | {what:'item'; kind?:Kind} | { what: 'icm' | 'row' | 'policy' | 'history' | 'reports' } | { what: 'link' | 'moveRow' | 'editItem'; id: string };
 
 export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
   const p = desk.pilot, [open, setOpen] = useState<Open>(null), [month0, setMonth] = useState<string | null>(null), [icm0, setIcm] = useState<string | null>(null);
+  const initial = desk.look.filter;
+  const [tab, go] = useState<Section>(initial==='sales'||initial==='checks'?initial:'overview');
+  const [bucket, choose] = useState<Bucket>(initial==='waiting'||initial==='done'?initial:'open');
+  const [stage, setStage] = useState<StageFilter>('all');
+  const sync = useIcmReceiver(desk, !!open || !!desk.look.person);
+  const [info, toggle] = useState(false);
+  const [hiddenMessage, hide] = useState('');
+  const connectionButton = useRef<HTMLButtonElement>(null);
+  const [more, showMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const current = nav.current?.querySelector<HTMLElement>('[aria-current=page]');
+    if (current && nav.current && nav.current.scrollWidth > nav.current.clientWidth)
+      nav.current.scrollLeft = Math.max(0, current.offsetLeft - nav.current.offsetLeft - 10);
+  }, [tab]);
+  useEffect(() => {
+    if (sync.previewed || !sync.connected && !sync.busy) toggle(false);
+  }, [sync.previewed, sync.connected, sync.busy]);
+  useEffect(()=>{hide('');},[sync.message]);
+  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[tab]);
+  const reports = useMemo(()=>p ? withArchive(p.doc,sync.snapshots) : sync.snapshots,[p,sync.snapshots]);
+  const work = useMemo(() => p && buildWorklist(p,requiredActions(p,reports,sync.review)),[p,reports,sync.review]);
+  const sales = useMemo(() => p ? pipeline(p,null,TZ) : [], [p]);
   const { setLook } = desk, side = open?.what === 'history' || open?.what === 'reports';
   useEffect(() => { setLook({ side }); }, [setLook, side]);
-  if (!p) return <div className={`respage ${c.page}`}><section className="hero"><div className="title"><div className="eyebrow">Private to you</div><h1>Production</h1></div></section>
+  if (!p || !work) return <div className={`respage ${c.page}`}><section className="hero"><div className="title"><div className="eyebrow">Private to you</div><h1>Production</h1></div></section>
     <div className={`panel ${c.blank}`} role="status">{desk.state === 'loading' ? 'Loading your saved work\u2026' : <><b>Could not load Production.</b><p>Nothing was changed. Your sales and saved work are where you left them.</p><button className="btn primary" onClick={() => void desk.refresh()}>Try again</button></>}</div></div>;
   const pm = prodMonth(desk.now, TZ), current = `${pm.y}-${String(pm.m).padStart(2, '0')}`, all = [...new Set([current, ...p.closes.flatMap(x => x.insureds.map(i => assignedMonth(i, TZ)))])].sort().reverse(), month = month0 ?? current;
-  const icm = icm0 && p.months.includes(icm0) ? icm0 : p.months[0] ?? null, { filter } = desk.look, last = desk.data!.history[0];
-  const tabs = [['todo', 'Needs you', p.todo.length], ['waiting', 'Waiting', p.waiting.length], ['checks', 'To confirm', p.checks.length], ['done', 'Closed', p.done.length]] as const;
+  const icm = icm0 ?? p.months[0] ?? null, last = desk.data!.history[0];
+  const jump = (filter: StageFilter) => { setStage(filter); go('sales'); };
+  const openPerson = (person: string, item:string|null=null) => desk.setLook({person,item});
+  const reconcile = () => go('checks');
+  const subset = sales.filter(r=>r.month===month);
+  const view = {p,month,months:all,change:setMonth,jump};
+  const tracker = { ...view,sales,previews:reports,open:openPerson,checks:work.checks,match:reconcile };
+  const visibleRows = liveCredits(p.doc).filter(x=>x.month===icm).reverse();
+  const receiver = { disabled:sync.disabled, review:sync.review, saved:sync.saved, save:sync.save };
+  const status = desk.busy ? 'Saving…' : desk.note || (last ? 'Saved '+at(last.at,p.today) : 'No saved changes yet');
+  const summaries = sync.snapshots.history?.length ?? 0;
+  const connectionOpen = info || sync.busy || (!!sync.message && !sync.previewed && hiddenMessage !== sync.message) || !!desk.note;
+  const closeConnection = () => {
+    hide(sync.message); toggle(false);
+    connectionButton.current?.focus();
+  };
   const close = () => setOpen(null), show = (r: Row) => (r.insuredId ? desk.setLook({ person: r.insuredId, item: r.item?.id ?? null }) : setOpen({ what: 'editItem', id: r.item!.id }));
   const quick = async (x: Command) => { const r = await desk.save(x); if (r.ok) say(r.says); else if (!r.gone) say(r.error, 'warn'); };
   return <div className={`respage ${c.page}`}>
-    <section className="hero">
-      <div className="title">{desk.from && <button className={`linkish ${c.back}`} onClick={desk.back}>{'\u2039'} Back to {desk.from === 'home' ? 'Home' : 'Today'}</button>}
-        <div className="eyebrow">Private to you {'\u00b7'} pilot</div><h1>Production</h1></div>
-      <div className={c.tools}>
-        <span className={c.saved} role="status">{desk.busy ? 'Saving\u2026' : desk.note ? <span className={c.amber}>{desk.note}</span> : last ? `Saved ${at(last.at, p.today)}` : 'Nothing saved yet'}</span>
-        <button className="btn" onClick={() => void desk.refresh()}>Refresh</button><button className="btn" onClick={() => setOpen({ what: 'history' })}>History</button><button className="btn" onClick={() => setOpen({ what: 'item' })}>Track something</button><button className="btn primary" onClick={() => setOpen({ what: 'icm' })}>Update ICM</button></div>
-    </section>
-
-    <div className={c.money}>
-      <Submitted p={p} month={month} months={all} onMonth={setMonth} />
-      <Icm p={p} month={icm} onMonth={setIcm} onRow={() => setOpen({ what: 'row' })} onReports={() => setOpen({ what: 'reports' })} onUpdate={() => setOpen({ what: 'icm' })} />
+    {sync.input}
+    <div className={s.wrap}>
+      {desk.from && <button className={'linkish '+c.back} onClick={desk.back}>‹ Back to {desk.from==='home'?'Home':'Today'}</button>}
+      <div className={s.toolbar}>
+        <nav ref={nav} aria-label="Production views" className={'subtabs '+s.nav}>{sections.map(([id,name])=>
+          <button key={id} aria-current={tab===id?'page':undefined} className={tab===id?'on':''}
+            onClick={()=>{ if(id==='sales')setStage('all');go(id); }}>{name}{id==='checks' && p.checks.length>0?' · '+p.checks.length+' to confirm':''}</button>)}
+        </nav>
+        <div className={s.tools} onKeyDown={e=>{if(more && e.key==='Escape'){showMore(false);moreButton.current?.focus();}}}>
+          <button className={'btn sm '+s.moreTools} ref={moreButton} aria-expanded={more}
+            onClick={()=>showMore(!more)}>Tools {more?'⌃':'⌄'}</button>
+          <div className={s.extraTools} data-open={more}>
+          <button className="btn sm" title={status} onClick={()=>setOpen({what:'history'})}>History</button>
+          <button className="btn sm" onClick={()=>void desk.refresh()} disabled={desk.busy} aria-label="Refresh saved work" title="Refresh saved work">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+          </button>
+          </div>
+          {sync.enabled && <button ref={connectionButton} className={'btn sm '+(sync.connected?s.connected:s.connect)} onClick={()=>{
+            if(sync.connected){hide(sync.message);toggle(!connectionOpen);}else {toggle(true);sync.connect();}
+          }} disabled={!sync.connected && sync.disabled} aria-expanded={connectionOpen}>
+            {sync.connected?<><i/> Assistant{sync.previewed?' · Preview':''} {connectionOpen?'⌃':'⌄'}</>:sync.busy?'Connecting…':'Connect Dispatch Assistant'}</button>}
+        </div>
+      </div>
+      {sync.previewed && !connectionOpen && <div className={s.previewSummary} role="status">
+        {summaries ? plural(summaries,'weekly report') : 'Report preview'} · Temporary · Up to 1 hour
+      </div>}
+      {connectionOpen &&
+        <div className={s.connection} role="status"><span>{desk.note || (sync.busy?'Checking ICM…':sync.message || status)}
+          {sync.connected && (summaries>0 || sync.review) && <small>{summaries>0 && plural(summaries,'weekly report')+' · '}Previews clear on disconnect or after one hour.</small>}</span>
+          {sync.connected && <button className="btn sm" onClick={()=>{sync.stop();closeConnection();}}>Disconnect</button>}
+          {!desk.note && !sync.busy && <button className="linkish" onClick={closeConnection}>Hide</button>}</div>}
+      {tab==='overview' && <>
+        <div className={s.overview}>
+          <Worklist p={p} {...work} bucket={bucket} choose={choose} onTask={show} onClosed={i=>i.insuredId&&openPerson(i.insuredId,i.id)}
+            track={kind=>setOpen({what:'item',kind})} reconcile={reconcile} reviews={work.checks}/>
+          <Progress {...view} dates={monthDays(month)} sales={subset} mtd={()=>{setIcm(month);go('mtd');}} />
+        </div>
+        <Tracker {...tracker} compact filter="all"/>
+      </>}
+      {tab==='sales' && <Tracker {...tracker} filter={stage}/>}
     </div>
-    <p className={c.clocks}>Dispatch and ICM run on different calendars, so these two are not subtracted from each other. Nothing here is estimated.</p>
-
-    <section className={`panel ${c.block}`} aria-label="Production queue">
-      <div className={c.tabs} role="group" aria-label="Show">{tabs.map(([id, label, n]) => <button key={id} aria-pressed={filter === id} className={filter === id ? c.on : ''} onClick={() => desk.setLook({ filter: id })}>{label} <b>{n}</b></button>)}</div>
-      {(filter === 'todo' || filter === 'sales') && (p.todo.length ? <Rows rows={p.todo} p={p} onOpen={show} /> : <p className={c.none}>Nothing needs you in what you entered. Dispatch does not read AWS, MODs or ICM for you yet.</p>)}
-      {filter === 'todo' && p.waiting.some(r => r.warn) && <><h3 className={c.group}>Waiting, with a date close</h3><Rows rows={p.waiting.filter(r => r.warn)} p={p} onOpen={show} /></>}
-      {filter === 'waiting' && (p.waiting.length ? <Rows rows={p.waiting} p={p} onOpen={show} /> : <p className={c.none}>Nothing is waiting on an answer.</p>)}
-      {filter === 'checks' && (p.checks.length ? <ul className={c.checks}>{p.checks.map(k => <CheckRow key={k.key} k={k} p={p} busy={desk.busy} onDo={x => void quick(x)} onOpen={setOpen} onPerson={id => desk.setLook({ person: id, item: null })} />)}</ul> : <p className={c.none}>Every sale, policy and ICM row is matched.</p>)}
-      {filter === 'done' && (p.done.length ? <ol className={c.rows}>{p.done.map(i => <li key={i.id}><button className={c.row} onClick={() => i.insuredId && desk.setLook({ person: i.insuredId, item: i.id })}><span className={`${c.pill} ${c.closed}`}>Closed</span>
-        <span className={c.who}><b>{(i.insuredId && (p.people.get(i.insuredId)?.name ?? p.doc.labels[i.insuredId]?.name)) || i.who}</b><small>{KINDS[i.kind].label} {i.ref}</small></span><span className={c.what}>{i.answer!.proof}</span><span className={c.due}>{dayText(i.answer!.day)}</span><span className={c.chev} aria-hidden>{'\u203a'}</span></button></li>)}</ol> : <p className={c.none}>Nothing closed yet.</p>)}
-    </section>
-
-    <Sales p={p} month={month} desk={desk} />
-
-    {desk.look.person && <CasePanel key={desk.look.person} desk={desk} id={desk.look.person} say={say} />}
+    {tab==='weekly' && <IcmComparison data={reports} temporary={sync.snapshots} pilot={p} disabled={sync.disabled} open={openPerson} clear={sync.clearReview} />}
+    {tab==='mtd' && <>
+      <div className={c.money}>
+        <Submitted p={p} month={month} months={all} onMonth={setMonth}/>
+        <Icm p={p} month={icm} onMonth={setIcm} onRow={()=>setOpen({what:'row'})} onReports={()=>setOpen({what:'reports'})} onUpdate={()=>setOpen({what:'icm'})}/>
+      </div>
+      <p className={c.clocks}>Dispatch groups sales by assigned production month. ICM uses the month printed on the report. Check policy rows before comparing the totals.</p>
+      <NtgTrend doc={p.doc} month={icm} choose={setIcm}/>
+      {icm && <section className={'panel '+s.ledger}>
+        <div className={s.head}><div><h2>ICM production rows</h2><div className={s.muted}>{monthText(icm)} · Saved signed rows by run date</div></div>
+          <button className="btn sm" onClick={()=>setOpen({what:'reports'})}>Report history</button></div>
+        <div className={s.ledgerLabels}><span>Run</span><span>Insured / policy</span><span>Gross</span><span>Net</span></div>
+        {visibleRows.map(x=>{
+          const policy=x.policyId?p.doc.policies[x.policyId]:null, id=policy?.insuredId;
+          const who=id && (p.people.get(id)?.name || p.doc.labels[id]?.name);
+          return <button className={s.ledgerLine} key={x.id} onClick={()=>id&&who?openPerson(id):reconcile()}>
+            <span>{dayText(x.run)}</span><span><b>{who||'Confirm match'}</b><small>{[policy?.number,x.ref].filter(Boolean).join(' · ')}</small></span>
+            <span>{usd(x.gross,true)}</span><b className={x.net<0?s.red:''}>{usd(x.net,true)}</b></button>;
+        })}
+        {!visibleRows.length && <div className={s.empty}>No policy rows saved for this month.</div>}
+        <div className={s.note}>A row explains part of the report. It never adds to the official MTD total a second time.</div>
+      </section>}
+    </>}
+    {tab==='checks' && <>
+      <section className={'panel '+c.block} aria-label="To confirm">
+        <header className={c.ph}><h2>To confirm <small>{p.checks.length}</small></h2>
+          <button className="btn sm" onClick={()=>setOpen({what:'policy'})}>Add policy</button></header>
+        {p.checks.length ? <ul className={c.checks}>{p.checks.map(k=><CheckRow key={k.key} k={k} p={p} busy={desk.busy}
+          onDo={x=>void quick(x)} onOpen={setOpen} onPerson={openPerson} />)}</ul> :
+          <p className={c.none}>No unmatched records in saved work.</p>}
+      </section>
+      <ReportChecks key={sync.version} rows={work.checks} disabled={sync.disabled} open={openPerson} onTask={show}
+        onTrack={()=>setOpen({what:'item'})} onReports={m=>{setIcm(m);setOpen({what:'reports'});}}/>
+      <ProductionBridge {...receiver} key={'matches'+sync.version} policies/>
+    </>}
+    {tab==='statements' && <ProductionBridge {...receiver} key={'pay'+sync.version}/>}
+    {desk.look.person && <CasePanel data={reports} key={desk.look.person} desk={desk} id={desk.look.person} say={say} />}
     {open?.what === 'icm' && <UpdateIcm desk={desk} month={icm} onClose={close} say={say} />}
     {open?.what === 'row' && <AddRow desk={desk} month={icm} onClose={close} say={say} />}
-    {open?.what === 'item' && <AddItem desk={desk} onClose={close} say={say} />}
+    {open?.what === 'item' && <AddItem kind={open.kind} desk={desk} onClose={close} say={say} />}
     {open?.what === 'policy' && <AddPolicy desk={desk} insuredId={null} onClose={close} say={say} />}
     {open?.what === 'link' && <LinkPolicy desk={desk} id={open.id} onClose={close} say={say} />}
     {open?.what === 'editItem' && p.doc.items[open.id] && <EditItem desk={desk} item={p.doc.items[open.id]} onClose={close} say={say} />}
@@ -88,11 +191,11 @@ function Submitted({ p, month, months, onMonth }: { p: Pilot; month: string; mon
     <p className={c.scope}>Production month, {monthDays(month)}. By the month each sale is assigned to.</p>
     <dl className={c.figures}>
       <div><dt>Original ALP</dt><dd>{usd(t.original)}</dd><dd className={c.small}>as sold, never reduced</dd></div>
-      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{off ? `${usd(t.countable - t.original)} from ${off}` : 'no No prod this month'}</dd></div>
+      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{off ? `${usd(t.countable - t.original)} from ${off}` : 'No exclusions this month'}</dd></div>
     </dl>
     <p className={c.foot}>{plural(t.closes, 'close')} {'\u00b7'} {plural(t.insureds, 'person', 'people')} insured {'\u00b7'} Standard {usd(t.standard)} {'\u00b7'} Trial {usd(t.trial)}</p>
     {t.copies.rows > 0 && <p className={`${c.foot} ${c.amber}`}>{usd(t.copies.original)} is not in these totals, because Dispatch has {t.copies.rows === 1 ? 'a sale' : 'sales'} saved twice. Home still counts {t.copies.rows === 1 ? 'it' : 'them'} until you fix Results.</p>}
-    {t.again.rows > 0 && <p className={`${c.foot} ${c.amber}`}>{usd(t.again.original)} of this may be the same sale entered twice. See To confirm.</p>}
+    {t.again.rows > 0 && <p className={`${c.foot} ${c.amber}`}>{usd(t.again.original)} of this may be the same sale entered twice. See Reconcile.</p>}
   </section>;
 }
 
@@ -101,11 +204,11 @@ function Icm({ p, month, onMonth, onRow, onReports, onUpdate }: { p: Pilot; mont
   if (!month) return <section className={`panel ${c.total}`} aria-label="Posted in ICM"><header><h2>Posted in ICM</h2></header><p className={c.scope}>No report entered yet. That is not the same as zero.</p><div><button className="btn primary" onClick={onUpdate}>Enter the first ICM report</button></div></section>;
   const { view: v, net: e } = icmPanel(p, month), cell = (label: string, f: Figure | null) => <div><dt>{label}</dt><dd>{f ? usd(f.value) : <span className={c.missing}>Not entered</span>}</dd><dd className={c.small}>{f ? <><Change f={f} />{f.asOf !== v.asOf && <> {'\u00b7'} as of {dayText(f.asOf)}</>}</> : 'not the same as zero'}</dd></div>;
   return <section className={`panel ${c.total}`} aria-label="Posted in ICM">
-    <header><h2>Posted in ICM</h2><select aria-label="ICM month" value={month} onChange={x => onMonth(x.target.value)}>{p.months.map(m => <option key={m} value={m}>{monthText(m)}</option>)}</select></header>
-    <p className={c.scope}>{v.asOf ? `ICM month to date, as of the ${dayTextY(v.asOf)} report. You typed these in.` : 'Rows saved, but no report entered for this month.'}</p>
+    <header><h2>Posted in ICM</h2><select aria-label="ICM month" value={month} onChange={x => onMonth(x.target.value)}>{!p.months.includes(month) && <option value={month}>{monthText(month)}</option>}{p.months.map(m => <option key={m} value={m}>{monthText(m)}</option>)}</select></header>
+    <p className={c.scope}>{v.asOf ? `ICM month to date, as of the ${dayTextY(v.asOf)} report. ${v.reports[0]?.id.startsWith('icm-mtd-') ? 'Synced with Dispatch Assistant.' : 'Entered manually.'}` : 'No MTD report entered for this month.'}</p>
     <dl className={c.figures}>{cell('Gross', v.gross)}{cell('Net', v.net)}</dl>
-    <p className={c.foot}>{e && e.rows > 0 ? <>Net by row: {usd(e.matched)} on policies{e.held !== 0 && <>, <b className={c.amber}>{usd(e.held)} held</b></>}, {usd(e.rest)} with no row{e.later > 0 && `. ${plural(e.later, 'row')} dated after this report`}</> : 'No ICM rows saved for this report yet.'}</p>
-    <div className={c.links}><button className="linkish" onClick={onRow}>Add an ICM row</button><button className="linkish" onClick={onReports}>All reports for {monthText(month)} ({v.reports.length})</button></div>
+    <p className={c.foot}>{e && e.rows > 0 ? <>Net by row · {usd(e.matched)} on policies{e.held !== 0 && <>, <b className={c.amber}>{usd(e.held)} held</b></>}, {usd(e.rest)} with no row{e.later > 0 && `. ${plural(e.later, 'row')} dated after this report`}</> : 'No ICM rows saved for this report yet.'}</p>
+    <div className={c.links}><button className="btn primary sm" onClick={onUpdate}>{v.asOf ? 'Update ICM' : p.months.length ? 'Enter ICM report' : 'Enter the first ICM report'}</button><button className="linkish" onClick={onRow}>Add an ICM row</button><button className="linkish" onClick={onReports}>All reports for {monthText(month)} ({v.reports.length})</button></div>
   </section>;
 }
 
@@ -122,22 +225,6 @@ function Reports({ desk, month, onClose, say }: { desk: PilotDesk; month: string
 
 // ---------- Queue ----------
 
-function Rows({ rows, p, onOpen }: { rows: Row[]; p: Pilot; onOpen: (r: Row) => void }) {
-  return <ol className={c.rows}>{rows.map(r => <li key={r.key}><button className={c.row} onClick={() => onOpen(r)}>
-    <Pill u={r.urgency} waiting={r.item?.state === 'waiting' && !(r.warn && r.urgency !== 'later' && r.urgency !== 'none')} />
-    <span className={c.who}><b>{r.name}</b><small>{r.insuredId && !p.people.has(r.insuredId) ? 'On hold until you confirm the match' : policyLine(p, r)}{known(p, r)}</small></span>
-    <span className={c.what}><span className={`${c.kind} ${c[`k_${r.kind}`] ?? ''}`}>{r.title}</span><span>{r.text}</span><small>{r.warn ? <b className={c.amber}>{r.warn}</b> : r.item?.state === 'waiting' && r.item.reply ? `You did your part ${dayText(r.item.reply.day)}: ${r.item.reply.what}` : r.next}</small></span>
-    <span className={`${c.due} ${r.urgency === 'overdue' ? c.down : ''}`}>{dueText(r.due, p.today)}</span><span className={c.chev} aria-hidden>{'\u203a'}</span></button></li>)}</ol>;
-}
-
-/** Only what was saved. A policy the person got later is never assumed to be the one an item is about. */
-function policyLine(p: Pilot, r: Row) {
-  const all = r.insuredId ? policiesOf(p.doc, r.insuredId) : [];
-  return r.policy ? `Policy ${r.policy.number}` : !r.insuredId ? 'Not matched to a sale' : !all.length ? 'No policy number yet' : r.item ? 'Not tied to one policy' : `Policy ${all.map(x => x.number).join(', ')}`;
-}
-/** Where the money stands, next to the open item. Said only when there is something to say. */
-function known(p: Pilot, r: Row) { const s = r.insuredId && r.kind !== 'icm' && p.people.has(r.insuredId) ? statusOf(p, r.insuredId).base : ''; return s && s !== 'Sold in Dispatch' ? ` \u00b7 ${s}` : ''; }
-
 function CheckRow({ k, p, busy, onDo, onOpen, onPerson }: { k: Check; p: Pilot; busy: boolean; onDo: (x: Command) => void; onOpen: (o: Open) => void; onPerson: (id: string) => void }) {
   const f = k.fix, [pick, setPick] = useState('');
   return <li><b>{k.title}</b><p>{k.text}</p><div className={c.fix}>
@@ -152,28 +239,6 @@ function CheckRow({ k, p, busy, onDo, onOpen, onPerson }: { k: Check; p: Pilot; 
 }
 
 // ---------- Sales ----------
-
-const HELD: Partial<Record<NonNullable<Insured['hold']>, string>> = { copies: 'Saved twice', renamed: 'Name changed, confirm' };
-function Sales({ p, month, desk }: { p: Pilot; month: string; desk: PilotDesk }) {
-  const [all, setAll] = useState(false), [q, setQ] = useState(''), hit = (x: Close) => !q.trim() || x.insureds.some(i => i.name.toLowerCase().includes(q.trim().toLowerCase()) || Object.values(p.doc.policies).some(y => y.insuredId === i.id && i.id && y.number.includes(q.trim())));
-  // each person is listed in the month they are assigned to, so this list always adds up to Submitted in Dispatch
-  const wide = all || !!q.trim(), list = salesIn(p.closes, wide ? null : month, TZ).filter(hit), t = submitted(p.closes, month, TZ);
-  return <section className={`panel ${c.block}`} aria-label="Sales">
-    <header className={c.ph}><h2>Sales {!wide && <small>{monthText(month)} production</small>}</h2><input type="search" aria-label="Find a client or policy" placeholder="Find a client or policy" value={q} onChange={e => setQ(e.target.value)} /><label className={c.tick}><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> All months</label></header>
-    {list.length ? <div className={c.scroll}><table className={`${c.table} ${c.sales}`}><thead><tr><th>Sold</th><th>Client</th><th className={c.hide}>From</th><th className={c.n}>Original</th><th className={c.n}>Counts</th><th className={`${c.n} ${c.hide}`}>ICM net by row</th><th>Status</th></tr></thead>
-      {list.map(x => <tbody key={x.key}>{x.insureds.map((i, n) => { const rows = i.id ? personCredit(p.doc, i.id) : [], open = () => i.id && desk.setLook({ person: i.id, item: null });
-        const m = assignedMonth(i, TZ);
-        return <tr key={`${i.spot}|${n}`} onClick={open} className={`${i.id ? c.click : ''} ${i.counted ? '' : c.extra}`}><td className={c.sold}>{n === 0 && dayText(x.day)}{m !== assignedMonth({ at: i.at, month: null, countsAt: null }, TZ) ? <small>counts in {monthText(m)}</small> : wide && m !== month && <small>{monthText(m)}</small>}</td>
-          <td>{i.id ? <button className={c.name}>{i.name}</button> : <b>{i.name}</b>}<small>{i.spouse ? 'Spouse, same close' : x.people > 1 ? 'More than one person, one close' : i.type}{(i.spouse || x.people > 1) && ` \u00b7 ${i.type}`}</small></td>
-          <td className={c.hide}>{n === 0 && x.from}</td><td className={c.n}>{i.counted ? usd(i.original) : <s>{usd(i.original)}</s>}</td><td className={c.n}>{!i.counted ? <><b>$0</b><small>not counted here</small></> : offWhy(i) ? <><b>{usd(i.countable)}</b><small>{offWhy(i)}</small></> : usd(i.countable)}</td>
-          <td className={`${c.n} ${c.hide}`}>{rows.length ? rows.map(r => <div key={r.month}>{usd(r.net)}<small>{monthText(r.month)}</small></div>) : <span className={c.quiet}>No row</span>}</td>
-          <td>{i.id ? <Status p={p} id={i.id} /> : <span className={`${c.status} ${c.t_warn}`}>{HELD[i.hold!] ?? 'Confirm first'}</span>}{i.again && <small className={c.amber}>Looks entered twice</small>}</td></tr>; })}</tbody>)}
-      {!wide && <tfoot><tr><td></td><td><b>Total</b></td><td className={c.hide}></td><td className={c.n}><b>{usd(t.original)}</b></td><td className={c.n}><b>{usd(t.countable)}</b></td><td className={c.hide}></td><td></td></tr></tfoot>}</table></div>
-      : <p className={c.none}>{q.trim() ? 'No sale matches that.' : `No sales assigned to ${monthText(month)}.`}</p>}
-  </section>;
-}
-
-// ---------- History and backup ----------
 
 function History({ desk, onClose, say }: { desk: PilotDesk; onClose: () => void; say: Say }) {
   const p = desk.pilot!, rev = desk.data!.revision, [ask, setAsk] = useState<number | null>(null), [error, setError] = useState<string | null>(null), [file, setFile] = useState<{ name: string; backup: Backup; on: number } | null>(null), turn = useRef(0);
