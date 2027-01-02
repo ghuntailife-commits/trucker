@@ -1,0 +1,211 @@
+/* The surrounding app supplies the title, navigation, typography and themes. */
+.wrap { container-type:inline-size; margin:0 28px 16px; padding-top:18px; font-variant-numeric:tabular-nums; }
+.toolbar,.head,.tools,.tabs,.controls,.connection,.barHead,.reconcile {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.head,.barHead,.reconcile,.toolbar,.connection {justify-content:space-between}
+.toolbar {margin-bottom:16px;row-gap:12px}
+.wrap .nav {padding:0;flex-wrap:wrap;overflow:visible}
+.wrap .nav button {font-size:13px;padding:7px 13px}
+.tools {gap:6px}
+.tools button {display:inline-flex;align-items:center;gap:7px;min-height:32px;background:var(--panel)}
+.tools .connected {color:var(--green-ink)}
+.connected i,.legend i {display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green)}
+.connection {background:var(--cur);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:13px}
+.connection span {flex:1 1 270px}
+.connection small {display:block;margin-top:3px}
+.overview {display:grid;grid-template-columns:minmax(0,1.95fr) minmax(342px,1fr);gap:15px;margin-bottom:15px;align-items:start}
+.queue,.progress,.tracker,.ledger {overflow:hidden;min-width:0;container-type:inline-size;font-size:13.5px;font-variant-numeric:tabular-nums}
+.queue,.progress {display:flex;flex-direction:column}
+.head {padding:16px 19px 14px}
+.head h2 {margin:0;font:600 23px/1.14 var(--serif);letter-spacing:-.015em}
+.head select,.find input,.controls input {font-size:13px;padding:6px 9px;color:var(--text);background:var(--panel);width:auto;max-width:100%;min-width:0}
+.head select {padding-right:6px}
+.head>div:first-child .muted {margin-top:5px}
+.find {padding:9px 18px;background:var(--panel2);border-bottom:1px solid var(--line2)}
+.find input {width:100%}
+.muted,.note,.empty,.task small,.sale small,.ledgerLine small,.barHead,.numbers small,.numbers span {font-size:12.5px;color:var(--muted);font-weight:400}
+.muted strong,.task b,.sale b,.reconcile b,.ledgerLine b {font-weight:600}
+.tabs {gap:6px 20px;padding:0 19px;border-bottom:1px solid var(--line)}
+.tabs button,.task,.sale,.legend button,.numbers button,.ledgerLine,.reconcile {border:0;background:none;text-align:left;color:inherit;min-width:0}
+.tabs button {display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:500;padding:5px 0 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-pressed=true] {color:var(--link);border-color:currentColor}
+.tabs b {font-size:11.5px;min-width:18px;text-align:center;font-weight:600;border-radius:5px;background:var(--panel2);padding:1px 4px}
+.tabs button[aria-pressed=true] b {background:var(--cur)}
+.task,.sale,.columnHead,.ledgerLine,.ledgerLabels {display:grid;width:100%;align-items:center;gap:12px;padding:11px 19px;border-bottom:1px solid var(--line2);overflow-wrap:anywhere}
+.task {grid-template-columns:minmax(118px,1fr) minmax(0,2.1fr) minmax(94px,.83fr) 9px;line-height:1.35;min-height:63px}
+.task small,.sale small,.ledgerLine small {display:block;margin-top:3px;line-height:1.35}
+.task .need {font-size:13px;font-weight:500}
+.need small {font-size:12px}
+.task .mod,.task .note,.task .other {font-size:12px;font-weight:500;background:none;padding:0;border:0}
+.task .note {color:var(--blue)}
+.task .mod {color:var(--violet)}
+.when {text-align:right;font-size:12.5px;font-weight:600}
+.when small {font-size:12px}
+.arrow {font-size:20px;line-height:1;color:var(--faint)}
+.reconcile {width:100%;padding:12px 19px;font-size:12.5px;background:var(--panel2);color:var(--muted);margin-top:auto;border-top:1px solid var(--line2)}
+.reconcile b {color:var(--link)}
+.empty,.evidence,.note,.more {padding:12px 19px;background:var(--panel2)}
+.evidence {font-size:13px}
+.more,.empty {text-align:center;background:var(--panel)}
+.empty {padding-block:36px}
+.progress .head {padding-bottom:11px}
+.progress .head h2 {font-size:21px}
+.progress .head select {font-size:12.5px}
+.numbers {display:grid;grid-template-columns:1fr 1fr;margin-inline:12px;gap:4px}
+.numbers button {padding:5px 7px;border-radius:7px;line-height:1.35}
+.numbers strong {display:block;font:600 clamp(24px,7.8cqw,33px)/1.25 var(--serif);font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.02em;overflow-wrap:anywhere;margin:2px 0}
+.numbers small {font-size:11.5px;display:block}
+.numbers button+button strong {color:var(--green-ink)}
+.barHead {border-top:1px solid var(--line);margin:13px 19px 9px;padding-top:15px}
+.barHead b {color:var(--text);font-weight:600}
+.bar {margin:0 19px;display:flex;height:9px;border-radius:4px;overflow:hidden;gap:2px;background:var(--line2)}
+.legend {margin:8px 10px 12px}
+.legend button {display:flex;width:100%;align-items:center;padding:7px 9px;gap:10px;font-size:13px;border-radius:6px}
+.legend b {margin-left:auto;font-weight:600}
+.legend span {font-size:16px;color:var(--faint);line-height:1}
+.legend .aws,.bar .aws {background:#9aabca}
+.legend .cleared,.bar .cleared {background:#707ab2}
+.legend .sga,.bar .sga {background:#3862aa}
+.legend .uploaded,.bar .uploaded {background:#378c9b}
+.legend .posted,.bar .posted {background:#318356}
+.sale,.columnHead {grid-template-columns:minmax(130px,1.43fr) .75fr repeat(4,minmax(75px,.86fr)) 1fr minmax(156px,1.95fr) 9px;gap:9px}
+.columnHead,.ledgerLabels {background:var(--panel2);color:var(--muted);font-size:12px;font-weight:500;padding-block:9px;border-block:1px solid var(--line)}
+.sale {font-size:13px;padding-block:12px}
+.sale small {font-size:12px}
+.mark {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;white-space:nowrap}
+.mark i {display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-size:10px;font-weight:700;font-style:normal;background:var(--green-soft);color:var(--green-ink)}
+.amount,.net {font-weight:500;font-size:13.5px}
+.identity b {font-size:13.5px}
+.phone {display:none}
+.note {font-size:12px}
+.controls input {width:175px}
+.ledger {margin:0 28px 18px}
+.ledgerLine,.ledgerLabels {grid-template-columns:1fr 3fr 1fr 1fr}
+.ledgerLine>*:nth-last-child(-n+2),.ledgerLabels>*:nth-last-child(-n+2){text-align:right}
+.red {color:var(--red)}
+.amber {color:var(--amber)}
+.green {color:var(--green-ink)}
+.task:hover,.sale:hover,.numbers button:hover,.ledgerLine:hover,.legend button:hover {background:var(--panel2)}
+.reconcile:hover {background:var(--cur)}
+.tabs button:hover {color:var(--link)}
+@container (max-width:960px){
+ .overview {grid-template-columns:1fr}
+ .progress {display:grid;grid-template-columns:1fr 1fr}
+ .progress .head,.progress .reconcile {grid-column:1/-1}
+ .numbers {grid-row:2/5;align-content:center}
+ .legend {grid-column:2;display:flex;flex-wrap:wrap}
+ .legend button {width:50%;flex:1 0 130px}
+ .barHead {border:none;margin-top:0;padding-top:0}
+ .columnHead {display:none}
+ .sale {grid-template-columns:repeat(4,1fr);gap:10px;border-top:1px solid var(--line)}
+ .identity {grid-column:1/3}
+ .amount,.net {text-align:right}
+ .sale .arrow {display:none}
+ .phone {display:block;font-size:11px;color:var(--muted);font-weight:400}
+ .result {grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
+ .mark {display:block;white-space:normal}
+ .mark i {display:none}
+}
+@container (max-width:630px){
+ .wrap .nav {gap:6px}
+ .wrap .nav button{padding:6px 10px;font-size:12.5px}
+ .toolbar {gap:10px}
+ .progress {display:flex}
+ .progress .head, .progress .reconcile {grid-column:auto}
+ .legend {display:block}
+ .legend button {width:100%}
+ .barHead {padding-top:12px;margin-top:10px;border-top:1px solid var(--line)}
+ .head {padding:14px}
+ .head h2 {font-size:21px}
+ .task {grid-template-columns:1fr auto 7px;gap:6px 8px;padding:12px 14px}
+ .task>span:first-child small {display:inline;margin-left:7px}
+ .task>span:nth-child(2){grid-row:2;grid-column:1/-1}
+ .task .when small{display:none}
+ .when {grid-column:2;grid-row:1}
+ .tabs {padding:0 14px;gap:0 12px}
+ .tabs button {font-size:12px;padding-bottom:8px}
+ .tabs b {font-size:11px;min-width:13px}
+ .reconcile {padding:11px 14px}
+ .sale {padding:12px 14px;gap:9px 5px}
+ .controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .controls input,.controls select {width:100%;font-size:12px;padding:7px}
+ .ledgerLine,.ledgerLabels {grid-template-columns: .78fr 1.4fr 1fr 1fr;gap:5px;font-size:12px;padding-inline:10px}
+ .ledgerLine small {font-size:11px}
+}
+@media(max-width:760px){.wrap,.ledger {margin-inline:16px}.wrap {padding-top:12px}}
+.history {padding:12px 14px;margin-block:14px;border:1px solid var(--line);border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+.history summary {font-weight:600;color:var(--link);cursor:pointer}
+.history ol {list-style:none;margin:10px 0 0;padding:0}
+.history li {display:grid;grid-template-columns:106px auto;gap:12px;padding:6px 0}
+.history li time,.history small {display:block;color:var(--muted);font-size:12px}
+.history li div {position:relative;padding-left:16px}
+.history li div:before {content:'';position:absolute;width:7px;height:7px;background:var(--green);border-radius:50%;left:0;top:6px}
+.history li:not(:last-child) div:after {content:'';width:1px;background:var(--line);position:absolute;top:15px;bottom:-17px;left:3px}
+.preview {padding:12px;border-radius:6px;background:var(--panel2);margin-top:10px}
+.preview small {margin-top:10px}
+@container (min-width:631px) and (max-width:770px) {.tabs{column-gap:12px}.tabs button{font-size:12px}}
+@media(max-width:540px){.history li{grid-template-columns:80px auto;gap:4px}}
+.legend em {margin-left:auto;color:var(--muted);font-style:normal;font-size:12.5px}
+.legend b {margin-left:2px;min-width:22px;text-align:right}
+.split {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 19px 8px}
+.split button {border:1px solid var(--line);border-radius:8px;padding:11px 14px;font-size:13px;background:var(--panel);color:var(--muted);text-align:left;overflow-wrap:anywhere}
+.split button[aria-pressed=true],.split button:hover {background:var(--cur);border-color:var(--accent);color:var(--text)}
+.split strong {display:block;font:600 25px/1.3 var(--serif);font-variant-numeric:lining-nums tabular-nums;color:var(--text)}
+.explain {margin:0 19px 14px;color:var(--muted);font-size:12px}
+@container (max-width:790px){
+ .split {grid-template-columns:repeat(2,minmax(0,1fr));margin-inline:14px}
+ .split button {display:flex;flex-direction:column;justify-content:space-between;padding:9px 10px;font-size:12px}
+ .split strong {font-size:22px}
+ .explain {margin-inline:14px}
+}
+@container (min-width:631px) and (max-width:960px){.legend button{flex-basis:100%}.legend .aws{flex-shrink:0}}
+.stageNote {grid-column:1/-1;padding:0 19px 12px;color:var(--muted);font-size:12px;line-height:1.4}
+@container (max-width:480px) {
+ .queue .head {display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .queue .head h2 {font-size:20px}
+ .queue .head button {font-size:13px;min-height:40px;padding-inline:8px}
+ .queue .head .muted {font-size:13px}
+ .legend em {font-size:12px}
+}
+
+/* Keep the current task high on short screens. */
+.tools .connect {color:var(--link);border-color:var(--bar)}
+.tools .moreTools {display:none}
+.extraTools,.periods {display:flex;align-items:center;gap:6px}
+.periods {flex-wrap:wrap}
+.periods button[aria-pressed=true] {color:var(--link);background:var(--cur);border-color:var(--bar)}
+.previewSummary {font-size:13px;color:var(--muted);line-height:1.4;margin:-6px 0 12px}
+.trend,.trendHeaders {display:grid;width:100%;grid-template-columns:1.4fr 1fr 1fr .9fr 2fr;gap:14px;text-align:right;align-items:center;font-size:13px;line-height:1.4;padding:10px 19px;color:inherit;background:none;border:none;border-top:1px solid var(--line2);overflow-wrap:anywhere}
+.trendHeaders {background:var(--panel2);color:var(--muted)}
+.trend small {display:block;color:var(--muted);font-size:12px}
+.trend>:first-child,.trendHeaders>:first-child {text-align:left;font-weight:500}
+button.trend:hover {background:var(--panel2)}
+.trendBar {width:100%;height:8px;border-radius:4px;background:var(--line2);overflow:hidden}
+.trendBar i {display:block;height:100%;border-radius:4px}
+.mobileStage {display:none}
+.sale {padding-block:9px}
+.wrap .sale small,.wrap .note,.wrap .stageNote,.wrap .numbers small,.wrap .explain,.wrap .mark,.wrap .muted,.wrap .columnHead,.wrap .reconcile {font-size:13px}
+@container (max-width:960px) {
+ .sale>.mark,.sale>[data-stage] {display:none}
+ .sale .mobileStage {display:block;font-size:13px;color:var(--muted);grid-column:1/-1}
+ .sale {row-gap:4px}
+ .sale .phone {font-size:12px}
+ .sale .result small {margin:0}
+}
+@container (max-width:720px) {
+ .toolbar {gap:6px;margin-bottom:12px}
+ .wrap .nav {width:100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;position:relative;padding:4px 3px}
+ .wrap .nav button {flex:none;min-height:36px;font-size:13px}
+ .tools {width:100%;justify-content:space-between}
+ .tools .moreTools {display:inline-flex}
+ .tools .extraTools {display:none;order:3;width:100%}
+ .tools .extraTools[data-open=true] {display:flex}
+ .previewSummary {font-size:12px;margin:-4px 0 10px}
+ .tools button {min-height:36px}
+ .connection {padding:10px 12px}
+}
+@container (max-width:600px){
+ .trend,.trendHeaders {grid-template-columns:1.2fr 1fr 1fr .85fr;padding:10px 14px;gap:6px;font-size:13px}
+ .trendBar {grid-column:1/-1;height:4px}
+ .trendHeaders span:last-child {display:none}
+ .trend small {font-size:11px}
+}
