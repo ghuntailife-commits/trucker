@@ -156,8 +156,9 @@ export function pagesFor(role: Role): Page[] {
   // POS sits right under Today (George, 2026-12-21)
   // 'pos' shows only for agents with POS turned on (page.tsx checks AgentSetting.pos)
   if (role === 'admin') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc', 'library', 'admin', 'settings', 'status'];
-  // a manager has no list of their own: they start on the Team page and open agents with View as
-  if (role === 'manager') return ['team', 'arc'];
+  // a manager starts on the Team page and opens agents with View as. With POS turned on they work their own policyholders
+  // too, so they also get the pages those calls, texts and appointments land on (George, 2026-12-29: Victor)
+  if (role === 'manager') return ['team', 'pos', 'today', 'phone', 'appts', 'contacts', 'arc'];
   if (role === 'lead') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   if (role === 'agent') return ['home', 'today', 'pos', 'phone', 'appts', 'contacts', 'needs', 'results', 'coach', 'arc'];
   return ['team'];
@@ -171,6 +172,13 @@ export function visibleAgents(viewer: { id: ViewerId; role: Role }, team: TeamSe
   if (viewer.role === 'lead') { const under = new Set(descendants(team.agents, viewer.id).map(a => a.id)); return team.agents.filter(a => a.active && (a.id === viewer.id || under.has(a.id))); }
   return team.agents.filter(a => a.active);
 }
+
+/** A manager's own row in the team settings, made when the admin turns on POS for them (George, 2026-12-29). They stay a
+ *  manager. Without a row they have no lists and see only the Team page. */
+export const managerRow = (p: { agent_id: string; name: string }): AgentSetting => ({ id: p.agent_id, name: p.name, team: 'Direct', role: 'manager',
+  leadId: null, states: [], goal: 10000, quo: false, quoNumber: '', twilio: true, coaching: false, active: true, pos: true });
+/** Only the Team page: a manager who has no POS of their own. */
+export const managerOnlyTeam = (me: AgentSetting | undefined) => !me?.pos;
 
 export interface Viewer { id: ViewerId; name: string; role: Role }
 /** Whom a manager may open: every active agent except the admin. */
@@ -224,7 +232,7 @@ export function agentChanges(before: AgentSetting[], after: AgentSetting[]): str
   const out: string[] = [];
   for (const a of after) {
     const b = before.find(x => x.id === a.id);
-    if (!b) { out.push(`${a.name}: added`); continue; }
+    if (!b) { out.push(a.role === 'manager' ? `${a.name}: POS policyholders page and Dispatch calling on. Still a manager` : `${a.name}: added`); continue; }
     if ((a.leadId ?? null) !== (b.leadId ?? null)) out.push(`${a.name}: now under ${after.find(x => x.id === a.leadId)?.name ?? 'nobody'}`);
     if (a.role !== b.role) out.push(`${a.name}: role ${b.role} to ${a.role}`);
     if (a.goal !== b.goal) out.push(`${a.name}: monthly goal $${b.goal.toLocaleString('en-US')} → $${a.goal.toLocaleString('en-US')}`);

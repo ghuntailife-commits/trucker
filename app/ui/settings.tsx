@@ -6,7 +6,7 @@ import { parseState } from '../../src/contacts/states';
 import { Fragment, useEffect, useState } from 'react';
 import { LIVE, db, people, type Person } from '../../src/live/supabase';
 import type { Team } from '../../src/app-store/useTeam';
-import { agentChanges, checkRules, defaultRules, ruleChanges, RULE_LABEL, type AgentSetting, type RuleSettings, type Role } from '../../src/team/agents';
+import { agentChanges, managerRow, checkRules, defaultRules, ruleChanges, RULE_LABEL, type AgentSetting, type RuleSettings, type Role } from '../../src/team/agents';
 import { Panel } from './charts';
 import { Dialog } from './shared';
 import { LocalNumbersDialog, NumberUsage } from './localNumbers';
@@ -49,6 +49,12 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
   const tab = only ?? tab0;   // George 2026-11-28: tidier Settings
   const [goalText, setGoalText] = useState<Record<string, string>>(() => Object.fromEntries(t.team.agents.map(a => [a.id, String(a.goal)])));
 
+  // managers sign in without a row here until POS is turned on for them (George, 2026-12-29)
+  const [managers, setManagers] = useState<Person[]>([]);
+  useEffect(() => { if (LIVE) people().then(ps => setManagers(ps.filter(p => p.role === 'manager' && p.email))).catch(() => { /* the rest of Settings still works */ }); }, []);
+  const noRow = managers.filter(p => !agents.some(a => a.id === p.agent_id));
+  const addManager = (p: Person) => { const a = managerRow(p); setAgents(xs => [...xs, a]); setGoalText(g => ({ ...g, [a.id]: String(a.goal) })); };
+
   const setA = (id: string, ch: Partial<AgentSetting>) => setAgents(xs => xs.map(a => (a.id === id ? { ...a, ...ch } : a)));
   const setR = <K extends keyof RuleSettings>(k: K, v: RuleSettings[K]) => setRules(r => ({ ...r, [k]: v }));
   const num = (s: string) => Number(String(s).replace(/[$,\s%]/g, ''));
@@ -68,7 +74,7 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
   const fromApproved = ruleChanges(rules);
 
   const save = () => {
-    for (const a of agents) t.setAgent(a.id, a);
+    for (const a of agents) { t.addAgent(a); t.setAgent(a.id, a); }
     t.setRules(rules);
     t.setTeamField({ coachingHour: hour, carrier, textCarrier, autoReminders: rem, twilioNumbers: twNums.trim(), twilioRecord: twRec, twilioNotice: twNotice, twilioTranscribe: twTx, ...(Number(twCap) > 0 ? { twilioDailyCap: Math.round(Number(twCap)) } : {}) });
     setReview(false);
@@ -100,9 +106,9 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
                 {agents.map(a => (
                   <tr key={a.id}>
                     <td><b>{a.name}</b><small className="muted"> · {a.team}</small></td>
-                    <td>{a.role === 'admin' ? <b className="muted">Admin</b> : <select value={a.role} onChange={e => setA(a.id, { role: e.target.value as Role })} aria-label={`${a.name} role`}>
+                    <td>{a.role === 'admin' || a.role === 'manager' ? <b className="muted">{a.role === 'admin' ? 'Admin' : 'Manager'}</b> : <select value={a.role} onChange={e => setA(a.id, { role: e.target.value as Role })} aria-label={`${a.name} role`}>
                       <option value="lead">Team lead: sees their agents</option><option value="agent">Agent: own contacts</option></select>}</td>
-                    <td>{a.role === 'admin' ? <span className="muted">—</span> : <select value={a.leadId ?? ''} onChange={e => setA(a.id, { leadId: e.target.value || null })} aria-label={`Who ${a.name} is under`}>
+                    <td>{a.role === 'admin' || a.role === 'manager' ? <span className="muted">—</span> : <select value={a.leadId ?? ''} onChange={e => setA(a.id, { leadId: e.target.value || null })} aria-label={`Who ${a.name} is under`}>
                       <option value="">Nobody</option>{agents.filter(x => x.id !== a.id && (x.role === 'admin' || x.role === 'lead')).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</td>
                     <td className="states" title={a.states.join(', ')}><button className="linkish stedit" onClick={() => setStatesFor(a.id)} aria-label={`Edit ${a.name}'s licensed states`}>
                       {a.states.map(st => parseState(st)?.abbr ?? st).join(', ') || <span className="muted">Not set</span>} <span className="muted">✎</span></button></td>
@@ -112,6 +118,8 @@ export function SettingsPage({ t, only }: { t: Team; /** inside Admin: just this
                     <td><Toggle on={!!a.pos} label={`POS policyholders for ${a.name}`} onChange={v => setA(a.id, { pos: v })} /></td>
                   </tr>
                 ))}
+                {noRow.map(p => <tr key={p.agent_id}><td><b>{p.name}</b></td><td><b className="muted">Manager</b></td><td colSpan={4} className="muted">Team page and View as</td>
+                  <td><Toggle on={false} label={`POS policyholders for ${p.name}`} onChange={() => addManager(p)} /></td></tr>)}
               </tbody>
             </table>
           </div>

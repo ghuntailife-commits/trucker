@@ -54,7 +54,7 @@ import { loadAgentData, useTeam, type Team } from '../src/app-store/useTeam';
 import { useMyEvents } from '../src/app-store/useMyEvents';
 import { HeadsetDialog } from './ui/headset';
 import { occurrencesBetween } from '../src/calendar/myEvents';
-import { visibleAgents, pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
+import { visibleAgents, managerOnlyTeam, pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
@@ -180,6 +180,16 @@ export default function App() {
   return LIVE ? <LiveGate>{p => <Main person={p} />}</LiveGate> : <Main />;
 }
 
+/** Sign-ups to approve and Add agent, above a manager's Team page. */
+function ManagerTools({ t }: { t: Team }) {
+  const [adding, setAdding] = useState(false);
+  return <>
+    {LIVE && <div className="rgrid" style={{ padding: '12px 0 0' }}><Signups onApproved={a => t.addAgent(a)} /></div>}
+    <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 28px 0' }}><button className="btn sm" onClick={() => setAdding(true)}>Add agent</button></div>
+    {adding && <AddAgentDialog agents={t.team.agents} onClose={() => setAdding(false)} onAdded={a => t.addAgent(a)} />}
+  </>;
+}
+
 function Main({ person }: { person?: Person }) {
   const t = useTeam(person);
   const [theme, setTheme] = useTheme();
@@ -200,8 +210,8 @@ function Main({ person }: { person?: Person }) {
       <TeamPage t={t} now={now} />
     </div>
   );
-  // a manager (George, 2026-12-14: Victor) has no lists of their own: the Team page, and View as to open any agent but George
-  if (person?.role === 'manager' && t.viewer === person.agent_id && !t.me) return (
+  // a manager (George, 2026-12-14: Victor) without POS has no lists of their own: the Team page, and View as to open any agent but George
+  if (person?.role === 'manager' && t.viewer === person.agent_id && managerOnlyTeam(t.me)) return (
     <div className="shell">
       <header className="top">
         <div className="brand"><Mark size={28} /><Wordmark height={22} /><span className="who">{person.name} · manager</span></div>
@@ -597,7 +607,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   const viewKey = `dispatch-today-view:${agent}`;
   const setFilter = (f: Filter) => { setFilter0(f); try { localStorage.setItem(`${viewKey}:filter`, f); } catch { /* no storage */ } };
   const [homeReport, setHomeReport] = useState<{ range?: { from: number; to: number; label: string } } | null>(null);
-  const [page, setPage0] = useState<Page>(() => (PENDING.results === agent ? 'results' : 'home'));
+  const [page, setPage0] = useState<Page>(() => (PENDING.results === agent ? 'results' : t.role === 'manager' ? 'team' : 'home'));
   useEffect(() => { PENDING.results = null; }, []);
   const [arcFor, setArcFor] = useState<string | null>(null);
   const [arcAsk, setArcAsk] = useState<string | null>(null);
@@ -1237,6 +1247,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
         }}
         onDialDeck={() => { if (d.deck !== 'pos') d.setDeck('pos'); setPicked(null); setPage('today'); }} />}
       {page === 'needs' && <NeedsPage d={d} ns={ns} states={me.states} agent={agent} />}
+      {page === 'team' && t.role === 'manager' && <ManagerTools t={t} />}
       {page === 'team' && <TeamPage t={t} now={d.now} live={{ id: agent, data: { contacts: d.contacts, log: d.log, sales: d.sales, noSales: d.noSales } }}
         onViewAs={id => t.setViewer(id)} onDial={id => { setPicked(id); setPage('today'); }} />}
       {page === 'library' && <LibraryPage here={agent} onHereCleared={d0.liftDnc} onCleared={optOuts.recheck} t={t} lib={lib} now={d.now} say={d.say} onLicenses={() => setLicOpen(true)} mine={d.contacts} />}

@@ -5,7 +5,7 @@ import { TAGS } from '../src/rules/tags';
 import type { LogEvent } from '../src/rules/types';
 import { withRoster } from '../src/team/agents';
 import { groupOf, seriesFor } from '../app/ui/team';
-import { defaultTeam, pagesFor, visibleAgents, descendants, makesLoop, configFor, checkRules, ruleChanges, defaultRules, viewers } from '../src/team/agents';
+import { agentChanges, defaultTeam, managerMayView, managerOnlyTeam, managerRow, pagesFor, visibleAgents, descendants, makesLoop, configFor, checkRules, ruleChanges, defaultRules, viewers } from '../src/team/agents';
 import { healthCheck, healthCount } from '../src/team/health';
 import { mondayNote, lastWeek } from '../src/team/coaching';
 import { e164, textFor, checkText, sendTextRequest, readEvent, matchContact, verifySignature, eventNote, textParts } from '../src/quo/quo';
@@ -183,5 +183,17 @@ describe('manager role (George, 2026-12-14)', () => {
     expect(seen.length).toBe(team.agents.filter(a => a.active).length);   // George's results too
     expect(pagesFor('manager')).not.toContain('library');
     expect(pagesFor('manager')).not.toContain('settings');
+  });
+  it('gets a POS page of their own only when the admin turns it on, and stays a manager', () => {
+    const team = defaultTeam(), row = managerRow({ agent_id: 'mia', name: 'Mia' });
+    expect(managerOnlyTeam(undefined)).toBe(true);
+    expect(managerOnlyTeam(row)).toBe(false);
+    expect(managerOnlyTeam({ ...row, pos: false })).toBe(true);
+    expect(row).toMatchObject({ role: 'manager', pos: true, coaching: false, leadId: null });
+    expect(pagesFor('manager')[0]).toBe('team');
+    expect(pagesFor('manager')).toContain('pos');
+    expect(managerMayView({ ...team, agents: [...team.agents, row] }, 'george')).toBe(false);
+    expect(agentChanges(team.agents, [...team.agents, row])).toEqual(['Mia: POS policyholders page and Dispatch calling on. Still a manager']);
+    expect(withRoster({ ...team, agents: [...team.agents, row] }).agents.find(a => a.id === 'mia')).toEqual(row);
   });
 });
