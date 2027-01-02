@@ -101,6 +101,7 @@ import { TZ_CHOICES, saveMyTz } from '../src/rules/myZone';
 import { loadState, saveState } from '../src/app-store/store';
 import { useAiBrief } from '../src/live/useAiBrief';
 import { MENU_PAGES } from '../src/team/agents';
+import { EappPracticePage } from './ui/eappPractice';
 import { CommandCenter } from './ui/commandCenter';
 import { Sidebar, useSidebar, Mark, Wordmark } from './ui/sidebar';
 import { HomePage, type HomeGlance } from './ui/home';
@@ -153,7 +154,7 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 /** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
 const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', eapp: 'eApp Practice', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -1216,6 +1217,7 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} rebKey={arcReb} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
+      <EappPracticePage on={page === 'eapp'} />
       {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} onRebuttals={() => { setArcReb(k => k + 1); setPage('arc'); }} />}
       {page === 'pos' && <PosPage canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
