@@ -218,13 +218,15 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
     const a = agents.find(x => x.id === id);
     if (a) setPicked(p => new Set([...p].filter(pid => { const c = lib.lib.find(x => x.id === pid); return c && licensed(a.states, c.state); })));
   };
+  const asked = useRef(0);   // only the newest preview opens, and none after Send (George, 2026-12-29: one send went out twice)
   const review = async (who = agent, ids = [...picked]) => {
-    if (!who || !ids.length) return;
+    if (!who || !ids.length || busy) return;
+    const mine = ++asked.current;
     const theirs = await lib.contactsOf(who.id, now);
     const base = planHandout(ids, lib.lib, { id: who.id, name: who.name, states: who.states }, theirs, { now, nextId: newId, resting: show === 'numbers' });
     // nobody else may already have them (George, 2026-11-26)
     const others = await Promise.all(t.team.agents.filter(a => a.id !== who.id).map(async a => ({ id: a.id, name: a.name, contacts: await lib.contactsOf(a.id, now) })));
-    setPlan(checkOtherAgents(base, others));
+    if (mine === asked.current) setPlan(checkOtherAgents(base, others));
   };
   // drag a contact (or every picked contact, when the one you drag is picked) onto an agent's card
   const dragIds = (id: string) => (picked.has(id) ? [...picked] : [id]);
@@ -287,11 +289,11 @@ export function LibraryPage({ t, lib, now, say, onLicenses, mine = [], onCleared
     setAdding(null);
   };
   const send = async () => {
-    if (!agent || !plan) return;
-    setBusy(true);
+    if (!agent || !plan || busy) return;
+    asked.current++; setBusy(true);
     const n = await lib.send(plan, { id: agent.id, name: agent.name, states: agent.states }, Date.now());
     setBusy(false); setPlan(null); setPicked(new Set());
-    say(n ? `Sent ${n} contact${n === 1 ? '' : 's'} to ${agent.name}.${agent.id === t.viewer ? '' : ` They show up in ${agent.name}'s lists next time ${agent.name} opens Dispatch.`}` : 'Nothing was sent.', n ? 'ok' : 'warn');
+    say(n ? `Sent ${n} contact${n === 1 ? '' : 's'} to ${agent.name}.${agent.id === t.viewer ? '' : ` They show up in ${agent.name}'s lists next time ${agent.name} opens Dispatch.`}` : 'Nothing was sent. These contacts may already be given out.', n ? 'ok' : 'warn');
   };
   const undo = async (id: string) => {
     const r = await lib.undo(id, Date.now());
