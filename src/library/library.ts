@@ -160,6 +160,19 @@ export function planHandout(ids: string[], lib: LibraryContact[], to: Recipient,
   return out;
 }
 
+/** The plan without contacts given out since it was made. A preview opened twice sent 326 contacts to one agent twice, 1.7
+ *  seconds apart (George, 2026-12-29): the second plan was made before the first send was recorded. */
+export function stillFree(plan: HandoutLine[], lib: LibraryContact[]): HandoutLine[] {
+  const to = new Map(lib.filter(c => c.givenTo).map(c => [c.id, c.givenTo]));
+  const here = new Set(lib.map(c => c.id)), seen = new Set<string>();
+  return plan.map(l => {
+    if (!l.ok) return l;
+    const why = to.has(l.libId) ? `Skipped - already given to ${to.get(l.libId)}` : !here.has(l.libId) ? 'Skipped - no longer in the library' : seen.has(l.libId) ? 'Skipped - already in this send' : '';
+    seen.add(l.libId);
+    return why ? { ...l, ok: false, result: why, contact: undefined, moveFrom: undefined } : l;
+  });
+}
+
 /** Marks the sent contacts as given and records the send for Undo. */
 export function applyHandout(state: LibraryState, plan: HandoutLine[], to: Recipient, now: number, id: string): { state: LibraryState; handout: Handout; added: Contact[] } {
   const ok = plan.filter(l => l.ok && l.contact);

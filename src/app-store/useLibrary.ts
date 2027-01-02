@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIB_PHOTOS, moveHcPhotos } from '../live/hcPhotos';
 import type { Contact } from '../rules/types';
 import type { AgentId } from '../team/agents';
-import { applyHandout, undoHandout, mergeReturns, type HandoutLine, type LibraryState, type LibraryContact, type Recipient } from '../library/library';
+import { applyHandout, undoHandout, mergeReturns, type HandoutLine, type LibraryState, type LibraryContact, type Recipient, stillFree } from '../library/library';
 import { demoLibrary } from '../library/demoLibrary';
 import { loadState, saveState } from './store';
 import { loadAgentData } from './useTeam';
@@ -59,8 +59,14 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
     return [...data.contacts, ...(inbox?.contacts ?? [])].filter(c => !gone.has(c.id));
   }, [me, mine.contacts, tz]);
 
-  const send = useCallback(async (plan: HandoutLine[], to: Recipient & { id: AgentId }, now: number) => {
-    if (!st) return 0;
+  const sending = useRef(false);
+  const send = useCallback(async (asked: HandoutLine[], to: Recipient & { id: AgentId }, now: number) => {
+    // one send at a time, checked against the library as it is now, not as it was when the preview was made
+    const st = stRef.current;
+    if (!st || sending.current) return 0;
+    sending.current = true;
+    try {
+    const plan = stillFree(asked, st.contacts);
     const r = applyHandout(st, plan, to, now, `h-${now.toString(36)}`);
     if (!r.added.length) return 0;
     // take them off any other agent who had them but had not called them yet (checkOtherAgents)
@@ -85,9 +91,10 @@ export function useLibrary(me: AgentId, mine: { contacts: Contact[]; batch: (lab
       const inbox = (await loadState<Inbox>(inboxKey(to.id))) ?? { contacts: [], removed: [] };
       await saveState(inboxKey(to.id), { ...inbox, contacts: [...inbox.contacts, ...r.added.map(c => ({ ...c, addedAt: c.addedAt ?? Date.now() }))] });
     }
-    setSt(r.state);
+    setSt(r.state); stRef.current = r.state;
     return r.added.length;
-  }, [st, me, mine]);
+    } finally { sending.current = false; }
+  }, [me, mine]);
 
   const undo = useCallback(async (handoutId: string, now: number) => {
     if (!st) return { back: 0, kept: [] as string[] };

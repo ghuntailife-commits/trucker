@@ -1,7 +1,7 @@
 // The contact library and sending contacts to agents. Made-up contacts only.
 import { describe, expect, it } from 'vitest';
 import { contact, et, TZ } from './helpers';
-import { applyHandout, checkOtherAgents, fromSheet, givenCounts, licensed, licensedSet, parseDay, planHandout, stateCounts, statesFor, undoHandout, type LibraryContact, type LibraryState } from '../src/library/library';
+import { applyHandout, checkOtherAgents, fromSheet, givenCounts, licensed, licensedSet, parseDay, planHandout, stateCounts, statesFor, stillFree, undoHandout, type LibraryContact, type LibraryState } from '../src/library/library';
 
 const lib = (over: Partial<LibraryContact>): LibraryContact => ({ id: 'L' + Math.random().toString(36).slice(2, 8), first: 'Avery', last: 'Test', phone: '(214) 555-0150',
   job: 'Driver', company: 'Acme Freight', city: 'Dallas', state: 'TX', linkedin: '', backup: '', notes: '', givenTo: '', givenAt: null, ...over });
@@ -80,5 +80,17 @@ describe('one agent per contact (George, 2026-11-26)', () => {
     expect(out[0].ok).toBe(true); expect(out[0].moveFrom).toEqual([{ agent: 'lee', agentName: 'Lee', contactId: 'x1' }]); expect(out[0].result).toContain("off Lee's list");
     expect(out[1].ok).toBe(false); expect(out[1].result).toContain('Lee is already working this contact (3 dials)');
     expect(out[2].ok).toBe(true); expect(out[2].moveFrom).toBeUndefined();
+  });
+
+  it('the same send twice: the second one sends nobody', () => {
+    const st: LibraryState = { v: 1, contacts: [lib({ id: 'a' }), lib({ id: 'b', first: 'Blake', phone: '' })], handouts: [] };
+    const plan = (p: string) => planHandout(['a', 'b'], st.contacts, sam, [], { now: et(26, 12), nextId: i => p + i });
+    const one = plan('x'), two = plan('y');   // both previews made before either was sent
+    const sent = applyHandout(st, stillFree(one, st.contacts), sam, et(26, 12), 'h1');
+    expect(sent.added).toHaveLength(2);
+    const again = stillFree(two, sent.state.contacts);
+    expect(again.map(l => [l.ok, l.result])).toEqual([[false, 'Skipped - already given to Sam'], [false, 'Skipped - already given to Sam']]);
+    expect(applyHandout(sent.state, again, sam, et(26, 12), 'h2').added).toHaveLength(0);
+    expect(stillFree([...one, ...one], st.contacts).filter(l => l.ok)).toHaveLength(2);
   });
 });
