@@ -4,7 +4,7 @@ export const GUIDE = `
 # Dispatch how-to guide
 
 ## Getting around
-- The menu on the left opens each page: Home, Today, Phone, Appointments, Contacts, Needs Number, Results, Coaching, eApp Practice, Ask Spotter, and (admin only) Contact library and Admin. "Fold to icons" at the bottom makes the menu narrow.
+- The menu on the left opens each page: Home, Today, Phone, Appointments, Contacts, Needs Number, Results, Coaching, Training, Ask Spotter, and (admin only) Contact library and Admin. "Fold to icons" at the bottom makes the menu narrow.
 - Your picture in the top right corner opens the profile menu: My profile (photo and name), My texts, My reminders, My headset, My voicemail greeting, My email signature, My business card, Incoming call ring, Cash value calculator, night mode, and Sign out.
 - The search box at the top finds any contact by name, phone, company or plain English (for example "Texas no-shows over 50").
 - Help & ideas (the navy ? at the bottom of the menu) answers questions about Dispatch and sends problems or ideas to the admin as a ticket.
@@ -69,10 +69,19 @@ export const GUIDE = `
 - Questions about a client ("What's Maria's draft date?") are answered in Ask Spotter, from Coach chat or the transcript search.
 - Numbers has Presentations, Calls (every transcribed call, from Dispatch or Quo) and Monday notes, your weekly coaching note.
 
-## eApp Practice
-- A practice copy of the eApp: fill out a whole sale, answer health questions, validate, sign and finish with a pretend DocuSign. Nothing is sent, and nothing touches contacts, sales or results.
-- Use made-up people only. It works best on a computer; Full screen makes it bigger. Leaving the page keeps the practice sale open; reloading Dispatch goes back to its Welcome screen.
-- Nothing on its first screen is required. The real eApp still requires it.
+## Training
+- Training is for practice. Coaching shows how real calls and presentations went; Training is where a weak part gets worked on. Nothing in Training calls or texts a client. In Coaching, "Practice this in Training" opens the part to work on.
+- Tabs: Practice, eApp (the practice eApp on its own) and, for the admin, managers and leads, Team.
+- Warm-up: about 10 minutes before dialing. Say a script, answer one objection, take one short practice call. It changes every day.
+- Phone roleplay: pick a call (booking, callback, no-show, referral, policyholder check-in) and a mood, press Dial, and talk out loud. Stop talking and the client answers. End call gives a score out of 10 and one thing to fix.
+- Objection sprint: 60 seconds of objections, starting with the ones you lose on in your real calls. The clock stops while the client talks.
+- Presentation run-through: all 12 parts out loud with a timer, as Quick (about 4 minutes), Full (about 20), or One part.
+- Say this, not that: 8 situations about replacing coverage, health answers and what you can't promise. The company's own rules always come first.
+- Live eApp: a made-up family and a budget. Decide standard or trial and which questionnaires, build Gold, Silver and Bronze, then write it in the practice eApp. Stopping before the writing is a quick round.
+- The microphone works in Chrome, Edge and Safari; the browser asks to use it the first time. Without it, type instead. Nothing is recorded.
+- AI practice has a daily limit for each agent and for the team, set by the admin on Training > Team. Say this, not that and Live eApp don't use it.
+- New agent path: a manager or lead starts it on Training > Team. Practice steps check themselves off; a manager checks off the rest; only the admin signs someone off for live calls. The sign-off is a record. It does not turn the dialer on or off.
+- The practice eApp is a copy for practice: nothing is sent, and nothing touches contacts, sales or results. Use made-up people only. It works best on a computer. Leaving the page keeps the practice sale open; reloading Dispatch goes back to its Welcome screen. Nothing on its first screen is required, though the real eApp still requires it.
 
 ## Ask Spotter
 - Spotter answers underwriting questions (trial, decline, questionnaires, height and weight, medications) from the company's guides, and gives saved rebuttals for objections.

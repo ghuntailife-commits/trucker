@@ -22,6 +22,7 @@ it('gives a signed-in agent the whole simulator, and nothing may keep a shared c
   expect(html).not.toMatch(/<(script|link)[^>]+(src|href)=/);   // self-contained: nothing else to fetch
 });
 it('shows the page to the people who sell, right after Coaching', () => {
-  for (const role of ['admin', 'lead', 'agent'] as const) { const p = pagesFor(role); expect(p[p.indexOf('coach') + 1]).toBe('eapp'); }
-  for (const role of ['manager', 'boss'] as const) expect(pagesFor(role)).not.toContain('eapp');
+  for (const role of ['admin', 'lead', 'agent'] as const) { const p = pagesFor(role); expect(p[p.indexOf('coach') + 1]).toBe('training'); }
+  expect(pagesFor('manager')).toContain('training');
+  expect(pagesFor('boss')).not.toContain('training');
 });

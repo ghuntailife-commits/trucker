@@ -18,7 +18,8 @@ export const NAV_ICON: Partial<Record<Page, string>> = {
   production: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3v18M12 8h4M12 12h4M12 16h4',
   arc: 'M3.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M13.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M10.5 15h3M5 11.5 7 5h2.5l1 6M19 11.5 17 5h-2.5l-1 6',
   coach: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
-  eapp: 'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 21h8M12 17v4M8 10.5l2.5 2.5L16 8',
+  // a dumbbell: practice, next to Coaching's speech bubble
+  training: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12',
   library: 'M3 13h5l1.5 2.5h5L16 13h5M3 13l2.5-8h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 8.5h6M8 11h8',
   team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4.5-5.8',
   admin: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zM9 12l2 2 4-4',

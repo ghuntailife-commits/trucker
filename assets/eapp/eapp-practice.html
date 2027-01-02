@@ -83,6 +83,8 @@ fieldset { border: 1px solid #ccc; margin: 4px 0; padding: 4px 10px 8px; } .ad {
 .dsh { background: #eef3f8; padding: 10px; display: flex; flex-direction: column; gap: 3px; } .dsb { display: flex; height: 320px; margin-top: 8px; } .dsl { width: 290px; overflow: auto; border-right: 1px solid #ccc; } .dsl button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; } .dsl .on { background: #e1ecf8; } .dsl .ok { color: #1c7a33; } .dsd { flex: 1; padding: 10px 24px; overflow: auto; font-size: 14px; line-height: 1.6; } .dsign { border: 2px solid #c79a00; background: #ffe27a; padding: 10px 30px; font-weight: 700; margin-top: 16px; } .dsign.ok { border-color: #4c7fc0; background: #fff; display: inline-block; font: italic 24px "Segoe Script", cursive; color: #123a8c; } .dss { text-align: right; padding-top: 6px; }
 .rev { line-height: 1.5; font-size: 13px; } .rev h4 { margin: 14px 0 5px; } .good, .warn { padding: 8px 10px; border-radius: 5px; background: #e2f5e6; } .warn { background: #fff0cf; } .ri { display: grid; grid-template-columns: 92px 1fr; padding: 4px 0; border-bottom: 1px solid #eee; } .ri.trial b, .ri.check b { color: #a05a00; } .ri.decline b, .ri.fix b { color: #b31212; } .ri.tip b { color: #0a5f9e; } .small { color: #666; font-size: 11.5px; } .cl { display: grid; gap: 7px; } .cl button { text-align: left; background: #f7fafc; border: 1px solid #c9d6e2; border-radius: 5px; padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 3px; } .cl button:hover { background: #e1eefa; } .cl span { grid-column: 1 / 3; color: #444; } .cl i { color: #0a5f9e; font-style: normal; }
 .card { position: fixed; right: 12px; bottom: 34px; width: 330px; max-height: 62vh; overflow: auto; background: #fffdf2; border: 1px solid #b08c17; box-shadow: 0 5px 18px #0006; z-index: 4000; padding: 0 12px 8px; border-radius: 5px; line-height: 1.45; user-select: text; } .chd { display: flex; justify-content: space-between; align-items: center; background: #ffe9a3; margin: 0 -12px; padding: 6px 8px 6px 12px; cursor: move; position: sticky; top: 0; } .card ul { padding-left: 17px; margin: 6px 0; } .card li { margin: 3px 0; } .card p { margin: 6px 0; } .goal { font-weight: 700; }
+/* beside the wizard on a big screen; on a smaller one it stops above the wizard's own Back, Next and Finish buttons */
+@media (max-width: 1620px) { .card { bottom: max(34px, calc(50vh - 240px)); max-height: calc(50vh + 140px); } }
 
 /* signing, as seen in the real eApp: boxes turn white with gray text, agent X buttons are teal */
 .signing .fx, .signing .cmb, .signing .sx, .signing .page .xb { background: none; } .signing .fx, .signing .sx { color: #777; } .signing .fx::placeholder { color: transparent; } .signing .page .xb { background: #fff; } .sigx.hot { background: #7fe3e3; color: #064; border-color: #6a9; } .er.sg .ex { background: #ffd400; color: #111; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); font-size: 9px; line-height: 16px; } .er.sg:focus { background: #0078d7; color: #fff; outline: 0; }
@@ -1604,7 +1606,7 @@ window.reviewCoverageMix = function (c) {
     [['Not Interested', 103, 198], ['Bank', 225, 198], ["Can't Afford", 103, 221], ['Computer Error', 225, 221], ['POS', 103, 244], ['Does Not Qualify', 225, 244], ['Wants To Think About It', 103, 267], ['Virtual Sale - Signed Application not returned', 103, 290]].forEach(([t, x, y]) => put(radio('why', t, false, () => why = t), x, y));
     put(btn('Delete Application Package', async () => { if (!why) return say('Please select a reason first.'); if (await modal('Delete', h('p', { class: 'msg' }, 'Delete this practice package from this computer? This cannot be undone.'), ['Delete', 'Cancel'], { focus: 'Cancel' }) !== 'Delete') return; C.remove(pkg.id); pkg = null; welcome(); }), 163, 424, { w: 109, h: 36, c: 'wrap' });
     put(h('button', { type: 'button', class: 'lk', onclick: () => say('Tech Support opens the help line in the real eApp. There is nothing to contact here.') }, 'Tech Support'), 372, 433);
-    nav(foot, null, async () => { const done = pkg.step === 'finish'; C.save(pkg); if (done) await reviewBox(); pkg = null; welcome(); }, 'Finish'); foot.querySelectorAll('button')[1].focus();
+    nav(foot, null, async () => { const done = pkg.step === 'finish'; C.save(pkg); if (done) { await reviewBox(); Exercise.done(pkg); } pkg = null; welcome(); }, 'Finish'); foot.querySelectorAll('button')[1].focus();
   }
   async function reviewBox() {
     const r = Review.review(pkg), act = pkg.actions, pol = C.policies(pkg), chosen = pol.some(p => act[p.key] === 'T') ? 'T' : 'S', label = { S: 'Standard Submit', T: 'Trial Without Money' }, miss = pkg.forms.map(c => [c, C.blanks(pkg, c)]).filter(x => x[1].length), name = { trial: 'Trial', decline: 'Decline risk', check: 'Check', fix: 'Fix' };
@@ -1612,8 +1614,49 @@ window.reviewCoverageMix = function (c) {
       miss.length ? [h('h4', null, 'Questions you left blank. The eApp lets these through, underwriting will not.'), ...miss.map(([c, l]) => h('details', null, h('summary', null, `${Forms.TITLES[c]}: ${l.length} blank`), h('ul', null, l.map(t => h('li', null, t)))))] : null, r.tips.length ? [h('h4', null, 'Coverage mix'), ...r.tips.map(t => h('div', { class: 'ri tip' }, h('b', null, 'Tip'), h('span', null, t)))] : null, h('p', { class: 'small' }, 'From the AIL build chart, the automatic trial list and the 2025 Rate Book. Ask your manager when something is close.')), ['OK'], { w: 720 });
   }
 
-  window.App = { refreshTree, unpick: () => { picked = null; if (tree && tree.reset) tree.reset(); }, SURVEY_MED, SURVEY_NON, get pkg() { return pkg; }, set pkg(p) { pkg = p; }, openWizard, mainWindow, launcher };
+  function practice(c) { if (pkg) C.save(pkg); pkg = null; client = c; document.querySelectorAll('.card, .overlay').forEach(x => x.remove()); mainWindow(); $('cardbtn').hidden = false; startNew(); clientCard(); }
+  window.App = { practice, refreshTree, unpick: () => { picked = null; if (tree && tree.reset) tree.reset(); }, SURVEY_MED, SURVEY_NON, get pkg() { return pkg; }, set pkg(p) { pkg = p; }, openWizard, mainWindow, launcher };
   addEventListener('beforeunload', () => C.save(pkg)); addEventListener('DOMContentLoaded', launcher);
+})();
+</script>
+<script>
+/* Live eApp exercise: how Dispatch's Training page prices a plan, opens a practice sale for a made-up family, and gets
+   the finished application back for grading. It never hands over Social Security, license or bank numbers. */
+(function () {
+  const C = Core, P = Pricing, num = C.num, PERM = ['WL', 'PR', 'EX', 'SL', 'LPU65', 'SRGWL'];
+  const money = n => '$' + num(n).toLocaleString('en-US');
+  function planFor(age, life) { // the whole life plan that takes this face amount at this age
+    return (age < 18 ? ['WL', 'PR', 'EX'] : ['WL', 'PR', 'EX', 'SL', 'SRGWL']).find(c => P.inAge(c, age) && P.inBand(c, age, life)) || '';
+  }
+  /* people: [{ key, first, dob, sex, ntu, life, term, adb }]. Returns the monthly total and what the eApp would not take. */
+  function price(people, state) {
+    const pkg = C.newPackage(), f = pkg.f, problems = []; pkg.w.state = state; f.mode2 = 'MBD';
+    people.forEach(p => Object.assign(f, { [p.key + '_name']: p.first, [p.key + '_dob']: p.dob, [p.key + '_sex']: p.sex, [p.key + '_ntu']: p.ntu })); C.recalc(pkg);
+    people.forEach(p => {
+      const k = p.key, age = f[k + '_age'], kid = k[0] === 'c'; if (!(p.life > 0)) { if (p.term > 0 || p.adb > 0) problems.push(`${p.first} needs whole life first. Term and accident are riders on it.`); return; }
+      const code = planFor(age, p.life); if (!code) { problems.push(`${money(p.life)} of whole life is not open to ${p.first} at ${age}.`); return; }
+      f[k + '_plan'] = code; f[k + '_face'] = String(p.life);
+      if (p.term > 0 && !kid) { f[k + '_rc'] = true; f[k + '_rc_f'] = String(p.term); if (!P.inAge('10RC', age) || p.term < 1000) problems.push(`The term rider is not open to ${p.first} at that amount.`); }
+      if (p.adb > 0) { f[k + '_adb'] = true; f[k + '_adb_f'] = String(p.adb); if (!P.inAge('ADB', age) || p.adb > 300000) problems.push(`The accident rider is not open to ${p.first} at that amount.`); }
+    });
+    C.recalc(pkg); return { total: pkg.total || 0, problems };
+  }
+  function finished(pkg) {
+    const f = pkg.f, act = pkg.actions, pol = C.policies(pkg), blanks = {};
+    pkg.forms.forEach(c => { const n = C.blanks(pkg, c).length; if (n) blanks[c] = n; });
+    const people = C.PEOPLE.filter(p => f[p + '_name']).map(p => { const code = C.planOf(f, p); return { key: p, name: f[p + '_name'], dob: f[p + '_dob'] || '', sex: f[p + '_sex'] || '', ntu: p[0] === 'c' ? true : !!f[p + '_ntu'],
+      life: PERM.includes(code) ? num(f[p + '_face']) : 0, term: (code && !PERM.includes(code) ? num(f[p + '_face']) : 0) + (f[p + '_rc'] ? num(f[p + '_rc_f']) : 0), adb: f[p + '_adb'] ? num(f[p + '_adb_f']) : 0 }; });
+    return { action: pol.some(p => act[p.key] === 'T') ? 'T' : 'S', total: pkg.total || 0, forms: [...pkg.forms], blanks, fixes: Review.review(pkg).items.filter(i => i.level !== 'check').map(i => i.text), people };
+  }
+  let now = null, tell = null;
+  window.Exercise = {
+    price,
+    start(client, onDone) { now = client.id; tell = onDone; App.practice(client); },
+    stop() { now = null; tell = null; },
+    /* called by the wizard when a sale is finished */
+    done(pkg) { if (now && tell && pkg.clientId === now) { const t = tell; now = null; tell = null; t(finished(pkg)); return true; } return false; },
+    finished
+  };
 })();
 </script>
 </body>

@@ -54,7 +54,7 @@ import { loadAgentData, useTeam, type Team } from '../src/app-store/useTeam';
 import { useMyEvents } from '../src/app-store/useMyEvents';
 import { HeadsetDialog } from './ui/headset';
 import { occurrencesBetween } from '../src/calendar/myEvents';
-import { visibleAgents, pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
+import { visibleAgents, descendants, pagesFor, quoNumbers, viewers, type AgentId, type Page, type ViewerId } from '../src/team/agents';
 import { TeamPage, HealthList } from './ui/team';
 import { AdminPage } from './ui/admin';
 import { ResultsHub } from './ui/resultsHub';
@@ -101,7 +101,7 @@ import { TZ_CHOICES, saveMyTz } from '../src/rules/myZone';
 import { loadState, saveState } from '../src/app-store/store';
 import { useAiBrief } from '../src/live/useAiBrief';
 import { MENU_PAGES } from '../src/team/agents';
-import { EappPracticePage } from './ui/eappPractice';
+import { TrainingPage, TrainingTeamPage, type Drill } from './ui/training';
 import { CommandCenter } from './ui/commandCenter';
 import { Sidebar, useSidebar, Mark, Wordmark } from './ui/sidebar';
 import { HomePage, type HomeGlance } from './ui/home';
@@ -154,7 +154,7 @@ const AUTO_VOICEMAIL: 'hangup' | 'stay' = 'hangup';
 
 /** Calendar changes the toast offers to undo, by their undo label (calendar engine, 2026-12-21). */
 const CAL_UNDO: Record<string, string> = { reschedule: 'reschedule', 'Move callback': 'callback move', 'Resize appointment': 'length change', 'Resize callback': 'length change' };
-const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', eapp: 'eApp Practice', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
+const PAGE_LABEL: Record<Page, string> = { home: 'Home', today: 'Today', phone: 'Phone', appts: 'Appointments', contacts: 'Contacts', pos: 'POS', needs: 'Needs Number', results: 'Results', production: 'Production', coach: 'Coaching', training: 'Training', arc: 'Ask Spotter', team: 'Team', library: 'Contact library', settings: 'Settings', status: 'System status', admin: 'Admin' };
 const ROLE_LABEL = { admin: 'admin', lead: 'team lead', agent: 'agent', boss: 'results only', manager: 'manager' } as const;
 
 /** Day or night, remembered in this browser. */
@@ -186,6 +186,7 @@ function Main({ person }: { person?: Person }) {
   const [theme, setTheme] = useTheme();
   const [now] = useState(() => Date.now());
   const [addingAgent, setAddingAgent] = useState(false);
+  const [mgrPage, setMgrPage] = useState<'team' | 'training'>('team');
   // counts up to load an agent's Dispatch again, so a change starts from their latest copy
   const [opened, setOpened] = useState(0);
   const oneTab = useOneTab(LIVE && person && t.ready && t.viewer === person.agent_id ? `${person.agent_id}` : null);
@@ -206,7 +207,7 @@ function Main({ person }: { person?: Person }) {
     <div className="shell">
       <header className="top">
         <div className="brand"><Mark size={28} /><Wordmark height={22} /><span className="who">{person.name} · manager</span></div>
-        <nav className="nav"><button className="on" aria-current="page">Team</button></nav>
+        <nav className="nav">{([['team', 'Team'], ['training', 'Training']] as const).map(([id, l]) => <button key={id} className={mgrPage === id ? 'on' : ''} aria-current={mgrPage === id ? 'page' : undefined} onClick={() => setMgrPage(id)}>{l}</button>)}</nav>
         <div className="tools">
           <label className="viewas" title="See any agent's Dispatch as they see it">
             <select aria-label="View as" value={t.viewer} onChange={e => t.setViewer(e.target.value as ViewerId)}>
@@ -218,8 +219,10 @@ function Main({ person }: { person?: Person }) {
           <ProfileMenu t={t} theme={theme} setTheme={setTheme} items={[]} />
         </div>
       </header>
-      <div className="rgrid" style={{ padding: '12px 0 0' }}><Signups onApproved={a => t.addAgent(a)} /></div>
-      <TeamPage t={t} now={now} onViewAs={id => t.setViewer(id)} />
+      {mgrPage === 'training' ? <TrainingTeamPage me={person.agent_id} agents={t.team.agents} now={now} /> : <>
+        <div className="rgrid" style={{ padding: '12px 0 0' }}><Signups onApproved={a => t.addAgent(a)} /></div>
+        <TeamPage t={t} now={now} onViewAs={id => t.setViewer(id)} />
+      </>}
       {addingAgent && <AddAgentDialog agents={t.team.agents} onClose={() => setAddingAgent(false)} onAdded={a => t.addAgent(a)} />}
     </div>
   );
@@ -350,6 +353,10 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
   const myRole = LIVE ? t.person?.role : t.role;
   const teamCal = agent !== selfId ? undefined : myRole === 'admin' ? t.team.agents.filter(a => a.active && a.id !== selfId).map(a => ({ id: a.id, name: a.name }))
     : myRole === 'lead' ? t.team.agents.filter(a => a.active && a.leadId === selfId).map(a => ({ id: a.id, name: a.name })) : undefined;
+  // Training (George, 2027-01-01): who this person looks after there, and the drill Coaching sent them to
+  const trainTeam = useMemo(() => { const on = t.team.agents.filter(a => a.active); if (myRole === 'admin') return on.map(a => a.id); if (myRole === 'manager') return on.filter(a => a.role !== 'admin').map(a => a.id);
+    return myRole === 'lead' ? descendants(t.team.agents, selfId).filter(a => a.active).map(a => a.id) : []; }, [t.team.agents, myRole, selfId]);
+  const [drill, setDrill] = useState<Drill | null>(null), clearDrill = useCallback(() => setDrill(null), []);
   // the agent's own events and calendar settings: reminders before events and appointments (George, 2026-12-01)
   const myCal = useMyEvents(agent);
   const occDay = Math.floor(Date.now() / 3_600_000);
@@ -1217,8 +1224,8 @@ function Today({ t, agent, theme, setTheme, onReopen }: { t: Team; agent: AgentI
         allAgents={isAdmin ? t.team.agents.map(a => ({ id: a.id, name: a.name })) : undefined} onMove={isAdmin ? ids => setMoveIds(ids) : undefined}
         whose={isAdmin ? { id: agent, agents: t.team.agents.filter(a => a.active).map(a => ({ id: a.id, name: a.id === selfId ? `${a.name} (me)` : a.name })), onPick: id => t.setViewer(id as ViewerId) } : undefined} />}
       {page === 'arc' && <ArcPage admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agent={agent} contacts={d.contacts} now={d.now} about={arcFor} onAbout={setArcFor} start={arcAsk} onStarted={() => setArcAsk(null)} rebKey={arcReb} onHealth={() => setHealthFor((arcFor && d.byId.get(arcFor)) || 'none')} />}
-      <EappPracticePage on={page === 'eapp'} />
-      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} onRebuttals={() => { setArcReb(k => k + 1); setPage('arc'); }} />}
+      <TrainingPage on={page === 'training'} me={me} selfId={selfId} role={myRole ?? t.role} agents={t.team.agents} team={trainTeam} inCall={!!call || !!tw.live} now={d.now} drill={drill} onDrill={clearDrill} />
+      {page === 'coach' && <CoachPage me={me} admin={t.role === 'admin'} everyone={t.role === 'admin' || t.role === 'manager'} agents={t.team.agents} coachingHour={t.team.coachingHour} contacts={d.contacts} now={d.now} cal={calCoach} onSpotter={q => { setArcAsk(q); setPage('arc'); }} onRebuttals={() => { setArcReb(k => k + 1); setPage('arc'); }} onPractice={x => { setDrill(x); setPage('training'); }} />}
       {page === 'pos' && <PosPage canReview={isAdmin && agent===selfId} d={d} dnc={posDnc} checkDnc={optOuts.check} canImport={isAdmin || !!me.pos} openFirst={posOpen} onOpened={() => setPosOpen(null)}
         api={{
           call: call ? { id: call.id, at: call.at, num: call.displayedNumber } : null, inCall: !!call || !!checking,
