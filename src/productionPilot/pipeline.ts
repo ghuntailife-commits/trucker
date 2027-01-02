@@ -3,7 +3,7 @@
 import { dayOf, daysBetween } from './basics';
 import { STAGES, type Item } from './doc';
 import { liveCredits } from './icm';
-import { assignedMonth, salesIn, type Insured } from './sales';
+import { assignedMonth, offWhy, salesIn, type Insured } from './sales';
 import type { Pilot, Row } from './view';
 
 export const pipelineLabels = {
@@ -77,7 +77,7 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
       ...Object.values(dates), ...(tags ? Object.values(tags).map(t => t.day) : []),
       ...credits.map(x => x.run),
       ...items.flatMap(x => [x.opened, x.reply?.day, x.answer?.day]),
-      i.noProdAt == null ? null : dayOf(i.noProdAt, tz),
+      ...[i.noProdAt, i.declinedAt].map(t => t == null ? null : dayOf(t, tz)),
     ].filter((d): d is string => !!d).sort().at(-1)!;
     const flags: string[] = [];
     let next = follow[stage];
@@ -97,8 +97,8 @@ export function pipeline(p: Pilot, selected: string | null, tz = 'America/New_Yo
       flags.push('Missing policy row');
       next = 'Check each policy in Weekly Advance Details';
     }
-    if (i.noProdAt != null) {
-      flags.push('No prod');
+    if (offWhy(i)) {
+      flags.push(offWhy(i));
       next = 'Check the exclusion in Results';
     }
     if (tags?.withdrawn || tags?.canceled) {

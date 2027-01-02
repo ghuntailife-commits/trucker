@@ -2,7 +2,7 @@
 // (kv dispatch-team-feed, one part per agent, owner "shared" so every signed-in agent can read it).
 import { NextResponse } from 'next/server';
 import { adminDb, teamSettings, whoIsCalling, mayActFor } from '../../../src/live/server';
-import { trimFeed, type FeedItem } from '../../../src/team/feed';
+import { addToFeed, trimFeed, type FeedItem } from '../../../src/team/feed';
 
 const KEY = 'dispatch-team-feed';
 
@@ -21,15 +21,15 @@ export async function POST(req: Request) {
       id: String(f.id).slice(0, 200), at: Math.min(now, Number(f.at) || now), agent, name, kind: f.kind,
       ...(f.n != null ? { n: Number(f.n) } : {}), ...(f.where ? { where: f.where.map(String).slice(0, 10) } : {}),
       ...(f.alp != null ? { alp: Number(f.alp) } : {}), ...(f.reason ? { reason: String(f.reason).slice(0, 120) } : {}),
-      ...(f.contactId ? { contactId: String(f.contactId).slice(0, 80) } : {}) } as FeedItem));
+      ...(f.contactId ? { contactId: String(f.contactId).slice(0, 80) } : {}), ...(f.fix === true && f.kind === 'sale' ? { fix: true } : {}) } as FeedItem));
     if (!clean.length) return NextResponse.json({ ok: true });
     const { data } = await db.from('kv').select('value').eq('key', KEY).eq('part', agent).maybeSingle();
     const have = (data?.value as FeedItem[] | null) ?? [];
     // already posted (by another screen of the same agent, or the admin viewing them): keep the first, so nobody sees it twice
-    const ids = new Set(have.map(f => f.id));
-    const add = clean.filter(f => !ids.has(f.id));
-    if (!add.length) return NextResponse.json({ ok: true });
-    const next = trimFeed([...add, ...have], now);
+    // (a declined sale only corrects the ALP on the post that is there)
+    const all = addToFeed(have, clean);
+    if (all === have) return NextResponse.json({ ok: true });
+    const next = trimFeed(all, now);
     const { error } = await db.from('kv').upsert({ key: KEY, part: agent, owner: 'shared', value: next, updated_at: new Date().toISOString() });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });

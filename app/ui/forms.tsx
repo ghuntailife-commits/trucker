@@ -3,14 +3,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Contact } from '../../src/rules/types';
-import { money, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, spouseNote, type SaleRecord, type NoSaleRecord, type SaleSource, type SpouseSale } from '../../src/rules/results';
+import { money, ratedText, wasRated, OBJECTIONS, SOURCE_LABEL, checkSale, checkNoSale, outsideSale, saleNote, noSaleNote, spouseNote, type SaleRecord, type NoSaleRecord, type SaleSource, type SpouseSale } from '../../src/rules/results';
 import { parseWhenFor } from '../../src/rules/parseWhen';
 import { DAY_MS, zoned, contactTz } from '../../src/rules/time';
 import { monthChoices, prodMonth } from '../../src/rules/prodMonth';
 import { Dialog, TZ } from './shared';
 
 export type ResultKind = 'sold' | 'presented' | 'reschedule';
-export type ResultSave = { sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledInto'>; noSale?: Omit<NoSaleRecord, 'at' | 'contactId' | 'calledInto'>; when?: number; spouse?: SpouseSale };
+export type ResultSave = { sale?: Omit<SaleRecord, 'at' | 'contactId' | 'calledInto'>; noSale?: Omit<NoSaleRecord, 'at' | 'contactId' | 'calledInto'>; when?: number; spouse?: SpouseSale; declined?: boolean; rated?: boolean };
 
 /** Values to start from when changing a result that was already saved. */
 export type ResultInitial = { sale?: SaleRecord; noSale?: NoSaleRecord; title?: string; /** this sale already has the spouse's policy */ hasSpouse?: boolean };
@@ -34,7 +34,9 @@ function useAutoAlp(alp: string, setAlp: (v: string) => void, mo: string, setMo:
   const auto = useRef<string | null>(null);   // the ALP we filled in last
   return (v: string) => {
     setMo(v);
-    const followed = alp.trim() === '' || alp === auto.current || money(alp) === money(alpOf(mo));
+    // a saved ALP is often rounded to the dollar ($422 for $35.17 a month): that still follows, so a rating moves both
+    const a0 = money(alp), a1 = money(alpOf(mo));
+    const followed = alp.trim() === '' || alp === auto.current || (a0 != null && a1 != null && Math.abs(a0 - a1) < 1);
     if (followed) { const a = alpOf(v); auto.current = a; setAlp(a); }
   };
 }
@@ -58,6 +60,8 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
   const setMoA = useAutoAlp(alp, setAlp, mo, setMo); const [wl, setWl] = useState(amt(init?.wholeLife)); const [adb, setAdb] = useState(amt(init?.adb));
   const [email, setEmail] = useState(init?.email || email0); const [note, setNote] = useState(init?.note ?? '');
   const [err, setErr] = useState('');
+  // underwriting's answer on a sale already saved (George, 2026-12-26)
+  const [declined, setDeclined] = useState(!!init?.declined), [ratedOff, setRatedOff] = useState(false);
   // which production month it counts for (George, 2026-12-03: some sales take a while to go through)
   // a Trial that was just approved (switched to Standard here) counts the day it was approved (George, 2026-12-03)
   const approved = init?.alpType === 'Trial' && type === 'Standard';
@@ -71,6 +75,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
   useEffect(() => { if (approved && !touched) setMonthRaw('approved'); if (!approved && month === 'approved') setMonthRaw(months.find(m => m.natural)!.key); }, [approved]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = months.find(m => m.key === month) ?? months.find(m => m.natural)!;
   const r = checkSale({ type, alp, monthly: mo, wholeLife: wl, adb, email, note });
+  const rating = init && !declined && 'ok' in r && wasRated(init, r.ok) ? ratedText(init, r.ok) : null;
   // the spouse's own policy, signed in the same meeting (George, 2026-12-10)
   const [spOn, setSpOn] = useState(false);
   const [spFirst, setSpFirst] = useState(household?.first ?? ''); const [spLast, setSpLast] = useState(household?.last || last);
@@ -83,16 +88,18 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
     if ('error' in r) return setErr(r.error);
     if (sp && 'error' in sp) return setErr(sp.error);
     if (prior.length && !again) { setAgain(true); return setErr(''); }
-    onSave({ sale: { ...r.ok, ...(pick.natural ? {} : { prodMonth: pick.month, prodAt: pick.prodAt }) }, ...(sp ? { spouse: sp.ok } : {}) });
+    onSave({ sale: { ...r.ok, ...(pick.natural ? {} : { prodMonth: pick.month, prodAt: pick.prodAt }) }, ...(sp ? { spouse: sp.ok } : {}), ...(init ? { declined } : {}), ...(rating ? { rated: !ratedOff } : {}) });
   };
   return (
     <Dialog title={title ?? `Sale: ${who}`} onClose={onClose}>
       <form className="rform" onSubmit={e => { e.preventDefault(); save(); }}>
         <p className="sub">{sub}</p>
         <label className="fld"><span>ALP type</span></label>
-        <div className="seg two">
-          {(['Trial', 'Standard'] as const).map(t => <button type="button" key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t}</button>)}
+        <div className={init ? 'seg two three' : 'seg two'}>
+          {(['Trial', 'Standard'] as const).map(t => <button type="button" key={t} aria-pressed={!declined && type === t} className={!declined && type === t ? 'on' : ''} onClick={() => { setDeclined(false); setType(t); }}>{t}</button>)}
+          {init && <button type="button" aria-pressed={declined} className={declined ? 'on no' : ''} onClick={() => { setDeclined(true); setType(init.alpType); }}>Declined</button>}
         </div>
+        {declined && <p className="formwarn" role="status">Declined in underwriting. It stays in your sales marked declined, and its ALP and monthly premium stop counting everywhere. The numbers below are kept in case that changes.</p>}
         <div className="grid2">
           <Money label="Monthly premium" value={mo} set={setMoA} />
           <Money label="ALP" hint="monthly × 12" value={alp} set={setAlp} />
@@ -100,6 +107,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
           <Money label="ADB amount" hint="blank if none" value={adb} set={setAdb} />
         </div>
         <label className="fld"><span>Email <em>optional</em></span><input inputMode="email" autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} /></label>
+        {rating && <label className="check ratedq"><input type="checkbox" checked={!ratedOff} onChange={e => setRatedOff(!e.target.checked)} /> <span><b>Rated in underwriting.</b> {rating}. <small className="muted">Untick if you&rsquo;re only fixing a typo.</small></span></label>}
         {canSpouse && !spOn && <button type="button" className="linkish spadd" onClick={() => setSpOn(true)}>+ Add {household?.first ? `${household.first}’s policy` : 'spouse'} on the same application</button>}
         {spOn && <fieldset className="spouse">
           <legend>Spouse <button type="button" className="linkish" onClick={() => setSpOn(false)}>Remove</button></legend>
@@ -121,7 +129,7 @@ function SoldForm({ who, sub, email: email0, now, onClose, onSave, init, title, 
         <label className="fld"><span>Counts for <em>production month</em></span>
           <select value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={m.key} value={m.key}>{m.label}{m.natural ? ' (month it was sold)' : ''}</option>)}</select></label>
         <label className="fld"><span>Notes <em>optional</em></span><textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
-        <div className="preview">{'ok' in r ? <>Will save: <b>{saleNote(r.ok, now, TZ)}</b>{sp && 'ok' in sp && <><br /><b>{spouseNote(sp.ok, now, TZ)}</b></>}{sp && 'error' in sp && <><br /><span className={err ? 'err' : ''}>{sp.error}</span></>}{!pick.natural && <> · counts for <b>{pick.key === 'approved' ? `today (${nowPm.label})` : pick.label.split(' ')[0]}</b> production</>}</> : <span className={err ? 'err' : ''}>{err || 'Fill in the ALP type and amounts.'}</span>}</div>
+        <div className="preview">{'ok' in r ? <>Will save: <b>{declined ? `Declined, was ${type} ALP $${r.ok.alp.toFixed(2)}` : saleNote(r.ok, now, TZ)}{rating && !ratedOff && ' (rated)'}</b>{sp && 'ok' in sp && <><br /><b>{spouseNote(sp.ok, now, TZ)}</b></>}{sp && 'error' in sp && <><br /><span className={err ? 'err' : ''}>{sp.error}</span></>}{!pick.natural && <> · counts for <b>{pick.key === 'approved' ? `today (${nowPm.label})` : pick.label.split(' ')[0]}</b> production</>}</> : <span className={err ? 'err' : ''}>{err || 'Fill in the ALP type and amounts.'}</span>}</div>
         {again && <p className="formwarn" role="alert">{who || 'This client'} already has {prior.length === 1 ? 'a sale' : `${prior.length} sales`} saved: {prior.map(x => `${x.alpType} $${x.alp.toLocaleString('en-US')} on ${new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' }).format(x.at)}`).join(', ')}. Only save this if it&rsquo;s a separate policy. To fix the one already saved, use Change this result instead.</p>}
         <div className="bar"><button type="button" className="btn" onClick={onClose}>{again ? 'Don’t save' : 'Skip for now'}</button><button className="btn go">{again ? 'Yes, save another sale' : 'Save sale'}</button></div>
       </form>

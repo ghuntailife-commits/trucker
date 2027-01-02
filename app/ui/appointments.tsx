@@ -35,6 +35,7 @@ import { clashesAt, eventMins, holdMins, LENGTH_CHOICES, lengthLabel, type Busy 
 import { alertLabel } from '../../src/calendar/colors';
 import { Dialog } from './shared';
 import { addNote } from '../../src/rules/engine';
+import { asWritten } from '../../src/rules/results';
 import type { ResultKind, ResultInitial } from './forms';
 import { holdTarget, type AmendTarget } from '../../src/rules/amend';
 import { openExternal } from '../../src/live/kvStore';
@@ -733,7 +734,7 @@ export function ChangeResult({ at, target, c, d, onResult, onDone }: { at: numbe
     const title = k === 'reschedule' ? `Book again: ${name}` : k === target.from ? `Edit ${when} ${k === 'sold' ? 'sale' : 'no-sale'}: ${name}`
       : `Change ${when} to ${k === 'sold' ? 'sold' : 'presented, not sold'}: ${name}`;
     const hasSpouse = !!sale && d.sales.some(x => x.spouse && x.contactId === sale.contactId && x.at === sale.at);
-    onResult(k, c.id, { amend: held, initial: { title, sale: k === 'sold' && sale ? (sale.noProd ? { ...sale, alp: sale.noProd.alp } : sale) : undefined, noSale: k === 'presented' ? noSale : undefined, hasSpouse } });
+    onResult(k, c.id, { amend: held, initial: { title, sale: k === 'sold' && sale ? { ...asWritten(sale), ...(sale.declined ? { declined: sale.declined } : {}) } : undefined, noSale: k === 'presented' ? noSale : undefined, hasSpouse } });
   };
   return (
     <div className="change">

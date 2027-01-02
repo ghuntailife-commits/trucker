@@ -163,7 +163,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, tr:focus-visibl
 .spill { font-size: 12.5px; font-weight: 500; padding: 2px 10px; border-radius: 999px; white-space: nowrap; justify-self: end; }
 .spill.green { background: var(--green); color: #fff; } .spill.violet { background: var(--violet-bg); color: var(--violet); }
 .spill.blue { background: var(--blue-bg); color: var(--blue); } .spill.teal { background: var(--teal-bg); color: var(--teal); }
-.spill.nprod { background: var(--line, #e5e7eb); color: var(--muted, #555); font-weight: 600; } .nprodamt s { color: var(--muted, #888); }
+.spill.nprod { background: var(--line, #e5e7eb); color: var(--muted, #555); font-weight: 600; } .spill.declined { background: var(--line); color: var(--text); font-weight: 600; } .nprodamt s { color: var(--muted, #888); }
 .spill.amber { background: var(--amber-bg); color: var(--amber); } .spill.grey { background: var(--done-bg); color: var(--done); }
 .chart { padding-bottom: 14px; }
 .bars { display: flex; align-items: flex-end; gap: 8px; height: 190px; padding: 14px 20px 0; border-bottom: 1px solid var(--line); margin: 0 20px; padding: 14px 0 0; }
@@ -391,6 +391,8 @@ th.sortable[aria-sort="ascending"], th.sortable[aria-sort="descending"] { color:
 .seg.two button { border: 0; background: var(--panel2); padding: 8px; font-weight: 500; }
 .seg.two button + button { border-left: 1px solid var(--line); }
 .seg.two button.on { background: var(--accent); color: var(--accent-ink); }
+.seg.two.three { grid-template-columns: 1fr 1fr 1fr; } .seg.two button.on.no { background: var(--text); color: var(--panel); }
+.rform .check.ratedq { display: flex; gap: 8px; white-space: normal; align-items: flex-start; margin: 10px 0 2px; } .rform .check.ratedq input { flex: none; width: 16px; margin-top: 2px; }
 .rform .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rform .chips button { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
 .rform .chips button.on { background: var(--amber-bg); color: var(--amber); border-color: transparent; font-weight: 600; }
@@ -1139,7 +1141,7 @@ kbd { font: 600 12px var(--mono); background: var(--panel2); border: 1px solid v
 .seg.three button { border: 0; background: var(--panel2); padding: 8px; font-weight: 500; color: var(--text); } .seg.three button + button { border-left: 1px solid var(--line); }
 .seg.three button.on { background: var(--accent); color: var(--accent-ink); }
 .lsmeta { display: inline-flex; align-items: center; gap: 10px; }
-.rt .spill.mini { margin-left: 6px; }
+.rt .spill.mini { margin-left: 6px; } .rt .spill.mini, .saledl .spill.mini { display: inline-block; }
 /* George 2026-11-26: the page name lives only in the top bar (smaller), not again as a big heading under it. */
 .hero .title h1 { display: none; }
 .hero .title .eyebrow { margin-bottom: 6px; }
@@ -2495,6 +2497,7 @@ p.err { color: var(--red); font-size: 13px; }
 .rt.ledger tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .tpill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 8px}
 .tpill.s{color:var(--t-sold);background:color-mix(in srgb,var(--t-sold) 12%,transparent)}
+.tpill.d{color:var(--muted);background:var(--line)}
 .tpill.t{color:var(--t-trial);background:color-mix(in srgb,var(--t-trial) 12%,transparent)}
 .meter.split{display:flex}
 .meter.split i{border-radius:0}

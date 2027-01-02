@@ -185,13 +185,13 @@ export function PilotPage({ desk, say }: { desk: PilotDesk; say: Say }) {
 // ---------- The two totals ----------
 
 function Submitted({ p, month, months, onMonth }: { p: Pilot; month: string; months: string[]; onMonth: (m: string) => void }) {
-  const t = submitted(p.closes, month, TZ);
+  const t = submitted(p.closes, month, TZ), off = [t.noProd && `${t.noProd} No prod`, t.declined && `${t.declined} Declined`].filter(Boolean).join(' and ');
   return <section className={`panel ${c.total}`} aria-label="Submitted in Dispatch">
     <header><h2>Submitted in Dispatch</h2><select aria-label="Dispatch production month" value={month} onChange={e => onMonth(e.target.value)}>{months.map(m => <option key={m} value={m}>{monthText(m)}</option>)}</select></header>
     <p className={c.scope}>Production month, {monthDays(month)}. By the month each sale is assigned to.</p>
     <dl className={c.figures}>
       <div><dt>Original ALP</dt><dd>{usd(t.original)}</dd><dd className={c.small}>as sold, never reduced</dd></div>
-      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{t.noProd ? `${usd(t.countable - t.original)} from ${t.noProd} No prod` : 'No exclusions this month'}</dd></div>
+      <div><dt>Counts in Dispatch</dt><dd>{usd(t.countable)}</dd><dd className={c.small}>{off ? `${usd(t.countable - t.original)} from ${off}` : 'No exclusions this month'}</dd></div>
     </dl>
     <p className={c.foot}>{plural(t.closes, 'close')} {'\u00b7'} {plural(t.insureds, 'person', 'people')} insured {'\u00b7'} Standard {usd(t.standard)} {'\u00b7'} Trial {usd(t.trial)}</p>
     {t.copies.rows > 0 && <p className={`${c.foot} ${c.amber}`}>{usd(t.copies.original)} is not in these totals, because Dispatch has {t.copies.rows === 1 ? 'a sale' : 'sales'} saved twice. Home still counts {t.copies.rows === 1 ? 'it' : 'them'} until you fix Results.</p>}

@@ -45,7 +45,7 @@ describe('Private comparisons over the ICM connection', () => {
   });
 });
 
-const sale: SaleFact = { name: 'Pat Example', contactId: 'a', at: Date.parse('2026-12-22T17:00Z'), type: 'Standard', from: 'Sample', spouse: false, original: 90000, countable: 0, noProdAt: now, month: null, countsAt: null };
+const sale: SaleFact = { name: 'Pat Example', contactId: 'a', at: Date.parse('2026-12-22T17:00Z'), type: 'Standard', from: 'Sample', spouse: false, original: 90000, countable: 0, noProdAt: now, declinedAt: null, month: null, countsAt: null };
 function pilot(facts = [sale]) {
   return buildPilot({ facts, now, doc: emptyDoc(), tz: 'America/New_York', unreadable: 0 });
 }

@@ -8,8 +8,8 @@ import { hasData, type Doc } from './doc';
 /** The few facts the pilot needs from one saved sale. Phone, email, notes and coverage are never read out. */
 export interface SaleFact {
   at: number; contactId: string; spouse: boolean; name: string; from: string; type: 'Standard' | 'Trial';
-  /** Cents. `original` is what was sold. `countable` is 0 while Dispatch has it as No prod. */
-  original: number; countable: number; noProdAt: number | null;
+  /** Cents. `original` is what was sold. `countable` is 0 while Dispatch has it as No prod or Declined. */
+  original: number; countable: number; noProdAt: number | null; declinedAt: number | null;
   /** The production month picked for it in Dispatch, and the moment it counts at. Null = the day it was sold. */
   month: string | null; countsAt: number | null;
 }
@@ -23,17 +23,20 @@ export function saleFacts(rows: unknown): { facts: SaleFact[]; unreadable: numbe
   const facts: SaleFact[] = [];
   let unreadable = 0;
   for (const r of rows as Loose[]) {
-    const old = r?.standardAlp || r?.trialAlp || 0, alp = r?.alp ?? old, sold = r?.noProd ? r.noProd.alp : alp;
+    const old = r?.standardAlp || r?.trialAlp || 0, alp = r?.alp ?? old, sold = (r?.declined ?? r?.noProd)?.alp ?? alp;
     if (!r || !num(r.at) || typeof r.contactId !== 'string' || !r.contactId || !num(alp) || !num(sold)) { unreadable++; continue; }
     facts.push({
       at: r.at, contactId: r.contactId, spouse: !!r.spouse, name: [r.who?.first, r.who?.last].map(x => x?.trim()).filter(Boolean).join(' ') || 'No name on this sale',
       from: r.source ? SOURCE_LABEL[r.source] ?? 'Other source' : 'Your list', type: r.alpType ?? (r.standardAlp ? 'Standard' : 'Trial'),
-      original: toCents(sold), countable: r.noProd ? 0 : toCents(alp), noProdAt: r.noProd?.at ?? null,
+      original: toCents(sold), countable: r.noProd || r.declined ? 0 : toCents(alp), noProdAt: r.noProd?.at ?? null, declinedAt: r.declined?.at ?? null,
       month: r.prodMonth && isMonth(r.prodMonth) ? r.prodMonth : null, countsAt: r.prodAt ?? null,
     });
   }
   return { facts, unreadable };
 }
+
+/** Why a sale's ALP doesn't count in Dispatch, or '' when it does. */
+export const offWhy = (f?: Pick<SaleFact, 'noProdAt' | 'declinedAt'>) => (f?.declinedAt ? 'Declined' : f?.noProdAt ? 'No prod' : '');
 
 /**
  * Why a person on a sale can't be linked yet. `twins`: two different people share one spot, so each needs one confirmation.
@@ -114,13 +117,13 @@ export const salesIn = (closes: Close[], month: string | null, tz: string): Mont
  * close with two amounts. `copies` was saved twice and is left out. `again` looks entered twice and is still counted.
  */
 export function submitted(closes: Close[], month: string, tz: string) {
-  const none = () => ({ rows: 0, original: 0, countable: 0 }), t = { closes: 0, insureds: 0, original: 0, countable: 0, standard: 0, trial: 0, noProd: 0, copies: none(), again: none() };
+  const none = () => ({ rows: 0, original: 0, countable: 0 }), t = { closes: 0, insureds: 0, original: 0, countable: 0, standard: 0, trial: 0, noProd: 0, declined: 0, copies: none(), again: none() };
   const mains = new Set<string>(), people = new Set<string>();
   for (const c of salesIn(closes, month, tz)) for (const i of c.insureds) {
     people.add(i.spot); if (!i.spouse) mains.add(i.spot);
     for (const x of [!i.counted && t.copies, i.again && t.again]) if (x) { x.rows++; x.original += i.original; x.countable += i.countable; }
     if (!i.counted) continue;
-    t.original += i.original; t.countable += i.countable; t.noProd += i.noProdAt ? 1 : 0;
+    t.original += i.original; t.countable += i.countable; t.noProd += i.noProdAt ? 1 : 0; t.declined += i.declinedAt ? 1 : 0;
     t[i.type === 'Standard' ? 'standard' : 'trial'] += i.countable;
   }
   return { ...t, closes: mains.size, insureds: people.size };

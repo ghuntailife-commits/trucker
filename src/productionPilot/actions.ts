@@ -5,6 +5,7 @@ import type { BridgeReview } from './bridge';
 import type { Credit } from './doc';
 import { liveCredits, monthView } from './icm';
 import { matchEvidence, reviewedPolicies, type IcmSnapshots } from './icmPreview';
+import { offWhy } from './sales';
 import { dueText, type Pilot, type Row } from './view';
 
 export const groups = { mod: 'MODs', draft: 'Draft issues', held: 'Held', loss: 'Loss review', credit: 'Credit checks', impact: 'Impact checks' };
@@ -223,7 +224,7 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
 
     // A provisional match can prompt review, never establish a credit.
     const uncredited = released && released.submitted > credit && !hold && !openLoss && !bank && !tags?.netted &&
-      !terminalDay && !end && !(exact && id && p.people.get(id)?.noProdAt != null);
+      !terminalDay && !end && !(exact && id && offWhy(p.people.get(id)));
     if (uncredited && released) {
       add('credit', 5, released.submitted, released.section === 'Immediate Release' ? 'Immediate release · verify credit' : 'Released from hold · verify credit',
         'Find the signed production row in Weekly Advance Details.');
@@ -263,7 +264,7 @@ export function requiredActions(p: Pilot, data: IcmSnapshots = {}, review?:Bridg
         evidence: [tags.nsf.note || 'Insufficient funds marked on the sale.'] });
       continue;
     }
-    if (covered.has(id) || tags?.netted || person.noProdAt != null || person.countable <= 0) continue;
+    if (covered.has(id) || tags?.netted || offWhy(person) || person.countable <= 0) continue;
     const sold = soldDays.get(id)!;
     if (sold > p.today) continue;
     const possible = provisional.get(id);

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIVE, db } from './supabase';
 import { signedInAs } from './kvStore';
-import { newItems, seenOf, type FeedItem, type Seen, type Snap } from '../team/feed';
+import { addToFeed, newItems, seenOf, type FeedItem, type Seen, type Snap } from '../team/feed';
 
 const KEY = 'dispatch-team-feed';
 const LS_SEEN = 'dispatch-feed-seen';
@@ -16,7 +16,7 @@ const get = (k: string) => { try { return localStorage.getItem(k); } catch { ret
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 
 async function post(items: FeedItem[], agent: string) {
-  if (!LIVE) { local.unshift(...items); return; }
+  if (!LIVE) { local.splice(0, local.length, ...addToFeed([...local], items)); return; }
   const { data } = await db().auth.getSession();
   const token = data.session?.access_token;
   if (!token) return;

@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "feat/sale-rated-declined": false } },
   "crons": [
     {
       "path": "/api/coach/learn",

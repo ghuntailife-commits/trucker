@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { dayText, dayTextY, monthText, usd } from '../../src/productionPilot/basics';
 import { KINDS, STAGES, TAGS, upper, type Item, type Stage, type Tag } from '../../src/productionPilot/doc';
 import { personCredit } from '../../src/productionPilot/icm';
-import { assignedMonth } from '../../src/productionPilot/sales';
+import { assignedMonth, offWhy } from '../../src/productionPilot/sales';
 import { dueText, policiesOf, urgency } from '../../src/productionPilot/view';
 import { AddItem, AddPolicy, AddRow, CloseItem, DateNote, EditItem, IcmChange, LinkPolicy, ReopenItem, ReplyItem, type Say } from './pilotForms';
 import type { IcmSnapshots } from '../../src/productionPilot/icmPreview';
@@ -34,7 +34,7 @@ export function CasePanel({ desk, id, say, data }: { data: IcmSnapshots; desk: P
       <button className="iconbtn" aria-label="Close" onClick={leave} data-first>{'\u2715'}</button></header>
     <div className={c.db}>
       {i && <div className={c.top}><Status p={p} id={id} /></div>}
-      {i && <dl className={`${c.figures} ${c.mini}`}><div><dt>Original ALP</dt><dd>{usd(i.original)}</dd><dd className={c.small}>{i.type}</dd></div><div><dt>Counts in Dispatch</dt><dd>{usd(i.countable)}</dd><dd className={c.small}>{i.noProdAt ? 'Marked No prod in Results' : 'as submitted'}</dd></div>
+      {i && <dl className={`${c.figures} ${c.mini}`}><div><dt>Original ALP</dt><dd>{usd(i.original)}</dd><dd className={c.small}>{i.type}</dd></div><div><dt>Counts in Dispatch</dt><dd>{usd(i.countable)}</dd><dd className={c.small}>{offWhy(i) ? `Marked ${offWhy(i)} in Results` : 'as submitted'}</dd></div>
         <div><dt>ICM net by row</dt><dd>{months.length ? usd(months[0].net) : <span className={c.missing}>No row</span>}</dd><dd className={c.small}>{months.length ? monthText(months[0].month) : 'nothing matched yet'}</dd></div></dl>}
 
       <SaleHistory p={p} id={id} data={data} expand={!desk.look.item} />

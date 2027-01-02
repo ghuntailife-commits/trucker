@@ -11,7 +11,7 @@ const now = Date.parse('2027-01-02T12:00:00Z');
 const day = (n: number) => '2026-12-' + n;
 const stamp = (n: number) => ({ day: day(n), at: now, note: '' });
 const sale: SaleFact = { name: 'Alex Example', at: Date.parse(day(15) + 'T18:00Z'), spouse: false, original: 80000,
-  contactId: 'test', type: 'Standard', countable: 80000, from: 'POS', month: null, countsAt: null, noProdAt: null };
+  contactId: 'test', type: 'Standard', countable: 80000, from: 'POS', month: null, countsAt: null, noProdAt: null, declinedAt: null };
 const main = (doc = emptyDoc(), facts = [sale]) => buildPilot({ doc, now, facts, unreadable: 0, tz: 'America/New_York' });
 const person = [...main().people.values()][0];
 const id = person.id!;
@@ -124,6 +124,8 @@ describe('Action Required · saved work', () => {
     d.tracks[id].tags.canceled = stamp(23);
     expect(review(d)).toEqual([]);
     expect(requiredActions(main(emptyDoc(), [{...sale, noProdAt:now, countable:0}]))).toEqual([]);
+    expect(requiredActions(main(emptyDoc(), [{...sale, declinedAt:now, countable:0}]))).toEqual([]);
+    expect(pipeline(main(emptyDoc(), [{...sale, declinedAt:now, countable:0}]), null)[0]).toMatchObject({ flags:["Declined"], submitted:0, next:"Check the exclusion in Results" });
     expect(requiredActions(main(emptyDoc(), [sale, {...sale}]))).toEqual([]);
   });
   it('uses the later evidence even when an older archive is loaded last, and ignores voids', () => {

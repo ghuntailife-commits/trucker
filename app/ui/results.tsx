@@ -21,7 +21,7 @@ import { notesNewestFirst } from '../../src/rules/notes';
 import type { Contact } from '../../src/rules/types';
 import { ChangeResult, contactFor, type OnResult } from './appointments';
 import { recordKey } from '../../src/rules/records';
-import { SOURCE_LABEL, pAt, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
+import { SOURCE_LABEL, pAt, asWritten, ratedText, type SaleRecord, type NoSaleRecord } from '../../src/rules/results';
 import { OutsideSaleForm } from './forms';
 import { Panel, Kpi, Legend, Columns, Rows, Donut, Split, Delta, fmt$, fmtK, pctTxt } from './charts';
 
@@ -200,7 +200,7 @@ function DrillSheet({ d, t, who, onClose, onDial, onResult, onText, onMail }: { 
                 <button className="dhead" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}>
                   <span className="dd">{mdShort.format(rec!.at)}</span>
                   <span className="dn2"><b>{w.first} {w.last}</b><small>{[w.company, w.list].filter(Boolean).join(' · ')}</small></span>
-                  {sale ? <span className={`dv ${sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}`}><b>{fmt$(sale.alp)}</b><small>{sale.alpType}</small></span>
+                  {sale ? <span className={`dv ${sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}`}><b>{fmt$(sale.alp)}</b><small>{sale.declined ? 'Declined' : sale.alpType}</small></span>
                     : <span className="dv c-pres"><b>No sale</b><small>{ns!.objections.join(', ') || '—'}</small></span>}
                 </button>
                 {open === key && (
@@ -258,13 +258,16 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
   const prod = sale.prodMonth ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${sale.prodMonth}-15`)) : '';
   return <>
     <dl className="saledl">
-      {sale.noProd
+      {sale.declined
+        ? <><dt>ALP</dt><dd><b>$0</b> <span className="spill mini declined">Declined</span> <span className="hint">was {fmt$(sale.declined.alp)} {sale.alpType}, declined {mdShort.format(sale.declined.at)}</span></dd></>
+        : sale.noProd
         ? <><dt>ALP</dt><dd><b>$0</b> {sale.alpType} <span className="spill mini nprod">No prod</span> <span className="hint">was {fmt$(sale.noProd.alp)}, not in production since {mdShort.format(sale.noProd.at)}</span></dd></>
         : <><dt>ALP</dt><dd className={sale.alpType === 'Trial' ? 'c-trial' : 'c-sold'}><b>{fmt$(sale.alp)}</b> {sale.alpType}</dd></>}
-      <dt>Monthly</dt><dd>${sale.monthly.toFixed(2)}</dd>
+      <dt>Monthly</dt><dd>${sale.monthly.toFixed(2)}{sale.declined && <span className="hint"> was ${sale.declined.monthly.toFixed(2)}</span>}</dd>
+      {sale.rated && <><dt>Rated</dt><dd>{ratedText(sale.rated.from, asWritten(sale))} <span className="hint">{mdShort.format(sale.rated.at)}</span></dd></>}
       {!!sale.wholeLife && <><dt>Whole life</dt><dd>{fmt$(sale.wholeLife)}</dd></>}
       {!!sale.adb && <><dt>ADB</dt><dd>{fmt$(sale.adb)}</dd></>}
-      {sp && <><dt>Spouse</dt><dd>{sp.who?.first} · <b>{fmt$(sp.alp)}</b> {sp.alpType} · ${sp.monthly.toFixed(2)}/mo{sp.wholeLife ? ` · whole life ${fmt$(sp.wholeLife)}` : ''}</dd></>}
+      {sp && <><dt>Spouse</dt><dd>{sp.who?.first} · <b>{fmt$(sp.alp)}</b> {sp.declined ? 'Declined' : sp.alpType} · ${sp.monthly.toFixed(2)}/mo{sp.wholeLife ? ` · whole life ${fmt$(sp.wholeLife)}` : ''}</dd></>}
       {sale.email && <><dt>Email</dt><dd>{sale.email}</dd></>}
       {prod && <><dt>Counts for</dt><dd>{prod}</dd></>}
       {(sale.note || sale.calledInto) && <><dt>Sale note</dt><dd>{[sale.note, sale.calledInto && 'Called into'].filter(Boolean).join(' · ')}</dd></>}
@@ -273,7 +276,10 @@ function SaleDetail({ d, sale, c, real, onMail }: { d: D; sale: SaleRecord; c: C
       <button className="btn primary" onClick={() => onMail(c, 'forms')}>Fill questionnaires</button>
       {real && <button className="btn" onClick={() => onMail(c, 'sale')}>Email policy summary</button>}
       <button className="btn" onClick={() => onMail(c, 'cv')}>Cash value</button></div>}
-    {!teamRO && <div className="dacts">{sale.noProd
+    {!teamRO && <div className="dacts">{sale.declined
+      ? <button className="btn" onClick={() => d.setDeclined(sale, false)}>Not declined after all</button>
+      : <button className="btn" data-tip="Underwriting said no. The sale stays in the list marked declined, and its ALP comes out of every total." onClick={() => d.setDeclined(sale, true)}>Declined</button>}
+      {sale.declined ? null : sale.noProd
       ? <button className="btn" onClick={() => d.setNoProd(sale, false)}>Count it again</button>
       : <button className="btn" data-tip="The policy stays in force and the sale stays on record, but its ALP comes out of every production total." onClick={() => d.setNoProd(sale, true)}>No prod</button>}</div>}
   </>;
@@ -463,7 +469,7 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
   const sum = (type: string) => list0.reduce((n, x) => n + (x.alpType === type ? x.alp : 0), 0);
   const standard = sum('Standard'), trial = sum('Trial');
   const { sorted: list, th } = useSort(list0, { at: x => x.at, name: x => `${x.who.last} ${x.who.first}`, phone: x => x.who.phone, co: x => x.who.company,
-    alp: x => x.alp, monthly: x => x.monthly, type: x => x.alpType, wl: x => x.wholeLife || null, adb: x => x.adb || null, email: x => x.email, note: x => x.note });
+    alp: x => x.alp, monthly: x => x.monthly, type: x => (x.declined ? 'Declined' : x.alpType), wl: x => x.wholeLife || null, adb: x => x.adb || null, email: x => x.email, note: x => x.note });
   const monthSales = R.salesIn(d.sales, s.month, who);
   const top = [...monthSales].sort((a, b) => b.alp - a.alp).slice(0, 8);
   const src = R.salesBySource(d.sales, who);
@@ -520,8 +526,8 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
                 <td className="c-dials">{mdShort.format(x.at)}</td>
                 <td className="who"><b>{x.who.first} {x.who.last}</b>{x.spouse && <span className="spill teal mini" title="Spouse on the same application: same sale, their own policy">Spouse</span>}{x.source && <span className="spill violet mini">{SOURCE_LABEL[x.source]}</span>}{x.prodMonth && <span className="spill amber mini" title="Counts for another production month">Counts for {new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.parse(`${x.prodMonth}-15`))}</span>}
                   <small>{[x.who.company, x.who.list].filter(Boolean).join(' · ')}</small></td>
-                <td className={`r num ${x.noProd ? '' : typeCls(x)}`}>{x.noProd ? <span className="nprodamt" title="No prod: not in production totals"><s>{fmt$(x.noProd.alp)}</s> <span className="spill mini nprod">No prod</span></span> : <b>{fmt$(x.alp)}</b>}</td>
-                <td><span className={`tpill ${x.alpType === 'Trial' ? 't' : 's'}`}>{x.alpType}</span></td>
+                <td className={`r num ${x.noProd || x.declined ? '' : typeCls(x)}`}>{x.declined ? <span className="nprodamt" title="Declined: not in any total"><s>{fmt$(x.declined.alp)}</s></span> : x.noProd ? <span className="nprodamt" title="No prod: not in production totals"><s>{fmt$(x.noProd.alp)}</s> <span className="spill mini nprod">No prod</span></span> : <b>{fmt$(x.alp)}</b>}</td>
+                <td>{x.declined ? <span className="tpill d">Declined</span> : <span className={`tpill ${x.alpType === 'Trial' ? 't' : 's'}`}>{x.alpType}</span>}{x.rated && <span className="spill mini amber" title={`Rated: ${ratedText(x.rated.from, asWritten(x))}`}>Rated</span>}</td>
                 <td className="r num muted">${x.monthly.toFixed(2)}</td></tr>
             ))}</tbody>
           </table>
@@ -568,8 +574,8 @@ function Sales({ d, who, all, live, pick, onDial, onResult, onText, onMail }: { 
 
 function salesCsv(list: R.SaleView[]) {
   const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-  const head = ['Date', 'First', 'Last', 'Phone', 'Union / Company', 'List', 'ALP', 'Monthly Premium', 'ALP Type', 'Whole Life', 'ADB', 'Email', 'Notes', 'Called into', 'No prod (ALP before)'];
-  return [head, ...list.map(x => [new Date(x.at).toISOString(), x.who.first, x.who.last, x.who.phone, x.who.company, x.who.list, x.alp, x.monthly, x.alpType, x.wholeLife, x.adb, x.email, x.note, x.calledInto ? 'Yes' : '', x.noProd ? x.noProd.alp : ''])]
+  const head = ['Date', 'First', 'Last', 'Phone', 'Union / Company', 'List', 'ALP', 'Monthly Premium', 'ALP Type', 'Whole Life', 'ADB', 'Email', 'Notes', 'Called into', 'No prod (ALP before)', 'Declined (ALP before)', 'Rated from'];
+  return [head, ...list.map(x => [new Date(x.at).toISOString(), x.who.first, x.who.last, x.who.phone, x.who.company, x.who.list, x.alp, x.monthly, x.alpType, x.wholeLife, x.adb, x.email, x.note, x.calledInto ? 'Yes' : '', x.noProd ? x.noProd.alp : '', x.declined ? x.declined.alp : '', x.rated ? ratedText(x.rated.from, asWritten(x)) : ''])]
     .map(r => r.map(q).join(',')).join('\n');
 }
 

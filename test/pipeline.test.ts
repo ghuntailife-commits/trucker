@@ -7,7 +7,7 @@ import { buildPilot } from '../src/productionPilot/view';
 const now = Date.parse('2027-01-03T12:00:00Z'), jan = '2027-01', dec = '2026-12', tz = 'America/New_York';
 const sale: SaleFact = {
   contactId: 'fictional', name: 'Jess Example', at: Date.parse('2026-12-21T05:00:00Z'), spouse: false,
-  type: 'Standard', from: 'POS', original: 90000, countable: 90000, noProdAt: null, month: null, countsAt: null,
+  type: 'Standard', from: 'POS', original: 90000, countable: 90000, noProdAt: null, declinedAt: null, month: null, countsAt: null,
 };
 const make = (doc: Doc, facts = [sale]) => buildPilot({ facts, doc, unreadable: 0, tz, now });
 const id = [...make(emptyDoc()).people.keys()][0];

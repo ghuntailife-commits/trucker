@@ -7,7 +7,7 @@ import { buildWorklist, workSummary } from '../src/productionPilot/worklist';
 
 const now = Date.parse('2027-01-02T12:00:00Z');
 const sale: SaleFact = { name:'Test Sale', at:Date.parse('2026-12-15T18:00Z'), spouse:false, original:80000,
-  contactId:'test', type:'Standard', countable:80000, from:'POS', month:null, countsAt:null, noProdAt:null };
+  contactId:'test', type:'Standard', countable:80000, from:'POS', month:null, countsAt:null, noProdAt:null, declinedAt:null };
 const pilot = (doc = emptyDoc()) => buildPilot({ doc, now, facts:[sale], unreadable:0, tz:'America/New_York' });
 const waiting = (id:string, due: string | null, check: string | null): Item => ({
   id, who:'Test Person', kind:'mod', insuredId:null, policyId:null, text:'Check the letter', opened:'2026-12-29',

@@ -7,7 +7,7 @@ import { TAGS, tagKind } from './tags';
 import { addNote } from './engine';
 import { md, mdTime } from './time';
 import { recordKey, sameRecord, type RecordList } from './records';
-import { saleNote, noSaleNote, spouseNote, spouseOf, spouseRecord, withNoProd, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
+import { asWritten, ratedText, saleNote, noSaleNote, spouseNote, spouseOf, spouseRecord, withDeclined, withNoProd, type SaleRecord, type NoSaleRecord, type SpouseSale } from './results';
 
 export type AmendFrom = 'sold' | 'presented' | 'noshow';
 export type AmendTo = 'sold' | 'presented' | 'noshow' | 'scheduled';
@@ -43,11 +43,22 @@ export interface AmendForm {
   when?: number;
   /** Add the spouse's own policy to this sale (George, 2026-12-10). */
   spouse?: SpouseSale;
+  /** Mark this sale declined (true) or no longer declined (false). Left out = as it was. */
+  declined?: boolean;
+  /** The change came from an underwriting rating. Left out = as it was. */
+  rated?: boolean;
 }
 
 const NAME: Record<AmendFrom | AmendTo, string> = { sold: 'Sold', presented: 'Presented, no sale', noshow: 'No-show', scheduled: 'Booked again' };
 const TAG_OF: Record<AmendTo, string> = { sold: TAGS.sold, presented: TAGS.presented, noshow: TAGS.noshow, scheduled: TAGS.scheduled };
 const KIND_OF: Record<AmendFrom, string[]> = { sold: ['sold'], presented: ['presented', 'sold'], noshow: ['noshow'] };
+
+const pickNumbers = ({ alp, monthly, wholeLife, adb }: SaleRecord) => ({ alp, monthly, wholeLife, adb });
+/** The dated line on the contact when a sale is declined, or that is taken back. */
+export function declinedNote(s: SaleRecord, now: number, tz: string): string {
+  const w = asWritten(s), whose = s.spouse && s.who ? `${s.who.first}\u2019s ` : '';
+  return `${md(now, tz)}: ${s.declined ? 'Declined in underwriting' : 'No longer declined'} - ${whose}${w.alpType} ALP $${w.alp.toFixed(2)}, sold ${md(s.at, tz)}`;
+}
 
 /** The Activity Log tag row that goes with a sale or no-sale: same contact, matching tag, closest in time (within 8 days). */
 function matchingTag(log: LogEvent[], contactId: string, kinds: string[], at: number): number {
@@ -69,13 +80,12 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
   let at: number, contactId: string, calledInto = false, reach = false;
   let who: SaleRecord['who'];
   let spouseRec = false;   // editing the spouse's own policy
-  let noProd: SaleRecord['noProd'];   // an edited No prod sale stays No prod
-  let source: SaleRecord['source'];   // and one entered by hand keeps where it came from
+  let was: SaleRecord | undefined;   // an edited No prod or declined sale stays that way, and keeps where it came from
 
   // 1. take the old result out
   if (from === 'sold') {
     const s = sales[index]; if (!s) return { error: 'That sale is no longer there.' };
-    ({ at, contactId, calledInto } = s); who = s.who; noProd = s.noProd; source = s.source;
+    ({ at, contactId, calledInto } = s); who = s.who; was = s;
     sales.splice(index, 1);
     // a sale that is no longer a sale takes the spouse's policy with it
     if (to !== 'sold' && !s.spouse) sales = sales.filter(x => !(x.spouse && x.contactId === s.contactId && x.at === s.at));
@@ -105,12 +115,19 @@ export function amendResult(st: AmendState, target: AmendTarget, to: AmendTo, fo
     kind: 'Tag', count: 1, tag, dials: old?.dials ?? c?.dials ?? 0, reach });
   let line = '';
   if (to === 'sold') {
-    const fresh: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(source ? { source } : {}), ...(spouseRec ? { spouse: true } : {}) };
-    const main = noProd ? withNoProd(fresh, true, noProd.at) : fresh;
+    const fresh: SaleRecord = { ...form.sale!, at, contactId, calledInto, who, ...(spouseRec ? { spouse: true } : {}) };
+    if (was?.source) fresh.source = was.source;
+    const rated = form.rated === false ? undefined : form.rated && was ? { at: now, from: pickNumbers(asWritten(was)) } : was?.rated;
+    if (rated) fresh.rated = rated;
+    const declined = form.declined ?? !!was?.declined;
+    const main = declined ? withDeclined(fresh, true, was?.declined?.at ?? now) : was?.noProd ? withNoProd(fresh, true, was.noProd.at) : fresh;
     sales.push(main);
     if (form.spouse && !spouseRec) sales.push(spouseRecord(main, form.spouse));
     if (!spouseRec) log.push(tagRow(TAGS.sold, old?.at ?? at));
     line = saleNote(form.sale!, at, tz) + (form.spouse && !spouseRec ? ' | ' + spouseNote(form.spouse, at, tz) : '');
+    if (form.rated && rated) line += ` (rated: ${ratedText(rated.from, form.sale!)})`;
+    if (declined && !was?.declined) line = declinedNote(main, now, tz);
+    else if (!declined && was?.declined) line += ' (no longer declined)';
     if (spouseRec) line = line.replace(': Sold - ', `: Spouse ${[who?.first, who?.last].filter(Boolean).join(' ')} sold - `);
   } else if (to === 'presented') {
     noSales.push({ ...form.noSale!, at, contactId, calledInto, who });
