@@ -137,3 +137,18 @@ it('shows new AWS work while preserving the earlier clearance date',()=>{
     at:now,opened:'2027-01-01',due:null,state:'open',listed:null,answer:null,reply:null,past:[]};
   expect(pipeline(make(d),jan)[0]).toMatchObject({stage:'submitted',dates:{cleared:'2026-12-22'},flags:['Sales note']});
 });
+it('dates an open note by the note itself, never by the AWS filing',()=>{
+  const d=linked();
+  d.tracks[id].stages={submitted:stamp('2026-12-21')};
+  expect(pipeline(make(d),jan)[0].noteOpened).toBeNull();
+  const note={id:'n',who:'',insuredId:id,policyId:'p',kind:'note' as const,text:'New requirement',ref:'',
+    at:now,opened:'2026-12-30' as string|null,due:null,state:'open' as const,listed:null,answer:null,reply:null,past:[]};
+  d.items.n=note;
+  d.items.q={...note,id:'q',kind:'form',opened:'2026-12-28'};
+  d.items.m={...note,id:'m',kind:'mod',opened:'2026-12-22'};
+  d.items.z={...note,id:'z',state:'done',opened:'2026-12-21'};
+  expect(pipeline(make(d),jan)[0]).toMatchObject({noteOpened:'2026-12-28',dates:{submitted:'2026-12-21'}});
+  // With an undated note among them, no day is certain. Show none.
+  d.items.q.opened=null;
+  expect(pipeline(make(d),jan)[0].noteOpened).toBeNull();
+});
