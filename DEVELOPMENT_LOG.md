@@ -680,3 +680,7 @@ Each due reminder could point Twilio's reply address at the deployment's own `ve
 ### December 30, 2026 · Reply fix released · Claude
 
 #99 (33d567f) and #100 (8597a40) are live with George's approval, before a Codex review. The recovery saved 51 lost replies (December 12 to 30), and a second count found none missing.
+
+### January 1, 2027 · Production #103 released · Claude
+
+[#103](https://github.com/ghuntailife-commits/trucker/pull/103) is live at 1c6ab22, the audited 4441ec1, with George's approval. No database change. Saving ICM reports needs the private server setting `PRODUCTION_ICM_PAYEE_ID`; without it the server refuses and the rest works. Once an archive has been saved, do not simply revert: the older reader rejects it. Turn `PRODUCTION_PILOT` off instead, or keep the new reader.
